@@ -438,7 +438,7 @@ export function SettingsView() {
         <Card className="p-5">
           <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Google Drive API</h2>
           <p className="mb-4 text-xs text-[var(--text-3)]">
-            Your OAuth Desktop client (scope: drive.readonly). Entered once, reused for
+            Your OAuth Desktop client (full Drive access, including file management). Entered once, reused for
             <span className="text-[var(--text-2)]"> all </span>your Google accounts.
           </p>
           <div className="flex flex-col gap-3">

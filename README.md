@@ -3,7 +3,7 @@
 A desktop app for downloading large RAW video assets (SLOG/CLOG, 300–500 GB+)
 that clients share with you on **Google Drive** ("Shared with me") and **Dropbox**,
 straight to a connected external drive — with multi-account profiles, live progress,
-tuned throughput, and hash-verified transfers.
+tuned throughput, and resumable native transfers.
 
 Built with **Tauri 2** (Rust core) + **React/TypeScript/Tailwind**, using **rclone**
 as the download engine (bundled). Runs on **Windows** (primary) and **macOS**.
@@ -75,14 +75,12 @@ speed, no shared-client rate limits). You enter them once in **Settings**.
 1. Open the [Google Cloud Console](https://console.cloud.google.com/) → create a project.
 2. **APIs & Services → Library →** enable **Google Drive API**.
 3. **OAuth consent screen:** User type **External**. Add yourself as a **Test user**
-   (Testing mode), or **Publish** to Production. Scope needed: `.../auth/drive.readonly`.
+   (Testing mode), or **Publish** to Production. The current app requests full Drive scope: `https://www.googleapis.com/auth/drive`, including file-management and delete permissions. Review consent before connecting.
 4. **Credentials → Create credentials → OAuth client ID → Application type: Desktop app.**
 5. Copy the **Client ID** and **Client secret**.
 6. In the app: **Settings → Google Drive API →** paste both → **Save**.
 
-> Note: `drive.readonly` is a "restricted" scope. For personal/own-account use, Testing
-> mode (with yourself as a test user) or unverified Production works fine — you'll click
-> through a one-time "unverified app" screen on first sign-in; tokens then persist.
+> Google verification and testing policies apply to Drive scopes. Testing-mode authorizations may expire; reconnect when required. Never enter these credentials on the product landing page.
 
 ### Dropbox
 
