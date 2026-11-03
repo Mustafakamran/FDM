@@ -1,198 +1,215 @@
-# FDM
+# FDM — Footage Download Manager
 
-A desktop app for downloading large RAW video assets (SLOG/CLOG, 300–500 GB+)
-that clients share with you on **Google Drive** ("Shared with me") and **Dropbox**,
-straight to a connected external drive — with multi-account profiles, live progress,
-tuned throughput, and hash-verified transfers.
+**FDM is a desktop download manager built for people who move large video footage.**
+Connect your clouds once, browse everything in one place, and pull huge RAW assets
+(SLOG/CLOG, ProRes, R3D, 300–500 GB+) straight to an external drive — fast, resumable,
+and without juggling browser tabs.
 
-Built with **Tauri 2** (Rust core) + **React/TypeScript/Tailwind**, using **rclone**
-as the download engine (bundled). Runs on **Windows** (primary) and **macOS**.
+It handles the whole mess editors and producers deal with: files shared into your
+**Google Drive** or **Dropbox**, bare **share links** (WeTransfer, Filemail, Frame.io,
+MEGA), **torrents**, and **video URLs** (YouTube and friends) — all in one queue, with
+live progress, previews, and timestamped review notes.
+
+Built with **Tauri 2** (Rust core) + **React / TypeScript / Tailwind**. Runs on
+**Windows** and **macOS**, with built-in auto-update.
+
+---
+
+## What FDM does
+
+### Connect your clouds
+- **Google Drive** and **Dropbox**, as many accounts as you like — each becomes its own
+  profile. Browse **My Drive**, **Shared with me**, and **Shared Drives / Team Drives**.
+- **Multi-account** switching: keep "Client A", "Client B", and your own drive side by side.
+- Uses **your own OAuth credentials** (your dedicated API quota = consistent speed, no
+  shared-client throttling). Entered once in Settings; tokens live in the OS keychain.
+
+### Browse like a file manager
+- Folder view with **list or grid**, columns, sorting, and per-file sizes.
+- **Multi-select** files and folders; the bar shows the total selected size.
+- **Index & search** across an account — fast fuzzy search, real folder sizes and file
+  counts, **Recent folders**, and **Starred**.
+- **Copy a shareable link** to any file or folder in a click.
+
+### Download from anything
+- **Google Drive / Dropbox** accounts and folders.
+- **Shared links** — paste a link and download it natively, with **nothing copied into
+  your own cloud**:
+  - **WeTransfer**, **Filemail**, **Frame.io** public shares.
+  - **MEGA** public folder links — decrypted and downloaded natively (end-to-end
+    encrypted; no MEGA account needed).
+  - **Google Drive / Dropbox** folder share-links.
+- **Torrents** — magnet links and `.torrent` files via a bundled BitTorrent engine, with
+  live peer counts; FDM can register as the system handler for magnet links.
+- **Video URLs** — YouTube and other sites via the bundled downloader, picked up straight
+  from a pasted URL.
+- **Any direct HTTP/HTTPS link.**
+
+### A proper download queue
+- **Parallel, multi-connection, resumable** transfers: each big file is split into blocks
+  pulled by several connections at once; **pause, crash, or reboot and it resumes from the
+  exact byte** — only missing blocks re-fetch, completed files are skipped.
+- One global **Transfers** screen for every job — progress, speed, ETA, peak speed — with
+  **multi-select**, pause/resume, retry, and **graceful failure** (a blocked transfer is
+  held and auto-retried, not silently failed).
+- Downloads keep running while you browse other accounts.
+- **Uploads** too — push local files back up to a connected account.
+
+### Preview before you pull
+- **Preview in-app** without downloading: images, video, audio, and PDFs open in a clean
+  document-style viewer; **ZIP / RAR** archives can be inspected and extracted.
+- **Review player** for cut reviews: stream a clip (no full download), leave notes with the
+  **timestamp captured automatically**, see them on a timeline, **mark as reviewed**, and
+  **Export a PDF** where each note is rendered with the exact frame, timecode, and comment —
+  so editors see precisely what to fix and where.
+- Open a completed file straight from the app.
+
+### Stay in the loop
+- **Desktop notification + chime** when a transfer completes, plus an in-app activity feed.
+- Clear, single-dialog **error messages** (no walls of raw API JSON).
+
+### Browser extension
+- A companion extension captures downloads from the browser and hands them to FDM with the
+  correct filename.
+
+### Keeps itself current
+- **Auto-update (OTA):** checks on launch, offers **Install & restart**, and verifies every
+  update against a bundled signing key.
 
 ---
 
 ## How it works
 
-- The app starts the bundled `rclone` as a local remote-control daemon. All cloud
-  access goes through it (proper Drive/Dropbox APIs, ranged multi-thread streams for
-  big single files, parallel file transfers, hash verification).
-- Each connected account = one rclone remote = one **profile tab**.
-- Downloads run in the daemon, independent of which tab you're viewing; the global
-  **Transfers** dock shows every job's progress, speed, and ETA.
-- Your OAuth credentials live in the OS keychain (Windows Credential Manager / macOS
-  Keychain). Account tokens live in rclone's config in the app data dir.
+- FDM runs the bundled **rclone** as a local remote-control daemon for cloud listing and
+  indexing, and a native Rust engine for the actual byte transfers (multi-connection,
+  resumable). Torrents use a bundled **rqbit** engine; video URLs use a bundled downloader;
+  previews stream through a local loopback proxy.
+- Each connected account is a **profile**; downloads run in the background independent of
+  which profile you're viewing, and the global **Transfers** screen shows them all.
+- **Google Drive** access is **ID-native** via the Drive API (folders addressed by id, not
+  fragile name-paths), so owned folders, Shared-with-me, and shortcuts all resolve cleanly.
+- Your OAuth **credentials** live in the OS keychain (Windows Credential Manager / macOS
+  Keychain); account **tokens** live in rclone's config in the app data dir.
 
 ---
 
-## Prerequisites (dev / building)
+## Install (users)
 
+Grab the latest installer from the **[Releases](https://github.com/Mustafakamran/FDM/releases)**
+page:
+
+- **macOS (Apple Silicon):** `FDM_x.y.z_aarch64.dmg`
+- **Windows:** `FDM_x.y.z_x64-setup.exe` (or the `.msi`)
+
+Once installed, FDM updates itself — no need to re-download for new versions.
+
+---
+
+## Build & run (developers)
+
+### Prerequisites
 - **Node.js 18+** and **Rust** (stable, via [rustup](https://rustup.rs)).
-- **Windows:** WebView2 (preinstalled on Win 10/11) + **Visual Studio C++ Build Tools**
-  (for the Rust MSVC toolchain).
+- **Windows:** WebView2 (preinstalled on Win 10/11) + **Visual Studio C++ Build Tools**.
 - **macOS:** Xcode Command Line Tools.
 
-## Setup & run
-
+### Dev
 ```bash
 npm install
-npm run fetch:rclone      # downloads the rclone binary for your OS into src-tauri/binaries
-npm run tauri dev         # launches the app
+npm run fetch:rclone      # fetch the rclone sidecar for your OS into src-tauri/binaries
+npm run tauri dev         # launch the app
 ```
 
-## Building installers (macOS + Windows)
-
-Tauri builds for the OS you run it on (you can't cross-compile Win↔Mac), so build each on its own machine — or use the included CI to build both at once.
-
-**On a Mac** (produces `.app` + `.dmg` in `src-tauri/target/release/bundle/`):
+### Build installers
+Tauri builds for the OS you run it on (no Win↔Mac cross-compile), so build each on its own
+machine — or use CI to build both.
 
 ```bash
 npm install
 npm run fetch:rclone
-npm run tauri build            # add: -- --target aarch64-apple-darwin  (Apple Silicon)
+npm run tauri build       # macOS: add  -- --target aarch64-apple-darwin
 ```
 
-**On the Windows PC** (produces an NSIS `.exe` + `.msi` installer under `src-tauri/target/release/bundle/`):
+- **macOS** → `.app` + `.dmg` in `src-tauri/target/release/bundle/`.
+- **Windows** → NSIS `.exe` + `.msi` under the same path (needs MSVC C++ Build Tools + WebView2).
+- **Both at once via CI:** push a `vX.Y.Z` tag (matching `version` in `tauri.conf.json`) to
+  run `.github/workflows/build.yml` — it builds macOS + Windows installers on GitHub's
+  runners and publishes them to a release with a signed `latest.json` for OTA updates.
 
-```bash
-npm install
-npm run fetch:rclone           # downloads the Windows rclone sidecar
-npm run tauri build
-```
-Windows prerequisites: the MSVC C++ Build Tools (for Rust) and WebView2 (preinstalled on Win 10/11).
-
-**Both at once via CI (recommended for Windows):** push to GitHub and run the `build` workflow (`.github/workflows/build.yml`) — it builds macOS + Windows installers on GitHub's runners and **publishes** them to a release (with a signed `latest.json` so installed apps can self-update). Trigger it manually (Actions → build → Run) or by pushing a `vX.Y.Z` tag. See **Auto-update** below for the one-time signing-secret setup.
-
-> Notes: the rclone binary is fetched per-OS (not committed), so run `npm run fetch:rclone` before building on each machine. The window uses transparency/rounded corners (macOS private API) — fine for local/self distribution; for the Mac App Store you'd disable `macOSPrivateApi`.
+> The rclone (and other) sidecars are fetched per-OS and not committed — run
+> `npm run fetch:rclone` before building on each machine.
 
 ---
 
 ## One-time: create your own OAuth credentials
 
-The app uses **your own** OAuth app credentials (your dedicated API quota = consistent
-speed, no shared-client rate limits). You enter them once in **Settings**.
+FDM uses **your own** OAuth app credentials (your dedicated API quota = consistent speed).
+Enter them once in **Settings**.
 
 ### Google Drive
-
-1. Open the [Google Cloud Console](https://console.cloud.google.com/) → create a project.
+1. [Google Cloud Console](https://console.cloud.google.com/) → create a project.
 2. **APIs & Services → Library →** enable **Google Drive API**.
-3. **OAuth consent screen:** User type **External**. Add yourself as a **Test user**
-   (Testing mode), or **Publish** to Production. Scope needed: `.../auth/drive.readonly`.
-4. **Credentials → Create credentials → OAuth client ID → Application type: Desktop app.**
-5. Copy the **Client ID** and **Client secret**.
-6. In the app: **Settings → Google Drive API →** paste both → **Save**.
+3. **OAuth consent screen:** User type **External**; add yourself as a **Test user**
+   (Testing mode), or **Publish**. Scope: `.../auth/drive.readonly`.
+4. **Credentials → Create credentials → OAuth client ID → Desktop app.**
+5. Copy the **Client ID** + **Client secret** → paste into **Settings → Google Drive API → Save.**
 
-> Note: `drive.readonly` is a "restricted" scope. For personal/own-account use, Testing
-> mode (with yourself as a test user) or unverified Production works fine — you'll click
-> through a one-time "unverified app" screen on first sign-in; tokens then persist.
+> `drive.readonly` is a "restricted" scope. For personal/own-account use, Testing mode (with
+> yourself as a test user) or unverified Production works — one-time "unverified app" screen
+> on first sign-in, then tokens persist.
 
 ### Dropbox
-
-1. Open the [Dropbox App Console](https://www.dropbox.com/developers/apps) → **Create app**.
-2. **Scoped access**, access type **Full Dropbox** (or App folder if that fits).
-3. Under **Permissions**, enable the read scopes rclone needs:
-   `account_info.read`, `files.metadata.read`, `files.content.read`, `sharing.read`.
-4. On the **Settings** tab, copy the **App key** and **App secret**.
-5. In the app: **Settings → Dropbox API →** paste both → **Save**.
+1. [Dropbox App Console](https://www.dropbox.com/developers/apps) → **Create app** → **Scoped
+   access**, **Full Dropbox** (or App folder).
+2. **Permissions →** enable `account_info.read`, `files.metadata.read`,
+   `files.content.read`, `sharing.read`.
+3. **Settings tab →** copy **App key** + **App secret** → paste into **Settings → Dropbox API → Save.**
 
 ---
 
-## Using it
+## Auto-update (OTA) — maintainer setup
 
-1. **Settings:** set a **default download folder** (your external drive, e.g. `E:\Footage`)
-   and pick a **Performance** preset (**Turbo** for a fast line; **Gentle** to share the
-   pipe). Tune parallel files / streams-per-file / cutoff / bandwidth if you like.
-2. **Accounts → Add Google Drive / Add Dropbox →** name the account (e.g. "Client A") →
-   a browser opens for sign-in/consent → the account appears as a profile tab.
-3. **Open a profile tab →** browse "Shared with me" (Drive) or your Dropbox; sizes show
-   per file; multi-select files/folders; the bar shows the total selected size.
-4. **Download** → goes to your default folder (or pick one). Watch the **Transfers** dock;
-   downloads keep running while you browse other profiles.
+The app checks for updates on launch and via **Settings → Updates**. A banner offers
+**Install & restart**; updates are verified against a bundled public key.
 
-### Downloading from a shared link (no storage of your own used)
-
-If a client sends a **share link** instead of sharing into your account — or your own
-Drive/Dropbox is full — add the link directly. **Nothing is copied into your cloud**;
-files stream straight from the link to your disk, and the link browses/queues/downloads
-exactly like a normal account.
-
-- **Accounts → `+` → Shared link →** paste the URL + a name.
-- **Google Drive** links use one of your connected Google logins to open the folder
-  (rooted at the folder id). Requires a connected Drive account; the folder must be
-  "anyone with the link" or shared to that account.
-- **Dropbox** links use the native Dropbox API (rclone can't browse a bare share link),
-  borrowing a connected Dropbox login's token to list + stream the files. Requires a
-  connected Dropbox account.
-
-### Reviewing deliverables (timestamped comments → PDF)
-
-When editors upload review cuts, open one straight from the browser — **no download**.
-Click a **video file** to open the review player:
-
-- It **streams** from Drive/Dropbox (incl. share-links) through a local loopback proxy,
-  so you can scrub without pulling the whole file.
-- Type a note and the **timestamp is captured automatically** (the moment you start
-  typing); ⌘/Ctrl+Enter adds it. Comments show on a timeline; click one to jump there.
-- **Mark as reviewed** when done, then **Export PDF** — each comment is rendered with the
-  **exact frame** it was made on, its timecode, and your note, so editors see precisely
-  what to fix and where.
-
-Playable in-app: **MP4 / MOV / WebM (H.264 / HEVC)**. Pro/RAW codecs (ProRes, DNxHR, MXF,
-R3D, BRAW) can't be decoded by the webview — those are flagged "download to review in your
-NLE" (comments still export to PDF).
-
----
-
-## Auto-update (OTA)
-
-The app checks for updates on launch (and via **Settings → Updates → Check for updates**).
-When a newer release is published, a banner offers **Install & restart** — it downloads the
-signed update and relaunches. Updates are verified against a bundled public key, so only
-releases signed with **your** private key are accepted.
-
-**One-time CI setup** (so the published `latest.json` is signed and the OTA endpoint works):
-
-1. The signing keypair was generated locally. The **public** key is committed in
-   `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); the **private** key is in
+1. The signing keypair is generated locally. The **public** key is committed in
+   `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); the **private** key lives in
    `.tauri/signing.key` and is **git-ignored — never commit it**.
-2. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, add
-   **one** secret: `TAURI_SIGNING_PRIVATE_KEY` — the full contents of `.tauri/signing.key`.
-   Do **not** add `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (GitHub rejects empty secrets, and the
-   key has no password — the workflow treats the missing value as "no password").
-3. Push a `vX.Y.Z` tag (matching `version` in `tauri.conf.json`). CI builds, signs, and
-   publishes the release with installers + `latest.json`. Installed apps pick it up from
-   `releases/latest/download/latest.json`.
+2. In GitHub: **Settings → Secrets and variables → Actions → New repository secret** → add
+   **one** secret, `TAURI_SIGNING_PRIVATE_KEY` = the full contents of `.tauri/signing.key`.
+   (Don't add a password secret — the key has none.)
+3. Push a `vX.Y.Z` tag. CI builds, signs, and publishes installers + `latest.json`; installed
+   apps pick it up from `releases/latest/download/latest.json`.
 
-> If you lose `.tauri/signing.key`, generate a new pair (`npx tauri signer generate -w
-> .tauri/signing.key`), replace the pubkey in `tauri.conf.json`, and ship one update built
-> with the new key before older installs can update again.
+> Lose the key? Generate a new pair (`npx tauri signer generate -w .tauri/signing.key`),
+> replace the pubkey in `tauri.conf.json`, and ship one update built with the new key before
+> older installs can update again.
 
 ---
 
 ## Performance notes
 
-- **Multi-connection, resumable transfers:** each file is split into 8 MiB blocks and
-  pulled by several parallel connections into a preallocated `.fdmpart`, with a
-  `.fdmmeta` bitmap tracking completed blocks. **Pause** (or survive a crash / shutdown)
-  and it **resumes from the exact byte** — only missing blocks are re-fetched. Works for
-  Drive, Dropbox and both share-link types; completed files in a folder are skipped.
+- **Multi-connection, resumable:** each file is split into 8 MiB blocks pulled by several
+  parallel connections into a preallocated `.fdmpart`, with a `.fdmmeta` bitmap of completed
+  blocks. Pause or crash and it **resumes from the exact byte**.
 - **Settings → General → Download speed:** *Connections per file* (1–16, default 4) is the
-  main lever on a fast line; *Bandwidth limit* (MB/s, 0 = off) caps total throughput.
-  *Simultaneous downloads* controls how many files run at once. rclone is still used for
-  listing/index, not the byte transfer.
-- True ceiling is the smallest of: your internet line, the provider's per-account
+  main lever on a fast line; *Bandwidth limit* (MB/s, 0 = off) caps total throughput;
+  *Simultaneous downloads* sets how many files run at once.
+- The real ceiling is the smallest of your internet line, the provider's per-account
   throttle, and your **external-drive write speed**. The status bar shows live throughput.
-- Note: the native engine does not hash-verify after transfer (the old rclone path did);
-  it relies on HTTP range integrity + exact byte counts.
+
+---
 
 ## Project layout
 
-- `src/` — React UI (components, Zustand stores, rc client, tauri command wrappers).
-- `src-tauri/src/` — Rust: `rclone/` (supervisor + rc client), `accounts.rs`, `download.rs`,
-  `secrets.rs` (keychain).
-- `docs/superpowers/` — design spec and implementation plan.
+- `src/` — React UI (components, Zustand stores, rc client, Tauri command wrappers).
+- `src-tauri/src/` — Rust core: `rclone/` (supervisor + rc client), `drive.rs` (Drive API),
+  `index.rs` (indexer/crawler), `transfer.rs` + `download.rs` (download engine),
+  `mega.rs` / `wetransfer.rs` / `filemail.rs` / `frameio.rs` (share-link downloaders),
+  `torrent.rs` (rqbit), `stream.rs` (preview proxy), `notify.rs`, `secrets.rs` (keychain).
+- `extension/` — the companion browser extension.
 
 ## Tests
-
 ```bash
 npm test                                              # frontend (Vitest)
-cargo test --manifest-path src-tauri/Cargo.toml       # Rust (incl. real local-copy integration test)
+cargo test --manifest-path src-tauri/Cargo.toml       # Rust
 ```
