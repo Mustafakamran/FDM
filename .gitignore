@@ -1,6 +1,7 @@
 node_modules/
 target/
 dist/
+showcase-dist/
 .DS_Store
 src-tauri/target/
 src-tauri/binaries/

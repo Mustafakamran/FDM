@@ -13,7 +13,9 @@
     "fetch:rclone": "node scripts/fetch-rclone.mjs",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "fetch:ytdlp": "node scripts/fetch-ytdlp.mjs",
-    "fetch:rqbit": "node scripts/fetch-rqbit.mjs"
+    "fetch:rqbit": "node scripts/fetch-rqbit.mjs",
+    "build:showcase": "vite build --config vite.showcase.config.ts",
+    "dev:showcase": "vite --config vite.showcase.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -31,6 +33,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.2.8",
     "@tailwindcss/postcss": "^4.3.1",
     "@tauri-apps/cli": "^2",
     "@testing-library/jest-dom": "^6.9.1",
