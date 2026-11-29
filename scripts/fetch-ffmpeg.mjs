@@ -94,7 +94,17 @@ async function downloadFirst(urls, zipPath) {
 
 function extractZip(zipPath, dir) {
   if (process.platform === "win32") {
-    spawnSync("powershell", ["-Command", `Expand-Archive -Path '${zipPath}' -DestinationPath '${dir}' -Force`], { stdio: "inherit" });
+    {
+    // Windows' bundled bsdtar (System32\\tar.exe) unzips reliably; PowerShell's
+    // Expand-Archive broke on GitHub's windows-latest image ("Cannot find an
+    // overload for ExtractToDirectory"). Fall back to it only if tar fails.
+    const winTar = `${process.env.SystemRoot || "C:\\Windows"}\\System32\\tar.exe`; // not Git's GNU tar (it misreads C:\\ as a host)
+    const t = spawnSync(winTar, ["-xf", zipPath, "-C", dir], { stdio: "inherit" });
+    if (t.status !== 0) {
+      const ps = spawnSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${zipPath}' -DestinationPath '${dir}' -Force`], { stdio: "inherit" });
+      if (ps.status !== 0) throw new Error(`Could not extract ${zipPath} (tar exit ${t.status}, Expand-Archive exit ${ps.status})`);
+    }
+  }
   } else {
     spawnSync("unzip", ["-o", zipPath, "-d", dir], { stdio: "inherit" });
   }
