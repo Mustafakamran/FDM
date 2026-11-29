@@ -3,7 +3,7 @@ import { Link as LinkIcon, Plus, ChevronRight, Trash2, FolderOpen } from "lucide
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { ProviderIcon, providerName } from "./icons";
-import { EmptyState } from "./ui";
+import { Button, EmptyState, PageHeader } from "./ui";
 import { AddLinkDialog } from "./AddLinkDialog";
 
 /** True for a pasted share-link account (a Drive folder link or a Dropbox link). */
@@ -28,66 +28,57 @@ export function LinksView() {
   const links = accounts.filter((a) => isLinkAccount(a.id));
 
   return (
-    <div className="h-full overflow-auto px-8 py-7">
-      <div className="mb-7 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.025em] text-[var(--ink)]">
-            <LinkIcon size={22} className="text-[var(--acc)]" /> Shared Links
-          </h1>
-          <p className="mt-1 text-[13.5px] text-[var(--mut)]">
-            {links.length > 0 ? (
-              <>
-                <span className="font-semibold text-[var(--ink)]">{links.length}</span> link{links.length === 1 ? "" : "s"} loaded. Folder share-links you pasted in, opened with a connected account's login.
-              </>
-            ) : (
-              "Paste a Google Drive or Dropbox folder share-link to browse and download it without adding a whole account."
-            )}
-          </p>
-        </div>
-        <button
-          onClick={() => setAddOpen(true)}
-          className="flex shrink-0 items-center gap-1.5 rounded-[9px] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90"
-        >
-          <Plus size={14} /> Add link
-        </button>
-      </div>
+    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-0 pl-1 pr-4 pt-3">
+      <PageHeader
+        title="Shared Links"
+        sub={
+          links.length > 0
+            ? `${links.length} link${links.length === 1 ? "" : "s"} added`
+            : "Drive and Dropbox folder links you've added."
+        }
+        actions={
+          <Button variant="primary" onClick={() => setAddOpen(true)}>
+            <Plus size={15} /> Add link
+          </Button>
+        }
+      />
 
       {links.length === 0 ? (
         <EmptyState
           icon={<LinkIcon size={20} />}
           title="No shared links yet"
-          body="Click Add link and paste a Drive or Dropbox folder share-link. It appears here so you can reopen, re-download, or remove it any time."
+          body="Paste a Drive or Dropbox folder link to add one."
         />
       ) : (
-        <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-[var(--card)]">
-          {links.map((a, i) => (
+        <div className="ui-panel flex flex-col gap-[2px] p-[6px]">
+          {links.map((a) => (
             <div
               key={a.id}
               role="button"
               tabIndex={0}
               onClick={() => selectAccount(a.id)}
-              className={`group flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--hover)] ${i > 0 ? "border-t border-[var(--line)]" : ""}`}
+              className="group flex w-full cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)]"
             >
-              <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--accw)]">
-                <FolderOpen size={18} className="text-[var(--acc)]" />
+              <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--well)]">
+                <FolderOpen size={17} className="text-[var(--ink)]" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium text-[var(--ink)]">{accountLabel(meta[a.id]?.label, a)}</span>
-                <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--faint)]">
+                <span className="block truncate text-[14px] font-medium text-[var(--ink)]">{accountLabel(meta[a.id]?.label, a)}</span>
+                <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--mut)]">
                   <ProviderIcon provider={a.provider} size={11} /> {providerName(a.provider)} link
                 </span>
               </span>
               {confirm === a.id ? (
                 <span className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                  <button onClick={() => { void removeAccount(a.id); setConfirm(null); }} className="rounded-[7px] bg-[var(--errw)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--err)] hover:opacity-90">Remove</button>
-                  <button onClick={() => setConfirm(null)} className="rounded-[7px] px-2 py-1 text-[11.5px] font-medium text-[var(--faint)] hover:text-[var(--ink)]">Cancel</button>
+                  <button onClick={() => { void removeAccount(a.id); setConfirm(null); }} className="btn h-[28px] bg-[var(--errw)] px-2.5 text-[12px] text-[var(--err)] shadow-none">Remove</button>
+                  <button onClick={() => setConfirm(null)} className="btn ghost h-[28px] px-2.5 text-[12px] text-[var(--mut)]">Cancel</button>
                 </span>
               ) : (
                 <button
                   onClick={(e) => { e.stopPropagation(); setConfirm(a.id); }}
                   data-tip="Remove link"
                   aria-label={`Remove ${accountLabel(meta[a.id]?.label, a)}`}
-                  className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] text-[var(--faint)] opacity-0 transition hover:bg-[var(--soft)] hover:text-[var(--err)] group-hover:opacity-100"
+                  className="icon-btn h-[28px] w-[28px] opacity-0 hover:!text-[var(--err)] group-hover:opacity-100"
                 >
                   <Trash2 size={14} />
                 </button>

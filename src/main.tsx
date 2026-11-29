@@ -2,14 +2,34 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import App from "./App";
 import "./index.css";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+async function boot() {
+  // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so
+  // the UI renders with sample data for design work. Tree-shaken from builds.
+  // App is imported AFTER the mock because some modules touch the window API at
+  // load time.
+  if (import.meta.env.DEV) {
+    // Never let a dev-only mock stop the app from rendering.
+    try {
+      const mock = await import("./dev/preview-mock");
+      if (!("__TAURI_INTERNALS__" in window)) mock.installPreviewMock();
+      // Tauri dev app with the dev menu's "Use mock data" on.
+      else if (localStorage.getItem(mock.DEV_MOCK_KEY) === "1") mock.installTauriDevMock();
+      // Mock off: clear any fake transfers an earlier mock session left in history.
+      else mock.purgeMockHistory();
+    } catch (e) {
+      console.error("[FDM] dev mock failed to install - continuing with the real backend", e);
+    }
+  }
+  const { default: App } = await import("./App");
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+}
+void boot();
 
 // The window starts hidden (tauri.conf.json `visible: false`) so Windows never
 // shows its default black backbuffer before WebView2 has painted anything.

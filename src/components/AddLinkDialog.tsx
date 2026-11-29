@@ -77,7 +77,7 @@ export function AddLinkDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20" role="dialog" aria-modal="true">
-      <Card className="animate-rise w-[460px] p-5 shadow-[var(--shadow-lg)]">
+      <Card className="animate-rise w-[460px] p-5 shadow-[var(--shadow-pop)]">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
             <LinkIcon size={15} /> Add a shared link
@@ -111,7 +111,7 @@ export function AddLinkDialog({ onClose }: { onClose: () => void }) {
                 <select
                   value={baseId}
                   onChange={(e) => setBaseId(e.target.value)}
-                  className="focus-accent rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]"
+                  className="field"
                 >
                   {bases.map((a) => (
                     <option key={a.id} value={a.id}>

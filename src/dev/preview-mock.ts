@@ -1,0 +1,318 @@
+// DEV-ONLY browser preview of the app UI. When the Vite dev server is opened in
+// a plain browser (no Tauri backend), main.tsx installs these mocks so every
+// screen renders with realistic sample data - used to iterate on the design
+// with screenshots. Never imported in Tauri or in a production build (guarded by
+// import.meta.env.DEV + the absence of __TAURI_INTERNALS__ at the call site).
+
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { buildIndex } from "../lib/account-index";
+import type { RcItem } from "../lib/rc/browse";
+import type { Account, JobStatus } from "../lib/tauri/commands";
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const TB = 1024 ** 4;
+const now = Date.now();
+const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
+
+const ACCOUNTS: Account[] = [
+  { id: "drive_photographybyrafay", provider: "drive", label: "photographybyrafay" },
+  { id: "drive_filmsbyrafay", provider: "drive", label: "filmsbyrafay" },
+  { id: "dropbox_photographybyrafay", provider: "dropbox", label: "photographybyrafay" },
+  { id: "drivelink_general_production", provider: "drive", label: "general_production" },
+];
+
+/** Compact tree spec: folder name -> children; a [size, hoursAgo] tuple is a file. */
+type Spec = { [name: string]: Spec | [number, number] };
+
+const WEDDING: Spec = {
+  "A7SIII_A": { "C0001.MP4": [18.2 * GB, 30], "C0002.MP4": [12.6 * GB, 30], "C0003.MP4": [9.4 * GB, 29] },
+  "A7SIII_S": { "C0101.MP4": [14.1 * GB, 30], "C0102.MP4": [6.8 * GB, 29] },
+  "Audio": { "DJI Mic 3_1": { "TX01_MIC001.WAV": [612 * MB, 31] }, "H1XLR_1": { "ZOOM0001.WAV": [880 * MB, 31] } },
+  "Drone": { "DJI_0021_D.MP4": [4.3 * GB, 32], "DJI_0022_D.MP4": [16 * GB, 32] },
+  "Teaser.prproj": [1.6 * MB, 6],
+  "Adagio 02.cube": [0.9 * MB, 6],
+};
+
+const TREES: Record<string, Spec> = {
+  drive_photographybyrafay: {
+    "2026_06_24 - Lauren and Joseph": WEDDING,
+    "Robert & Victoria": { "Ceremony": { "A001_C009.mov": [16.1 * GB, 20], "A001_C010.mov": [11.4 * GB, 20] }, "Speeches.mov": [7.2 * GB, 19] },
+    "Gillian & Scott": { "RAW": { "C0001.MXF": [22 * GB, 48], "C0002.MXF": [19.5 * GB, 48] } },
+    "10.03 Khora and Mauricio wedding raw": { "Card 1": { "C0001.MP4": [10 * GB, 70] }, "Card 2": { "C0050.MP4": [8 * GB, 70] } },
+    "Marcus & Aleska Video": { "Selects.mov": [5.5 * GB, 90] },
+    "VSL 1.m4a": [52 * MB, 12],
+    "Wedding Film Editing Tracker.pdf": [2.1 * MB, 3],
+  },
+  drive_filmsbyrafay: {
+    "Brand Films 2026": { "Nike Air Campaign RAW": { "A001.R3D": [48 * GB, 10], "A002.R3D": [51 * GB, 10] }, "Grade": { "Show LUT.cube": [1 * MB, 9] } },
+    "Archive": { "2025 Reel.mov": [3.2 * GB, 400] },
+  },
+  dropbox_photographybyrafay: {
+    "Client Uploads": { "Fritz and Quaneesha": { "Toast.BRAW": [26 * GB, 15] }, "Geena & Patrick": { "Firstlook.mov": [9 * GB, 50] } },
+    "Deliverables": { "Final Film 4K.mp4": [6.4 * GB, 5] },
+  },
+  drivelink_general_production: {
+    "VSL 01": { "A001_10091900_C009.mov": [16.06 * GB, 12], "DJI_0020_D.MP4": [16 * GB, 12], "VSL 1.m4a": [50 * MB, 12] },
+  },
+};
+
+const MIME: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", mxf: "application/mxf", wav: "audio/wav", m4a: "audio/x-m4a", pdf: "application/pdf" };
+
+function flatten(spec: Spec, prefix = ""): RcItem[] {
+  const out: RcItem[] = [];
+  for (const [name, v] of Object.entries(spec)) {
+    const path = prefix ? `${prefix}/${name}` : name;
+    if (Array.isArray(v)) {
+      const ext = name.split(".").pop()!.toLowerCase();
+      out.push({ Name: name, Path: path, Size: v[0], IsDir: false, ModTime: ago(v[1]), MimeType: MIME[ext] ?? "application/octet-stream", ID: `id_${path}` });
+    } else {
+      out.push({ Name: name, Path: path, Size: -1, IsDir: true, ModTime: ago(24), MimeType: "inode/directory", ID: `id_${path}` });
+      out.push(...flatten(v, path));
+    }
+  }
+  return out;
+}
+
+const FLAT: Record<string, RcItem[]> = Object.fromEntries(Object.entries(TREES).map(([id, s]) => [id, flatten(s)]));
+// Any opened Shared Drive / folder link browses this sample tree.
+const TEAM_FLAT = flatten({ "Selects": { "Ceremony.mov": [12 * GB, 40], "Reception.mov": [18 * GB, 40] }, "Audio": { "Mix.wav": [900 * MB, 41] }, "Brief.pdf": [3 * MB, 60] });
+const flatFor = (id: string) => FLAT[id] ?? (id.startsWith("teamdrive_") || id.startsWith("drivelink_") ? TEAM_FLAT : []);
+
+/** "drive_x,shared_with_me=true:" -> "drive_x" */
+const accountOf = (fs: unknown) => String(fs ?? "").split(/[,:]/)[0];
+
+function listDir(fs: unknown, remote: unknown): RcItem[] {
+  const all = flatFor(accountOf(fs));
+  const dir = String(remote ?? "").replace(/^\/+|\/+$/g, "");
+  return all.filter((i) => {
+    const slash = i.Path.lastIndexOf("/");
+    return (slash === -1 ? "" : i.Path.slice(0, slash)) === dir;
+  });
+}
+
+function folderBytes(fs: unknown): number {
+  const s = String(fs ?? "");
+  const id = accountOf(s);
+  const dir = s.slice(s.indexOf(":") + 1).replace(/^\/+|\/+$/g, "");
+  return (FLAT[id] ?? []).filter((i) => !i.IsDir && (!dir || i.Path.startsWith(dir + "/"))).reduce((n, i) => n + i.Size, 0);
+}
+
+let tick = 0;
+function jobs(): JobStatus[] {
+  tick += 1;
+  const grow = (base: number, total: number) => Math.min(total, base + tick * 180 * MB);
+  return [
+    { jobId: 1, accountId: "drive_photographybyrafay", name: "C0001.MP4", dest: "/Volumes/Footage", totalBytes: 18.2 * GB, bytes: grow(6.1 * GB, 18.2 * GB), speed: 182 * MB, eta: 66, finished: false, success: false, cancelled: false, error: "", kind: "download" },
+    { jobId: 2, accountId: "dropbox_photographybyrafay", name: "Toast.BRAW", dest: "/Volumes/Footage", totalBytes: 26 * GB, bytes: grow(2.4 * GB, 26 * GB), speed: 96 * MB, eta: 245, finished: false, success: false, cancelled: false, error: "", kind: "download" },
+    { jobId: 3, accountId: "drive_filmsbyrafay", name: "A001.R3D", dest: "/Volumes/Footage", totalBytes: 48 * GB, bytes: 48 * GB, speed: 0, eta: null, finished: true, success: true, cancelled: false, error: "", kind: "download" },
+    { jobId: 4, accountId: "mega", name: "MEGA folder", dest: "/Users/zz/Desktop", totalBytes: 450 * GB, bytes: 120 * GB, speed: 0, eta: null, finished: true, success: false, cancelled: false, error: "The provider had a temporary server error. It will retry.", kind: "download" },
+    { jobId: 5, accountId: "drive_photographybyrafay", name: "Final Film 4K.mp4", dest: "Deliverables", totalBytes: 6.4 * GB, bytes: 2.2 * GB, speed: 41 * MB, eta: 105, finished: false, success: false, cancelled: false, error: "", kind: "upload" },
+  ];
+}
+
+function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
+  if (cmd.startsWith("plugin:")) {
+    if (cmd === "plugin:event|listen") return Math.floor(Math.random() * 1e9);
+    if (cmd === "plugin:app|version") return "3.0.0-preview";
+    return null;
+  }
+  switch (cmd) {
+    case "list_accounts":
+      return ACCOUNTS;
+    case "account_email":
+      return String(args.accountId).includes("films") ? "films@byrafay.com" : "mustafakamran5@gmail.com";
+    case "rc_call": {
+      const p = (args.params ?? {}) as Record<string, unknown>;
+      switch (args.endpoint) {
+        case "operations/list":
+          return { list: listDir(p.fs, p.remote) };
+        case "operations/about":
+          return accountOf(p.fs).startsWith("dropbox") ? { used: 1.9 * TB, total: 2 * TB } : { used: 474.98 * GB, total: 5 * TB };
+        case "operations/size":
+          return { bytes: folderBytes(p.fs), count: 12 };
+        case "core/version":
+          return { version: "v1.69.0" };
+        default:
+          return {};
+      }
+    }
+    case "list_jobs":
+      return jobs();
+    case "index_get":
+    case "index_load": {
+      const flat = FLAT[String(args.accountId)];
+      return flat ? buildIndex(flat) : null;
+    }
+    case "account_search":
+    case "search_all_accounts": {
+      const q = String(args.query ?? "").toLowerCase();
+      return Object.entries(FLAT).flatMap(([accountId, items]) =>
+        items.filter((i) => i.Name.toLowerCase().includes(q)).slice(0, 8).map((i) => ({ ...i, AccountId: accountId, Provider: accountId.startsWith("dropbox") ? "dropbox" : "drive" })),
+      );
+    }
+    case "account_recent":
+      return (FLAT[String(args.accountId)] ?? []).filter((i) => !i.IsDir).slice(0, 12);
+    case "get_or_create_team_drive_link":
+      return { id: `teamdrive_${String(args.teamDriveId)}`, provider: "drive", label: String(args.label ?? "Shared Drive") };
+    case "get_or_create_drive_link":
+      return { id: `drivelink_${String(args.folderId).slice(0, 8)}`, provider: "drive", label: String(args.label ?? "Folder") };
+    case "list_shared_drives":
+      return [
+        { id: "td1", name: "Aloha Media x Rafay" },
+        { id: "td2", name: "Goodlife Editors" },
+        { id: "td3", name: "Iceland Workshop 2023" },
+      ];
+    case "bdm_get_config":
+      return { enabled: false, portalUrl: "", machine: "", destRoot: "", hasKey: false, status: "" };
+    case "start_hidden":
+      return false;
+    case "stream_base":
+      return "http://127.0.0.1:0";
+    case "get_secret":
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** A week of completed downloads so Home's "Last 7 days" + history render. */
+function seedHistory() {
+  const KEY = "download_history_v1";
+  try {
+    if (localStorage.getItem(KEY)) return;
+    const names = ["C0001.MP4", "A001_C009.mov", "Toast.BRAW", "DJI_0022_D.MP4", "ZOOM0001.WAV", "Selects.mov", "A002.R3D", "Final Film 4K.mp4"];
+    const items = [];
+    let id = 900;
+    for (let d = 0; d < 7; d++) {
+      const n = [3, 5, 0, 2, 6, 4, 1][d];
+      for (let k = 0; k < n; k++) {
+        const size = (4 + ((d * 7 + k * 13) % 30)) * GB;
+        const at = now - d * 86_400_000 - k * 3_000_000;
+        items.push({
+          jobId: id++,
+          name: names[(d + k) % names.length],
+          accountId: ACCOUNTS[(d + k) % 3].id,
+          dest: "/Volumes/Footage",
+          size,
+          status: "success",
+          at,
+          startedAt: at - 240_000,
+          finishedAt: at,
+          durationMs: 240_000,
+          avgSpeed: size / 240,
+        });
+      }
+    }
+    localStorage.setItem(KEY, JSON.stringify(items));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function installPreviewMock(): void {
+  mockWindows("main");
+  mockIPC((cmd, args) => handle(cmd, (args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
+  seedHistory();
+  // Live transfers: the real app starts polling when something is queued.
+  setTimeout(() => {
+    void import("../store/transfers").then((m) => m.useTransfers.getState().ensurePolling());
+  }, 300);
+  // ?theme=light|dark previews either theme without touching saved settings.
+  const theme = new URLSearchParams(location.search).get("theme");
+  if (theme) document.documentElement.dataset.theme = theme;
+  console.info("[FDM] browser design preview - mocked backend");
+}
+
+/** localStorage flag for the dev-only "Use mock data" toggle (Tauri dev app). */
+export const DEV_MOCK_KEY = "fdm_dev_mock";
+
+/** Data commands the mock answers; everything else goes to the real backend. */
+const MOCKED = new Set([
+  "list_accounts",
+  "account_email",
+  "rc_call",
+  "list_jobs",
+  "index_get",
+  "index_load",
+  "account_search",
+  "search_all_accounts",
+  "account_recent",
+  "get_or_create_team_drive_link",
+  "get_or_create_drive_link",
+  "list_shared_drives",
+  // Mock account ids match real remote names - never let these touch rclone.
+  "index_start",
+  "index_recrawl",
+  "index_folder",
+  "index_cancel",
+  "index_remove",
+  "index_status",
+]);
+
+/**
+ * DEV-only, inside the real Tauri app (`npm run tauri dev`) with the dev menu's
+ * "Use mock data" on: answer the DATA commands from the mock (accounts, files,
+ * transfers, search) and pass everything else - window show/reveal, events,
+ * settings, secrets - straight to the real backend, so the window plumbing can
+ * never break. Not mockWindows/mockIPC: those replace ALL of IPC.
+ */
+export function installTauriDevMock(): void {
+  // Read through the dev-only core shim (see src/dev/tauri-core-shim.ts) -
+  // Tauri's __TAURI_INTERNALS__.invoke is read-only, so we never touch it.
+  (globalThis as { __FDM_DEV_MOCK__?: unknown }).__FDM_DEV_MOCK__ = {
+    has: (cmd: string) => MOCKED.has(cmd),
+    handle: (cmd: string, args: Record<string, unknown>) => handle(cmd, args),
+  };
+  setTimeout(() => {
+    void import("../store/transfers").then((m) => m.useTransfers.getState().ensurePolling());
+  }, 300);
+  console.info("[FDM] dev mock data ON - data commands mocked, the rest is live");
+}
+
+// ---- Keep the mock out of real app data ------------------------------------
+
+const BACKUP_KEY = "fdm_dev_mock_backup";
+
+/** Before turning mock data ON: snapshot every localStorage key (real data). */
+export function snapshotRealData(): void {
+  try {
+    const snap: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k !== BACKUP_KEY && k !== DEV_MOCK_KEY) snap[k] = localStorage.getItem(k) ?? "";
+    }
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(snap));
+  } catch {
+    /* storage full / unavailable - mock just won't be reversible */
+  }
+}
+
+/** After turning mock data OFF: put the real data back exactly (drops anything
+ *  the mock session wrote - history, caches, notifications). */
+export function restoreRealData(): void {
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (!raw) return purgeMockHistory();
+    const snap = JSON.parse(raw) as Record<string, string>;
+    localStorage.clear();
+    for (const [k, v] of Object.entries(snap)) localStorage.setItem(k, v);
+  } catch {
+    purgeMockHistory();
+  }
+}
+
+/** Remove transfer-history entries the mock's fake jobs left behind (for mock
+ *  sessions that predate the snapshot). Matches name + account + size exactly. */
+export function purgeMockHistory(): void {
+  const sig = new Set(jobs().map((j) => `${j.name}|${j.accountId}|${j.totalBytes}`));
+  for (const key of ["download_history_v1", "upload_history_v1"]) {
+    try {
+      const items = JSON.parse(localStorage.getItem(key) ?? "[]") as { name: string; accountId: string; size: number }[];
+      const kept = items.filter((h) => !sig.has(`${h.name}|${h.accountId}|${h.size}`));
+      if (kept.length !== items.length) localStorage.setItem(key, JSON.stringify(kept));
+    } catch {
+      /* ignore */
+    }
+  }
+}

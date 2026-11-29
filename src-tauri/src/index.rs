@@ -18,9 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-// v6: Drive crawl now resolves FILE-shortcut target sizes (v5 left them 0, so
-// shortcut-based folders showed no size) - drop v5 so sizes recompute.
-const INDEX_VERSION: u32 = 6;
+const INDEX_VERSION: u32 = 3;
 
 /// Auto-index worker pool size. Kept small (BFS, non-recursive) so a crawl never
 /// saturates the shared rclone daemon and freezes the rest of the app.
@@ -343,86 +341,6 @@ struct Crawl {
     last_emit: Mutex<Instant>,
 }
 
-/// True for a plain Google Drive account (not a drive-link / team-drive remote),
-/// which crawls ID-native via the Drive API. ("drive_" uniquely prefixes these;
-/// "drivelink_"/"teamdrive_" don't match.)
-fn is_plain_drive(account_id: &str) -> bool {
-    account_id.starts_with("drive_")
-}
-
-/// Per-crawl Drive context: which account, and a shared access token refreshed on
-/// 401 (a big crawl can outlive a token's ~1h life).
-struct DriveCtx {
-    account_id: String,
-    access: Mutex<String>,
-}
-
-/// The two virtual roots an ID-native Drive crawl seeds from (My Drive + Shared
-/// with me) - matches the browser's root entries so folder ids/paths line up.
-fn drive_seed_entries() -> Vec<Entry> {
-    let mk = |id: &str, name: &str| Entry {
-        name: name.to_string(),
-        path: id.to_string(),
-        size: 0,
-        is_dir: true,
-        mod_time: String::new(),
-        mime_type: "application/vnd.google-apps.folder".to_string(),
-        id: id.to_string(),
-    };
-    vec![mk("root", "My Drive"), mk("__shared__", "Shared with me")]
-}
-
-/// List one Drive folder's children for the crawl, via the Drive API by id. The
-/// folder to list is `dir.id` (seeds are "root"/"__shared__"); each child's path
-/// is the parent's id chain + the child id, so the crawl's paths match the
-/// browser's exactly. Refreshes the access token once on an auth failure.
-fn drive_list_children(
-    conn: &RcConnection,
-    dctx: &DriveCtx,
-    client: &reqwest::blocking::Client,
-    dir: &Entry,
-) -> Result<Vec<Entry>, String> {
-    let folder_id = if dir.id.is_empty() { dir.path.clone() } else { dir.id.clone() };
-    let access = { lock(&dctx.access).clone() };
-    let rows = match crate::drive::drive_list_rows(client, &access, &folder_id) {
-        Ok(r) => r,
-        Err(e) if e.contains("401") || e.contains("403") => {
-            // Token likely stale - refresh once and retry.
-            let fresh = crate::drive::drive_access_token(conn, &dctx.account_id)?;
-            *lock(&dctx.access) = fresh.clone();
-            crate::drive::drive_list_rows(client, &fresh, &folder_id)?
-        }
-        Err(e) => return Err(e),
-    };
-    Ok(rows
-        .into_iter()
-        // Skip only FOLDER shortcuts: following a folder-shortcut recrawls a whole
-        // tree already indexed where it lives, which inflated My Drive to ~18TB.
-        // FILE shortcuts are KEPT - for footage organised as links to shared files
-        // they ARE the content; each is counted once by its target id (deduped).
-        .filter(|r| !(r.is_shortcut && r.is_dir))
-        .map(|r| {
-            // A FILE shortcut lists with size 0 (the target's size isn't in the
-            // listing), so fetch it so folder sizes are real. One extra call per
-            // shortcut file - fine for an explicit/background index.
-            let size = if r.is_shortcut && !r.is_dir {
-                crate::drive::file_size_by_id(client, &access, &r.id)
-            } else {
-                r.size as i64
-            };
-            Entry {
-                name: r.name,
-                path: format!("{}/{}", dir.path, r.id),
-                size,
-                is_dir: r.is_dir,
-                mod_time: r.mod_time,
-                mime_type: r.mime_type,
-                id: r.id,
-            }
-        })
-        .collect())
-}
-
 /// Breadth-first, NON-recursive crawl of `seeds` (folders) with a small worker
 /// pool. Each worker pops a folder, lists only its direct children, normalizes
 /// paths, collects file entries (folding stats), and enqueues subfolders. Returns
@@ -434,7 +352,6 @@ fn bfs_crawl(
     account_id: &str,
     conn: &RcConnection,
     fs: &str,
-    drive: Option<Arc<DriveCtx>>,
     seeds: Vec<Entry>,
     base_stats: CrawlStats,
     cancel: &Arc<AtomicBool>,
@@ -466,11 +383,7 @@ fn bfs_crawl(
         let account_id = account_id.to_string();
         let crawl = crawl.clone();
         let cancel = cancel.clone();
-        let drive = drive.clone();
-        handles.push(std::thread::spawn(move || {
-          // One HTTP client per worker (connection pooling) for the Drive path.
-          let client = reqwest::blocking::Client::new();
-          loop {
+        handles.push(std::thread::spawn(move || loop {
             if cancel.load(Ordering::SeqCst) {
                 break;
             }
@@ -481,19 +394,12 @@ fn bfs_crawl(
             };
 
             // List only the direct children (no recurse). Retry a flaky list once.
-            // Drive accounts list ID-native via the Drive API (children already
-            // carry final id-chain paths); everything else lists via rclone.
             let mut children: Vec<Entry> = Vec::new();
             for attempt in 0..2 {
                 if cancel.load(Ordering::SeqCst) {
                     return;
                 }
-                let listed = match &drive {
-                    Some(dctx) => drive_list_children(&conn, dctx, &client, &dir),
-                    None => list_op(&conn, &fs, &dir.path, false)
-                        .map(|c| c.into_iter().map(|mut it| { it.path = normalize_path(&dir.path, &it.path); it }).collect()),
-                };
-                match listed {
+                match list_op(&conn, &fs, &dir.path, false) {
                     Ok(c) => {
                         children = c;
                         break;
@@ -515,7 +421,8 @@ fn bfs_crawl(
                 // so a repeat is harmless). ID-less entries (no-ID providers, e.g.
                 // Dropbox) are always kept — their paths are already unique.
                 let mut seen = lock(&crawl.seen);
-                for it in children {
+                for mut it in children {
+                    it.path = normalize_path(&dir.path, &it.path);
                     if it.is_dir {
                         subdirs.push(it.clone());
                         keep.push(it);
@@ -560,7 +467,6 @@ fn bfs_crawl(
             if should_emit {
                 emit_progress(&app, &account_id, d, t, &snapshot);
             }
-          }
         }));
     }
     for h in handles {
@@ -621,33 +527,13 @@ fn do_crawl(app: &AppHandle, account_id: &str, cancel: &Arc<AtomicBool>) -> Resu
         return Ok(CrawlOutcome::Done(crawl_dropbox_link(app, account_id)?));
     }
     let conn = lock(&app.state::<RcloneState>().connection).clone().ok_or_else(|| "rclone not started".to_string())?;
-
-    // Plain Drive: ID-native crawl via the Drive API, seeded from My Drive +
-    // Shared with me (both indexed), so size/file counts cover everything the
-    // browser shows - and no rclone name-path over shared_with_me to dangle.
-    if is_plain_drive(account_id) {
-        let access = crate::drive::drive_access_token(&conn, account_id)?;
-        let dctx = Arc::new(DriveCtx { account_id: account_id.to_string(), access: Mutex::new(access) });
-        let seeds = drive_seed_entries();
-        // Keep the two virtual roots in the index so their aggregates exist.
-        let roots = seeds.clone();
-        return match bfs_crawl(app, account_id, &conn, "", Some(dctx), seeds, CrawlStats::default(), cancel) {
-            Ok(sub) => {
-                let mut merged = roots;
-                merged.extend(sub);
-                Ok(CrawlOutcome::Done(merged))
-            }
-            Err(Cancelled) => Ok(CrawlOutcome::Cancelled),
-        };
-    }
-
-    // Auto-crawl the OWNED account only (shortcuts skipped) so a few shared
-    // shortcuts can't drag clients' whole drives into the index.
+    // Auto-crawl the OWNED account only (Drive: My Drive, shortcuts skipped) so a
+    // few shared shortcuts can't drag clients' whole drives into the index.
     let fs = index_fs(account_id)?;
     let root = list_op(&conn, &fs, "", false)?;
     let root_dirs: Vec<Entry> = root.iter().filter(|e| e.is_dir).cloned().collect();
     let base_stats = stats_of(&root);
-    match bfs_crawl(app, account_id, &conn, &fs, None, root_dirs, base_stats, cancel) {
+    match bfs_crawl(app, account_id, &conn, &fs, root_dirs, base_stats, cancel) {
         Ok(sub) => {
             let mut merged = root;
             merged.extend(sub);
@@ -779,28 +665,6 @@ pub fn index_folder(app: AppHandle, account_id: String, folder_path: String) {
                 return Ok(CrawlOutcome::Done(crawl_dropbox_link(&app, &account_id)?));
             }
             let conn = lock(&app.state::<RcloneState>().connection).clone().ok_or_else(|| "rclone not started".to_string())?;
-
-            // Plain Drive: ID-native. folder_path is an id chain; list that folder
-            // by id, then BFS its subdirs via the Drive API.
-            if is_plain_drive(&account_id) {
-                let access = crate::drive::drive_access_token(&conn, &account_id)?;
-                let dctx = Arc::new(DriveCtx { account_id: account_id.clone(), access: Mutex::new(access) });
-                let folder_id = folder_path.rsplit('/').next().unwrap_or(&folder_path).to_string();
-                let client = reqwest::blocking::Client::new();
-                let self_entry = Entry { name: String::new(), path: folder_path.clone(), size: 0, is_dir: true, mod_time: String::new(), mime_type: "application/vnd.google-apps.folder".into(), id: folder_id };
-                let direct = drive_list_children(&conn, &dctx, &client, &self_entry)?;
-                let subdirs: Vec<Entry> = direct.iter().filter(|e| e.is_dir).cloned().collect();
-                let base_stats = stats_of(&direct);
-                return match bfs_crawl(&app, &account_id, &conn, "", Some(dctx), subdirs, base_stats, &cancel) {
-                    Ok(sub) => {
-                        let mut fresh = direct;
-                        fresh.extend(sub);
-                        Ok(CrawlOutcome::Done(fresh))
-                    }
-                    Err(Cancelled) => Ok(CrawlOutcome::Cancelled),
-                };
-            }
-
             let fs = account_fs(&account_id)?;
             // List the folder itself to get its direct children, then BFS its subdirs.
             let direct = list_op(&conn, &fs, &folder_path, false)?;
@@ -810,7 +674,7 @@ pub fn index_folder(app: AppHandle, account_id: String, folder_path: String) {
             }).collect();
             let subdirs: Vec<Entry> = direct.iter().filter(|e| e.is_dir).cloned().collect();
             let base_stats = stats_of(&direct);
-            match bfs_crawl(&app, &account_id, &conn, &fs, None, subdirs, base_stats, &cancel) {
+            match bfs_crawl(&app, &account_id, &conn, &fs, subdirs, base_stats, &cancel) {
                 Ok(sub) => {
                     let mut fresh = direct;
                     fresh.extend(sub);
@@ -892,8 +756,12 @@ pub fn index_load(app: AppHandle, account_id: String) {
 
 /// Return the built index ({tree, agg}) once ready, else None.
 #[tauri::command]
-pub fn index_get(app: AppHandle, account_id: String) -> Option<AccountIndex> {
-    lock(&app.state::<IndexState>().indexes).get(&account_id).cloned()
+pub async fn index_get(app: AppHandle, account_id: String) -> Result<Option<AccountIndex>, String> {
+    // Off the main thread: cloning + serializing a large account's whole index
+    // on the main thread froze the window for ~a second when opening Files.
+    tauri::async_runtime::spawn_blocking(move || lock(&app.state::<IndexState>().indexes).get(&account_id).cloned())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Current crawl status/progress for an account.

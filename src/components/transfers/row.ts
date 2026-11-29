@@ -157,6 +157,11 @@ export function historyRow(h: HistoryEntry, labelOf: LabelOf): TransferRow {
   };
 }
 
+/** A finished upload from the persisted upload history. */
+export function uploadEntryRow(h: HistoryEntry, labelOf: LabelOf): TransferRow {
+  return { ...historyRow(h, labelOf), id: `uh${h.id ?? h.jobId}`, source: labelOf(h.accountId), upload: true };
+}
+
 /** A finished/failed/cancelled upload (uploads carry their own final JobStatus). */
 export function uploadHistoryRow(u: JobStatus, labelOf: LabelOf): TransferRow {
   const state: TransferState = u.success ? "completed" : u.cancelled ? "cancelled" : "failed";

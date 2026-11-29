@@ -81,7 +81,7 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
     return (
       <>
         <div
-          className={`flex items-center gap-1 rounded-[8px] pr-2 ${selected ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"} ${disabled ? "opacity-40" : ""}`}
+          className={`flex items-center gap-1 rounded-[var(--r-ctl)] pr-2 ${selected ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"} ${disabled ? "opacity-40" : ""}`}
           style={{ paddingLeft: depth * 16 + 4 }}
         >
           <button
@@ -120,7 +120,7 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/25 p-6" onClick={() => !busy && onClose()}>
-      <div className="animate-pop flex max-h-[75vh] w-full max-w-md flex-col rounded-[14px] border border-[var(--border-strong)] bg-[var(--card)] shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}>
+      <div className="animate-pop flex max-h-[75vh] w-full max-w-md flex-col rounded-[var(--r-win)] bg-[var(--panel)] shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-5 py-3.5">
           <FolderInput size={18} className="text-[var(--acc)]" />
           <h2 className="text-base font-semibold text-[var(--text)]">Move {items.length === 1 ? items[0].Name : `${items.length} items`}</h2>
@@ -129,7 +129,7 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
           <Row path="" name={account.label} depth={0} />
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] px-5 py-3">
-          <span className="min-w-0 truncate font-mono text-[11px] text-[var(--faint)]">→ {targetName}</span>
+          <span className="min-w-0 truncate text-[11px] text-[var(--faint)]">→ {targetName}</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
             <Button variant="download" onClick={confirm} disabled={busy}>

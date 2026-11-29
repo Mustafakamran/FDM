@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { invoke } from "@tauri-apps/api/core";
 
 export type UpdatePhase =
   | "idle"
@@ -66,8 +67,13 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
   install: async () => {
     if (!pending) return;
     set({ phase: "downloading", downloaded: 0, total: 0, error: "" });
+    let prepared = false;
     try {
-      await pending.downloadAndInstall((event) => {
+      // Download first, THEN stop FDM's helper processes, THEN install. On
+      // Windows the installer replaces rclone.exe / rqbit.exe and the updater
+      // ends this process right after launching it (skipping the normal quit
+      // cleanup) - so a still-running rclone used to stay alive and locked.
+      await pending.download((event) => {
         if (event.event === "Started") {
           set({ total: event.data.contentLength ?? 0 });
         } else if (event.event === "Progress") {
@@ -77,9 +83,14 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
         }
       });
       set({ phase: "ready" });
+      await invoke("prepare_for_update").catch(() => {});
+      prepared = true;
+      await pending.install();
       await relaunch();
     } catch (e) {
       set({ phase: "error", error: String(e) });
+      // Helpers were already stopped - restart so FDM isn't left without rclone.
+      if (prepared) await relaunch().catch(() => {});
     }
   },
 

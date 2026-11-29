@@ -94,6 +94,19 @@ async function pingFdm(portOverride) {
   return data; // { ok, version }
 }
 
+/** Live transfer summary from FDM (token-gated GET /fdm/status). */
+async function statusFdm(portOverride) {
+  const { port, token } = await getConfig();
+  if (!token) throw new Error("not paired");
+  const res = await fetch(`${baseUrl(portOverride || port)}/fdm/status`, {
+    method: "GET",
+    cache: "no-store",
+    headers: { "X-FDM-Token": token },
+  });
+  if (!res.ok) throw new Error(`status HTTP ${res.status}`);
+  return res.json(); // { ok, transfers: { speed, active[], queued, updatedAt } }
+}
+
 // ---- Reachability cache (used by download interception) ---------------------
 //
 // We can't afford to await a network round-trip inside onCreated for every
@@ -341,6 +354,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           lastPingAt = Date.now();
           sendResponse({ ok: false, error: String((err && err.message) || err) });
         });
+      return true; // async
+    }
+    case "fdm:status": {
+      statusFdm(msg.port)
+        .then((data) => sendResponse({ ok: true, ...data }))
+        .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
       return true; // async
     }
     default:

@@ -2,11 +2,11 @@
 //
 // Runs on every page. Two jobs:
 //   (a) Decorate DIRECT download links (anchors whose href ends in a known
-//       downloadable extension) with a small, tasteful "⬇ FDM" button that
+//       downloadable extension) with a small, tasteful "FDM" button that
 //       appears on hover and sends { url, kind:"file" } to the background.
 //   (b) On YouTube, inject a "Download with FDM" control INTO the player's
 //       right-controls cluster. On other media/social sites or any generic
-//       <video>, anchor a "⬇ FDM" button to the TOP-RIGHT CORNER of that
+//       <video>, anchor a "FDM" button to the TOP-RIGHT CORNER of that
 //       specific video element. Both send { url: location.href, kind:"media" }.
 //
 // All UI is rendered inside a single closed-ish ShadowRoot host appended to
@@ -89,102 +89,107 @@
   const shadow = host.attachShadow({ mode: "open" });
 
   const style = document.createElement("style");
-  // FDM dark theme tokens (hardcoded - the extension can't read app CSS vars).
-  // bg #000, surface #0e0e10, card #161618, hover #1f1f22, border #262629,
-  // border-strong #38383c, text #f4f4f6, accent #fff / accent-ink #000,
-  // ok #3fb950, fail #f85149.
+  // FDM design system v3 (hardcoded - the extension can't read app CSS vars):
+  // tone-on-tone surfaces with a 1px edge highlight, concentric radii, SVG
+  // icons. Follows the OS light/dark theme like the popup.
   style.textContent = `
     :host { all: initial; }
     * { box-sizing: border-box; }
+    .fdm-layer {
+      --panel: #1f1f1f; --well: #292929; --raised: #303030;
+      --edge: rgba(255,255,255,.1); --ink: #f3f3f3; --mut: #a1a1a1;
+      --acc: #f3f3f3; --onacc: #141414; --ok: #3ccf74; --err: #f0616a;
+      --shadow: 0 0 0 1px var(--edge), 0 1px 0 rgba(255,255,255,.05) inset, 0 12px 32px -12px rgba(0,0,0,.7);
+      --ease: cubic-bezier(.32,.72,0,1);
+      font: 600 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      .fdm-layer {
+        --panel: #ffffff; --well: #eaeaea; --raised: #ffffff;
+        --edge: rgba(0,0,0,.12); --ink: #1c1c1c; --mut: #6b6b6b;
+        --acc: #1c1c1c; --onacc: #ffffff; --ok: #16a34a; --err: #e5484d;
+        --shadow: 0 0 0 1px var(--edge), 0 12px 28px -12px rgba(0,0,0,.28);
+      }
+    }
+    .fdm-ico { width: 14px; height: 14px; flex: none; display: block; }
+    .fdm-spin { animation: fdm-spin .8s linear infinite; }
+    @keyframes fdm-spin { to { transform: rotate(360deg); } }
 
-    /* Shared hover button used for direct links AND large images.
-       Dark FDM card surface, subtle border, ~8px radius, light text. */
+    /* Shared hover button (direct-download links + large images). */
     .fdm-btn {
-      position: absolute;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font: 600 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #f4f4f6;
-      background: #161618;
-      border: 1px solid #38383c;
-      border-radius: 8px;
-      padding: 5px 8px;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0,0,0,.5);
-      white-space: nowrap;
-      user-select: none;
-      pointer-events: auto;
-      opacity: 0;
-      transform: translateY(-2px);
-      transition: opacity .12s ease, transform .12s ease, background .12s ease, border-color .12s ease;
+      position: absolute; display: inline-flex; align-items: center; gap: 6px;
+      height: 28px; padding: 0 10px 0 8px; font: inherit; color: var(--ink);
+      background: var(--panel); border: 0; border-radius: 10px; box-shadow: var(--shadow);
+      cursor: pointer; white-space: nowrap; user-select: none; pointer-events: auto;
+      opacity: 0; transform: translateY(-3px) scale(.96);
+      transition: opacity .16s ease, transform .3s var(--ease), background .15s ease, color .15s ease;
     }
-    .fdm-btn.fdm-show { opacity: 1; transform: translateY(0); }
-    .fdm-btn:hover { background: #1f1f22; border-color: #38383c; }
-    .fdm-btn:active { transform: translateY(1px); }
-    .fdm-btn.fdm-ok   { color: #3fb950; border-color: #3fb950; background: #161618; }
-    .fdm-btn.fdm-fail { color: #f85149; border-color: #f85149; background: #161618; }
+    .fdm-btn.fdm-show { opacity: 1; transform: none; }
+    .fdm-btn:hover { background: var(--raised); }
+    .fdm-btn:active { transform: scale(.97); }
+    .fdm-btn.fdm-ok { color: var(--ok); }
+    .fdm-btn.fdm-fail { color: var(--err); }
 
-    /* A compact button anchored to the TOP-RIGHT CORNER of a specific <video>.
-       Higher-contrast: light accent fill with dark ink, FDM style. */
+    /* Compact accent button on a video's top-right corner. */
     .fdm-vbtn {
-      position: absolute;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #000000;
-      background: #ffffff;
-      border: 1px solid #38383c;
-      border-radius: 8px;
-      padding: 7px 11px;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0,0,0,.5);
-      pointer-events: auto;
-      user-select: none;
-      white-space: nowrap;
-      transition: background .15s ease, transform .12s ease, opacity .15s ease, color .15s ease;
+      position: absolute; display: inline-flex; align-items: center; gap: 6px;
+      height: 32px; padding: 0 12px 0 10px; font: inherit; font-size: 12.5px;
+      color: var(--onacc); background: var(--acc); border: 0; border-radius: 10px;
+      box-shadow: 0 8px 22px -8px rgba(0,0,0,.6);
+      cursor: pointer; pointer-events: auto; user-select: none; white-space: nowrap;
+      transition: transform .3s var(--ease), opacity .15s ease, background .15s ease;
     }
-    .fdm-vbtn:hover { transform: translateY(-1px); opacity: .88; }
-    .fdm-vbtn:active { transform: translateY(0); }
-    .fdm-vbtn.fdm-ok   { background: #3fb950; color: #000000; opacity: 1; }
-    .fdm-vbtn.fdm-fail { background: #f85149; color: #000000; opacity: 1; }
-    .fdm-ico { font-size: 13px; line-height: 1; }
+    .fdm-vbtn:hover { transform: translateY(-1px); }
+    .fdm-vbtn:active { transform: scale(.97); }
+    .fdm-vbtn.fdm-ok { background: var(--ok); color: #0b0b0b; }
+    .fdm-vbtn.fdm-fail { background: var(--err); color: #0b0b0b; }
 
-    /* Transient toast, bottom-right, FDM card surface. */
+    /* Toast: badge + title + detail, bottom-right. */
     .fdm-toast {
-      position: fixed;
-      right: 16px;
-      bottom: 16px;
-      max-width: 280px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font: 600 12px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #f4f4f6;
-      background: #161618;
-      border: 1px solid #262629;
-      border-radius: 8px;
-      padding: 10px 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,.6);
-      pointer-events: none;
-      opacity: 0;
-      transform: translateY(6px);
-      transition: opacity .15s ease, transform .15s ease;
+      position: fixed; right: 18px; bottom: 18px; max-width: 320px;
+      display: flex; align-items: center; gap: 10px;
+      color: var(--ink); background: var(--panel); border-radius: 12px; box-shadow: var(--shadow);
+      padding: 9px 14px 9px 9px; pointer-events: none;
+      opacity: 0; transform: translateY(10px) scale(.97);
+      transition: opacity .18s ease, transform .36s var(--ease);
     }
-    .fdm-toast.fdm-show { opacity: 1; transform: translateY(0); }
-    .fdm-toast .fdm-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: #a0a0a6; flex: none;
+    .fdm-toast.fdm-show { opacity: 1; transform: none; }
+    .fdm-badge {
+      width: 26px; height: 26px; flex: none; border-radius: 50%;
+      display: grid; place-items: center; background: var(--well); color: var(--mut);
     }
-    .fdm-toast.fdm-ok   .fdm-dot { background: #3fb950; }
-    .fdm-toast.fdm-fail .fdm-dot { background: #f85149; }
+    .fdm-toast.fdm-ok .fdm-badge { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+    .fdm-toast.fdm-fail .fdm-badge { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+    .fdm-ttext { min-width: 0; }
+    .fdm-tmsg { font-size: 12.5px; line-height: 1.25; }
+    .fdm-tsub { margin-top: 2px; font-weight: 500; font-size: 11.5px; line-height: 1.25; color: var(--mut);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fdm-tsub:empty { display: none; }
   `;
   shadow.appendChild(style);
 
   const layer = document.createElement("div");
   layer.className = "fdm-layer";
   shadow.appendChild(layer);
+
+  /** Last path segment of a URL, decoded - for the toast's detail line. */
+  function nameFromUrl(u) {
+    try {
+      const seg = new URL(u).pathname.split("/").filter(Boolean).pop() || new URL(u).hostname;
+      return decodeURIComponent(seg).slice(0, 80);
+    } catch {
+      return "";
+    }
+  }
+
+  // Inline SVG icons (no emoji/text glyphs).
+  const ICON = {
+    down: '<svg class="fdm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+    wait: '<svg class="fdm-ico fdm-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>',
+    ok: '<svg class="fdm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    fail: '<svg class="fdm-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
+  };
+  const btnHTML = (icon, label) => `${ICON[icon]}<span class="fdm-vlabel">${label}</span>`;
 
   function mountHost() {
     if (!host.isConnected) {
@@ -198,17 +203,21 @@
 
   const toast = document.createElement("div");
   toast.className = "fdm-toast";
-  toast.innerHTML = `<span class="fdm-dot"></span><span class="fdm-tmsg"></span>`;
+  toast.innerHTML = `<span class="fdm-badge"></span><span class="fdm-ttext"><div class="fdm-tmsg"></div><div class="fdm-tsub"></div></span>`;
   layer.appendChild(toast);
   const toastMsg = toast.querySelector(".fdm-tmsg");
+  const toastSub = toast.querySelector(".fdm-tsub");
+  const toastBadge = toast.querySelector(".fdm-badge");
   let toastTimer = null;
 
-  function showToast(text, state) {
+  function showToast(text, state, detail) {
     mountHost();
     toast.classList.remove("fdm-ok", "fdm-fail");
     if (state === "ok") toast.classList.add("fdm-ok");
     else if (state === "fail") toast.classList.add("fdm-fail");
+    toastBadge.innerHTML = ICON[state === "ok" ? "ok" : state === "fail" ? "fail" : "down"];
     toastMsg.textContent = text;
+    toastSub.textContent = detail || "";
     toast.classList.add("fdm-show");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
@@ -217,7 +226,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // (a) Hover "⬇ FDM" buttons - for direct-download links AND large images
+  // (a) Hover "FDM" buttons - for direct-download links AND large images
   //
   // ONE shared button element follows the hovered target. This is far lighter
   // than injecting a button per-element on large pages (Google Images, Drive
@@ -229,7 +238,7 @@
   const linkBtn = document.createElement("button");
   linkBtn.className = "fdm-btn";
   linkBtn.type = "button";
-  linkBtn.innerHTML = `<span class="fdm-ico">⬇</span><span>FDM</span>`;
+  linkBtn.innerHTML = btnHTML("down", "FDM");
   layer.appendChild(linkBtn);
 
   // The element the shared button is currently attached to, plus the resolved
@@ -307,7 +316,7 @@
     currentTarget = target;
     mountHost();
     linkBtn.classList.remove("fdm-ok", "fdm-fail");
-    linkBtn.innerHTML = `<span class="fdm-ico">⬇</span><span>FDM</span>`;
+    linkBtn.innerHTML = btnHTML("down", "FDM");
     if (positionButton(target.el)) {
       linkBtn.classList.add("fdm-show");
     }
@@ -375,16 +384,16 @@
     e.stopPropagation();
     if (!currentTarget) return;
     const { url, kind } = currentTarget;
-    linkBtn.innerHTML = `<span class="fdm-ico">…</span><span>FDM</span>`;
+    linkBtn.innerHTML = btnHTML("wait", "Sending");
     send(url, kind || "file", (res) => {
       if (res && res.ok) {
         linkBtn.classList.add("fdm-ok");
-        linkBtn.innerHTML = `<span class="fdm-ico">✓</span><span>Sent</span>`;
-        showToast("Sent to FDM", "ok");
+        linkBtn.innerHTML = btnHTML("ok", "Sent");
+        showToast("Sent to FDM", "ok", nameFromUrl(url));
       } else {
         linkBtn.classList.add("fdm-fail");
-        linkBtn.innerHTML = `<span class="fdm-ico">✕</span><span>Failed</span>`;
-        showToast("Couldn't reach FDM", "fail");
+        linkBtn.innerHTML = btnHTML("fail", "Failed");
+        showToast("Couldn’t reach FDM", "fail", "Open the FDM app and try again");
       }
       setTimeout(() => {
         linkBtn.classList.remove("fdm-ok", "fdm-fail");
@@ -432,16 +441,16 @@
   // Click handler shared by both placements: send the page URL as media.
   function sendMediaFrom(btn, setLabel) {
     const url = location.href;
-    if (setLabel) setLabel("Sending…");
+    if (setLabel) setLabel("wait");
     send(url, "media", (res) => {
       if (res && res.ok) {
         btn.classList.add("fdm-ok");
-        if (setLabel) setLabel("Sent ✓");
-        showToast("Sent to FDM", "ok");
+        if (setLabel) setLabel("ok");
+        showToast("Sent to FDM", "ok", (document.title || location.hostname).slice(0, 80));
       } else {
         btn.classList.add("fdm-fail");
-        if (setLabel) setLabel("Failed");
-        showToast("Couldn't reach FDM", "fail");
+        if (setLabel) setLabel("fail");
+        showToast("Couldn’t reach FDM", "fail", "Open the FDM app and try again");
       }
       setTimeout(() => {
         btn.classList.remove("fdm-ok", "fdm-fail");
@@ -511,13 +520,14 @@
     const btn = document.createElement("button");
     btn.className = "fdm-vbtn";
     btn.type = "button";
-    btn.innerHTML = `<span class="fdm-ico">⬇</span><span class="fdm-vlabel">FDM</span>`;
-    const label = btn.querySelector(".fdm-vlabel");
+    btn.innerHTML = btnHTML("down", "FDM");
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      sendMediaFrom(btn, (t) => {
-        label.textContent = t == null ? "FDM" : t;
+      // State -> icon + label ("wait" | "ok" | "fail" | null = idle).
+      const LABEL = { wait: "Sending", ok: "Sent", fail: "Failed" };
+      sendMediaFrom(btn, (st) => {
+        btn.innerHTML = st == null ? btnHTML("down", "FDM") : btnHTML(st, LABEL[st]);
       });
     });
     layer.appendChild(btn);

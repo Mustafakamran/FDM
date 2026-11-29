@@ -1,29 +1,44 @@
+import { useId } from "react";
+
 /**
- * FDM brand mark - a downward arrow settling into an open tray. Renders in the
- * app's accent color: accent-tinted squircle with accent-colored arrows, so the
- * mark matches the selected accent for EVERY preset (including the monochrome
- * default, where a solid-accent background would leave white arrows invisible).
- * Drawn as an SVG so it's crisp at every size.
+ * FDM "Sliced cube" glyph: an isometric box with a download arrow cut straight
+ * down through its centre edge. Faces are one colour at three strengths (top
+ * brightest), and the arrow is a mask cut-out so whatever is behind shows
+ * through - works on any surface, any accent.
  */
-export function LogoMark({ size = 32, radius }: { size?: number; radius?: number }) {
-  const r = radius ?? Math.round(size * 0.3);
-  const g = size * 0.58;
+export function CubeGlyph({ size = 24, color = "currentColor" }: { size?: number; color?: string }) {
+  const id = useId().replace(/:/g, "");
   return (
-    <span
-      className="flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size, borderRadius: r, background: "var(--accent-weak)", boxShadow: "0 2px 8px var(--accent-glow)" }}
-    >
-      <svg width={g} height={g} viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        {/* shaft + chevron - the download arrow */}
-        <path d="M9 2.6 V10.4 M5.4 7.2 L9 10.9 L12.6 7.2" stroke="var(--accent)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-        {/* open tray */}
-        <path d="M4 12.8 V14.6 H14 V12.8" stroke="var(--accent)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    <svg width={size} height={size} viewBox="10 8 80 84" aria-hidden="true">
+      <defs>
+        <mask id={`fdm-cut-${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+          <rect width="100" height="100" fill="#fff" />
+          <path d="M50 20V76M39 65 50 76 61 65" fill="none" stroke="#000" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+        </mask>
+      </defs>
+      <g fill={color} mask={`url(#fdm-cut-${id})`}>
+        <path d="M50 12 83 31 50 50 17 31Z" />
+        <path d="M17 31 50 50 50 88 17 69Z" opacity="0.66" />
+        <path d="M50 50 83 31 83 69 50 88Z" opacity="0.4" />
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * FDM brand mark (in-app): the sliced cube in the current accent colour, so it
+ * follows the accent preset (the monochrome preset makes it ink-coloured,
+ * matching the black-and-white app icon).
+ */
+export function LogoMark({ size = 32 }: { size?: number; radius?: number }) {
+  return (
+    <span className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <CubeGlyph size={size} color="var(--acc)" />
     </span>
   );
 }
 
-/** Mark + "FDM" wordmark - one ink color (all black in light, all white in dark). */
+/** Mark + "FDM" wordmark. */
 export function Logo({ size = 32, wordSize = 16 }: { size?: number; wordSize?: number }) {
   return (
     <span className="flex items-center gap-[11px]">

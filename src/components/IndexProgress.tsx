@@ -66,7 +66,7 @@ export function IndexProgress({ accountId, entry }: { accountId: string; entry: 
         onClick={() => void cancel(accountId)}
         title="Cancel indexing"
         aria-label="Cancel indexing"
-        className="shrink-0 rounded-[7px] border border-[var(--border)] p-1 text-[var(--text-3)] hover:text-[var(--text)]"
+        className="shrink-0 rounded-[var(--r-sm)] shadow-[inset_0_0_0_1px_var(--edge-strong)] p-1 text-[var(--mut)] hover:text-[var(--text)]"
       >
         <X size={14} />
       </button>

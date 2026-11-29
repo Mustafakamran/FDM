@@ -1,5 +1,24 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Plus, Home, FolderOpen, ArrowDownUp, AlertCircle, Trash2, Loader2, Link as LinkIcon, FolderPlus, HardDrive, MoreHorizontal, Pencil, FolderSearch, ArrowUp, ArrowDown } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  Plus,
+  Home,
+  FolderOpen,
+  ArrowDownUp,
+  AlertCircle,
+  Trash2,
+  Loader2,
+  Link as LinkIcon,
+  FolderPlus,
+  HardDrive,
+  MoreHorizontal,
+  Pencil,
+  FolderSearch,
+  ArrowUp,
+  ArrowDown,
+  PanelLeft,
+  Cloud,
+  ChevronDown,
+} from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -7,14 +26,33 @@ import { useStorage, type Storage } from "../store/storage";
 import { useAccountMeta, accountLabel, type Meta } from "../store/account-meta";
 import { useIndex, type IndexEntry } from "../store/index-store";
 import { useAccountOrder, orderAccounts } from "../store/account-order";
+import { MorphPopover } from "./ui/MorphPopover";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { ProviderIcon, providerName } from "./icons";
 import { Skeleton } from "./ui";
 import { AddAccountDialog } from "./AddAccountDialog";
-import { formatBytes, formatSpeed } from "../lib/format";
+import { formatBytes } from "../lib/format";
 import { useNewFolders } from "../lib/use-new-folders";
-import { laneOf, isSharedLink } from "../lib/lane";
+import { isSharedLink } from "../lib/lane";
 import type { Account, Provider } from "../lib/tauri/commands";
+
+const ICON = { size: 18 } as const;
+
+function readFlag(key: string, on: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v == null ? fallback : v === on;
+  } catch {
+    return fallback;
+  }
+}
+function writeFlag(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode */
+  }
+}
 
 export function Sidebar() {
   const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, setView } = useApp(
@@ -31,18 +69,11 @@ export function Sidebar() {
       setView: s.setView,
     })),
   );
-  const onTransfers = view.kind === "transfers";
-  const onFiles = view.kind === "browse";
-  const onHome = view.kind === "home";
-  const onLinks = view.kind === "links";
   const linkCount = accounts.filter((a) => a.id.startsWith("drivelink_") || a.id.startsWith("dropboxlink_")).length;
-  const onNewFolders = view.kind === "new-folders";
-  const onShared = view.kind === "shared";
   const newFolderCount = useNewFolders().count;
   const jobs = useTransfers((s) => s.jobs);
   const queue = useTransfers((s) => s.queue);
   const uploads = useTransfers((s) => s.uploads);
-  const activeUploads = uploads.filter((u) => !u.finished && !u.cancelled).length;
   const storage = useStorage((s) => s.byAccount);
   const fetchStorage = useStorage((s) => s.fetch);
   const meta = useAccountMeta((s) => s.byId);
@@ -51,7 +82,73 @@ export function Sidebar() {
   const fetchEmail = useAccountMeta((s) => s.fetchEmail);
   const [addProvider, setAddProvider] = useState<Provider | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const connectRef = useRef<HTMLButtonElement>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+
+  // Collapse to a 60px icon rail (remembered). Toggled by the Home-row button,
+  // the rail button, Cmd/Ctrl+\, or a double-click on empty sidebar space.
+  const [collapsed, setCollapsed] = useState(() => readFlag("fdm.sidebar", "collapsed", false));
+  // The Accounts group is a fold (like TimerOS's Projects). It folds shut while
+  // the sidebar is still wide BEFORE the rail narrows (and reopens after it
+  // widens), so nothing inside the list ever snaps to rail layout mid-motion.
+  const [acctOpen, setAcctOpen] = useState(() => readFlag("fdm.accounts", "open", true));
+  const [foldShown, setFoldShown] = useState(() => !readFlag("fdm.sidebar", "collapsed", false));
+  const busy = useRef(false);
+
+  const setSide = useCallback((c: boolean) => {
+    writeFlag("fdm.sidebar", c ? "collapsed" : "open");
+    setCollapsed(c);
+  }, []);
+  const toggleCollapsed = useCallback(() => {
+    if (busy.current) return;
+    busy.current = true;
+    const release = (ms: number) => setTimeout(() => (busy.current = false), ms);
+    if (!collapsed) {
+      setFoldShown(false);
+      if (acctOpen) {
+        setTimeout(() => setSide(true), 170);
+        release(560);
+      } else {
+        setSide(true);
+        release(380);
+      }
+    } else {
+      setSide(false);
+      setTimeout(() => setFoldShown(true), 200);
+      release(560);
+    }
+  }, [collapsed, acctOpen, setSide]);
+  const toggleAccounts = () => {
+    if (collapsed) {
+      // From the rail: expand first, then the group opens with it.
+      if (!acctOpen) {
+        setAcctOpen(true);
+        writeFlag("fdm.accounts", "open");
+      }
+      toggleCollapsed();
+      return;
+    }
+    setAcctOpen((o) => {
+      writeFlag("fdm.accounts", o ? "closed" : "open");
+      return !o;
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        toggleCollapsed();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleCollapsed]);
+  const onSidebarDblClick = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest("button, input, a, [role='menu'], .acct-row")) return;
+    window.getSelection()?.removeAllRanges();
+    toggleCollapsed();
+  };
 
   useEffect(() => {
     for (const a of accounts) {
@@ -63,30 +160,19 @@ export function Sidebar() {
 
   const activeAccount = view.kind === "browse" ? view.accountId : null;
 
-  // Recomputed every 1s tick while a download runs (jobs/queue change) - memoize
-  // so it doesn't do fresh filter/reduce passes on every keystroke elsewhere in
-  // the tree that happens to also touch this component's props.
-  const { counts, totalSpeed } = useMemo(() => {
-    const active = jobs.filter((j) => !j.finished && !j.cancelled);
-    return {
-      counts: {
-        downloading: active.length + queue.filter((q) => !q.paused).length,
-        web:
-          active.filter((j) => laneOf(j.accountId) === "secondary").length +
-          queue.filter((q) => laneOf(q.accountId) === "secondary" && !q.paused).length,
-      },
-      totalSpeed: active.reduce((s, j) => s + Math.max(0, j.speed), 0),
-    };
-  }, [jobs, queue]);
+  // Recomputed every 1s tick while a download runs (jobs/queue change).
+  const transferCount = useMemo(() => {
+    const active = jobs.filter((j) => !j.finished && !j.cancelled).length;
+    return active + queue.filter((q) => !q.paused).length + uploads.filter((u) => !u.finished && !u.cancelled).length;
+  }, [jobs, queue, uploads]);
 
   const goFiles = () => {
     if (activeAccount) return;
     if (accounts[0]) selectAccount(accounts[0].id);
   };
 
-  // Stable callbacks so AccountTile's memoization actually holds across the
-  // 1s re-renders this component gets while a download is active (jobs/queue
-  // above change every tick, but individual tiles' own data doesn't).
+  // Stable callbacks so AccountRow's memoization holds across the 1s re-renders
+  // this component gets while a download is active.
   const toggleConfirmRemove = useCallback((id: string) => setConfirmRemove((c) => (c === id ? null : id)), []);
   const handleRemove = useCallback(
     (id: string) => {
@@ -96,115 +182,116 @@ export function Sidebar() {
     [removeAccount],
   );
 
-  // User-arranged account order (drag-free: move up/down from the tile menu).
-  // Shared/linked drives - Shared Drives (teamdrive_*) and opened Drive folder
-  // shortcuts / shared folders (drivelink_*) - are reached from the Shared Drives
-  // screen or the shortcut in a normal listing, so they must NOT clutter the
-  // account list. They stay in `accounts` so their browse view still resolves.
+  // User-arranged account order. Shared/linked drives (teamdrive_*/drivelink_*)
+  // are reached from Shared Drives / Shared Links, so they don't clutter the list.
   const accountOrder = useAccountOrder((s) => s.order);
-  const orderedAccounts = useMemo(
-    () => orderAccounts(accounts, accountOrder).filter((a) => !isSharedLink(a.id)),
-    [accounts, accountOrder],
-  );
+  const orderedAccounts = useMemo(() => orderAccounts(accounts, accountOrder).filter((a) => !isSharedLink(a.id)), [accounts, accountOrder]);
   const onMoveAccount = useCallback(
     (id: string, dir: -1 | 1) => useAccountOrder.getState().move(id, dir, orderedAccounts.map((a) => a.id)),
     [orderedAccounts],
   );
 
+  const fold = acctOpen && foldShown;
+
   return (
-    <aside className="flex w-[236px] shrink-0 flex-col overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card)]">
-      {/* Primary nav (the brand lives in the top bar now). */}
-      <div className="flex flex-col gap-0.5 px-3 pt-4">
-        <NavItem icon={<Home size={16} />} label="Home" active={onHome} onClick={() => setView({ kind: "home" })} />
-        <NavItem icon={<FolderOpen size={16} />} label="Files" active={onFiles} onClick={goFiles} />
-        <NavItem icon={<FolderPlus size={16} />} label="Recent Folders" active={onNewFolders} onClick={showNewFolders} badge={newFolderCount || undefined} />
-        <NavItem icon={<HardDrive size={16} />} label="Shared Drives" active={onShared} onClick={showShared} />
-        <NavItem icon={<LinkIcon size={16} />} label="Shared Links" active={onLinks} onClick={showLinks} badge={linkCount || undefined} />
-        <NavItem icon={<ArrowDownUp size={16} />} label="Transfers" active={onTransfers} onClick={() => showTransfers()} badge={(counts.downloading + activeUploads) || undefined} />
-      </div>
-
-      {/* Accounts */}
-      <div className="mb-2 mt-3.5 flex items-center justify-between px-[18px]">
-        <span className="font-mono text-[10.5px] font-semibold tracking-[0.08em] text-[var(--faint)]">ACCOUNTS</span>
-        <span className="font-mono text-[10.5px] font-semibold text-[var(--faint)]">{orderedAccounts.length}</span>
-      </div>
-
-      <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3">
-        <div className="flex flex-col gap-[3px] pb-2">
-          {!accountsLoaded && accounts.length === 0
-            ? Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-2.5 rounded-[11px] px-[11px] py-2">
-                  <Skeleton className="h-[30px] w-[30px] rounded-[9px]" />
-                  <div className="min-w-0 flex-1">
-                    <Skeleton className="mb-1.5 h-3 w-28" />
-                    <Skeleton className="h-2.5 w-20" />
-                  </div>
-                </div>
-              ))
-            : accountsLoaded && accounts.length === 0
-              ? (
-                <div className="px-2 py-6 text-center text-xs text-[var(--faint)]">
-                  No accounts yet. Connect Google Drive or Dropbox below.
-                </div>
-              )
-              : null}
-
-          {orderedAccounts.map((a) => (
-            <AccountTile
-              key={a.id}
-              account={a}
-              isActive={activeAccount === a.id}
-              storage={storage[a.id]}
-              meta={meta[a.id]}
-              indexEntry={indexEntries[a.id]}
-              emailError={emailErrors[a.id]}
-              confirming={confirmRemove === a.id}
-              onSelect={selectAccount}
-              onRemove={handleRemove}
-              onRetryEmail={fetchEmail}
-              onToggleConfirm={toggleConfirmRemove}
-              onMove={onMoveAccount}
-            />
-          ))}
+    <aside data-collapsed={collapsed || undefined} onDoubleClick={onSidebarDblClick} className="side ui-panel flex shrink-0 flex-col">
+      <nav className="flex flex-col gap-[2px]">
+        {/* Home carries the collapse toggle at its right edge (TimerOS). */}
+        <div className={`s-row-wrap relative ${view.kind === "home" ? "on" : ""}`}>
+          <NavRow icon={<Home {...ICON} />} label="Home" active={view.kind === "home"} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
+          <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
+            <PanelLeft size={17} />
+          </button>
         </div>
-      </div>
+        <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />
+        <NavRow icon={<FolderPlus {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
+        <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />
+        <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />
+        <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />
 
-      {/* Connect account - OUTSIDE the scrolling list so its upward-opening menu
-          isn't clipped by the list's overflow (that was hiding the Drive item). */}
-      <div className="relative shrink-0 px-3 pb-2">
-        <button
-          onClick={() => setMenuOpen((o) => !o)}
-          className="flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-dashed border-[var(--line2)] py-2.5 text-xs font-semibold text-[var(--mut)] hover:border-[var(--acc)] hover:text-[var(--ink)]"
-        >
-          <Plus size={14} /> Connect account
+        {/* Accounts: a fold-out group (TimerOS "Projects"). */}
+        <button onClick={toggleAccounts} data-tip={collapsed ? "Accounts" : undefined} aria-expanded={fold} className="s-row">
+          <Cloud {...ICON} />
+          <span className="s-label s-fade">Accounts</span>
+          <span className="chip s-fade">{orderedAccounts.length}</span>
+          <span className="s-fade -mr-0.5 flex shrink-0 text-[var(--mut)]">
+            <ChevronDown size={15} className={`transition-transform duration-300 ease-[var(--ease-out)] ${fold ? "" : "-rotate-90"}`} />
+          </span>
         </button>
-        {menuOpen && (
-          <>
-            <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-            <div className="animate-pop absolute bottom-[46px] left-3 right-3 z-40 overflow-hidden rounded-[10px] border border-[var(--line2)] bg-[var(--card)] py-1 shadow-[var(--shadow-lg)]">
-              {(["drive", "dropbox"] as Provider[]).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => { setAddProvider(p); setMenuOpen(false); }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
-                >
-                  <ProviderIcon provider={p} size={15} /> {providerName(p)}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+      </nav>
+
+      <div className={`s-fold min-h-0 ${fold ? "open" : ""}`}>
+        <div className="sidebar-scroll scroll-fade">
+          <div className="flex flex-col gap-[2px] pb-1 pt-[2px]">
+            {!accountsLoaded && accounts.length === 0
+              ? Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="flex h-[46px] items-center gap-2.5 pl-[11px]">
+                    <Skeleton className="h-[26px] w-[26px] rounded-[var(--r-sm)]" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                ))
+              : accountsLoaded && accounts.length === 0
+                ? <div className="px-4 py-4 text-[12.5px] text-[var(--mut)]">No accounts yet. Connect Google Drive or Dropbox below.</div>
+                : null}
+
+            {orderedAccounts.map((a) => (
+              <AccountRow
+                key={a.id}
+                account={a}
+                isActive={activeAccount === a.id}
+                storage={storage[a.id]}
+                meta={meta[a.id]}
+                indexEntry={indexEntries[a.id]}
+                emailError={emailErrors[a.id]}
+                confirming={confirmRemove === a.id}
+                onSelect={selectAccount}
+                onRemove={handleRemove}
+                onRetryEmail={fetchEmail}
+                onToggleConfirm={toggleConfirmRemove}
+                onMove={onMoveAccount}
+              />
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Footer: speed + theme toggle */}
-      <div className="shrink-0 border-t border-[var(--line)] p-3">
-        <div className="mb-2.5 flex items-center gap-2.5 px-1">
-          <span className={`h-1.5 w-1.5 rounded-full ${totalSpeed > 0 ? "bg-[var(--dl)]" : "bg-[var(--line2)]"}`} />
-          <div className="min-w-0 flex-1">
-            <div className="tnum text-[12.5px] text-[var(--ink)]">{totalSpeed > 0 ? <span className="text-[var(--dl)]">{formatSpeed(totalSpeed)}</span> : "Idle"}</div>
-          </div>
-          <span className="font-mono text-[10px] text-[var(--faint)]">UNLIMITED</span>
-        </div>
+      <div className="min-h-0 flex-1" />
+
+      {/* Rail toggle grows in above the bottom row when collapsed. */}
+      <button onClick={toggleCollapsed} data-tip="Expand sidebar  ⌘\" aria-label="Expand sidebar" className="s-row s-rail">
+        <PanelLeft size={18} />
+      </button>
+
+      {/* Connect account - the bottom row (TimerOS's profile slot). Outside the
+          scrolling list so its upward menu is never clipped. */}
+      <div className="relative">
+        <button
+          ref={connectRef}
+          onClick={() => setMenuOpen((o) => !o)}
+          data-tip={collapsed ? "Connect account" : undefined}
+          className="s-row h-[44px] !gap-[10px] !pl-[11px] text-[var(--mut)]"
+        >
+          <span className="s-ico flex h-[26px] w-[26px] items-center justify-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--ink)]">
+            <Plus size={15} />
+          </span>
+          <span className="s-label s-fade text-[13.5px]">Connect account</span>
+        </button>
+        {/* Morphs up out of the button (portalled, so the sidebar's overflow
+            clip can never cut it off - in either sidebar state). */}
+        <MorphPopover anchorRef={connectRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={220} align="left" placement="top" className="p-1">
+          {(["drive", "dropbox"] as Provider[]).map((p) => (
+            <button
+              key={p}
+              onClick={() => {
+                setAddProvider(p);
+                setMenuOpen(false);
+              }}
+              className="menu-item"
+            >
+              <ProviderIcon provider={p} size={14} /> {providerName(p)}
+            </button>
+          ))}
+        </MorphPopover>
       </div>
 
       {addProvider && <AddAccountDialog provider={addProvider} onClose={() => setAddProvider(null)} />}
@@ -212,28 +299,50 @@ export function Sidebar() {
   );
 }
 
-function NavItem({ icon, label, active, onClick, badge }: { icon: ReactNode; label: string; active?: boolean; onClick: () => void; badge?: number }) {
+function NavRow({ icon, label, active, collapsed, onClick, count }: { icon: ReactNode; label: string; active?: boolean; collapsed?: boolean; onClick: () => void; count?: number }) {
   return (
-    <button
-      onClick={onClick}
-      className={`flex h-10 items-center gap-3 rounded-[11px] px-[13px] text-[13.5px] transition active:translate-y-px ${
-        active ? "bg-[var(--accw)] font-semibold text-[var(--acc)]" : "font-medium text-[var(--mut)] hover:bg-[var(--soft)]"
-      }`}
-    >
-      <span className="flex w-[18px] shrink-0 justify-center">{icon}</span>
-      <span className="flex-1 text-left">{label}</span>
-      {badge != null && <span className="tnum rounded-full bg-[var(--accent)] px-[7px] py-px text-[11px] font-semibold text-[var(--accent-ink)]">{badge}</span>}
+    <button onClick={onClick} data-tip={collapsed ? label : undefined} aria-label={label} aria-current={active ? "page" : undefined} className={`s-row ${active ? "on" : ""}`}>
+      {icon}
+      <span className="s-label s-fade">{label}</span>
+      {count != null && count > 0 && (
+        <>
+          <span className={`chip s-fade ${active ? "!bg-[color-mix(in_srgb,var(--onacc)_14%,transparent)] !text-[var(--onacc)]" : ""}`}>{count}</span>
+          <span className="s-dot" />
+        </>
+      )}
     </button>
   );
 }
 
 /**
- * One account row. Memoized: Sidebar re-renders every 1s while a download is
- * active (jobs/queue drive the nav badges + footer speed), but a tile's own
- * data - storage/meta/index progress - usually hasn't changed on that tick,
- * so without this every tile would re-render anyway.
+ * One account row (TimerOS project row): provider chip, name, storage %, and a
+ * hairline usage bar. Memoized - Sidebar re-renders every 1s during a download
+ * but a row's own data usually hasn't changed on that tick.
  */
-const AccountTile = memo(function AccountTile({
+/** Small storage-usage ring for an account row; amber once nearly full. */
+function UsageRing({ pct }: { pct: number }) {
+  const R = 7;
+  const C = 2 * Math.PI * R;
+  const full = pct >= 90;
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" className="-rotate-90" data-tip={`${pct}% used`}>
+      <circle cx="9" cy="9" r={R} fill="none" stroke="var(--edge-strong)" strokeWidth="2.2" />
+      <circle
+        cx="9"
+        cy="9"
+        r={R}
+        fill="none"
+        stroke={full ? "var(--warn)" : "var(--acc)"}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeDasharray={`${Math.max(pct, 2) * C / 100} ${C}`}
+        style={{ transition: "stroke-dasharray 0.7s var(--ease-out)" }}
+      />
+    </svg>
+  );
+}
+
+const AccountRow = memo(function AccountRow({
   account: a,
   isActive,
   storage: st,
@@ -262,26 +371,39 @@ const AccountTile = memo(function AccountTile({
 }) {
   const indexing = ie && (ie.status === "crawling" || ie.status === "loading");
   const pct = st && st.total > 0 ? Math.min(100, Math.round((st.used / st.total) * 100)) : null;
+  const idxPct = indexing && ie!.progress.total > 0 ? Math.round((ie!.progress.done / ie!.progress.total) * 100) : null;
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameVal, setRenameVal] = useState("");
+  const name = accountLabel(m?.label, a);
   const commitRename = () => {
     const v = renameVal.trim();
     if (v) useAccountMeta.getState().setLabel(a.id, v);
     setRenaming(false);
   };
+  const tip = st && st.total > 0 ? `${m?.email ? m.email + " · " : ""}${formatBytes(st.used)} of ${formatBytes(st.total)}` : (m?.email ?? providerName(a.provider));
 
   return (
-    <div
-      className={`group cursor-pointer rounded-[11px] px-[11px] py-2 transition-colors ${isActive ? "bg-[var(--soft)]" : "hover:bg-[var(--soft)]"}`}
-      onClick={() => onSelect(a.id)}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenuPos({ x: e.clientX, y: e.clientY }); }}
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--soft)]">
-          <ProviderIcon provider={a.provider} size={17} />
+    <div className="acct-row">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(a.id)}
+        onKeyDown={(e) => e.key === "Enter" && onSelect(a.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMenuPos({ x: e.clientX, y: e.clientY });
+        }}
+        data-tip={tip}
+        className={`group relative flex h-[44px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 transition-colors duration-150 ${
+          isActive ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"
+        }`}
+      >
+        <span className="flex w-[18px] shrink-0 justify-center">
+          <ProviderIcon provider={a.provider} size={16} />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 leading-tight">
           {renaming ? (
             <input
               autoFocus
@@ -289,32 +411,46 @@ const AccountTile = memo(function AccountTile({
               onChange={(e) => setRenameVal(e.target.value)}
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if (e.key === "Enter") commitRename();
                 else if (e.key === "Escape") setRenaming(false);
               }}
               onBlur={commitRename}
-              className="w-full rounded-[6px] border border-[var(--accent)] bg-[var(--card)] px-1.5 py-0.5 text-[12.5px] font-semibold text-[var(--ink)] focus-accent"
+              className="field h-[24px] w-full px-1.5 text-[13px]"
             />
           ) : (
-            <div className="truncate text-[12.5px] font-semibold text-[var(--ink)]">{accountLabel(m?.label, a)}</div>
+            <>
+              <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">{name}</div>
+              <div className="tnum mt-[2px] truncate text-[11.5px] text-[var(--mut)]">
+                {indexing
+                  ? `Indexing${idxPct != null ? ` · ${idxPct}%` : "…"}`
+                  : st && st.total > 0
+                    ? `${formatBytes(st.used)} of ${formatBytes(st.total)}`
+                    : providerName(a.provider)}
+              </div>
+            </>
           )}
-          <div className="flex items-center gap-1.5 truncate text-[11px] text-[var(--faint)]">
-            <span className="truncate" data-tip={m?.email}>
-              {providerName(a.provider)}
-              {pct != null ? ` · ${pct}% full` : m?.email ? ` · ${m?.email}` : ""}
-            </span>
-            {!m?.email && emailError && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onRetryEmail(a.id, true); }}
-                data-tip={emailError}
-                aria-label="Email lookup failed, retry"
-                className="shrink-0 text-[var(--warn)] hover:text-[var(--ink)]"
-              >
-                <AlertCircle size={12} />
-              </button>
-            )}
-          </div>
         </div>
+        {/* Usage ring (or indexing spinner / email-lookup retry) - hidden on hover for the menu. */}
+        <span className="flex shrink-0 items-center group-hover:hidden">
+          {indexing ? (
+            <Loader2 size={14} className="animate-spin text-[var(--mut)]" />
+          ) : !m?.email && emailError && pct == null ? (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onRetryEmail(a.id, true);
+              }}
+              data-tip={emailError}
+              aria-label="Email lookup failed, retry"
+              className="text-[var(--warn)] hover:text-[var(--ink)]"
+            >
+              <AlertCircle size={13} />
+            </button>
+          ) : pct != null ? (
+            <UsageRing pct={pct} />
+          ) : null}
+        </span>
         <button
           aria-label={`${a.label} options`}
           data-tip="Options"
@@ -323,7 +459,7 @@ const AccountTile = memo(function AccountTile({
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             setMenuPos({ x: r.right, y: r.bottom + 4 });
           }}
-          className="shrink-0 scale-75 text-[var(--faint)] opacity-0 transition hover:text-[var(--ink)] group-hover:scale-100 group-hover:opacity-100"
+          className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)] group-hover:flex"
         >
           <MoreHorizontal size={15} />
         </button>
@@ -336,7 +472,14 @@ const AccountTile = memo(function AccountTile({
           onClose={() => setMenuPos(null)}
           items={
             [
-              { label: "Rename", icon: Pencil, onClick: () => { setRenameVal(accountLabel(m?.label, a)); setRenaming(true); } },
+              {
+                label: "Rename",
+                icon: Pencil,
+                onClick: () => {
+                  setRenameVal(name);
+                  setRenaming(true);
+                },
+              },
               { label: "Move up", icon: ArrowUp, onClick: () => onMove(a.id, -1) },
               { label: "Move down", icon: ArrowDown, onClick: () => onMove(a.id, 1) },
               { label: "Re-index", icon: FolderSearch, onClick: () => useIndex.getState().recrawl(a) },
@@ -346,32 +489,27 @@ const AccountTile = memo(function AccountTile({
         />
       )}
 
-      {pct != null && (
-        <div className="mt-2">
-          <div className="tnum mb-1 text-[10.5px] text-[var(--faint)]">{formatBytes(st!.used)} of {formatBytes(st!.total)}</div>
-          <div className="h-1 overflow-hidden rounded-full bg-[var(--line)]">
-            <div className="h-full rounded-full bg-[var(--acc)]" style={{ width: `${pct}%` }} />
-          </div>
-        </div>
-      )}
-
-      {indexing && (
-        <div className="mt-2">
-          <div className="tnum mb-1 flex items-center gap-1.5 text-[10.5px] text-[var(--acc)]">
-            <Loader2 size={11} className="animate-spin" />
-            Indexing {ie!.progress.total > 0 ? `${ie!.progress.done}/${ie!.progress.total}` : "…"} · {ie!.progress.files.toLocaleString()} files
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-[var(--line)]">
-            <div className="h-full rounded-full bg-[var(--acc)]" style={{ width: ie!.progress.total > 0 ? `${Math.round((ie!.progress.done / ie!.progress.total) * 100)}%` : "8%" }} />
-          </div>
-        </div>
-      )}
-
       {confirming && (
-        <div className="mt-2 flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 py-1.5 pl-[47px] text-[12.5px]">
           <span className="text-[var(--mut)]">Remove?</span>
-          <button className="font-semibold text-[var(--err)]" onClick={(e) => { e.stopPropagation(); onRemove(a.id); }}>Confirm</button>
-          <button className="text-[var(--faint)]" onClick={(e) => { e.stopPropagation(); onToggleConfirm(a.id); }}>Cancel</button>
+          <button
+            className="font-medium text-[var(--err)]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(a.id);
+            }}
+          >
+            Confirm
+          </button>
+          <button
+            className="text-[var(--mut)] hover:text-[var(--ink)]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleConfirm(a.id);
+            }}
+          >
+            Cancel
+          </button>
         </div>
       )}
     </div>

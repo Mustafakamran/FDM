@@ -37,17 +37,17 @@ export function ErrorDialog() {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/40 p-4" onMouseDown={close}>
-      <div className="animate-pop w-[460px] max-w-full overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow-lg)]" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/30 p-4" onMouseDown={close}>
+      <div className="animate-pop w-[460px] max-w-full overflow-hidden rounded-[var(--radius-lg)] bg-[var(--panel)] shadow-[var(--shadow-pop)]" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-3 px-5 pt-5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--errw)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--errw)]">
             <AlertCircle size={18} className="text-[var(--err)]" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold text-[var(--ink)]">{current.title}</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--mut)]">{current.message}</p>
           </div>
-          <button onClick={close} aria-label="Close" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+          <button onClick={close} aria-label="Close" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-ctl)] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
             <X size={16} />
           </button>
         </div>
@@ -59,8 +59,8 @@ export function ErrorDialog() {
             </button>
             {open && (
               <div className="relative mt-2">
-                <pre className="select-text max-h-40 overflow-auto rounded-[9px] border border-[var(--line)] bg-[var(--bg)] p-3 pr-10 text-[11px] leading-relaxed text-[var(--mut)] whitespace-pre-wrap break-words">{current.detail}</pre>
-                <button onClick={copy} data-tip="Copy" aria-label="Copy details" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+                <pre className="select-text max-h-40 overflow-auto rounded-[var(--r-ctl)] bg-[var(--well)] p-3 pr-10 text-[11px] leading-relaxed text-[var(--mut)] whitespace-pre-wrap break-words">{current.detail}</pre>
+                <button onClick={copy} data-tip="Copy" aria-label="Copy details" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
                   {copied ? <Check size={13} className="text-[var(--ok)]" /> : <Copy size={13} />}
                 </button>
               </div>
@@ -69,13 +69,13 @@ export function ErrorDialog() {
         )}
 
         <div className="flex justify-end gap-2 px-5 py-4">
-          <button onClick={close} className="rounded-[9px] border border-[var(--line)] px-4 py-2 text-[13px] font-semibold text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+          <button onClick={close} className="rounded-[var(--r-ctl)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-4 py-2 text-[13px] font-medium text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]">
             Close
           </button>
           {current.onRetry && (
             <button
               onClick={() => { const r = current.onRetry; close(); r?.(); }}
-              className="rounded-[9px] border border-[var(--acc)] bg-[var(--acc)] px-4 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90"
+              className="rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-4 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90"
             >
               Retry
             </button>

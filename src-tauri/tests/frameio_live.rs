@@ -27,6 +27,7 @@ fn handles() -> NativeHandles {
         success: Arc::new(AtomicBool::new(false)),
         cancelled: Arc::new(AtomicBool::new(false)),
         error: Arc::new(Mutex::new(String::new())),
+        peers: Arc::new(AtomicI64::new(-1)),
     }
 }
 

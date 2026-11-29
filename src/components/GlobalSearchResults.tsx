@@ -44,11 +44,11 @@ function HitRow({
   const provider = (account?.provider ?? hit.Provider ?? "drive") as Provider;
 
   const tile = hit.IsDir ? (
-    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[var(--accw)]">
+    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--accw)]">
       <Folder size={17} className="text-[var(--acc)]" />
     </span>
   ) : (
-    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] font-mono text-[9px] font-semibold" style={{ background: "var(--accw)", color: ft.color }}>
+    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] text-[9px] font-semibold" style={{ background: "var(--accw)", color: ft.color }}>
       {ext || "FILE"}
     </span>
   );
@@ -59,7 +59,7 @@ function HitRow({
   const openName = () => onOpenLocation(hit);
 
   return (
-    <div className="group flex animate-item items-center gap-3 rounded-[9px] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
+    <div className="group flex animate-item items-center gap-3 rounded-[var(--r-ctl)] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
       <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={openName}>
         {tile}
         <span className="min-w-0 flex-1">
@@ -78,7 +78,7 @@ function HitRow({
             onClick={() => onPreview(hit)}
             data-tip="Preview"
             aria-label={`Preview ${hit.Name}`}
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
+            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
           >
             <Eye size={14} />
           </button>
@@ -88,7 +88,7 @@ function HitRow({
             onClick={() => onReview(hit)}
             data-tip="Review"
             aria-label={`Review ${hit.Name}`}
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
+            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
           >
             <Play size={14} />
           </button>
@@ -97,7 +97,7 @@ function HitRow({
           onClick={() => onDownload(hit)}
           data-tip="Download"
           aria-label={`Download ${hit.Name}`}
-          className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--dl)] group-hover:opacity-100"
+          className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--dl)] group-hover:opacity-100"
         >
           <Download size={14} />
         </button>
@@ -267,7 +267,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   };
 
   return (
-    <div className={`flex max-h-[min(70vh,560px)] min-h-0 flex-col overflow-hidden border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow-lg)] ${attached ? "rounded-b-[14px] rounded-t-none border-t-0" : "rounded-[14px]"}`}>
+    <div className={`flex max-h-[min(70vh,560px)] min-h-0 flex-col overflow-hidden shadow-[var(--shadow-pop)] ${attached ? "rounded-b-[var(--r-inner)] rounded-t-none bg-[var(--panel)]" : "rounded-[var(--r-win)] bg-[var(--raised)]"}`}>
       {/* Header + scope chips only once you've typed a query. */}
       {hasQuery && (
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 text-[13px]">
@@ -298,12 +298,12 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         {/* Commands / quick nav - all of them on focus, filtered as you type. */}
         {commands.length > 0 && (
           <div className="mb-1">
-            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--faint)]">{hasQuery ? "Commands" : "Jump to"}</div>
+            <div className="px-3 py-1.5 text-[12px] text-[var(--faint)]">{hasQuery ? "Commands" : "Jump to"}</div>
             {commands.map((c) => (
               <button
                 key={c.id}
                 onClick={() => runCommand(c)}
-                className="flex w-full items-center gap-3 rounded-[9px] px-3 py-2 text-left text-[13.5px] text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                className="flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-3 py-2 text-left text-[13.5px] text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
               >
                 <span className="shrink-0 text-[var(--text-3)]">{c.icon}</span>
                 <span className="min-w-0 flex-1 truncate">{c.label}</span>
@@ -319,7 +319,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
             {scope === "folder" && !folderRecursive && scopeAccount && folderPath && (
               <button
                 onClick={() => void useIndex.getState().indexFolder(scopeAccount, folderPath)}
-                className="mb-2 flex w-full items-center gap-2 rounded-[9px] border border-dashed border-[var(--line2)] px-3 py-2 text-left text-[12.5px] text-[var(--faint)] hover:text-[var(--text-2)]"
+                className="mb-2 flex w-full items-center gap-2 rounded-[var(--r-ctl)] border border-dashed border-[var(--line2)] px-3 py-2 text-left text-[12.5px] text-[var(--faint)] hover:text-[var(--text-2)]"
               >
                 <FolderSearch size={14} /> Searching this folder’s contents only - index it to search every subfolder too.
               </button>
@@ -329,7 +329,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
               <div className="px-2 py-2">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="flex items-center gap-3 py-2.5">
-                    <Skeleton className="h-[34px] w-[34px] shrink-0 rounded-[10px]" />
+                    <Skeleton className="h-[34px] w-[34px] shrink-0 rounded-[var(--r-ctl)]" />
                     <Skeleton className="h-3.5" style={{ width: `${30 + ((i * 13) % 45)}%` }} />
                   </div>
                 ))}
@@ -340,12 +340,12 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
               </div>
             ) : results.length === 0 ? (
               commands.length === 0 && (
-                <EmptyState icon={<FileSearch size={20} />} title="No matches" body={`Nothing ${scopeLabel} matches “${q}”. Try a different search or scope.`} />
+                <EmptyState icon={<FileSearch size={20} />} title="No matches" body={`Nothing matches “${q}”.`} />
               )
             ) : (
               groups.map(([id, groupHits]) => (
                 <div key={id || "unknown"} className="mb-2">
-                  <div className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--card)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--faint)]">
+                  <div className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--card)] px-3 py-1.5 text-[12px] text-[var(--faint)]">
                     <ProviderIcon provider={(acctById.get(id)?.provider ?? groupHits[0]?.Provider ?? "drive") as Provider} size={13} />
                     <span className="truncate">{labelFor(id)}</span>
                     <span>· {groupHits.length}</span>

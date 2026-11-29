@@ -55,7 +55,7 @@ export function AddAccountDialog({ provider, onClose }: Props) {
       role="dialog"
       aria-modal="true"
     >
-      <Card className="animate-rise w-[420px] p-5 shadow-[var(--shadow-lg)]">
+      <Card className="animate-rise w-[420px] p-5 shadow-[var(--shadow-pop)]">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text)]">
             Connect {providerName(provider)}

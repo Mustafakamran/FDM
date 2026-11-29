@@ -71,7 +71,7 @@ export function SharePopover({
       <div className="fixed inset-0 z-[200]" onMouseDown={onClose} />
       <div
         ref={ref}
-        className="animate-pop fixed z-[201] rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-lg)]"
+        className="animate-pop fixed z-[201] rounded-[var(--r-inner)] bg-[var(--raised)] p-3.5 shadow-[var(--shadow-pop)]"
         style={{ left: pos.left, top: pos.top, width: W, transformOrigin: pos.origin }}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -94,11 +94,11 @@ export function SharePopover({
                 readOnly
                 value={url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 rounded-[8px] border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-[12px] text-[var(--text-2)] focus-accent"
+                className="min-w-0 flex-1 rounded-[var(--r-ctl)] bg-[var(--well)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink-soft)] focus-accent"
               />
               <button
                 onClick={copy}
-                className="flex shrink-0 items-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] transition active:translate-y-px"
+                className="flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] bg-[var(--accent)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] transition active:translate-y-px"
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
               </button>

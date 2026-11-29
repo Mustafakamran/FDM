@@ -70,7 +70,7 @@ function Field({
   return (
     <div className="flex items-start gap-3 border-b border-[var(--border)]/60 py-3">
       <Icon size={16} className="mt-0.5 shrink-0 text-[var(--text-3)]" />
-      <div className="w-32 shrink-0 text-xs font-medium uppercase tracking-wide text-[var(--text-3)]">
+      <div className="w-32 shrink-0 text-[12.5px] text-[var(--mut)]">
         {label}
       </div>
       <div
@@ -205,8 +205,8 @@ export function DownloadDetail({ id }: { id: string }) {
         </div>
 
         {detail.status === "active" && (
-          <div className="mb-4 rounded-[10px] border border-[var(--border)] bg-[var(--card)] p-4">
-            <div className="mb-2 flex items-center justify-between text-xs font-medium uppercase tracking-wide text-[var(--text-3)]">
+          <div className="mb-4 rounded-[var(--r-inner)] bg-[var(--panel)] p-4 shadow-[var(--shadow-panel)]">
+            <div className="mb-2 flex items-center justify-between text-[12.5px] text-[var(--mut)]">
               <span>Live speed</span>
               <span className="tnum text-[13px] font-semibold text-[var(--dl)]">
                 {liveJob ? formatSpeed(liveJob.speed) : "·"}
@@ -216,7 +216,7 @@ export function DownloadDetail({ id }: { id: string }) {
           </div>
         )}
 
-        <div className="rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-4">
+        <div className="rounded-[var(--r-inner)] bg-[var(--panel)] px-4 shadow-[var(--shadow-panel)]">
           <Field Icon={HardDrive} label="Size" value={formatBytes(detail.size)} mono />
           <Field
             Icon={Calendar}
@@ -282,7 +282,7 @@ function Header({ onBack, title }: { onBack: () => void; title: string }) {
         onClick={onBack}
         aria-label="Back to web downloads"
         title="Back"
-        className="flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+        className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
       >
         <ArrowLeft size={16} />
       </button>

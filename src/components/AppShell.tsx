@@ -11,6 +11,7 @@ import { Dashboard } from "./Dashboard";
 import { ConnectView } from "./ConnectView";
 import { DownloadsDock } from "./DownloadsDock";
 import { IndexBanner } from "./IndexBanner";
+import { SavePrompt } from "./SavePrompt";
 import { ToastHost } from "./ToastHost";
 import { ErrorDialog } from "./ErrorDialog";
 import { NotificationsPanel } from "./NotificationsPanel";
@@ -85,41 +86,47 @@ export function AppShell() {
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden rounded-[var(--window-radius)] border border-[var(--border)]"
-      style={{ background: "var(--win)" }}
+      className="flex h-screen flex-col overflow-hidden rounded-[var(--window-radius)] shadow-[inset_0_0_0_1px_var(--edge)]"
+      style={{ background: "var(--outer)" }}
     >
       <TopBar />
       <UpdateBanner />
       <ToastHost />
+      <SavePrompt />
       <ErrorDialog />
       <NotificationsPanel />
       <SettingsDialog />
       <PreviewOverlay />
       <TooltipLayer />
 
-      <div className="flex min-h-0 flex-1 gap-2.5 px-2.5 pb-2.5">
+      {/* v3 shell (TimerOS): the sidebar is the only framed panel; screens draw
+          their own cards straight on the window backdrop. */}
+      <div className="flex min-h-0 flex-1 gap-4 pb-4 pl-4">
         <Sidebar />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]">
-            {/* Search is now an anchored dropdown in the TopBar (not a full-page
-                takeover), so the normal view always renders underneath it. */}
-            {view.kind === "home" && <Dashboard />}
-            {view.kind === "new-folders" && <NewFoldersView />}
-            {view.kind === "shared" && <SharedDrivesView />}
-            {view.kind === "links" && <LinksView />}
-            {view.kind === "accounts" && <ConnectView />}
-            {view.kind === "transfers" && <TransfersView filter={view.filter} />}
-            {view.kind === "review" && <ReviewView accountId={view.accountId} target={view.target} />}
-            {view.kind === "browse" &&
-              (browseAccount ? (
-                <BrowsePane account={browseAccount} section={view.section} path={view.path} />
-              ) : (
-                <ConnectView />
-              ))}
-            {/* App-wide Shared Drive dock (tab rail + slide-over) - lives in the
-                content shell so it never covers the top bar / search. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="relative min-h-0 flex-1">
+            {/* Keyed by screen so each one enters with TimerOS's fade + rise. */}
+            <div key={view.kind} className="screen-in h-full">
+              {/* Search is an anchored dropdown in the TopBar (not a full-page
+                  takeover), so the normal view always renders underneath it. */}
+              {view.kind === "home" && <Dashboard />}
+              {view.kind === "new-folders" && <NewFoldersView />}
+              {view.kind === "shared" && <SharedDrivesView />}
+              {view.kind === "links" && <LinksView />}
+              {view.kind === "accounts" && <ConnectView />}
+              {view.kind === "transfers" && <TransfersView filter={view.filter} />}
+              {view.kind === "review" && <ReviewView accountId={view.accountId} target={view.target} />}
+              {view.kind === "browse" &&
+                (browseAccount ? (
+                  <BrowsePane account={browseAccount} section={view.section} path={view.path} />
+                ) : (
+                  <ConnectView />
+                ))}
+            </div>
+            {/* App-wide Shared Drive dock (tab rail + slide-over) - outside the
+                keyed screen so its tabs persist across navigation. */}
             <SharedDriveDock />
-          </div>
+          </main>
           {/* The Transfers screen shows its own progress table, so the dock would
               duplicate it there - only float it over other screens. */}
           {view.kind !== "transfers" && <DownloadsDock />}

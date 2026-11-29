@@ -182,7 +182,7 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
                   <img
                     src={url}
                     alt={target.name}
-                    className="max-h-full max-w-full rounded-[8px] object-contain"
+                    className="max-h-full max-w-full rounded-[var(--r-ctl)] object-contain"
                     onError={() =>
                       setErr(
                         "This image format doesn't decode in the app on this OS (HEIC previews on macOS but generally not on Windows). Download it to view, comments here still export to PDF.",
@@ -199,7 +199,7 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
           ) : !isVideoFile ? (
             <Fallback
               title="No in-app preview"
-              body={`.${target.name.split(".").pop()} can't be shown in the app (e.g. a RAW still). Download it to review in your editor, comments here still export to PDF.`}
+              body={`.${target.name.split(".").pop()} files can't be previewed. Comments still export to PDF.`}
             />
           ) : err ? (
             <Fallback title="Couldn't load the video" body={err} />
@@ -251,11 +251,11 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {comments.map((c, i) => (
-                  <li key={c.id} className="group rounded-[8px] border border-[var(--border)] bg-[var(--card)] p-2.5">
+                  <li key={c.id} className="group rounded-[var(--r-ctl)] bg-[var(--well)] p-2.5">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => seekTo(c.time)}
-                        className="tnum flex items-center gap-1 rounded-[5px] bg-[var(--hover)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                        className="tnum flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--hover)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
                       >
                         <Clock size={11} /> {timecode(c.time)}
                       </button>
@@ -301,7 +301,7 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
               }}
               placeholder="Type a review note… (⌘/Ctrl+Enter to add)"
               rows={3}
-              className="focus-accent w-full resize-none rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-3)]"
+              className="focus-accent w-full resize-none rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--text-3)]"
             />
             <div className="mt-2 flex items-center justify-end">
               <Button variant="primary" onClick={submit} disabled={!text.trim()}>

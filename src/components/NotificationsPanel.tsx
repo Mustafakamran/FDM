@@ -1,34 +1,39 @@
-import { useEffect, useRef } from "react";
-import { X, FolderPlus, Bell, CheckCircle2 } from "lucide-react";
+import { useRef } from "react";
+import { MorphPopover } from "./ui/MorphPopover";
+import { X, FolderPlus, Bell, Check } from "lucide-react";
 import { useNotifications } from "../store/notifications";
 import { useApp } from "../store/app";
 import { ProviderIcon } from "./icons";
 import { openInFileManager } from "../lib/tauri/commands";
-import { formatBytes, formatDate, formatDateTime } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 
+const W = 380;
+
+/** "just now", "5m", "3h", "Yesterday", or a date. */
+function ago(when: number | string): string {
+  const ts = typeof when === "number" ? when : Date.parse(when);
+  if (!Number.isFinite(ts)) return "";
+  const s = (Date.now() - ts) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 172800) return "Yesterday";
+  return formatDate(new Date(ts).toISOString());
+}
+
+/**
+ * Activity panel - morphs out of the bell into a dropdown below it (shared
+ * MorphPopover). Click outside / Esc closes.
+ */
 export function NotificationsPanel() {
   const { panelOpen, items, togglePanel, clear } = useNotifications();
   const setView = useApp((s) => s.setView);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // Close on click outside the panel (ignoring the Activity toggle button, so
-  // clicking it still toggles rather than close-then-reopen).
-  useEffect(() => {
-    if (!panelOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (panelRef.current?.contains(t) || t.closest("[data-notif-toggle]")) return;
-      togglePanel(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [panelOpen, togglePanel]);
-
-  if (!panelOpen) return null;
+  // The bell lives in the top bar; the popover morphs out of it.
+  const bellRef = useRef<HTMLElement | null>(null);
+  bellRef.current = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-notif-toggle]") : null;
 
   const openNotification = (n: (typeof items)[number]) => {
     if (n.kind === "transfer") {
-      // Open the download's destination folder in the OS file manager.
       if (n.dest) void openInFileManager(n.dest);
     } else {
       setView({ kind: "browse", accountId: n.accountId, section: "all", path: n.path });
@@ -37,83 +42,72 @@ export function NotificationsPanel() {
   };
 
   return (
-    <div ref={panelRef} className="animate-pop fixed right-3 top-12 z-[90] flex max-h-[70vh] w-96 flex-col overflow-hidden rounded-[11px] border border-[var(--border-strong)] bg-[var(--card)] shadow-[var(--shadow-lg)]">
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-        <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-          <Bell size={15} /> Activity
-        </span>
-        <div className="flex items-center gap-2">
+    <MorphPopover anchorRef={bellRef} open={panelOpen} onClose={() => togglePanel(false)} width={W}>
+      <div className="flex flex-col">
+        <div className="flex items-center gap-2 px-[18px] pb-3 pt-4">
+          <div className="min-w-0 flex-1">
+            <div className="card-title">Activity</div>
+            <div className="card-sub">{items.length ? `${items.length} update${items.length === 1 ? "" : "s"}` : "You're all caught up"}</div>
+          </div>
           {items.length > 0 && (
-            <button className="text-xs text-[var(--text-3)] hover:text-[var(--text)]" onClick={() => clear()}>
+            <button className="btn h-[30px] px-3 text-[12.5px]" onClick={() => clear()}>
               Clear
             </button>
           )}
-          <button
-            className="text-[var(--text-3)] hover:text-[var(--text)]"
-            onClick={() => togglePanel(false)}
-            aria-label="Close activity"
-          >
-            <X size={15} />
+          <button className="icon-btn" onClick={() => togglePanel(false)} aria-label="Close activity" data-tip="Close">
+            <X size={16} />
           </button>
         </div>
-      </div>
 
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-          <Bell size={22} className="text-[var(--text-3)]" />
-          <p className="text-sm text-[var(--text-2)]">Nothing yet.</p>
-          <p className="text-xs text-[var(--text-3)]">
-            New client folders and finished transfers show up here.
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-col overflow-auto">
-          {items.map((n) => (
-            <div
-              key={n.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => openNotification(n)}
-              onKeyDown={(e) => e.key === "Enter" && openNotification(n)}
-              className="flex cursor-pointer gap-3 border-b border-[var(--border)]/60 px-4 py-3 hover:bg-[var(--hover)]"
-            >
-              <span className={`mt-0.5 ${n.kind === "transfer" ? "text-[var(--ok)]" : "text-[var(--accent)]"}`}>
-                {n.kind === "transfer" ? <CheckCircle2 size={16} /> : <FolderPlus size={16} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm text-[var(--text)]" title={n.folderName}>
-                  {n.folderName}
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-3)]">
-                  <span className="flex items-center gap-1">
-                    {n.provider && <ProviderIcon provider={n.provider} size={12} />} {n.accountLabel}
+        {items.length === 0 ? (
+          <div className="mx-3 mb-3 flex flex-col items-center gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-6 py-10 text-center">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--raised)] text-[var(--mut)] shadow-[var(--shadow-ring)]">
+              <Bell size={18} />
+            </span>
+            <p className="text-[13px] font-medium text-[var(--ink)]">Nothing new</p>
+            <p className="text-[12px] text-[var(--mut)]">New client folders and finished transfers show up here.</p>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-col gap-[2px] overflow-y-auto px-[6px] pb-[6px]">
+            {items.map((n) => {
+              const transfer = n.kind === "transfer";
+              return (
+                <div
+                  key={n.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openNotification(n)}
+                  onKeyDown={(e) => e.key === "Enter" && openNotification(n)}
+                  className="flex cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] transition-colors hover:bg-[var(--hover)]"
+                >
+                  <span
+                    className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-full"
+                    style={
+                      transfer
+                        ? { background: "color-mix(in srgb, var(--ok) 15%, transparent)", color: "var(--ok)" }
+                        : { background: "var(--accw)", color: "var(--acc)" }
+                    }
+                  >
+                    {transfer ? <Check size={15} strokeWidth={2.75} /> : <FolderPlus size={15} />}
                   </span>
-                  <span>·</span>
-                  {n.kind === "transfer" ? (
-                    <>
-                      <span className="tnum">{n.size === null ? "" : formatBytes(n.size)}</span>
-                      <span>·</span>
-                      <span>{formatDateTime(n.at)}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="tnum">{n.size === null ? "calculating…" : formatBytes(n.size)}</span>
-                      <span>·</span>
-                      <span>{formatDate(n.modTime)}</span>
-                      {n.uploader && (
-                        <>
-                          <span>·</span>
-                          <span className="text-[var(--text-2)]">by {n.uploader}</span>
-                        </>
-                      )}
-                    </>
-                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">{n.folderName}</div>
+                    <div className="tnum mt-[2px] flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--mut)]">
+                      {n.provider && <ProviderIcon provider={n.provider} size={11} />}
+                      <span className="truncate">
+                        {transfer ? "Download complete" : n.accountLabel}
+                        {n.size != null ? ` · ${formatBytes(n.size)}` : transfer ? "" : " · sizing…"}
+                        {!transfer && n.uploader ? ` · by ${n.uploader}` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 self-start pt-[2px] text-[11.5px] text-[var(--faint)]">{ago(transfer ? n.at : n.modTime)}</span>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </MorphPopover>
   );
 }

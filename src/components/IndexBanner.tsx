@@ -1,19 +1,8 @@
 import { useMemo } from "react";
-import { Loader2, FolderSearch, X } from "lucide-react";
+import { FolderSearch, X } from "lucide-react";
 import { useIndex } from "../store/index-store";
 import { useApp } from "../store/app";
 import { formatBytes } from "../lib/format";
-import { isPlainDrive, driveSegmentLabel, DRIVE_ROOT_LABELS } from "../lib/rc/browse";
-import type { Account } from "../lib/tauri/commands";
-
-/** Nice title for an index target: Drive id-chains resolve to folder names. */
-function targetLabel(account: Account | undefined, target: string): string {
-  if (account && isPlainDrive(account)) {
-    const seg = target.split("/").filter(Boolean).pop() ?? target;
-    return DRIVE_ROOT_LABELS[seg] ?? driveSegmentLabel(account.id, seg);
-  }
-  return target;
-}
 
 /**
  * Floating indexing status - the crawl equivalent of the Transfers drawer. Shows
@@ -34,34 +23,71 @@ export function IndexBanner() {
   if (active.length === 0) return null;
 
   return (
-    <div className="animate-pop fixed bottom-3 left-1/2 z-40 flex w-[360px] max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col gap-2 rounded-[14px] border border-[var(--line2)] bg-[var(--card)] p-3 shadow-[var(--shadow-lg)]">
+    <div className="pointer-events-none fixed top-[66px] left-1/2 z-40 flex w-[360px] max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col gap-2">
       {active.map(([id, e]) => {
         const p = e.progress;
-        const pct = p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
+        const known = p.total > 0;
+        const pct = known ? Math.min(100, (p.done / p.total) * 100) : 0;
+        const meta = [
+          known ? `${p.done.toLocaleString()} of ${p.total.toLocaleString()} folders` : `${p.done.toLocaleString()} folders`,
+          p.files > 0 ? `${p.files.toLocaleString()} files` : null,
+          (p.bytes ?? 0) > 0 ? formatBytes(p.bytes ?? 0) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
-          <div key={id} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <FolderSearch size={14} className="shrink-0 text-[var(--acc)]" />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--ink)]">Indexing {e.target ? targetLabel(accounts.find((a) => a.id === id), e.target) : labelOf(id)}</span>
-              <Loader2 size={13} className="shrink-0 animate-spin text-[var(--faint)]" />
-              <button onClick={() => void cancel(id)} title="Stop" aria-label="Stop indexing" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--err)]">
-                <X size={14} />
-              </button>
+          <div
+            key={id}
+            className="animate-pop pointer-events-auto flex items-center gap-2.5 rounded-[var(--r-inner)] bg-[var(--raised)] py-2 pl-2 pr-2 shadow-[var(--shadow-pop)]"
+          >
+            <ProgressRing pct={known ? pct : null} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium leading-[18px] text-[var(--ink)]">
+                {e.target ?? labelOf(id)}
+              </div>
+              <div className="tnum truncate text-[11.5px] leading-[16px] text-[var(--mut)]">
+                Indexing · {meta}
+              </div>
             </div>
-            {/* Progress bar (folders scanned) + running counts. */}
-            <span className="block h-1 overflow-hidden rounded-full bg-[var(--soft)]">
-              <span className="block h-full rounded-full bg-[var(--acc)] transition-[width]" style={{ width: p.total > 0 ? `${pct}%` : "35%" }} />
-            </span>
-            <div className="flex items-center justify-between font-mono text-[10.5px] text-[var(--faint)]">
-              <span>
-                {p.total > 0 ? `${p.done.toLocaleString()} / ${p.total.toLocaleString()} folders` : `${p.done.toLocaleString()} folders`}
-                {p.files > 0 ? ` · ${p.files.toLocaleString()} files` : ""}
-              </span>
-              {(p.bytes ?? 0) > 0 && <span>{formatBytes(p.bytes ?? 0)}</span>}
-            </div>
+            {known && <span className="tnum shrink-0 text-[12px] font-medium text-[var(--mut)]">{Math.round(pct)}%</span>}
+            <button
+              onClick={() => void cancel(id)}
+              data-tip="Stop indexing"
+              aria-label="Stop indexing"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            >
+              <X size={14} />
+            </button>
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** Round badge with a progress ring around the icon; spins when the total is
+ *  not known yet (still discovering folders). */
+function ProgressRing({ pct }: { pct: number | null }) {
+  const R = 13;
+  const C = 2 * Math.PI * R;
+  const dash = pct === null ? C * 0.28 : (C * pct) / 100;
+  return (
+    <span className="relative grid h-[30px] w-[30px] shrink-0 place-items-center">
+      <svg viewBox="0 0 30 30" className={`absolute inset-0 -rotate-90 ${pct === null ? "animate-spin" : ""}`}>
+        <circle cx="15" cy="15" r={R} fill="none" stroke="var(--well)" strokeWidth="2.5" />
+        <circle
+          cx="15"
+          cy="15"
+          r={R}
+          fill="none"
+          stroke="var(--acc)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${dash} ${C}`}
+          style={{ transition: "stroke-dasharray 0.4s var(--ease-out)" }}
+        />
+      </svg>
+      <FolderSearch size={13} className="text-[var(--acc)]" />
+    </span>
   );
 }

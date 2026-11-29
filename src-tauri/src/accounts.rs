@@ -206,7 +206,7 @@ pub async fn list_accounts(app: AppHandle, state: tauri::State<'_, RcloneState>)
 /// Remove an account. rclone-backed accounts delete their remote; Dropbox links
 /// (no remote) just drop from the native link store.
 #[tauri::command]
-pub fn remove_account(app: AppHandle, state: tauri::State<RcloneState>, id: String) -> Result<(), String> {
+pub async fn remove_account(app: AppHandle, state: tauri::State<'_, RcloneState>, id: String) -> Result<(), String> {
     if id.starts_with("dropboxlink_") {
         crate::dropbox::remove_link(&app, &id);
         return Ok(());
@@ -218,10 +218,14 @@ pub fn remove_account(app: AppHandle, state: tauri::State<RcloneState>, id: Stri
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
-    rc_post(&conn, "config/delete", &serde_json::json!({ "name": id }))?;
-    // Evict the removed remote's cached Fs so a same-named reconnect can't reuse it.
-    reload_daemon(&app);
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        rc_post(&conn, "config/delete", &serde_json::json!({ "name": id }))?;
+        // Evict the removed remote's cached Fs so a same-named reconnect can't reuse it.
+        reload_daemon(&app);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// How long to wait for the interactive OAuth flow to complete. Generous,
@@ -486,13 +490,14 @@ pub struct SharedDrive {
 /// they never show up in a normal listing — each is browsed by rooting a link at
 /// its team_drive id (see get_or_create_team_drive_link).
 #[tauri::command]
-pub fn list_shared_drives(rclone: tauri::State<RcloneState>, account_id: String) -> Result<Vec<SharedDrive>, String> {
+pub async fn list_shared_drives(rclone: tauri::State<'_, RcloneState>, account_id: String) -> Result<Vec<SharedDrive>, String> {
     let conn = rclone
         .connection
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
     let resp = rc_post(
         &conn,
         "backend/command",
@@ -514,14 +519,17 @@ pub fn list_shared_drives(rclone: tauri::State<RcloneState>, account_id: String)
         }
     }
     Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Add a Google Drive shared-folder link as a browseable account, rooted at the
 /// folder id, reusing a connected Drive account's token (no extra sign-in, no
 /// "add to my Drive"). It then indexes/browses/downloads exactly like an account.
 #[tauri::command]
-pub fn add_drive_link(
-    rclone: tauri::State<RcloneState>,
+pub async fn add_drive_link(
+    rclone: tauri::State<'_, RcloneState>,
     base_account_id: String,
     label: String,
     folder_id: String,
@@ -532,7 +540,11 @@ pub fn add_drive_link(
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
     create_drive_link(&conn, &base_account_id, &label, &folder_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// An existing `drivelink_*` account already scoped to a matching Drive param
@@ -555,8 +567,8 @@ fn find_drivelink_by_param(conn: &RcConnection, prefix: &str, param: &str, value
 /// to the same Shared Drive if one exists. Team Drives are invisible to a normal
 /// listing (they're not in "Shared with me"); this is how FDM reaches them.
 #[tauri::command]
-pub fn get_or_create_team_drive_link(
-    rclone: tauri::State<RcloneState>,
+pub async fn get_or_create_team_drive_link(
+    rclone: tauri::State<'_, RcloneState>,
     base_account_id: String,
     label: String,
     team_drive_id: String,
@@ -567,6 +579,7 @@ pub fn get_or_create_team_drive_link(
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
     if team_drive_id.trim().is_empty() {
         return Err("missing Shared Drive id".into());
     }
@@ -578,6 +591,9 @@ pub fn get_or_create_team_drive_link(
     // `teamdrive_*` (distinct from `drivelink_*`) so the UI can keep Shared Drives
     // out of the sidebar account list.
     create_drivelink(&conn, &base, &label, "teamdrive", serde_json::json!({ "team_drive": team_drive_id.trim() }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The base drive_* account whose token a link borrows: the given account if it's
@@ -600,8 +616,8 @@ fn pick_drive_base(conn: &RcConnection, account_id: String) -> String {
 /// contain `/`), so we root a `drivelink_*` remote at the target folder id — the
 /// same proven engine as "Add Drive link".
 #[tauri::command]
-pub fn get_or_create_drive_link(
-    rclone: tauri::State<RcloneState>,
+pub async fn get_or_create_drive_link(
+    rclone: tauri::State<'_, RcloneState>,
     base_account_id: String,
     label: String,
     folder_id: String,
@@ -612,6 +628,7 @@ pub fn get_or_create_drive_link(
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
     if folder_id.trim().is_empty() {
         return Err("missing folder id".into());
     }
@@ -623,6 +640,9 @@ pub fn get_or_create_drive_link(
     // to any connected `drive_*` account so create_drive_link's provider check passes.
     let base = pick_drive_base(&conn, base_account_id);
     create_drive_link(&conn, &base, &label, &folder_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Delete a remote by name (used to clean up a transient `drivelink_*` after a

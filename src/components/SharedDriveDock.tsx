@@ -75,7 +75,7 @@ export function SharedDriveDock() {
                 tabIndex={0}
                 onClick={() => (on ? minimize() : focus(t.id))}
                 data-tip={on ? "Minimize" : t.drive.name}
-                className={`group relative flex w-[40px] cursor-pointer flex-col items-center gap-1.5 rounded-l-[11px] border border-r-0 py-2.5 transition-colors ${
+                className={`group relative flex w-[40px] cursor-pointer flex-col items-center gap-1.5 rounded-l-[var(--r-inner)] border border-r-0 py-2.5 transition-colors ${
                   on
                     ? "border-[var(--acc)] bg-[var(--acc)] text-[var(--onacc)] shadow-[-6px_0_16px_-8px_rgba(0,0,0,0.25)]"
                     : "border-[var(--line)] bg-[var(--card)]/95 text-[var(--mut)] shadow-[var(--shadow)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
@@ -85,7 +85,7 @@ export function SharedDriveDock() {
                   onClick={(e) => { e.stopPropagation(); close(t.id); }}
                   data-tip="Close tab"
                   aria-label={`Close ${t.drive.name}`}
-                  className="absolute -top-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--faint)] opacity-0 shadow-[var(--shadow)] transition hover:text-[var(--err)] group-hover:opacity-100"
+                  className="absolute -top-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-[var(--raised)] shadow-[var(--shadow-ring)] text-[var(--mut)] opacity-0 shadow-[var(--shadow)] transition hover:text-[var(--err)] group-hover:opacity-100"
                 >
                   <X size={11} />
                 </button>
@@ -106,13 +106,13 @@ export function SharedDriveDock() {
               {/* Slim control bar - the drive name/icon already show in the tab and
                   the browser's breadcrumb below, so don't repeat them here. */}
               <div className="flex items-center justify-end gap-1.5 border-b border-[var(--line)] px-3 py-1.5">
-                <button onClick={() => void downloadDrive()} disabled={!linked} className="flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)] disabled:opacity-40" data-tip="Download the whole drive">
+                <button onClick={() => void downloadDrive()} disabled={!linked} className="flex items-center gap-1.5 rounded-[var(--r-ctl)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)] disabled:opacity-40" data-tip="Download the whole drive">
                   <Download size={13} /> Drive
                 </button>
-                <button onClick={minimize} data-tip="Minimize to tab" aria-label="Minimize" className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+                <button onClick={minimize} data-tip="Minimize to tab" aria-label="Minimize" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
                   <ChevronsRight size={16} />
                 </button>
-                <button onClick={() => close(active.id)} data-tip="Close tab" aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+                <button onClick={() => close(active.id)} data-tip="Close tab" aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
                   <X size={16} />
                 </button>
               </div>

@@ -340,7 +340,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   return (
     <div
       ref={wrapRef}
-      className="group relative flex h-full w-full items-center justify-center overflow-hidden rounded-[8px] bg-black"
+      className="group relative flex h-full w-full items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black"
       onPointerMove={flashControls}
       onMouseLeave={() => playing && setShow(false)}
     >
@@ -521,7 +521,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                   <Settings size={16} /> {activeQualityLabel(curLevel, loadingLevel, levels)}
                 </button>
                 {qualityOpen && (
-                  <div className="absolute bottom-9 right-0 overflow-hidden rounded-md bg-black/90 py-1 text-xs text-white shadow-lg">
+                  <div className="absolute bottom-9 right-0 overflow-hidden rounded-[var(--r-sm)] bg-black/90 py-1 text-xs text-white shadow-lg">
                     {qualities.map((q) => (
                       <button
                         key={q.level}
@@ -549,7 +549,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                 <Gauge size={16} /> {speed}×
               </button>
               {speedOpen && (
-                <div className="absolute bottom-9 right-0 overflow-hidden rounded-md bg-black/90 py-1 text-xs text-white shadow-lg">
+                <div className="absolute bottom-9 right-0 overflow-hidden rounded-[var(--r-sm)] bg-black/90 py-1 text-xs text-white shadow-lg">
                   {SPEEDS.map((s) => (
                     <button
                       key={s}

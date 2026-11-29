@@ -990,7 +990,7 @@ pub fn download_item(app: AppHandle, conn: RcConnection, account_id: String, ite
             .map_err(|e| e.to_string())?;
         let dest_root = Path::new(&dest);
 
-        let mut tasks = if item.is_dir {
+        let tasks = if item.is_dir {
             // A URL download is always a single file; reject folder selections so
             // an http item never reaches enumerate_folder (which needs rclone).
             if provider::kind_of(&account_id) == Kind::Http {
@@ -1000,25 +1000,6 @@ pub fn download_item(app: AppHandle, conn: RcConnection, account_id: String, ite
         } else {
             vec![FileTask { fid: item.id.clone(), path: item.path.clone(), size: item.size, dest: safe_join(dest_root, &item.name) }]
         };
-
-        // Drive rows can be SHORTCUTS (a pointer with no binary content, so
-        // `files/{id}?alt=media` 404s). Resolve each file's id to its real target
-        // before downloading, so shortcut-based folders (common for footage
-        // organised as links to shared files) download correctly. Best-effort and
-        // id-keyed, so a normal file's id is returned unchanged.
-        if auth.kind == Kind::Drive {
-            for t in tasks.iter_mut() {
-                // rclone encodes a shortcut's id as `targetId\tshortcutId`; keep the
-                // real (target) id. Then resolve shortcut -> target id + real size
-                // (the browse size is 0 for a shortcut, which would write a 0 B file).
-                let clean = t.fid.split('\t').next().unwrap_or(&t.fid).to_string();
-                let (id, size) = crate::drive::resolve_download_target(&conn, &account_id, &clean);
-                t.fid = id;
-                if size > 0 {
-                    t.size = size;
-                }
-            }
-        }
 
         // Publish the real total (sum of ALL files) so a resumed folder shows its
         // full size + true progress, not just the bytes already on disk (the job's

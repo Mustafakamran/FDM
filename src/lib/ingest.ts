@@ -4,6 +4,7 @@ import { save, open } from "@tauri-apps/plugin-dialog";
 import { useTransfers, filenameFromUrl, HTTP_ACCOUNT_ID } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { getAskWhereToSave } from "./ask-where";
+import { useSavePrompt } from "../store/save-prompt";
 import { loadRaw, saveRaw } from "./persisted";
 import type { DownloadItem } from "./tauri/commands";
 
@@ -170,7 +171,20 @@ export async function ingest(
   let dest = defaultFolder;
   let name = suggested;
 
-  if (askWhere || payload.prompt) {
+  if ((askWhere || payload.prompt) && !deps.saveDialog && !deps.folderDialog) {
+    // In-app themed "Save download" dialog (not the native OS panel). Bring FDM
+    // forward first - the capture came from the browser, so it's in the back.
+    await focusMainWindow();
+    const choice = await useSavePrompt.getState().ask({
+      name: suggested,
+      folder: defaultFolder,
+      nameLocked: payload.kind === "media",
+      source: hostOf(payload.referrer || url),
+    });
+    if (!choice) return; // cancelled - no download
+    dest = choice.dir;
+    name = choice.name;
+  } else if (askWhere || payload.prompt) {
     if (payload.kind === "media") {
       // yt-dlp resolves the real title itself and names the file with it, so a
       // Save-As with a URL-derived name (e.g. "watch") is wrong and confusing -
@@ -191,6 +205,28 @@ export async function ingest(
   const item = itemForUrl(url, name, headers);
   enqueue(accountIdForKind(payload.kind), [item], dest);
   pushToast(`Added from browser: ${item.name}`);
+}
+
+/** Host of a URL for display ("vimeo.com"), or undefined. */
+function hostOf(u: string | undefined): string | undefined {
+  try {
+    return u ? new URL(u).host.replace(/^www\./, "") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Show + focus the app window (best-effort; no-op without a Tauri runtime). */
+async function focusMainWindow(): Promise<void> {
+  try {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    const w = getCurrentWindow();
+    await w.show();
+    await w.unminimize();
+    await w.setFocus();
+  } catch {
+    /* no window runtime */
+  }
 }
 
 /** Join a folder and a leaf with the folder's existing separator (POSIX default). */

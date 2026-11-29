@@ -57,6 +57,44 @@ function PreviewBody() {
     useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
+
+  // The source URL resolving isn't the same as pixels on screen: keep a loader
+  // up until the image decodes / the video has a first frame, and bring it back
+  // while the video buffers.
+  // Which URL has decoded (not a boolean): a cached image can fire onLoad
+  // before any reset effect would run, so keying on the URL avoids the race.
+  const [loadedImg, setLoadedImg] = useState<string | null>(null);
+  const imgReady = !!url && loadedImg === url;
+  const [vidReady, setVidReady] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  useEffect(() => {
+    setVidReady(false);
+    setBuffering(false);
+  }, [url, noCors]);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !isVideoFile || !url) return;
+    const ready = () => {
+      setVidReady(true);
+      setBuffering(false);
+    };
+    const wait = () => setBuffering(true);
+    if (v.readyState >= 2) ready();
+    v.addEventListener("loadeddata", ready);
+    v.addEventListener("canplay", ready);
+    v.addEventListener("playing", ready);
+    v.addEventListener("waiting", wait);
+    v.addEventListener("seeking", wait);
+    v.addEventListener("seeked", ready);
+    return () => {
+      v.removeEventListener("loadeddata", ready);
+      v.removeEventListener("canplay", ready);
+      v.removeEventListener("playing", ready);
+      v.removeEventListener("waiting", wait);
+      v.removeEventListener("seeking", wait);
+      v.removeEventListener("seeked", ready);
+    };
+  }, [url, hlsUrl, noCors, isVideoFile]);
   const localFile = localDest ? joinPath(localDest, target.name) : null;
 
   const toReview = () => { close(); openReview(accountId, target); };
@@ -79,7 +117,7 @@ function PreviewBody() {
         className={`flex h-14 shrink-0 select-none items-center gap-3 border-b border-[var(--line)] bg-[var(--card)] pr-3 ${isMac ? "pl-[104px]" : "pl-4"}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--soft)]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--soft)]">
           <ft.Icon size={17} style={{ color: ft.color }} />
         </span>
         <div className="min-w-0 flex-1">
@@ -90,20 +128,20 @@ function PreviewBody() {
         </div>
 
         {isVideoFile && (
-          <button onClick={toReview} data-tip="Open reviewer" className="flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)]">
+          <button onClick={toReview} data-tip="Open reviewer" className="flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-[var(--panel)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)]">
             <MessageSquarePlus size={14} /> Review
           </button>
         )}
 
         {/* Actions menu */}
         <div className="relative">
-          <button onClick={() => setMenuOpen((v) => !v)} aria-label="More actions" data-tip="Actions" className="flex h-8 w-8 items-center justify-center rounded-[9px] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+          <button onClick={() => setMenuOpen((v) => !v)} aria-label="More actions" data-tip="Actions" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
             <MoreHorizontal size={17} />
           </button>
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-0" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 z-10 mt-1.5 w-52 overflow-hidden rounded-[11px] border border-[var(--line)] bg-[var(--card)] py-1 text-[12.5px] text-[var(--ink)] shadow-[var(--shadow-lg)]">
+              <div className="absolute right-0 z-10 mt-1.5 w-52 overflow-hidden rounded-[var(--r-inner)] bg-[var(--panel)] py-1 text-[12.5px] text-[var(--ink)] shadow-[var(--shadow-pop)]">
                 {localFile && (
                   <>
                     <MenuItem icon={ExternalLink} label="Open in default app" onClick={openExternal} />
@@ -117,28 +155,33 @@ function PreviewBody() {
           )}
         </div>
 
-        <button onClick={close} aria-label="Close preview" data-tip="Close (Esc)" className="flex h-8 w-8 items-center justify-center rounded-[9px] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
+        <button onClick={close} aria-label="Close preview" data-tip="Close (Esc)" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
           <X size={17} />
         </button>
       </div>
 
       {/* Body - a neutral document canvas. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg)] p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg)] p-6" onClick={(e) => e.stopPropagation()}>
         {isImg ? (
           err ? <Fallback icon={ft.Icon} title="Couldn’t load the image" body={err} onDownload={download} />
           : url ? (
-            <img
-              src={url}
-              alt={target.name}
-              className="animate-fade max-h-full max-w-full rounded-[8px] object-contain shadow-[var(--shadow)]"
-              onError={() => setErr("This image format doesn’t decode in-app on this OS. Download it to view.")}
-            />
-          ) : <Spinner label="Opening…" />
+            <div className="relative flex h-full w-full items-center justify-center">
+              <img
+                key={url}
+                src={url}
+                alt={target.name}
+                onLoad={() => setLoadedImg(url)}
+                className={`max-h-full max-w-full rounded-[var(--r-ctl)] object-contain shadow-[var(--shadow)] transition-opacity duration-300 ${imgReady ? "opacity-100" : "opacity-0"}`}
+                onError={() => setErr("This image format doesn’t decode in-app on this OS. Download it to view.")}
+              />
+              {!imgReady && <LoadingOverlay label="Loading image…" />}
+            </div>
+          ) : <LoadingOverlay label="Opening…" />
         ) : isAudioFile ? (
           err ? <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
           : url ? (
-            <div className="animate-fade flex w-full max-w-md flex-col items-center gap-5 rounded-[16px] border border-[var(--line)] bg-[var(--card)] px-8 py-10">
-              <span className="flex h-20 w-20 items-center justify-center rounded-[18px] bg-[var(--soft)]"><ft.Icon size={38} style={{ color: ft.color }} /></span>
+            <div className="animate-fade flex w-full max-w-md flex-col items-center gap-5 rounded-[var(--r-win)] bg-[var(--panel)] px-8 py-10 shadow-[var(--shadow-panel)]">
+              <span className="flex h-20 w-20 items-center justify-center rounded-[var(--r-win)] bg-[var(--soft)]"><ft.Icon size={38} style={{ color: ft.color }} /></span>
               <div className="w-full text-center">
                 <div className="truncate text-[14px] font-semibold text-[var(--ink)]">{target.name}</div>
                 <div className="mt-0.5 text-[11.5px] text-[var(--faint)]">{formatBytes(target.size)}</div>
@@ -149,12 +192,12 @@ function PreviewBody() {
         ) : isPdfFile ? (
           err ? <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={download} />
           : url ? (
-            <embed src={url} type="application/pdf" className="animate-fade h-full w-full rounded-[8px] bg-white shadow-[var(--shadow)]" />
+            <embed src={url} type="application/pdf" className="animate-fade h-full w-full rounded-[var(--r-ctl)] bg-white shadow-[var(--shadow)]" />
           ) : <Spinner label="Opening…" />
         ) : isVideoFile ? (
           err ? <Fallback icon={ft.Icon} title="Couldn’t play this file" body={err} onDownload={download} />
           : url ? (
-            <div className="relative flex h-full max-h-full w-full max-w-5xl items-center justify-center overflow-hidden rounded-[10px] bg-black shadow-[var(--shadow)]">
+            <div className="relative flex h-full max-h-full w-full max-w-5xl items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black shadow-[var(--shadow)]">
               <ReviewPlayer
                 videoRef={videoRef}
                 src={url}
@@ -169,15 +212,16 @@ function PreviewBody() {
                   else setErr(diag || "The player couldn’t decode this file. Download it to review in your editor.");
                 }}
               />
+              {(!vidReady || buffering) && <LoadingOverlay label={vidReady ? "Buffering…" : "Loading video…"} dark />}
             </div>
-          ) : <Spinner label="Opening stream…" />
+          ) : <LoadingOverlay label="Opening stream…" />
         ) : isArchive(target.name) ? (
           <ArchiveView name={target.name} localFile={localFile} onDownload={download} />
         ) : (
           <Fallback
             icon={FileQuestion}
             title="No in-app preview"
-            body={`.${target.ext || target.name.split(".").pop()} can’t be shown in the app (e.g. a RAW still). Download it to open in your editor.`}
+            body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`}
             onDownload={download}
           />
         )}
@@ -222,14 +266,14 @@ function ArchiveView({ name, localFile, onDownload }: { name: string; localFile:
   const fileCount = entries?.filter((e) => !e.isDir).length ?? 0;
 
   return (
-    <div className="animate-fade flex h-full max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]">
+    <div className="animate-fade flex h-full max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-[var(--r-win)] bg-[var(--panel)] shadow-[var(--shadow-pop)]">
       <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--soft)]"><FileArchive size={18} className="text-[var(--mut)]" /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--soft)]"><FileArchive size={18} className="text-[var(--mut)]" /></span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{name}</div>
           <div className="text-[11.5px] text-[var(--faint)]">{entries ? `${fileCount} file${fileCount === 1 ? "" : "s"}` : err ? "Couldn’t read archive" : "Reading…"}</div>
         </div>
-        <button onClick={() => void extract()} disabled={busy || !!err} className="flex items-center gap-1.5 rounded-[9px] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90 disabled:opacity-50">
+        <button onClick={() => void extract()} disabled={busy || !!err} className="flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90 disabled:opacity-50">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} {busy ? "Extracting…" : "Extract all"}
         </button>
       </div>
@@ -263,6 +307,23 @@ function MenuItem({ icon: Icon, label, onClick }: { icon: typeof Download; label
   );
 }
 
+/** Centered loader for media that's still arriving: a soft ring + label.
+ *  Non-interactive so the player's controls stay usable underneath. */
+function LoadingOverlay({ label, dark = false }: { label: string; dark?: boolean }) {
+  return (
+    <div className="animate-fade pointer-events-none absolute inset-0 grid place-items-center">
+      <div
+        className={`flex items-center gap-2.5 rounded-[var(--r-inner)] px-4 py-2.5 text-[13px] font-medium ${
+          dark ? "bg-black/55 text-white/90 backdrop-blur-md" : "bg-[var(--raised)] text-[var(--ink-soft)] shadow-[var(--shadow-pop)]"
+        }`}
+      >
+        <Loader2 size={16} className="animate-spin" />
+        {label}
+      </div>
+    </div>
+  );
+}
+
 function Spinner({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-2 text-sm text-[var(--mut)]">
@@ -273,11 +334,11 @@ function Spinner({ label }: { label: string }) {
 
 function Fallback({ icon: Icon, title, body, onDownload }: { icon: typeof Download; title: string; body: string; onDownload: () => void }) {
   return (
-    <div className="flex max-w-md flex-col items-center gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--card)] px-10 py-12 text-center text-[var(--ink)] shadow-[var(--shadow)]">
-      <span className="flex h-16 w-16 items-center justify-center rounded-[16px] bg-[var(--soft)]"><Icon size={30} className="text-[var(--mut)]" /></span>
+    <div className="flex max-w-md flex-col items-center gap-3 rounded-[var(--r-win)] bg-[var(--panel)] px-10 py-12 text-center text-[var(--ink)] shadow-[var(--shadow)]">
+      <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-win)] bg-[var(--soft)]"><Icon size={30} className="text-[var(--mut)]" /></span>
       <div className="text-[15px] font-semibold">{title}</div>
       <div className="text-[13px] leading-relaxed text-[var(--faint)]">{body}</div>
-      <button onClick={onDownload} className="mt-2 flex items-center gap-1.5 rounded-[9px] border border-[var(--acc)] bg-[var(--acc)] px-4 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90">
+      <button onClick={onDownload} className="mt-2 flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-4 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90">
         <Download size={14} /> Download
       </button>
     </div>

@@ -95,7 +95,9 @@ impl TorrentState {
     /// Kill the sidecar (called on app shutdown).
     pub fn stop(&self) {
         if let Some(e) = self.inner.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let pid = e.child.pid();
             let _ = e.child.kill();
+            crate::rclone::supervisor::ensure_exited(pid);
         }
     }
 }

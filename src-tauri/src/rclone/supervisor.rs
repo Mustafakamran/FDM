@@ -212,9 +212,42 @@ pub fn rc_post(
 pub fn stop_rclone(state: &RcloneState) {
     // Recover from a poisoned lock so shutdown still kills the child.
     if let Some(child) = state.child.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        let pid = child.pid();
         let _ = child.kill();
+        ensure_exited(pid);
     }
 }
+
+/// Windows: block until a killed sidecar's process is really gone (force-killing
+/// its tree if it lingers), so its .exe is unlocked - the OTA installer can't
+/// replace a running rclone.exe/rqbit.exe, and an update used to leave them
+/// running. Bounded (~3s). No-op elsewhere (a killed process can't hold the
+/// app bundle there).
+#[cfg(windows)]
+pub fn ensure_exited(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let pid_s = pid.to_string();
+    for _ in 0..30 {
+        let alive = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid_s}\"")))
+            .unwrap_or(false);
+        if !alive {
+            return;
+        }
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/T", "/PID", &pid_s])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+#[cfg(not(windows))]
+pub fn ensure_exited(_pid: u32) {}
 
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests {

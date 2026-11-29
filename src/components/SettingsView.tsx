@@ -17,7 +17,7 @@ import { loadRaw, saveRaw } from "../lib/persisted";
 
 /** Swatch color shown for each accent preset (the dark-mode shade - reads fine on either background at swatch size). */
 const ACCENT_SWATCH: Record<Accent, string> = {
-  mono: "linear-gradient(135deg, #f2f3f5 50%, #1a1c23 50%)",
+  mono: "linear-gradient(135deg, #f3f3f3 50%, #1c1c1c 50%)",
   blue: "#5b9cf6",
   purple: "#a78bfa",
   rose: "#fb7185",
@@ -211,19 +211,19 @@ export function SettingsView() {
   return (
     <div className="flex h-[70vh] max-h-[660px] min-h-[440px]">
       {/* Left nav - grouped sections (Claude-desktop style). */}
-      <nav className="w-[208px] shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] px-3 py-4">
+      <nav className="w-[216px] shrink-0 overflow-y-auto px-3 py-4">
         {NAV.map((grp) => (
           <div key={grp.group} className="mb-4">
-            <div className="px-2 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]">{grp.group}</div>
+            <div className="px-3 pb-1 pt-1 text-[12px] text-[var(--mut)]">{grp.group}</div>
             {grp.items.map((it) => {
               const on = tab === it.key;
               return (
                 <button
                   key={it.key}
                   onClick={() => setTab(it.key)}
-                  className={`flex w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left text-[13px] transition-colors ${on ? "bg-[var(--card)] font-medium text-[var(--text)] shadow-[var(--shadow-sm)]" : "text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"}`}
+                  className={`flex h-[38px] w-full items-center gap-[11px] rounded-[var(--r-ctl)] px-3 text-left text-[14px] transition-colors ${on ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--ink-soft)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
                 >
-                  <it.icon size={15} className={on ? "text-[var(--acc)]" : "text-[var(--text-3)]"} /> {it.label}
+                  <it.icon size={17} className={on ? "text-[var(--onacc)]" : "text-[var(--mut)]"} /> {it.label}
                 </button>
               );
             })}
@@ -232,26 +232,26 @@ export function SettingsView() {
       </nav>
 
       {/* Right pane - the active section's content. */}
-      <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
-        <h1 className="mb-4 text-[15px] font-semibold text-[var(--text)]">{activeLabel}</h1>
+      <div className="scroll-fade min-w-0 flex-1 overflow-y-auto pb-7 pt-5 pl-2 pr-6">
+        <h1 className="mb-4 text-[24px] font-medium tracking-[-0.025em] text-[var(--ink)]">{activeLabel}</h1>
 
       {tab === "appearance" && (
         <div className="flex flex-col gap-4">
           <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
               <Palette size={16} /> Appearance
             </h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">Theme and accent color.</p>
-            <div className="flex items-center gap-1 rounded-[11px] bg-[var(--surface)] p-1" style={{ width: "fit-content" }}>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Theme and accent color.</p>
+            <div className="seg">
               <button
                 onClick={() => setTheme("light")}
-                className={`flex h-[30px] items-center justify-center gap-1.5 rounded-[8px] px-4 text-[12px] font-semibold ${theme === "light" ? "bg-[var(--card)] text-[var(--ink)] shadow-[var(--shadow-sm)]" : "text-[var(--faint)] hover:text-[var(--mut)]"}`}
+                className={theme === "light" ? "on" : ""}
               >
                 <Sun size={13} /> Light
               </button>
               <button
                 onClick={() => setTheme("dark")}
-                className={`flex h-[30px] items-center justify-center gap-1.5 rounded-[8px] px-4 text-[12px] font-semibold ${theme === "dark" ? "bg-[var(--card)] text-[var(--ink)] shadow-[var(--shadow-sm)]" : "text-[var(--faint)] hover:text-[var(--mut)]"}`}
+                className={theme === "dark" ? "on" : ""}
               >
                 <Moon size={13} /> Dark
               </button>
@@ -263,7 +263,7 @@ export function SettingsView() {
                   onClick={() => setAccent(a)}
                   aria-label={`${ACCENT_LABEL[a]} accent`}
                   data-tip={ACCENT_LABEL[a]}
-                  className={`relative flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-offset-2 ring-offset-[var(--card)] transition-shadow ${
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-offset-2 ring-offset-[var(--panel)] transition-shadow ${
                     accent === a ? "ring-[var(--acc)]" : "ring-transparent hover:ring-[var(--line2)]"
                   }`}
                 >
@@ -283,13 +283,10 @@ export function SettingsView() {
       {tab === "downloads" && (
         <div className="flex flex-col gap-4">
           <Card className="p-5">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Default download folder</h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              Where downloads land unless overridden per job, also used for files sent from the browser extension.
-              Defaults to your system Downloads folder when unset.
-            </p>
+            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Default download folder</h2>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Where downloads are saved.</p>
             <div className="flex items-center gap-3">
-              <div className="tnum min-w-0 flex-1 truncate rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-2)]">
+              <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
                 {folder || "Not set"}
               </div>
               {tick("folder")}
@@ -300,12 +297,10 @@ export function SettingsView() {
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
               <Layers size={16} /> Simultaneous downloads
             </h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              How many files download at once. Queue projects; 1 = strictly one at a time.
-            </p>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Files downloaded at once.</p>
             <input
               type="number"
               min={1}
@@ -313,16 +308,13 @@ export function SettingsView() {
               onChange={(e) => setConcurrency(Number(e.target.value))}
               aria-label="Simultaneous downloads"
               title="Parallel downloads"
-              className="focus-accent w-24 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]"
+              className="field w-24"
             />
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Download speed</h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              More connections per file = faster on a fast line. Set a cap to leave bandwidth for other work
-              (0 = unlimited). Resume is unaffected.
-            </p>
+            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Download speed</h2>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">More connections = faster. 0 = no speed cap.</p>
             <div className="grid grid-cols-2 gap-3">
               <TextField
                 label="Connections per file (1–16)"
@@ -340,11 +332,8 @@ export function SettingsView() {
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Ask where to save</h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              When on, a captured download opens a save dialog so you can pick the folder and name (seeded with the
-              suggested filename). When off, captures drop straight into your default download folder.
-            </p>
+            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Ask where to save</h2>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Pick a folder for each browser download.</p>
             <div className="flex items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-sm text-[var(--text)]" title="Ask where to save">
                 <input type="checkbox" checked={askWhere} onChange={(e) => toggleAskWhere(e.target.checked)} />
@@ -359,15 +348,12 @@ export function SettingsView() {
       {tab === "extension" && (
         <div className="flex flex-col gap-4">
           <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
               <Puzzle size={16} /> Pairing token
             </h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              The FDM browser extension sends downloads to this app over a local connection. Paste this token
-              into the extension once to pair it. Keep it private, anyone with it can queue downloads on this machine.
-            </p>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Pair the browser extension. Keep it private.</p>
             <div className="flex items-center gap-3">
-              <div className="tnum min-w-0 flex-1 truncate rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-2)]">
+              <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
                 {tokenErr ? "Unavailable (app not running in desktop mode)" : token ?? "Loading…"}
               </div>
               {tick("token")}
@@ -375,18 +361,14 @@ export function SettingsView() {
                 <Copy size={16} /> Copy
               </Button>
             </div>
-            <div className="mt-3 text-xs text-[var(--text-3)]">
+            <div className="mt-3 text-[12.5px] text-[var(--mut)]">
               Listening on <span className="tnum text-[var(--text-2)]">127.0.0.1:{INGEST_PORT}</span>
             </div>
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Install / set up extension</h2>
-            <p className="mb-4 text-xs text-[var(--text-3)]">
-              Chrome can't install an unpacked extension automatically, so this is a quick guided setup. The button
-              below copies the bundled extension to a folder you can reach and opens it for you. A one-click Chrome
-              Web Store install is planned for a future release.
-            </p>
+            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Install / set up extension</h2>
+            <p className="mb-4 text-[13px] text-[var(--mut)]">Set up the FDM Chrome extension.</p>
             <div className="flex items-center gap-3">
               <Button variant="primary" onClick={() => void installExtension()} disabled={extBusy}>
                 {extBusy ? <Loader2 size={16} className="animate-spin" /> : <Puzzle size={16} />}
@@ -396,7 +378,7 @@ export function SettingsView() {
             </div>
             {extFolder && (
               <div className="mt-3 flex items-center gap-3">
-                <div className="tnum min-w-0 flex-1 truncate rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-2)]">
+                <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
                   {extFolder}
                 </div>
                 <Button variant="ghost" onClick={() => void revealPath(extFolder).catch(() => {})}>
@@ -436,11 +418,8 @@ export function SettingsView() {
 
       {tab === "google" && (
         <Card className="p-5">
-          <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Google Drive API</h2>
-          <p className="mb-4 text-xs text-[var(--text-3)]">
-            Your OAuth Desktop client (scope: drive.readonly). Entered once, reused for
-            <span className="text-[var(--text-2)]"> all </span>your Google accounts.
-          </p>
+          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Google Drive API</h2>
+          <p className="mb-4 text-[13px] text-[var(--mut)]">Your Google OAuth client, shared by all Google accounts.</p>
           <div className="flex flex-col gap-3">
             <TextField label="Client ID" value={googleId} onChange={(e) => setGoogleId(e.target.value)} />
             <TextField label="Client Secret" type="password" value={googleSecret} onChange={(e) => setGoogleSecret(e.target.value)} />
@@ -456,11 +435,8 @@ export function SettingsView() {
 
       {tab === "dropbox" && (
         <Card className="p-5">
-          <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Dropbox API</h2>
-          <p className="mb-4 text-xs text-[var(--text-3)]">
-            Your Dropbox app key + secret. Entered once, reused for
-            <span className="text-[var(--text-2)]"> all </span>your Dropbox accounts.
-          </p>
+          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Dropbox API</h2>
+          <p className="mb-4 text-[13px] text-[var(--mut)]">Your Dropbox app key, shared by all Dropbox accounts.</p>
           <div className="flex flex-col gap-3">
             <TextField label="App key" value={dropboxKey} onChange={(e) => setDropboxKey(e.target.value)} />
             <TextField label="App secret" type="password" value={dropboxSecret} onChange={(e) => setDropboxSecret(e.target.value)} />
@@ -476,12 +452,8 @@ export function SettingsView() {
 
       {tab === "sync" && (
         <Card className="p-5">
-          <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Bilal-Drive-Man sync</h2>
-          <p className="mb-4 text-xs text-[var(--text-3)]">
-            Make FDM a downloader machine for the BDM portal. When enabled, FDM registers as{" "}
-            <span className="text-[var(--text-2)]">{bdm.machine || "this machine"}</span>, picks up downloads you assign
-            to it, and reports status + a location note back. Downloads use your connected Drive/Dropbox accounts.
-          </p>
+          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Bilal-Drive-Man sync</h2>
+          <p className="mb-4 text-[13px] text-[var(--mut)]">Take downloads assigned from the BDM portal.</p>
           <div className="flex flex-col gap-3">
             <label className="flex items-center gap-2 text-sm text-[var(--text)]" title="Check BDM portal">
               <input type="checkbox" checked={bdm.enabled} onChange={(e) => setBdm((b) => ({ ...b, enabled: e.target.checked }))} />
@@ -499,7 +471,7 @@ export function SettingsView() {
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-[var(--text-2)]">Download folder (downloads go to &lt;folder&gt;/client/couple)</span>
               <div className="flex items-center gap-3">
-                <div className="tnum min-w-0 flex-1 truncate rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-2)]">
+                <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
                   {bdm.destRoot || "Not set"}
                 </div>
                 <Button variant="ghost" onClick={pickDestRoot}>
@@ -507,7 +479,7 @@ export function SettingsView() {
                 </Button>
               </div>
             </label>
-            {bdm.status && <p className="text-xs text-[var(--text-3)]">Status: {bdm.status}</p>}
+            {bdm.status && <p className="text-[12.5px] text-[var(--mut)]">Status: {bdm.status}</p>}
             <div className="flex items-center justify-end gap-3">
               {tick("bdm")}
               <Button variant="primary" onClick={saveBdm}>
@@ -520,10 +492,10 @@ export function SettingsView() {
 
       {tab === "updates" && (
         <Card className="p-5">
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+          <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
             <RefreshCw size={16} /> Updates
           </h2>
-          <p className="mb-4 text-xs text-[var(--text-3)]">
+          <p className="mb-4 text-[13px] text-[var(--mut)]">
             {appVersion ? (
               <>
                 You're on version <span className="text-[var(--text-2)]">{appVersion}</span>. The app also checks
@@ -581,16 +553,10 @@ function IndexingCard() {
   const setAutoIndex = useSettings((s) => s.setAutoIndex);
   return (
     <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
         <FolderTree size={16} /> Folder sizes &amp; file counts
       </h2>
-      <p className="mb-4 text-xs text-[var(--text-3)]">
-        Show every folder’s total size and number of files by default. This builds a
-        background index of each drive the first time you open it (progress is shown and
-        it’s cancellable; the result is saved so a drive is only crawled once). Turn it
-        off to size folders individually with the per-folder “Calculate” action instead -
-        useful if your “Shared with me” drives are very large.
-      </p>
+      <p className="mb-4 text-[13px] text-[var(--mut)]">Show folder sizes and file counts.</p>
       <button
         onClick={() => setAutoIndex(!autoIndex)}
         role="switch"
@@ -598,7 +564,7 @@ function IndexingCard() {
         className="flex items-center gap-3 text-left"
       >
         <span
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${autoIndex ? "bg-[var(--acc)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${autoIndex ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}
         >
           <span
             className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${autoIndex ? "translate-x-[22px]" : "translate-x-0.5"}`}
@@ -618,15 +584,12 @@ function TransferDrawerCard() {
   const setShow = useSettings((s) => s.setShowTransferDrawer);
   return (
     <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
         <ArrowDownUp size={16} /> Transfers drawer
       </h2>
-      <p className="mb-4 text-xs text-[var(--text-3)]">
-        A persistent floating panel showing active/queued/finished transfers. It collapses
-        to a circular button in the bottom-right; drag a file or folder onto it to download.
-      </p>
+      <p className="mb-4 text-[13px] text-[var(--mut)]">Show the floating transfers panel.</p>
       <button onClick={() => setShow(!show)} role="switch" aria-checked={show} className="flex items-center gap-3 text-left">
-        <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${show ? "bg-[var(--acc)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}>
+        <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${show ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}>
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${show ? "translate-x-[22px]" : "translate-x-0.5"}`} />
         </span>
         <span className="text-sm text-[var(--text-2)]">{show ? "On - drawer / button shown" : "Off - hidden"}</span>
@@ -643,7 +606,7 @@ function CompletionNotifyCard() {
   const setSound = useSettings((s) => s.setCompletionSound);
   const Row = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => (
     <button onClick={() => set(!on)} role="switch" aria-checked={on} className="flex items-center gap-3 text-left">
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-[var(--acc)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${on ? "translate-x-[22px]" : "translate-x-0.5"}`} />
       </span>
       <span className="text-sm text-[var(--text-2)]">{label}</span>
@@ -651,12 +614,10 @@ function CompletionNotifyCard() {
   );
   return (
     <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
         <Bell size={16} /> Completion alerts
       </h2>
-      <p className="mb-4 text-xs text-[var(--text-3)]">
-        Get a heads-up the moment a download or upload finishes - handy for long footage transfers you’re not watching.
-      </p>
+      <p className="mb-4 text-[13px] text-[var(--mut)]">Alert when a transfer finishes.</p>
       <div className="flex flex-col gap-3">
         <Row on={notify} set={setNotify} label={notify ? "Desktop notification on complete" : "No desktop notification"} />
         <Row on={sound} set={setSound} label={sound ? "Play a chime on complete" : "No sound"} />
@@ -697,14 +658,10 @@ function StartupCard() {
 
   return (
     <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
         <Rocket size={16} /> Startup &amp; window
       </h2>
-      <p className="mb-4 text-xs text-[var(--text-3)]">
-        Closing the window keeps FDM running in the system tray (Windows) / menu bar (macOS)
-        so downloads and uploads keep going. Minimize still sends it to the taskbar/dock. Use
-        Quit below to exit fully.
-      </p>
+      <p className="mb-4 text-[13px] text-[var(--mut)]">Keep running in the menu bar when closed.</p>
       <button
         onClick={toggle}
         role="switch"
@@ -713,7 +670,7 @@ function StartupCard() {
         className="flex items-center gap-3 text-left disabled:opacity-60"
       >
         <span
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enabled ? "bg-[var(--acc)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enabled ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}
         >
           <span
             className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${enabled ? "translate-x-[22px]" : "translate-x-0.5"}`}

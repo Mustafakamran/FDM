@@ -15,9 +15,7 @@ const key = (accountId: string, path: string) => `${accountId} ${path}`;
 // immediately and ensure() silently refreshes them (stale-while-revalidate).
 // Bounded hard: skip enormous folders and cap how many are kept, so a footage
 // library can never blow the localStorage quota.
-// v2: Drive is now ID-native (paths are id chains, not name-paths), so old v1
-// name-path listings are incompatible and must not be served from cache.
-const LISTING_CACHE_KEY = "browse_listings_v2";
+const LISTING_CACHE_KEY = "browse_listings_v1";
 const LISTING_CACHE_CAP = 30; // folders
 const LISTING_ITEM_MAX = 400; // don't persist folders bigger than this
 const LISTING_SAVE_DEBOUNCE_MS = 1000;
@@ -117,7 +115,9 @@ export const useBrowse = create<BrowseState>((set, get) => ({
     // Dropbox links have no rclone remote - the Rust index is their only source.
     // Don't fall through to a live rclone list (it would hit a missing remote).
     if (account.id.startsWith("dropboxlink_")) {
-      set((s) => ({ loading: { ...s.loading, [k]: false } }));
+      // Mark the listing as settled (empty live listing; the index supplies the
+      // items) so the browser doesn't wait on a fetch that never happens.
+      set((s) => ({ loading: { ...s.loading, [k]: false }, listings: s.listings[k] === undefined ? { ...s.listings, [k]: [] } : s.listings }));
       return;
     }
     const cached = get().listings[k];

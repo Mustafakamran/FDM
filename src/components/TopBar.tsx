@@ -1,20 +1,59 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search, Settings as SettingsIcon, Bell, Sun, Moon, Minus, Square, X, FlaskConical } from "lucide-react";
+import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check } from "lucide-react";
+import { MorphPopover } from "./ui/MorphPopover";
+import { useShallow } from "zustand/react/shallow";
 import { showError } from "../store/error-dialog";
-import { useApp } from "../store/app";
+import { useApp, type View } from "../store/app";
 import { useSearch } from "../store/search";
 import { useNotifications, unreadCount } from "../store/notifications";
 import { useUI } from "../store/ui";
 import { useTheme } from "../store/theme";
-import { Logo } from "./ui/Logo";
+import { useAccountMeta, accountLabel } from "../store/account-meta";
+import { LogoMark } from "./ui/Logo";
 import { GlobalSearchResults } from "./GlobalSearchResults";
+import { UrlDownload } from "./UrlDownload";
 
 const appWindow = getCurrentWindow();
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
+/** The current screen's name for the "FDM / <page>" crumb. */
+function pageName(view: View, _accountName?: string): string {
+  switch (view.kind) {
+    case "home":
+      return "Home";
+    case "browse":
+      // The page title + breadcrumb already name the account/folder.
+      return "Files";
+    case "transfers":
+      return "Transfers";
+    case "new-folders":
+      return "Recent Folders";
+    case "shared":
+      return "Shared Drives";
+    case "links":
+      return "Shared Links";
+    case "review":
+      return "Review";
+    case "accounts":
+      return "Accounts";
+    default:
+      return "FDM";
+  }
+}
+
+/**
+ * The app bar - TimerOS's layout: it is NOT a panel, it sits on the window
+ * backdrop. Brand + "FDM / page" crumb on the left, FDM's big search in the
+ * middle, then the primary action, the live status chip and the icon actions.
+ */
 export function TopBar() {
-  const showHome = useApp((s) => s.showHome);
+  const { view, accounts, showHome } = useApp(
+    useShallow((s) => ({ view: s.view, accounts: s.accounts, showHome: s.showHome })),
+  );
+  const meta = useAccountMeta((s) => s.byId);
+  const browseAccount = view.kind === "browse" ? accounts.find((a) => a.id === view.accountId) : undefined;
+  const page = pageName(view, browseAccount ? accountLabel(meta[browseAccount.id]?.label, browseAccount) : undefined);
   const openSettings = useUI((s) => s.openSettings);
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
@@ -22,6 +61,7 @@ export function TopBar() {
   const setQ = useSearch((s) => s.set);
   const notifications = useNotifications((s) => s.items);
   const togglePanel = useNotifications((s) => s.togglePanel);
+  const activityOpen = useNotifications((s) => s.panelOpen);
   const unread = unreadCount(notifications);
   const focusSeq = useSearch((s) => s.focusSeq);
   const requestFocus = useSearch((s) => s.focus);
@@ -71,76 +111,90 @@ export function TopBar() {
   }, [open]);
 
   return (
-    <header data-tauri-drag-region className={`flex h-14 shrink-0 select-none items-center gap-3 bg-transparent pr-2 ${isMac ? "pl-[104px]" : "pl-4"}`}>
-      {/* Brand - the single logo, home button. */}
-      <button onClick={showHome} aria-label="Home" data-tip="Dashboard" className="shrink-0">
-        <Logo size={30} wordSize={15} />
+    <header
+      data-tauri-drag-region
+      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? "pl-[96px]" : "pl-4 !pr-0"}`}
+    >
+      {/* Brand + crumb: "FDM / page" */}
+      <button onClick={showHome} aria-label="Home" className="flex shrink-0 items-center gap-2">
+        <LogoMark size={24} radius={7} />
+        <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">FDM</span>
       </button>
+      <nav data-tauri-drag-region className="flex min-w-0 shrink items-center gap-2 text-[13.5px] text-[var(--mut)]">
+        <span className="text-[var(--faint)]">/</span>
+        <span className="truncate font-medium text-[var(--ink)]">{page}</span>
+      </nav>
 
-      {/* Search + unified command/search dropdown */}
-      <div ref={searchRef} className="relative mx-auto w-full max-w-xl">
-        <div className={`flex items-center gap-2 border border-[var(--line)] bg-[var(--card)] px-3.5 py-2 text-sm transition-[border-radius] duration-150 ${open ? "rounded-t-[11px] rounded-b-none border-b-transparent" : "rounded-[11px] focus-within:border-[var(--acc)]"}`}>
-          <Search size={15} className="text-[var(--faint)]" />
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onFocus={() => setOpen(true)}
-            onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setQ(""); inputRef.current?.blur(); } }}
-            placeholder="Search files, folders, or jump to anything…"
-            className="w-full bg-transparent text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
-          />
-          {q ? (
-            <button onClick={() => setQ("")} aria-label="Clear search" className="text-[var(--faint)] hover:text-[var(--ink)]">
-              <X size={14} />
-            </button>
-          ) : (
-            <button
-              onClick={() => requestFocus()}
-              aria-label="Focus search"
-              data-tip="Search"
-              className="shrink-0 rounded-[5px] border border-[var(--line)] bg-[var(--soft)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--faint)] hover:text-[var(--mut)]"
-            >
-              {isMac ? "⌘K" : "Ctrl K"}
-            </button>
+      {/* FDM's big search - a floating control on the backdrop */}
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center px-4">
+        <div ref={searchRef} className="relative w-full max-w-[560px]">
+          <div
+            className={`flex h-[34px] items-center gap-2 bg-[var(--panel)] px-3 shadow-[var(--shadow-panel)] transition-[border-radius] duration-150 ${
+              open ? "rounded-t-[var(--r-ctl)] rounded-b-none" : "rounded-[var(--r-ctl)]"
+            }`}
+          >
+            <Search size={15} className="shrink-0 text-[var(--faint)]" />
+            <input
+              ref={inputRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onFocus={() => setOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setOpen(false);
+                  setQ("");
+                  inputRef.current?.blur();
+                }
+              }}
+              placeholder="Search files, folders, or jump to anything…"
+              className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
+            />
+            {q ? (
+              <button onClick={() => setQ("")} aria-label="Clear search" className="text-[var(--faint)] hover:text-[var(--ink)]">
+                <X size={14} />
+              </button>
+            ) : (
+              <button
+                onClick={() => requestFocus()}
+                aria-label="Focus search"
+                className="shrink-0 rounded-[5px] bg-[var(--well)] px-1.5 py-px text-[11px] font-medium text-[var(--faint)] hover:text-[var(--mut)]"
+              >
+                {isMac ? "⌘K" : "Ctrl K"}
+              </button>
+            )}
+          </div>
+          {/* Results panel - merged with the search box: no gap, square top
+              corners meeting the box's squared bottom, one continuous surface. */}
+          {open && (
+            <div className="animate-dropdown absolute left-0 right-0 top-full z-50">
+              <GlobalSearchResults onClose={() => setOpen(false)} attached />
+            </div>
           )}
         </div>
-        {/* Results panel - merged with the search box: no gap, square top
-            corners meeting the box's squared bottom, one continuous outline. */}
-        {open && (
-          <div className="animate-dropdown absolute left-0 right-0 top-full z-50">
-            <GlobalSearchResults onClose={() => setOpen(false)} attached />
-          </div>
-        )}
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1">
-        {import.meta.env.DEV && (
-          <button
-            onClick={() => showError(
-              "Could not open this folder",
-              "This folder is not where FDM expected it. It may have been unshared, renamed, or moved on the cloud. Try Retry, or reach it from search or a Drive link.",
-              'rc operations/list failed: 404 Not Found { "error": "error in ListJSON: directory not found", "input": { "fs": "drive_photographybyrafay,shared_with_me=true:", "opt": { "recurse": false }, "remote": "General Production" }, "path": "operations/list", "status": 404 }',
-              () => {},
-            )}
-            aria-label="Dev: sample error dialog"
-            data-tip="Dev: sample error dialog"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-[var(--line2)] text-[var(--faint)] hover:text-[var(--err)]"
-          >
-            <FlaskConical size={15} />
-          </button>
-        )}
+      {/* Primary action. (Live transfer status lives in the floating Transfers drawer.) */}
+      <div className="flex shrink-0 items-center gap-2">
+        <UrlDownload />
+      </div>
+
+      {/* Icon actions */}
+      <div className="flex shrink-0 items-center">
+        {import.meta.env.DEV && <DevMenu />}
         <button
           onClick={() => togglePanel()}
           data-notif-toggle
           aria-label="Activity"
           data-tip="Activity"
-          className="relative flex h-9 w-9 items-center justify-center rounded-full text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
+          aria-expanded={activityOpen}
+          className={`icon-btn relative h-[34px] w-[34px] rounded-[var(--r-ctl)] ${activityOpen ? "on" : ""}`}
         >
-          <Bell size={16} />
+          <Bell size={17} />
           {unread > 0 && (
-            <span key={unread} className="animate-badge absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--accent-ink)]">
+            <span
+              key={unread}
+              className="animate-badge absolute right-[3px] top-[3px] flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--acc)] px-1 text-[10px] font-semibold text-[var(--onacc)]"
+            >
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -149,35 +203,133 @@ export function TopBar() {
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           data-tip={theme === "dark" ? "Light theme" : "Dark theme"}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
+          className="icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)]"
         >
-          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          <ThemeGlyph dark={theme === "dark"} />
         </button>
-        <button
-          onClick={openSettings}
-          aria-label="Settings"
-          data-tip="Settings"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
-        >
-          <SettingsIcon size={16} />
+        <button onClick={openSettings} aria-label="Settings" data-tip="Settings" className="icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)]">
+          <SettingsIcon size={17} />
         </button>
 
         {/* Custom window controls on Windows/Linux; macOS uses its native
             traffic lights (top-left) instead. */}
+        {/* Windows 11-style caption buttons: 46px wide, flush to the top-right
+            edge, thin glyphs, red close. (macOS uses its native traffic lights.) */}
         {!isMac && (
-          <div className="ml-1 flex items-center gap-0.5">
-            <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
-              <Minus size={15} />
+          <div className="ml-2 flex self-start">
+            <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="grid h-[34px] w-[46px] place-items-center text-[var(--ink)] transition-colors hover:bg-[var(--hover)]">
+              <Minus size={16} strokeWidth={1.25} />
             </button>
-            <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
-              <Square size={13} />
+            <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="grid h-[34px] w-[46px] place-items-center text-[var(--ink)] transition-colors hover:bg-[var(--hover)]">
+              {maximized ? (
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden>
+                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.2" />
+                  <path d="M3 2.5V1.8c0-.7.5-1.2 1.2-1.2h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.5 1.2-1.2 1.2h-.7" />
+                </svg>
+              ) : (
+                <Square size={12} strokeWidth={1.25} />
+              )}
             </button>
-            <button onClick={() => appWindow.close()} aria-label="Close" className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[var(--mut)] hover:bg-[var(--err)] hover:text-white">
-              <X size={16} />
+            <button onClick={() => appWindow.close()} aria-label="Close" className="grid h-[34px] w-[46px] place-items-center rounded-tr-[var(--window-radius)] text-[var(--ink)] transition-colors hover:bg-[#c42b1c] hover:text-white">
+              <X size={17} strokeWidth={1.25} />
             </button>
           </div>
         )}
       </div>
     </header>
+  );
+}
+
+/**
+ * Theme toggle glyph: a solid sun (shown in dark mode - "switch to light") and
+ * a solid crescent (light mode - "switch to dark"), cross-faded with a small
+ * turn. Filled shapes instead of hairline rays so it reads at 17px.
+ */
+function ThemeGlyph({ dark }: { dark: boolean }) {
+  const t = "transition-[opacity,transform] duration-300 ease-[var(--ease-out)]";
+  return (
+    <span className="relative grid h-[18px] w-[18px] place-items-center">
+      <svg viewBox="0 0 24 24" width="18" height="18" className={`absolute ${t} ${dark ? "rotate-0 opacity-100" : "-rotate-90 scale-75 opacity-0"}`} aria-hidden>
+        <circle cx="12" cy="12" r="4.6" fill="currentColor" />
+        <g stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
+          <path d="M12 2.6v1.6M12 19.8v1.6M2.6 12h1.6M19.8 12h1.6M5.35 5.35l1.13 1.13M17.52 17.52l1.13 1.13M5.35 18.65l1.13-1.13M17.52 6.48l1.13-1.13" />
+        </g>
+      </svg>
+      <svg viewBox="0 0 24 24" width="18" height="18" className={`absolute ${t} ${dark ? "rotate-90 scale-75 opacity-0" : "rotate-0 opacity-100"}`} aria-hidden>
+        <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a.6.6 0 0 0-.8-.7A9.2 9.2 0 1 0 20.9 15.4a.6.6 0 0 0-.7-.8Z" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * DEV-only (npm run tauri dev / vite): flask button with a small dev menu -
+ * toggle mock data (persists, reloads the app) and preview the error dialog.
+ * Shows a "Mock data" chip while mock data is on.
+ */
+function DevMenu() {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const tauri = "__TAURI_INTERNALS__" in window;
+  // In a plain browser the mock is always on (there's no backend).
+  const mockOn = !tauri || localStorage.getItem("fdm_dev_mock") === "1";
+  const toggleMock = async () => {
+    // Mock data must never leak into real app data: snapshot on, restore off.
+    const mock = await import("../dev/preview-mock");
+    if (mockOn) {
+      localStorage.removeItem("fdm_dev_mock");
+      mock.restoreRealData();
+    } else {
+      mock.snapshotRealData();
+      localStorage.setItem("fdm_dev_mock", "1");
+    }
+    location.reload();
+  };
+  const sampleError = () =>
+    showError(
+      "Could not open this folder",
+      "This folder is not where FDM expected it. It may have been unshared, renamed, or moved on the cloud. Try Retry, or reach it from search or a Drive link.",
+      'rc operations/list failed: 404 Not Found { "error": "error in ListJSON: directory not found", "input": { "fs": "drive_photographybyrafay,shared_with_me=true:", "opt": { "recurse": false }, "remote": "General Production" }, "path": "operations/list", "status": 404 }',
+      () => {},
+    );
+  return (
+    <>
+      {mockOn && (
+        <span className="chip h-[24px] px-2 text-[11.5px] font-medium" data-tip="Dev: showing mock data">
+          Mock data
+        </span>
+      )}
+      <button
+        ref={btnRef}
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Dev menu"
+        data-tip="Dev"
+        className={`icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)] ${mockOn ? "on" : ""}`}
+      >
+        <FlaskConical size={16} />
+      </button>
+      <MorphPopover anchorRef={btnRef} open={open} onClose={() => setOpen(false)} width={220} className="p-1">
+        <button
+          disabled={!tauri}
+          onClick={() => {
+            setOpen(false);
+            void toggleMock();
+          }}
+          className="menu-item disabled:opacity-40"
+        >
+          <Database size={14} /> {tauri ? "Use mock data" : "Mock data (browser preview)"}
+          {mockOn && <Check size={13} className="ml-auto text-[var(--acc)]" />}
+        </button>
+        <button
+          onClick={() => {
+            setOpen(false);
+            sampleError();
+          }}
+          className="menu-item"
+        >
+          <AlertTriangle size={14} /> Show sample error
+        </button>
+      </MorphPopover>
+    </>
   );
 }

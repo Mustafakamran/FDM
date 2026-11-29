@@ -8,7 +8,7 @@ import { pickDownloadDest } from "../lib/ingest";
 import { downloadTeamDrive } from "../lib/drive-link";
 import { type Account, type SharedDrive } from "../lib/tauri/commands";
 import { ProviderIcon } from "./icons";
-import { EmptyState } from "./ui";
+import { CardHead, EmptyState, PageHeader } from "./ui";
 
 /**
  * "Shared Drives" - the client Google Shared Drives (Team Drives) each connected
@@ -27,24 +27,17 @@ export function SharedDrivesView() {
   const openDrive = useDriveTabs((s) => s.open);
 
   return (
-    <div className="h-full overflow-auto px-8 py-7">
-      <div className="mb-7">
-        <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.025em] text-[var(--ink)]">
-          <HardDrive size={22} className="text-[var(--acc)]" /> Shared Drives
-        </h1>
-        <p className="mt-1 text-[13.5px] text-[var(--mut)]">
-          Client Shared Drives (Team Drives) each connected Google Drive can access. Open one to browse it in place - no leaving this screen.
-        </p>
-      </div>
+    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-0 pl-1 pr-4 pt-3">
+      <PageHeader title="Shared Drives" sub="Team drives your Google accounts can access." />
 
       {drives.length === 0 ? (
         <EmptyState
           icon={<HardDrive size={20} />}
           title="No Google Drive connected"
-          body="Connect a Google Drive account to see the Shared Drives clients have given it access to."
+          body="Connect a Google Drive account to see them."
         />
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-[14px]">
           {drives.map((account) => (
             <DriveGroup key={account.id} account={account} label={accountLabel(meta[account.id]?.label, account)} onOpen={(drive) => openDrive(account, drive)} />
           ))}
@@ -65,35 +58,36 @@ function DriveGroup({ account, label, onOpen }: { account: Account; label: strin
   useEffect(() => { void refresh(account.id); }, [account.id, refresh]);
 
   return (
-    <div>
-      <div className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-[var(--mut)]">
-        <ProviderIcon provider={account.provider} size={13} />
-        <span className="truncate">{label}</span>
-        {drives && <span className="tnum text-[var(--faint)]">· {drives.length}</span>}
-        <button
-          onClick={() => void refresh(account.id)}
-          data-tip="Refresh"
-          aria-label="Refresh Shared Drives"
-          className="ml-auto flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
-        >
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-        </button>
-      </div>
-      <div className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-[var(--card)]">
+    <div className="ui-card">
+      <CardHead
+        title={
+          <span className="flex items-center gap-2">
+            <ProviderIcon provider={account.provider} size={16} /> {label}
+          </span>
+        }
+        sub={drives ? `${drives.length} Shared Drive${drives.length === 1 ? "" : "s"}` : "Loading Shared Drives…"}
+        actions={
+          <button onClick={() => void refresh(account.id)} data-tip="Refresh" aria-label="Refresh Shared Drives" className="icon-btn">
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
+        }
+        className="mb-2"
+      />
+      <div className="-mx-[10px] -mb-[8px] flex flex-col gap-[2px]">
         {drives === undefined ? (
           // First-ever fetch (no cache yet): skeleton rows instead of a spinner wall.
           <>
             {[0, 1, 2].map((i) => (
-              <div key={i} className={`flex items-center gap-3 px-4 py-3 ${i > 0 ? "border-t border-[var(--line)]" : ""}`}>
-                <span className="h-[38px] w-[38px] shrink-0 skeleton rounded-[11px]" />
+              <div key={i} className="flex items-center gap-3 px-3 py-[9px]">
+                <span className="h-[34px] w-[34px] shrink-0 skeleton rounded-[var(--r-ctl)]" />
                 <span className="flex-1"><span className="block h-3 w-40 skeleton rounded" /></span>
               </div>
             ))}
           </>
         ) : drives.length === 0 ? (
-          <div className="px-4 py-3 text-[12.5px] text-[var(--faint)]">No Shared Drives available to this account.</div>
+          <div className="px-3 py-3 text-[13px] text-[var(--mut)]">No Shared Drives available to this account.</div>
         ) : (
-          drives.map((d, i) => <TeamDriveRow key={d.id} account={account} drive={d} first={i === 0} onOpen={() => onOpen(d)} />)
+          drives.map((d) => <TeamDriveRow key={d.id} account={account} drive={d} onOpen={() => onOpen(d)} />)
         )}
       </div>
     </div>
@@ -101,7 +95,7 @@ function DriveGroup({ account, label, onOpen }: { account: Account; label: strin
 }
 
 /** A Shared Drive row - click to browse it in the slide-over; download the whole drive. */
-function TeamDriveRow({ account, drive, first, onOpen }: { account: Account; drive: SharedDrive; first: boolean; onOpen: () => void }) {
+function TeamDriveRow({ account, drive, onOpen }: { account: Account; drive: SharedDrive; onOpen: () => void }) {
   const download = async (e: React.MouseEvent) => {
     e.stopPropagation();
     const dest = await pickDownloadDest();
@@ -111,14 +105,14 @@ function TeamDriveRow({ account, drive, first, onOpen }: { account: Account; dri
   return (
     <button
       onClick={onOpen}
-      className={`group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--soft)] ${first ? "" : "border-t border-[var(--line)]"}`}
+      className="group flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)]"
     >
-      <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--accw)]">
-        <HardDrive size={18} className="text-[var(--acc)]" />
+      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--well)]">
+        <HardDrive size={17} className="text-[var(--ink)]" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-medium text-[var(--ink)]">{drive.name}</span>
-        <span className="block truncate text-[11.5px] text-[var(--faint)]">Shared Drive · click to browse</span>
+        <span className="block truncate text-[14px] font-medium text-[var(--ink)]">{drive.name}</span>
+        <span className="block truncate text-[12.5px] text-[var(--mut)]">Shared Drive · click to browse</span>
       </span>
       <span
         role="button"
@@ -127,7 +121,7 @@ function TeamDriveRow({ account, drive, first, onOpen }: { account: Account; dri
         onKeyDown={(e) => { if (e.key === "Enter") void download(e as unknown as React.MouseEvent); }}
         data-tip="Download drive"
         aria-label={`Download ${drive.name}`}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--faint)] opacity-0 transition hover:bg-[var(--line)] hover:text-[var(--ink)] group-hover:opacity-100"
+        className="icon-btn opacity-0 group-hover:opacity-100"
       >
         <Download size={15} />
       </span>

@@ -119,6 +119,19 @@ fn mark_revealed(state: tauri::State<Revealed>) {
     state.0.store(true, Ordering::SeqCst);
 }
 
+/// Before an OTA install: stop the rclone daemon, the torrent engine and the
+/// HLS transcoder (waiting until Windows has really released their .exe files),
+/// so the installer can replace them. On Windows the updater launches the
+/// installer and ends this process straight away - skipping the normal quit
+/// cleanup - which used to leave rclone running and its binary locked.
+#[tauri::command]
+async fn prepare_for_update(app: tauri::AppHandle) -> Result<(), String> {
+    app.state::<Quitting>().0.store(true, Ordering::SeqCst);
+    tauri::async_runtime::spawn_blocking(move || shutdown_cleanup(&app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Really quit the app: mark quitting (so the close handler doesn't intercept),
 /// run cleanup, then exit. Invoked by the Settings "Quit" button.
 #[tauri::command]
@@ -239,6 +252,7 @@ pub fn run() {
         .manage(torrent::TorrentState::default())
         .manage(PendingMagnets::default())
         .manage(JobsState::default())
+        .manage(ingest::TransferSummary::default())
         .manage(NativeJobsState::default())
         .manage(accounts::OAuthState::default())
         .manage(index::IndexState::default())
@@ -260,6 +274,8 @@ pub fn run() {
             stream::stream_base,
             hls::stream_mode,
             ingest::ingest_token,
+            ingest::set_transfer_summary,
+            prepare_for_update,
             ingest::prepare_extension,
             ingest::reveal_path,
             bdm::bdm_get_config,
@@ -286,7 +302,6 @@ pub fn run() {
             drive::drive_uploader,
             drive::drive_folder_path,
             drive::drive_resolve_shortcut,
-            drive::drive_list,
             notify::notify_desktop,
             drive::drive_share_link,
             drive::dropbox_share_link,
@@ -328,6 +343,33 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_decorations(false);
+            }
+
+            // Launch size: large enough for Home to fit without scrolling
+            // (1480x1040 logical), but never bigger than the screen's usable
+            // area (menu bar / Dock / taskbar excluded), and not below the
+            // 1320x760 minimum the layout needs - unless the screen itself is
+            // smaller, in which case the screen wins.
+            if let Some(win) = app.get_webview_window("main") {
+                let mon = win
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .or_else(|| win.primary_monitor().ok().flatten());
+                if let Some(mon) = mon {
+                    let scale = mon.scale_factor();
+                    let wa = mon.work_area();
+                    let avail_w = wa.size.width as f64 / scale;
+                    let avail_h = wa.size.height as f64 / scale;
+                    // Clamp to the work area LAST, so a small screen (e.g. a
+                    // 1366x768 laptop) never gets a window taller than it can
+                    // show; the minimum follows suit there.
+                    let w = (avail_w - 32.0).min(1480.0).max(1320.0).min(avail_w);
+                    let h = (avail_h - 24.0).min(1040.0).max(760.0).min(avail_h);
+                    let _ = win.set_min_size(Some(tauri::LogicalSize::new(1320f64.min(avail_w), 760f64.min(avail_h))));
+                    let _ = win.set_size(tauri::LogicalSize::new(w, h));
+                    let _ = win.center();
+                }
             }
 
             // System-tray / menu-bar icon: left-click (or "Show") reveals the

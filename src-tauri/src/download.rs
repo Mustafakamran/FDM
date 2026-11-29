@@ -481,19 +481,47 @@ fn native_status(job: &NativeJob) -> JobStatus {
 /// Poll live status for all tracked jobs (stats group + job status), including
 /// native Dropbox-link jobs.
 #[tauri::command]
-pub fn list_jobs(
-    rclone: tauri::State<RcloneState>,
-    jobs_state: tauri::State<JobsState>,
-    native: tauri::State<NativeJobsState>,
+pub async fn list_jobs(
+    rclone: tauri::State<'_, RcloneState>,
+    jobs_state: tauri::State<'_, JobsState>,
+    native: tauri::State<'_, NativeJobsState>,
 ) -> Result<Vec<JobStatus>, String> {
     let conn = connection(&rclone)?;
     let jobs = jobs_state.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
+    // The per-job rclone polls run off the main thread: a sync command would
+    // block the webview (whole-app hitch every poll while transfers run).
+    let (mut out, sticky) = tauri::async_runtime::spawn_blocking(move || poll_jobs(&conn, &jobs))
+        .await
+        .map_err(|e| e.to_string())?;
+    if !sticky.is_empty() {
+        let mut jl = jobs_state.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        for (id, fin, suc, err) in sticky {
+            if let Some(j) = jl.iter_mut().find(|j| j.job_id == id) {
+                j.finished = fin;
+                j.success = suc;
+                j.error = err;
+            }
+        }
+    }
+
+    // Native (Dropbox-link) jobs.
+    for job in native.jobs.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+        out.push(native_status(job));
+    }
+    Ok(out)
+}
+
+/// Sticky completion updates `(job_id, finished, success, error)` to write back.
+type Sticky = Vec<(i64, bool, bool, String)>;
+
+/// Blocking half of `list_jobs`: query rclone for each tracked job.
+fn poll_jobs(conn: &RcConnection, jobs: &[Job]) -> (Vec<JobStatus>, Sticky) {
     let mut out = Vec::with_capacity(jobs.len());
     // Sticky completion updates to write back after polling (kept out of the poll
     // loop so the jobs lock isn't held across network calls).
-    let mut sticky: Vec<(i64, bool, bool, String)> = Vec::new();
-    for job in &jobs {
+    let mut sticky: Sticky = Vec::new();
+    for job in jobs {
         let mut s = status_for(job.job_id, &job.account_id, &job.name, &job.dest, job.total_bytes, job.kind);
         s.cancelled = job.cancelled;
 
@@ -555,31 +583,16 @@ pub fn list_jobs(
         }
         out.push(s);
     }
-    if !sticky.is_empty() {
-        let mut jl = jobs_state.jobs.lock().unwrap_or_else(|e| e.into_inner());
-        for (id, fin, suc, err) in sticky {
-            if let Some(j) = jl.iter_mut().find(|j| j.job_id == id) {
-                j.finished = fin;
-                j.success = suc;
-                j.error = err;
-            }
-        }
-    }
-
-    // Native (Dropbox-link) jobs.
-    for job in native.jobs.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-        out.push(native_status(job));
-    }
-    Ok(out)
+    (out, sticky)
 }
 
 /// Stop a running job and mark it cancelled. Negative ids are native jobs (a
 /// cancel flag the worker thread observes); positive ids go to rclone.
 #[tauri::command]
-pub fn cancel_job(
-    rclone: tauri::State<RcloneState>,
-    jobs_state: tauri::State<JobsState>,
-    native: tauri::State<NativeJobsState>,
+pub async fn cancel_job(
+    rclone: tauri::State<'_, RcloneState>,
+    jobs_state: tauri::State<'_, JobsState>,
+    native: tauri::State<'_, NativeJobsState>,
     job_id: i64,
 ) -> Result<(), String> {
     if job_id < 0 {
@@ -591,7 +604,7 @@ pub fn cancel_job(
         return Ok(());
     }
     let conn = connection(&rclone)?;
-    let _ = rc_post(&conn, "job/stop", &json!({ "jobid": job_id }));
+    let _ = tauri::async_runtime::spawn_blocking(move || rc_post(&conn, "job/stop", &json!({ "jobid": job_id }))).await;
     let mut jobs = jobs_state.jobs.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) {
         j.cancelled = true;
@@ -644,8 +657,8 @@ pub fn clear_finished_jobs(
 /// (`dropboxlink_`) are read-only and rejected, and an empty path (the account
 /// root) is refused as a guard.
 #[tauri::command]
-pub fn delete_item(
-    rclone: tauri::State<RcloneState>,
+pub async fn delete_item(
+    rclone: tauri::State<'_, RcloneState>,
     account_id: String,
     path: String,
     is_dir: bool,
@@ -659,7 +672,11 @@ pub fn delete_item(
     let conn = connection(&rclone)?;
     let fs = account_fs(&account_id)?;
     let endpoint = if is_dir { "operations/purge" } else { "operations/deletefile" };
-    rc_post(&conn, endpoint, &json!({ "fs": fs, "remote": path })).map_err(humanize_write_err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rc_post(&conn, endpoint, &json!({ "fs": fs, "remote": path })).map_err(humanize_write_err)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     Ok(())
 }
 
@@ -670,8 +687,8 @@ pub fn delete_item(
 /// move). Read-only shared links and self/descendant targets are refused.
 /// Returns the item's new path.
 #[tauri::command]
-pub fn move_item(
-    rclone: tauri::State<RcloneState>,
+pub async fn move_item(
+    rclone: tauri::State<'_, RcloneState>,
     account_id: String,
     src_path: String,
     dst_dir: String,
@@ -697,6 +714,11 @@ pub fn move_item(
     }
     let conn = connection(&rclone)?;
     let fs = account_fs(&account_id)?; // e.g. "drive_x:"
+    let src = src.to_string();
+    // A folder move is a server-side sync that can take a while: keep it off the
+    // main thread so the window stays responsive.
+    tauri::async_runtime::spawn_blocking(move || {
+    let src = src.as_str();
     if is_dir {
         let src_fs = format!("{fs}{src}");
         let dst_fs = format!("{fs}{dst_path}");
@@ -721,6 +743,9 @@ pub fn move_item(
         .map_err(humanize_write_err)?;
     }
     Ok(dst_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Turn rclone's raw write (delete/upload) failure into a human message for the

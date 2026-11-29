@@ -1,16 +1,14 @@
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 
-type Variant = "primary" | "ghost" | "danger" | "download";
+type Variant = "primary" | "ghost" | "danger" | "download" | "secondary";
 
+// v3: buttons are TimerOS's 34px r-ctl controls (see .btn in index.css).
 const variants: Record<Variant, string> = {
-  primary:
-    "bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-[0_4px_14px_var(--accent-glow)] hover:bg-[var(--accent-hover)] active:translate-y-px",
-  ghost:
-    "bg-transparent text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)] active:translate-y-px",
-  danger: "bg-transparent text-[var(--text-3)] hover:bg-[var(--hover)] hover:text-[var(--error)]",
-  // Download actions use the accent (via --dl, which now follows --acc).
-  download:
-    "bg-[var(--dl)] font-semibold text-[var(--onacc)] shadow-[0_4px_14px_var(--dl-glow)] hover:brightness-110 active:translate-y-px",
+  primary: "btn primary",
+  download: "btn primary",
+  secondary: "btn",
+  ghost: "btn ghost text-[var(--mut)] hover:text-[var(--ink)]",
+  danger: "btn ghost danger",
 };
 
 export function Button({
@@ -20,10 +18,7 @@ export function Button({
   ...rest
 }: { variant?: Variant; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
-      className={`focus-accent inline-flex items-center gap-2 rounded-[7px] px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0 ${variants[variant]} ${className}`}
-      {...rest}
-    >
+    <button className={`focus-accent ${variants[variant]} ${className}`} {...rest}>
       {children}
     </button>
   );
@@ -36,22 +31,75 @@ export function TextField({
 }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="group/field flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-[var(--text-2)] transition-colors group-focus-within/field:text-[var(--accent)]">{label}</span>
-      <input
-        className={`focus-accent rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] ${className}`}
-        {...rest}
-      />
+      <span className="text-[12.5px] text-[var(--mut)] transition-colors group-focus-within/field:text-[var(--ink)]">{label}</span>
+      <input className={`field placeholder:text-[var(--faint)] ${className}`} {...rest} />
     </label>
   );
 }
 
+/** A TimerOS card: panel tone, 16px corners, soft depth, no border. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`ui-card ${className}`}>{children}</div>;
+}
+
+/** Page heading: large title + muted subtitle, with optional right-side actions. */
+export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div
-      className={`rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)] ${className}`}
-    >
-      {children}
+    <div className="flex items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="page-h1 truncate">{title}</h1>
+        {sub != null && <div className="page-sub mt-[3px]">{sub}</div>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Card header: title + muted subtitle on the left, actions on the right. */
+export function CardHead({ title, sub, actions, className = "" }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; className?: string }) {
+  return (
+    <div className={`flex items-start justify-between gap-3 ${className}`}>
+      <div className="min-w-0">
+        <div className="card-title truncate">{title}</div>
+        {sub != null && <div className="card-sub mt-[3px]">{sub}</div>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** Stat tile: muted label, big number, caption. `accent` = the hero tile. */
+export function Tile({
+  label,
+  value,
+  sub,
+  accent,
+  icon,
+  onClick,
+  children,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  sub?: ReactNode;
+  accent?: boolean;
+  icon?: ReactNode;
+  onClick?: () => void;
+  children?: ReactNode;
+}) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      onClick={onClick}
+      className={`ui-tile text-left ${accent ? "accent" : ""} ${onClick ? "transition-transform duration-150 hover:-translate-y-px active:translate-y-0" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="t-k truncate">{label}</span>
+        {icon && <span className={accent ? "opacity-70" : "text-[var(--faint)]"}>{icon}</span>}
+      </div>
+      <div className="t-v">{value}</div>
+      {children}
+      {sub != null && <div className="t-s truncate">{sub}</div>}
+    </Tag>
   );
 }
 
@@ -65,18 +113,15 @@ export function Skeleton({ className = "", style }: { className?: string; style?
 }
 
 /**
- * The "nothing here yet" state - was hand-rolled near-identically in three
- * different views (drifting token names + font weights each time). One shape
- * for every list/section that can be empty.
+ * The "nothing here yet" state - one shape for every list/section that can be
+ * empty.
  */
 export function EmptyState({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
   return (
     <div className="animate-rise flex flex-col items-center justify-center gap-3 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-weak)] text-[var(--text-3)]">
-        {icon}
-      </div>
-      <div className="text-sm font-semibold text-[var(--text)]">{title}</div>
-      <p className="max-w-xs text-xs text-[var(--text-3)]">{body}</p>
+      <div className="flex h-12 w-12 items-center justify-center rounded-[var(--r-inner)] bg-[var(--well)] text-[var(--mut)]">{icon}</div>
+      <div className="text-[15px] font-medium text-[var(--ink)]">{title}</div>
+      <p className="max-w-xs text-[13px] text-[var(--mut)]">{body}</p>
     </div>
   );
 }

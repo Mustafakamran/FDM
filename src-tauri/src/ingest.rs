@@ -21,6 +21,17 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Method, Response, Server};
 
+/// Live transfer summary the frontend pushes (throttled) so the browser
+/// extension's popup can show what's downloading via `GET /fdm/status`.
+#[derive(Default)]
+pub struct TransferSummary(pub std::sync::Mutex<serde_json::Value>);
+
+/// Frontend -> Rust: replace the published transfer summary.
+#[tauri::command]
+pub fn set_transfer_summary(state: tauri::State<TransferSummary>, summary: serde_json::Value) {
+    *state.0.lock().unwrap_or_else(|e| e.into_inner()) = summary;
+}
+
 /// Fixed loopback port the extension targets. Best-effort: if it is already taken
 /// (another FDM instance, or a leftover socket), we log and skip — the app still
 /// runs, just without browser ingest.
@@ -255,6 +266,21 @@ fn handle(app: &AppHandle, version: &str, ext_version: &str, expected_token: &st
     match (&method, path.as_str()) {
         (Method::Get, "/fdm/ping") => {
             respond_json(req, 200, json!({ "ok": true, "version": version, "extVersion": ext_version }));
+        }
+        (Method::Get, "/fdm/status") => {
+            // Token-gated like ingest: file names are private.
+            match token_header(&req) {
+                Some(t) if token_matches(expected_token, &t) => {}
+                _ => {
+                    respond_json(req, 401, json!({ "ok": false, "error": "bad token" }));
+                    return;
+                }
+            }
+            let summary = app
+                .try_state::<TransferSummary>()
+                .map(|s| s.0.lock().unwrap_or_else(|e| e.into_inner()).clone())
+                .unwrap_or(serde_json::Value::Null);
+            respond_json(req, 200, json!({ "ok": true, "transfers": summary }));
         }
         (Method::Post, "/fdm/ingest") => {
             // Gate on the pairing token before reading/acting on the body.

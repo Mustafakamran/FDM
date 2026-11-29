@@ -1,14 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- FDM "sliced cube" mark: black tile, grey-shaded cube, download arrow cut through it. -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#2563eb"/>
-    </linearGradient>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#fff"/>
+      <g transform="translate(64 64) scale(0.87) translate(-50 -50)">
+        <path d="M50 20V76M39 65 50 76 61 65" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </mask>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#g)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="64" y1="30" x2="64" y2="78"/>
-    <polyline points="42,58 64,80 86,58"/>
-    <line x1="38" y1="96" x2="90" y2="96"/>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="#111111"/>
+  <g mask="url(#cut)">
+    <g transform="translate(64 64) scale(0.87) translate(-50 -50)">
+      <path d="M50 12 83 31 50 50 17 31Z" fill="#ffffff"/>
+      <path d="M17 31 50 50 50 88 17 69Z" fill="#aeaeae"/>
+      <path d="M50 50 83 31 83 69 50 88Z" fill="#707070"/>
+    </g>
   </g>
 </svg>

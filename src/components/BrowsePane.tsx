@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, PanelRight, PanelRightClose, Layers, FolderInput, ArrowDownUp } from "lucide-react";
+import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, PanelRight, PanelRightClose, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -16,22 +16,27 @@ import { useHistory } from "../store/history";
 import { useSearch } from "../store/search";
 import { useSettings } from "../store/settings";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
-import { ProviderIcon } from "./icons";
+import { providerName, ProviderIcon } from "./icons";
 import { Button, Skeleton, EmptyState } from "./ui";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
+import { FileIcon } from "./ui/FileIcon";
+import { MorphPopover } from "./ui/MorphPopover";
+import { useRowHover } from "../lib/use-row-hover";
+import { useActionMode } from "../lib/use-action-mode";
+import { createPortal } from "react-dom";
 import { useFolderStatus, FOLDER_STATUS_META, FOLDER_STATUS_ORDER, type FolderStatus } from "../store/folder-status";
 import { StatusBadge } from "./ui/StatusBadge";
 import { DownloadBadge } from "./ui/DownloadBadge";
 import { useDownloadStatusMap, type DlStatus } from "../lib/download-status";
 import { SharePopover } from "./SharePopover";
 import { MoveDialog } from "./MoveDialog";
-import { fileType } from "../lib/file-types";
+import { typeText, fileType } from "../lib/file-types";
 import { itemAt } from "../lib/account-index";
 import { formatBytes, formatDate } from "../lib/format";
 import { sortItems, groupItems, DEFAULT_SORT, type SortField, type SortState, type GroupBy } from "../lib/sort";
 import { computeVirtualRange } from "../lib/virtual-rows";
 import type { RcItem } from "../lib/rc/browse";
-import { createFolder, isPlainDrive, driveSegmentLabel } from "../lib/rc/browse";
+import { createFolder } from "../lib/rc/browse";
 import { deleteItem, moveItem } from "../lib/tauri/commands";
 import type { Account, DownloadItem } from "../lib/tauri/commands";
 import { pickDownloadDest } from "../lib/ingest";
@@ -87,45 +92,6 @@ function useOverflowFade<T extends HTMLElement>() {
   return [ref, over] as const;
 }
 
-/**
- * Where to place a row's hover actions, in three states (measured per row):
- *  - "fixed"  - the name clears the reserved zone, so anchor the cluster at a
- *               fixed ~64% centre (no shift row-to-row).
- *  - "inline" - the name passes the fixed centre but there's still room on the
- *               row after it: slide the cluster right, just past the name.
- *  - "flyout" - no room left on the row (very long name / narrow list): lift the
- *               cluster into a tab above the row.
- * Returns the computed `left` (px, cell-relative) for inline/flyout.
- */
-const ACTION_CENTER = 0.64;
-const ACTION_W = 156; // approx cluster width (widest: 6 file icons)
-function useActionMode(nameRef: React.RefObject<HTMLElement | null>, cellRef: React.RefObject<HTMLElement | null>) {
-  const [state, setState] = useState<{ mode: "fixed" | "inline" | "flyout"; left: number }>({ mode: "fixed", left: 0 });
-  useLayoutEffect(() => {
-    const name = nameRef.current, cell = cellRef.current;
-    if (!name || !cell) return;
-    const check = () => {
-      const cw = cell.clientWidth;
-      const nameRight = name.getBoundingClientRect().right - cell.getBoundingClientRect().left;
-      const center = ACTION_CENTER * cw;
-      const fixedLeft = center - ACTION_W / 2;
-      const PAD = 14, RPAD = 10;
-      if (nameRight + PAD <= fixedLeft) {
-        setState({ mode: "fixed", left: fixedLeft });
-      } else {
-        const left = nameRight + PAD;
-        if (left + ACTION_W <= cw - RPAD) setState({ mode: "inline", left });
-        else setState({ mode: "flyout", left: Math.max(RPAD, cw - ACTION_W - RPAD) });
-      }
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(cell);
-    return () => ro.disconnect();
-  }, [nameRef, cellRef]);
-  return state;
-}
-
 /** Explorer view mode - Finder-style columns, a flat list, or a grid of cards. */
 type ViewMode = "columns" | "list" | "grid";
 function loadView(): ViewMode {
@@ -169,7 +135,7 @@ function SizeCell({ item, folderSize, onCalcSize }: { item: RcItem; folderSize: 
     <button
       onClick={() => onCalcSize(item.Path)}
       data-tip={folderSize.kind === "error" ? "Retry sizing" : "Calculate size"}
-      className="-mr-1.5 rounded-[6px] px-1.5 py-0.5 text-xs text-[var(--text-3)] hover:bg-[var(--hover)] hover:text-[var(--accent)]"
+      className="-mr-1.5 rounded-[var(--r-sm)] px-1.5 py-0.5 text-xs text-[var(--text-3)] hover:bg-[var(--hover)] hover:text-[var(--accent)]"
     >
       {folderSize.kind === "error" ? "Retry" : "Calculate"}
     </button>
@@ -206,8 +172,8 @@ function FolderBadge({ hasDownloads, visited }: { hasDownloads: boolean; visited
 function GroupHeader({ label, count }: { label: string; count: number }) {
   return (
     <div className="flex items-center gap-2 pb-1.5 pt-4">
-      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">{label}</span>
-      <span className="font-mono text-[10px] text-[var(--faint)]">· {count}</span>
+      <span className=" text-[12px] text-[var(--faint)]">{label}</span>
+      <span className=" text-[10px] text-[var(--faint)]">· {count}</span>
       <span className="h-px flex-1 bg-[var(--line)]" />
     </div>
   );
@@ -250,6 +216,49 @@ function folderSizeEqual(a: FolderSizeState, b: FolderSizeState): boolean {
   return a.kind === "known" && b.kind === "known" ? a.bytes === b.bytes : true;
 }
 
+/**
+ * The selection bar, portalled + fixed so the file panel's rounded clip can't
+ * cut it off: centred under the anchor (the file list) and clamped inside the
+ * window, so on a narrow pane it simply overhangs the neighbouring panels.
+ */
+function FloatingBar({ anchorRef, z, children }: { anchorRef: React.RefObject<HTMLElement | null>; z: number; children: React.ReactNode }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchorRef.current;
+      const b = barRef.current;
+      if (!a || !b) return;
+      const r = a.getBoundingClientRect();
+      const w = b.offsetWidth;
+      const centre = r.left + r.width / 2;
+      const left = Math.max(16, Math.min(centre - w / 2, window.innerWidth - w - 16));
+      const bottom = Math.max(16, window.innerHeight - r.bottom + 16);
+      setPos((p) => (p && p.left === left && p.bottom === bottom ? p : { left, bottom }));
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    if (anchorRef.current) ro.observe(anchorRef.current);
+    if (barRef.current) ro.observe(barRef.current);
+    window.addEventListener("resize", place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  });
+  return createPortal(
+    <div
+      ref={barRef}
+      className="ui-pop animate-pop fixed flex h-[48px] items-center gap-0.5 whitespace-nowrap !rounded-[var(--r-win)] p-[6px]"
+      style={{ zIndex: z, left: pos?.left ?? -9999, bottom: pos?.bottom ?? 16, visibility: pos ? "visible" : "hidden" }}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+
 export function BrowsePane({ account, section, path, onNavigate }: { account: Account; section: Section; path: string; onNavigate?: (section: Section, path: string) => void }) {
   const setView = useApp((s) => s.setView);
   const canGoBack = useApp((s) => s.back.length > 0);
@@ -271,7 +280,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const entry = useIndex((s) => s.byAccount[account.id]);
   const enqueue = useTransfers((s) => s.enqueue);
   // Active downloads for THIS account - powers the status-footer "N DOWNLOADING".
-  const activeDownloads = useTransfers((s) => s.jobs).filter((j) => j.accountId === account.id && !j.finished && !j.cancelled).length;
   const toast = useToasts((s) => s.push);
   const q = useSearch((s) => s.q);
   const starred = useStarred((s) => s.byAccount[account.id]) ?? EMPTY_STARS;
@@ -313,6 +321,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const lastToggledPath = useRef<string | null>(null);
   const [view, setViewMode] = useState<ViewMode>(loadView);
   const [showPreview, setShowPreview] = useState<boolean>(() => loadJson<boolean>(PREVIEW_KEY, true));
+  // Keep the panel mounted through its closing slide, then drop it.
+  const [previewMounted, setPreviewMounted] = useState(showPreview);
+  useEffect(() => {
+    if (showPreview) {
+      setPreviewMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setPreviewMounted(false), 400);
+    return () => window.clearTimeout(t);
+  }, [showPreview]);
   useEffect(() => { saveJson(PREVIEW_KEY, showPreview); }, [showPreview]);
   const grid = view === "grid";
   const columns = view === "columns";
@@ -340,6 +358,11 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // freezing the app on large folders. Only the rows in (or near) the
   // viewport are ever mounted - see the `computeVirtualRange` call below.
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The file panel (exists in list, grid AND columns views) - anchors the selection bar.
+  const filePanelRef = useRef<HTMLDivElement>(null);
+  const uploadBtnRef = useRef<HTMLButtonElement>(null);
+  const groupBtnRef = useRef<HTMLButtonElement>(null);
+  useRowHover();
   // Outer view container (list/grid/columns) - the drag-drop hit-test zone, so a
   // drop works in every view, not just the virtualized list body.
   const viewRef = useRef<HTMLDivElement>(null);
@@ -450,6 +473,34 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     return { files, folders, indexed: true };
   };
   const indexFolder = (folderPath: string) => void useIndex.getState().indexFolder(account, folderPath);
+  // Index several folders: the backend runs one crawl per account at a time, so
+  // queue them - start the next once the previous settles. Stops on error or
+  // when the user hits Stop on the indexing pill.
+  const indexFolders = async (paths: string[]) => {
+    const settled = () =>
+      new Promise<void>((resolve) => {
+        const busy = (st: ReturnType<typeof useIndex.getState>) => {
+          const x = st.byAccount[account.id]?.status;
+          return x === "crawling" || x === "loading";
+        };
+        if (!busy(useIndex.getState())) return resolve();
+        const unsub = useIndex.subscribe((st) => {
+          if (!busy(st)) {
+            unsub();
+            resolve();
+          }
+        });
+      });
+    const startedAt = Date.now();
+    const stopped = () => (useIndex.getState().cancelledAt[account.id] ?? 0) >= startedAt;
+    for (let i = 0; i < paths.length; i++) {
+      await settled();
+      if (stopped()) return;
+      // Only an error from a crawl THIS queue started stops it (not a stale one).
+      if (i > 0 && useIndex.getState().byAccount[account.id]?.status === "error") return;
+      await useIndex.getState().indexFolder(account, paths[i]);
+    }
+  };
 
   // Delete (with confirm). Cloud deletes go to the provider Trash (recoverable).
   // pendingDelete holds one item (per-row trash) or many (selection-bar delete).
@@ -993,15 +1044,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     }
     const normal = its.filter((i) => !i.LinkFolderId);
     if (normal.length === 0) return;
-    // Plain-Drive files download by their (shortcut-resolved) file ID via the
-    // native Drive engine (files/{id}?alt=media) - NOT by name, which would hit
-    // an un-downloadable shortcut row. Path is left empty (id is the locator).
-    if (isPlainDrive(account)) {
-      const chosen: DownloadItem[] = normal.map((i) => ({ path: "", name: i.Name, isDir: false, size: sizeOf(i), id: i.ID ?? "" }));
-      enqueue(account.id, chosen, dest);
-      toast(`Queued ${chosen.length} download${chosen.length === 1 ? "" : "s"}`, "success");
-      return;
-    }
     const chosen: DownloadItem[] = normal.map((i) => ({ path: i.Path, name: i.Name, isDir: i.IsDir, size: sizeOf(i), id: i.ID ?? "" }));
     enqueue(account.id, chosen, dest);
     toast(`Queued ${chosen.length} download${chosen.length === 1 ? "" : "s"}`, "success");
@@ -1014,26 +1056,17 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     if (totalSelectedCount(byAccount) === 0) return;
     const dest = await pickDownloadDest();
     if (!dest) return;
-    const allAccounts = useApp.getState().accounts;
     let queued = 0;
     for (const [accId, map] of Object.entries(byAccount)) {
       const entries = Object.values(map);
       if (entries.length === 0) continue;
-      // Drive folders route through their id-rooted linked folder.
+      // Drive folder-shortcuts route through their id-rooted linked folder.
       for (const e of entries.filter((e) => e.item.LinkFolderId)) {
         await downloadShortcutFolder(accId, e.item.Name, e.item.LinkFolderId!, dest);
         queued += 1;
       }
       const normal = entries.filter((e) => !e.item.LinkFolderId);
       if (normal.length === 0) continue;
-      const acct = allAccounts.find((a) => a.id === accId);
-      if (acct && isPlainDrive(acct)) {
-        // Download by resolved file ID (handles shortcut rows); never by name.
-        const chosen: DownloadItem[] = normal.map((e) => ({ path: "", name: e.item.Name, isDir: false, size: e.size, id: e.item.ID ?? "" }));
-        enqueue(accId, chosen, dest);
-        queued += chosen.length;
-        continue;
-      }
       const chosen: DownloadItem[] = normal.map((e) => ({ path: e.item.Path, name: e.item.Name, isDir: e.item.IsDir, size: e.size, id: e.item.ID ?? "" }));
       enqueue(accId, chosen, dest);
       queued += chosen.length;
@@ -1051,18 +1084,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   actionsRef.current = {
     toggle,
     openFolder: (p) => navigate("all", p),
-    openDir: (item) => {
-      // Plain Drive browses ID-native: Path is an id chain, so just navigate it
-      // (stays in the Drive-API browser - owned + shared both resolve by id).
-      if (isPlainDrive(account)) {
-        navigate("all", item.Path);
-        return;
-      }
-      // Inside a drivelink/team-drive account, a folder-shortcut still can't be
-      // reached by name-path - open its target id as a linked folder.
-      if (item.LinkFolderId) void openShortcutFolder(account.id, item.Name, item.LinkFolderId);
-      else navigate("all", item.Path);
-    },
+    openDir: (item) =>
+      item.LinkFolderId
+        ? void openShortcutFolder(account.id, item.Name, item.LinkFolderId)
+        : navigate("all", item.Path),
     focus: (item) => setFocused(item),
     openPreview: (item) => usePreview.getState().open(account.id, reviewTarget(item)),
     openReview: (item) => openReview(account.id, reviewTarget(item)),
@@ -1179,11 +1204,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   };
 
   const segments = path ? path.split("/") : [];
-  // Drive paths are id chains, so a crumb's text comes from the id -> name cache,
-  // not the path segment itself. Other providers use the segment verbatim.
-  const drivePaths = isPlainDrive(account);
-  const crumbLabel = (seg: string) => (drivePaths ? driveSegmentLabel(account.id, seg) : seg);
-  const currentFolder = segments.length ? crumbLabel(segments[segments.length - 1]) : "";
   const showCrawl = status === "crawling" || status === "loading";
   // Folder views spin only while the LIVE listing is loading; Recent/Starred/Search
   // spin while their background index is still building.
@@ -1193,115 +1213,114 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const spinner = onServerQuery
     ? serverState === "loading"
     : folderView
-      ? liveLoading && items.length === 0
+      ? // Also before the first fetch has even flagged "loading" (the frame
+        // right after opening Files) - otherwise that gap shows a blank panel.
+        (liveLoading || (liveItems === undefined && !liveError)) && items.length === 0
       : false;
 
+  // Title + crumb data for the header.
+  const crumbTitle = q.trim()
+    ? "Search results"
+    : folderView
+      ? segments.length ? segments[segments.length - 1] : displayLabel
+      : SECTION_TITLE[section];
+  const nFolders = items.filter((i) => i.IsDir).length;
+  const nFiles = items.length - nFolders;
+  const countLine = `${nFolders} ${nFolders === 1 ? "folder" : "folders"} · ${nFiles} ${nFiles === 1 ? "file" : "files"}`;
+  const crumbBtn = "min-w-0 truncate rounded-[6px] px-1.5 py-0.5 -mx-0.5 transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]";
+  const crumbs = (
+    <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+        <ProviderIcon provider={account.provider} size={13} />
+      </span>
+      {q.trim() ? (
+        <span className="truncate">“{q}” in {displayLabel}</span>
+      ) : folderView ? (
+        segments.length === 0 ? (
+          // Top level: the title already names the account - say which service.
+          <span className="truncate">{providerName(account.provider)}</span>
+        ) : (
+          // Inside folders: the path UP TO the parent (the title is the current
+          // folder), starting at the account. Deep paths collapse to root / … / parent.
+          <>
+            <button className={`${crumbBtn} shrink-[2]`} onClick={() => navigate(section, "")} data-tip={displayLabel}>
+              {displayLabel}
+            </button>
+            {segments.length > 4 && (
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="text-[var(--faint)]">/</span>
+                <button className={crumbBtn} data-tip={segments.slice(0, -2).join(" / ")} aria-label="Parent folders" onClick={() => navigate(section, segments.slice(0, -2).join("/"))}>
+                  …
+                </button>
+              </span>
+            )}
+            {(segments.length > 4 ? [segments.length - 2] : segments.slice(0, -1).map((_, k) => k)).map((k) => {
+              const seg = segments[k];
+              return (
+                <span key={k} className="flex min-w-0 items-center gap-1">
+                  <span className="shrink-0 text-[var(--faint)]">/</span>
+                  <button
+                    className={`${crumbBtn} max-w-[220px] shrink-[2]`}
+                    onClick={() => setView({ kind: "browse", accountId: account.id, section, path: segments.slice(0, k + 1).join("/") })}
+                    data-tip={seg}
+                  >
+                    {seg}
+                  </button>
+                </span>
+              );
+            })}
+          </>
+        )
+      ) : (
+        <span className="truncate">{displayLabel}</span>
+      )}
+      {!embedded && items.length > 0 && <span className="shrink-0 pl-1 text-[var(--faint)]">· {countLine}</span>}
+    </div>
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={embedded ? "flex h-full min-h-0 flex-col" : "flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]"}>
       {/* Indexing/crawl progress is shown by the floating IndexBanner, not here. */}
 
+      {/* Header - TimerOS page head: big title (the current folder) over a
+          clickable crumb line. Embedded (the Shared Drive dock) keeps just the
+          compact crumb line. */}
+      {embedded ? (
+        <div className="px-5 pb-1 pt-4 text-[13.5px] text-[var(--mut)]">{crumbs}</div>
+      ) : (
+        <div className="min-w-0">
+          {/* Long folder names step the title down instead of shouting. */}
+          <h1
+            className="page-h1 truncate"
+            data-tip={String(crumbTitle).length > 28 ? String(crumbTitle) : undefined}
+            style={{ fontSize: String(crumbTitle).length > 44 ? 22 : String(crumbTitle).length > 28 ? 26 : undefined }}
+          >
+            {crumbTitle}
+          </h1>
+          <div className="page-sub mt-[3px]">{crumbs}</div>
+        </div>
+      )}
 
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 px-6 py-4">
-        {/* Back / Forward / Up - history-based navigation (also Alt+←/→ and the
-            mouse back/forward buttons, wired globally in AppShell). Hidden when
-            embedded - global history would fight the host panel's own navigation. */}
+      {/* Toolbar: history + section segments left; actions + view mode right. */}
+      <div className={`flex items-center gap-2 ${embedded ? "px-5 pb-3" : ""}`}>
         {!embedded && (
-          <div className="flex shrink-0 items-center gap-0.5">
-            <button
-              onClick={goBack}
-              disabled={!canGoBack}
-              aria-label="Back"
-              data-tip="Back"
-              className="flex h-8 w-8 items-center justify-center rounded-[7px] text-[var(--mut)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ChevronLeft size={17} />
+          <div className="flex shrink-0 items-center">
+            <button onClick={goBack} disabled={!canGoBack} aria-label="Back" data-tip="Back" className="icon-btn">
+              <ChevronLeft size={18} />
             </button>
-            <button
-              onClick={goForward}
-              disabled={!canGoForward}
-              aria-label="Forward"
-              data-tip="Forward"
-              className="flex h-8 w-8 items-center justify-center rounded-[7px] text-[var(--mut)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ChevronRight size={17} />
+            <button onClick={goForward} disabled={!canGoForward} aria-label="Forward" data-tip="Forward" className="icon-btn">
+              <ChevronRight size={18} />
             </button>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-1 py-1.5 font-mono text-[11.5px]">
-          <ProviderIcon provider={account.provider} size={13} />
-          {q.trim() ? (
-            <span className="truncate text-[var(--mut)]">Search results for “{q}”</span>
-          ) : folderView ? (
-            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-              <button
-                className={`min-w-0 shrink-[2] truncate hover:text-[var(--ink)] ${segments.length === 0 ? "font-semibold text-[var(--ink)]" : "text-[var(--mut)]"}`}
-                onClick={() => navigate(section, "")}
-                data-tip={displayLabel}
-              >
-                {displayLabel}
-              </button>
-              {/* Very deep paths collapse to root / … / current so the bar never
-                  overflows. "…" jumps to the parent folder (full path in its
-                  tooltip). Shallower paths show every segment. */}
-              {segments.length > 4 && (
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-[var(--faint)]">/</span>
-                  <button
-                    className="text-[var(--mut)] hover:text-[var(--ink)]"
-                    data-tip={segments.slice(0, -1).map(crumbLabel).join(" / ")}
-                    aria-label="Parent folders"
-                    onClick={() => navigate(section, segments.slice(0, -1).join("/"))}
-                  >
-                    …
-                  </button>
-                </span>
-              )}
-              {(segments.length > 4 ? [segments.length - 1] : segments.map((_, i) => i)).map((i) => {
-                const seg = segments[i];
-                const last = i === segments.length - 1;
-                return (
-                  <span key={i} className="flex min-w-0 items-center gap-1.5">
-                    <span className="text-[var(--faint)]">/</span>
-                    <button
-                      className={`truncate hover:text-[var(--ink)] ${last ? "font-semibold text-[var(--ink)]" : "max-w-[160px] shrink-[2] text-[var(--mut)]"}`}
-                      onClick={() => setView({ kind: "browse", accountId: account.id, section, path: segments.slice(0, i + 1).join("/") })}
-                      data-tip={crumbLabel(seg)}
-                    >
-                      {crumbLabel(seg)}
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          ) : (
-            <span className="truncate font-semibold text-[var(--ink)]">{SECTION_TITLE[section]}</span>
-          )}
-        </div>
-      </div>
-
-      {/* Second toolbar row: section pills left, action controls right - the
-          controls live here so the breadcrumb above gets the full width. */}
-      <div className="flex items-center gap-3 px-6 pb-3">
         {!embedded && !q.trim() && (
-          <div className="flex items-center gap-1.5">
-            {/* "Shared with me" pill dropped - the Shared Drives screen covers it. */}
-            {(Object.keys(SECTION_TITLE) as Section[]).filter((k) => k !== "shared").map((k) => {
-              const on = section === k;
-              return (
-                <button
-                  key={k}
-                  onClick={() => navigate(k, "")}
-                  className={`h-8 rounded-full border px-[15px] text-[12.5px] font-semibold ${
-                    on
-                      ? "border-[var(--acc)] bg-[var(--acc)] text-[var(--onacc)]"
-                      : "border-[var(--line)] bg-[var(--card)] text-[var(--mut)] hover:border-[var(--line2)]"
-                  }`}
-                >
-                  {SECTION_TITLE[k]}
-                </button>
-              );
-            })}
+          <div className="seg">
+            {/* "Shared with me" dropped - the Shared Drives screen covers it. */}
+            {(Object.keys(SECTION_TITLE) as Section[]).filter((k) => k !== "shared").map((k) => (
+              <button key={k} onClick={() => navigate(k, "")} className={section === k ? "on" : ""}>
+                {SECTION_TITLE[k]}
+              </button>
+            ))}
           </div>
         )}
         <div className="flex-1" />
@@ -1310,113 +1329,90 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             you're looking). Hidden on read-only sources (Dropbox links). */}
         {canUpload && (
           <div className="relative">
-            <button
-              onClick={() => setUploadOpen((o) => !o)}
-              data-tip="Upload here"
-              className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-            >
-              <Upload size={15} /> Upload <ChevronDown size={13} />
+            <button ref={uploadBtnRef} onClick={() => setUploadOpen((o) => !o)} data-tip="Upload here" className="btn primary">
+              <Upload size={15} /> Upload <ChevronDown size={13} className="opacity-70" />
             </button>
-            {uploadOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setUploadOpen(false)} />
-                <div className="animate-pop absolute right-0 top-9 z-20 w-44 overflow-hidden rounded-[8px] border border-[var(--border-strong)] bg-[var(--card)] py-1 shadow-[var(--shadow-lg)]" style={{ transformOrigin: "top right" }}>
-                  <button
-                    onClick={() => void pickUpload(false)}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-                  >
+            <MorphPopover anchorRef={uploadBtnRef} open={uploadOpen} onClose={() => setUploadOpen(false)} width={200} className="p-1">
+                  <button onClick={() => void pickUpload(false)} className="menu-item">
                     <FileUp size={14} /> Upload files…
                   </button>
-                  <button
-                    onClick={() => void pickUpload(true)}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-                  >
+                  <button onClick={() => void pickUpload(true)} className="menu-item">
                     <FolderUp size={14} /> Upload folder…
                   </button>
-                </div>
-              </>
-            )}
+                </MorphPopover>
           </div>
         )}
 
-        {/* Sorting moved into the list-view column headers (click a header to
-            sort, click again to flip). Only folders-first stays as a toggle. */}
-        <button
-          onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
-          title="Folders first"
-          aria-label="Folders first"
-          className={`rounded-[8px] border border-[var(--border)] p-1.5 transition-colors hover:text-[var(--text)] ${sort.foldersFirst ? "text-[var(--text)]" : "text-[var(--text-3)]"}`}
-        >
-          <FolderTree size={15} />
-        </button>
+        {/* New folder sits with Upload as the toolbar's accent actions. */}
+        {folderView && (
+          <button onClick={() => setNewFolder("")} data-tip="New folder" aria-label="New folder" className="btn primary w-[34px] justify-center px-0">
+            <FolderPlus size={16} />
+          </button>
+        )}
 
-        <div className="flex rounded-[9px] border border-[var(--border)] bg-[var(--soft)] p-0.5">
+        <div className="flex items-center">
+          {/* Sorting lives in the list-view column headers; folders-first stays a toggle. */}
+          <button
+            onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
+            data-tip="Folders first"
+            aria-label="Folders first"
+            className={`icon-btn ${sort.foldersFirst ? "on" : ""}`}
+          >
+            <FolderTree size={16} />
+          </button>
+          {/* Group by - Type / Date / Size (or none). Applies to List + Grid. */}
+          <div className="relative">
+            <button ref={groupBtnRef} onClick={() => setGroupOpen((o) => !o)} data-tip="Group by" aria-label="Group by" className={`icon-btn ${groupBy !== "none" ? "on" : ""}`}>
+              <Layers size={16} />
+            </button>
+            <MorphPopover anchorRef={groupBtnRef} open={groupOpen} onClose={() => setGroupOpen(false)} width={190} className="p-1">
+                  {([
+                    { g: "none" as const, label: "No grouping" },
+                    { g: "type" as const, label: "Type" },
+                    { g: "date" as const, label: "Date modified" },
+                    { g: "size" as const, label: "Size" },
+                  ]).map(({ g, label }) => (
+                    <button
+                      key={g}
+                      onClick={() => { setGroupBy(g); setGroupOpen(false); }}
+                      className="menu-item justify-between"
+                    >
+                      {label} {groupBy === g && <Check size={13} className="text-[var(--ink)]" />}
+                    </button>
+                  ))}
+                </MorphPopover>
+          </div>
+          <button
+            className={`icon-btn ${showPreview ? "on" : ""}`}
+            onClick={() => setShowPreview((v) => !v)}
+            aria-label={showPreview ? "Hide details" : "Show details"}
+            data-tip={showPreview ? "Hide details" : "Show details"}
+          >
+            {showPreview ? <PanelRightClose size={16} /> : <PanelRight size={16} />}
+          </button>
+          <button className="icon-btn" onClick={() => useIndex.getState().recrawl(account)} disabled={showCrawl} aria-label="Re-index" data-tip="Re-index">
+            <RefreshCw size={16} className={showCrawl ? "animate-spin" : ""} />
+          </button>
+        </div>
+
+        <div className="seg">
           {([
             { m: "columns" as const, Icon: Columns3, label: "Columns" },
             { m: "list" as const, Icon: ListIcon, label: "List" },
             { m: "grid" as const, Icon: LayoutGrid, label: "Grid" },
           ]).map(({ m, Icon, label }) => (
-            <button
-              key={m}
-              onClick={() => setViewMode(m)}
-              aria-label={`${label} view`}
-              title={`${label} view`}
-              className={`flex h-[26px] items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] font-semibold transition-colors ${view === m ? "bg-[var(--card)] text-[var(--ink)] shadow-[var(--shadow)]" : "text-[var(--faint)] hover:text-[var(--mut)]"}`}
-            >
-              <Icon size={13} /> <span className="hidden lg:inline">{label}</span>
+            <button key={m} onClick={() => setViewMode(m)} aria-label={`${label} view`} data-tip={`${label} view`} className={view === m ? "on" : ""}>
+              <Icon size={14} /> <span className="hidden xl:inline">{label}</span>
             </button>
           ))}
         </div>
-        {/* Group by - Type / Date / Size (or none). Applies to List + Grid. */}
-        <div className="relative">
-          <button
-            onClick={() => setGroupOpen((o) => !o)}
-            title="Group by"
-            aria-label="Group by"
-            className={`rounded-[8px] border border-[var(--border)] p-1.5 transition-colors hover:text-[var(--text)] ${groupBy !== "none" ? "text-[var(--acc)]" : "text-[var(--text-3)]"}`}
-          >
-            <Layers size={15} />
-          </button>
-          {groupOpen && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setGroupOpen(false)} />
-              <div className="animate-pop absolute right-0 top-9 z-20 w-40 overflow-hidden rounded-[8px] border border-[var(--border-strong)] bg-[var(--card)] py-1 shadow-[var(--shadow-lg)]" style={{ transformOrigin: "top right" }}>
-                {([
-                  { g: "none" as const, label: "No grouping" },
-                  { g: "type" as const, label: "Type" },
-                  { g: "date" as const, label: "Date modified" },
-                  { g: "size" as const, label: "Size" },
-                ]).map(({ g, label }) => (
-                  <button
-                    key={g}
-                    onClick={() => { setGroupBy(g); setGroupOpen(false); }}
-                    className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-                  >
-                    {label} {groupBy === g && <Check size={14} className="text-[var(--acc)]" />}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-        <button
-          className={`rounded-[8px] border border-[var(--border)] p-1.5 transition-colors hover:text-[var(--text)] ${showPreview ? "text-[var(--text)]" : "text-[var(--text-3)]"}`}
-          onClick={() => setShowPreview((v) => !v)}
-          aria-label={showPreview ? "Hide preview" : "Show preview"}
-          title={showPreview ? "Hide preview" : "Show preview"}
-        >
-          {showPreview ? <PanelRightClose size={15} /> : <PanelRight size={15} />}
-        </button>
-        <button className="rounded-[8px] border border-[var(--border)] p-1.5 text-[var(--text-3)] hover:text-[var(--text)] disabled:opacity-50" onClick={() => useIndex.getState().recrawl(account)} disabled={showCrawl} aria-label="Re-index" title="Re-index"><RefreshCw size={15} className={showCrawl ? "animate-spin" : ""} /></button>
-        {folderView && (
-          <button className="rounded-[8px] border border-[var(--border)] p-1.5 text-[var(--text-3)] transition-colors hover:text-[var(--text)]" onClick={() => setNewFolder("")} aria-label="New folder" title="New folder"><FolderPlus size={15} /></button>
-        )}
       </div>
 
       {/* Main area: file view + right preview panel */}
-      <div ref={viewRef} className="flex min-h-0 flex-1 border-t border-[var(--line)]">
+      <div ref={viewRef} className={`flex min-h-0 flex-1 ${embedded ? "border-t border-[var(--line)]" : "gap-[14px]"}`}>
       <div
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        ref={filePanelRef}
+        className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${embedded ? "" : "ui-panel"}`}
         onContextMenu={(e) => {
           // Only when right-clicking empty space - rows/cards handle their own.
           if ((e.target as HTMLElement).closest("[data-row],[data-item]")) return;
@@ -1426,7 +1422,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         }}
       >
         {spinner && !(columns && folderView && !q.trim()) ? (
-          <FileListSkeleton />
+          grid ? <FileGridSkeleton /> : <FileListSkeleton />
         ) : serverState === "error" ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-sm text-[var(--mut)]">
             <AlertCircle size={18} className="text-[var(--err)]" /> Couldn’t search this account. Check the connection and try again.
@@ -1443,7 +1439,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         ) : items.length === 0 ? (
           <div className="flex-1 px-6 pt-4"><BrowseEmptyState q={q} section={section} /></div>
         ) : (
-          <div ref={bodyRef} onMouseDown={startMarquee} className="@container min-h-0 flex-1 overflow-auto px-6 pb-2" data-testid="file-list">
+          <div ref={bodyRef} onMouseDown={startMarquee} className={`@container min-h-0 flex-1 overflow-auto pb-2 ${embedded ? "px-6" : "px-3"}`} data-testid="file-list">
           {grid ? (
           grouped ? (
             groups.map((g) => (
@@ -1461,7 +1457,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         )) : (
           <table className="w-full table-fixed border-collapse text-sm">
             <thead>
-              <tr className="sticky top-0 z-10 bg-[var(--surface)] text-left text-xs text-[var(--text-3)]">
+              <tr className="sticky top-0 z-10 bg-[var(--panel)] text-left text-[12.5px] text-[var(--mut)]">
                 <th className="w-9 py-2.5 pl-1"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={() => (allSelected ? useSelection.getState().clearAccount(account.id) : useSelection.getState().add(account.id, items.map((i) => ({ item: i, size: sizeOf(i) }))))} /></th>
                 {/* Clickable headers: click to sort by that column, click again
                     to flip ascending/descending. Arrow marks the active field. */}
@@ -1489,9 +1485,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 // Grouped: header rows + all items (virtualization off - opt-in).
                 groups.map((g) => (
                   <Fragment key={g.key}>
-                    <tr className="bg-[var(--surface)]">
+                    <tr className="bg-[var(--panel)]">
                       <td colSpan={5} className="pb-1 pl-1 pt-4">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">{g.label} · {g.items.length}</span>
+                        <span className="text-[12px] text-[var(--mut)]">{g.label} · {g.items.length}</span>
                       </td>
                     </tr>
                     {g.items.map((item) => renderRow(item))}
@@ -1538,50 +1534,118 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         {/* Drop overlay - shown while dragging over the background (upload to the
             CURRENT folder). Hovering a folder row highlights that row instead. */}
         {dropTarget === "" && (
-          <div className="animate-fade pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[14px] border-2 border-dashed border-[var(--acc)] bg-[var(--accw)]">
-            <div className="animate-pop flex items-center gap-2.5 rounded-[13px] border border-[var(--line2)] bg-[var(--card)] px-4 py-2.5 shadow-[var(--shadow-lg)]">
+          <div className="animate-fade pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[var(--r-win)] border-2 border-dashed border-[var(--acc)] bg-[var(--accw)]">
+            <div className="animate-pop flex items-center gap-2.5 rounded-[var(--r-inner)] bg-[var(--raised)] px-4 py-2.5 shadow-[var(--shadow-pop)]">
               <FileUp size={15} className="text-[var(--acc)]" />
               <span className="text-[12.5px] font-semibold text-[var(--ink)]">
-                Drop to upload to <span className="text-[var(--acc)]">{currentFolder || displayLabel}</span>
+                Drop to upload to <span className="text-[var(--acc)]">{segments.length ? segments[segments.length - 1] : displayLabel}</span>
               </span>
             </div>
           </div>
         )}
 
-        {/* Floating selection pill - spans EVERY drive's selection. */}
-        {globalCount > 0 && (
-          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3.5 rounded-[13px] border border-[var(--line2)] bg-[var(--card)] py-2 pl-4 pr-2.5 shadow-[var(--shadow-lg)]">
-            <span className="whitespace-nowrap font-mono text-[11.5px] text-[var(--ink)]">
-              <span className="font-semibold">{globalCount} selected</span>
-              <span className="text-[var(--faint)]"> · {formatBytes(globalSize)}{globalDrives > 1 ? ` · ${globalDrives} drives` : ""}</span>
-            </span>
-            <button onClick={() => useSelection.getState().clearAll()} className="text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--ink)]">Clear</button>
-            {selected.size > 0 && canUpload && (
-              <button onClick={() => setMoveItems(items.filter((i) => selected.has(i.Path)))} className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--ink)]">
-                <FolderInput size={13} /> Move
+        {/* Floating selection bar - spans EVERY drive's selection; the bulk
+            actions below apply to this drive's selected items. */}
+        {globalCount > 0 && (() => {
+          // From the selection store, not `items`: in Columns view the selection lives
+          // in deeper columns than the current path.
+          const sel = Object.values(selectionForAccount ?? {}).map((e) => e.item);
+          const dirs = sel.filter((i) => i.IsDir);
+          const files = sel.length - dirs.length;
+          const allStarred = sel.length > 0 && sel.every((i) => starred.includes(i.Path));
+          const parts = [
+            dirs.length ? `${dirs.length} folder${dirs.length > 1 ? "s" : ""}` : null,
+            files ? `${files} file${files > 1 ? "s" : ""}` : null,
+            globalSize > 0 ? formatBytes(globalSize) : null,
+            globalDrives > 1 ? `${globalDrives} drives` : null,
+          ].filter(Boolean);
+          const act = "grid h-[36px] w-[36px] place-items-center rounded-[var(--r-ctl)] text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-35 disabled:hover:bg-transparent";
+          // The Shared Drive dock (z-40) hosts its own embedded pane: the main
+          // pane's bar sits UNDER it, the dock's own bar above it.
+          return (
+            <FloatingBar anchorRef={filePanelRef} z={embedded ? 45 : 35}>
+              <span className="pl-2.5 pr-3 leading-tight">
+                <span className="block text-[13px] text-[var(--ink)]">
+                  <span className="tnum font-semibold">{globalCount.toLocaleString()}</span> selected
+                </span>
+                {parts.length > 0 && <span className="tnum block text-[11.5px] text-[var(--mut)]">{parts.join(" · ")}</span>}
+              </span>
+              <span className="mr-1 h-6 w-px bg-[var(--edge)]" />
+              {dirs.length > 0 && (
+                <button onClick={() => void indexFolders(dirs.map((d) => d.Path))} disabled={showCrawl} aria-label="Index selected folders" data-tip={dirs.length > 1 ? `Index ${dirs.length} folders` : "Index folder"} className={act}>
+                  <FolderSearch size={16} />
+                </button>
+              )}
+              {dirs.length > 0 && (
+                <button onClick={() => dirs.forEach((d) => calcSize(d.Path))} aria-label="Calculate size" data-tip="Calculate size" className={act}>
+                  <Calculator size={16} />
+                </button>
+              )}
+              {sel.length > 0 && (
+                <button
+                  onClick={() => sel.filter((i) => allStarred || !starred.includes(i.Path)).forEach((i) => toggleStar(account.id, i.Path))}
+                  aria-label={allStarred ? "Unstar" : "Star"}
+                  data-tip={allStarred ? "Unstar" : "Star"}
+                  className={act}
+                >
+                  <Star size={16} className={allStarred ? "fill-current text-[var(--acc)]" : ""} />
+                </button>
+              )}
+              {sel.length === 1 && (
+                <button
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setShare({ item: sel[0], anchor: { x: r.left + r.width / 2, y: r.top } });
+                  }}
+                  aria-label="Copy link"
+                  data-tip="Copy link"
+                  className={act}
+                >
+                  <Link2 size={16} />
+                </button>
+              )}
+              {sel.length > 0 && canUpload && (
+                <button onClick={() => setMoveItems(sel)} aria-label="Move selected" data-tip="Move to…" className={act}>
+                  <FolderInput size={16} />
+                </button>
+              )}
+              {sel.length > 0 && (
+                <button onClick={() => setPendingDelete(sel)} aria-label="Delete selected" data-tip="Delete" className={`${act} hover:!bg-[var(--err)]/12 hover:!text-[var(--err)]`}>
+                  <Trash2 size={16} />
+                </button>
+              )}
+              <button onClick={download} className="btn primary ml-1.5 h-[36px] px-4">
+                <Download size={14} /> Download{globalDrives > 1 ? " all" : ""}
               </button>
-            )}
-            {selected.size > 0 && (
-              <button onClick={() => setPendingDelete(items.filter((i) => selected.has(i.Path)))} className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--err)]">
-                <Trash2 size={13} /> Delete
+              <button onClick={() => useSelection.getState().clearAll()} aria-label="Clear selection" data-tip="Clear selection" className={`${act} ml-0.5 text-[var(--mut)]`}>
+                <X size={15} />
               </button>
-            )}
-            <button onClick={download} className="flex items-center gap-2 rounded-[9px] bg-[var(--acc)] px-3.5 py-1.5 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90">
-              <Download size={14} /> Download{globalDrives > 1 ? " all" : ""}
-            </button>
-          </div>
-        )}
+            </FloatingBar>
+          );
+        })()}
       </div>
 
       {/* Right preview panel - toggleable so it doesn't obstruct browsing */}
-      {showPreview && (
+      {/* Details panel slides open/closed (width on the sidebar curve) instead
+          of popping; it stays mounted until the closing slide has finished. */}
+      <div
+        aria-hidden={!showPreview}
+        className="flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none"
+        style={{
+          width: showPreview ? 300 : 0,
+          marginLeft: showPreview || embedded ? 0 : -14,
+          opacity: showPreview ? 1 : 0,
+          transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
+        }}
+      >
+      {previewMounted && (
       <PreviewPanel
         item={focused}
         rootLabel={displayLabel}
-        currentFolderName={currentFolder || displayLabel}
+        currentFolderName={segments.length ? segments[segments.length - 1] : displayLabel}
         size={focused ? sizeOf(focused) : 0}
         dateStr={focused ? formatDate(dateOf(focused)) : ""}
-        parentName={currentFolder || "ROOT"}
+        parentName={segments.length ? segments[segments.length - 1] : "ROOT"}
         isStarred={focused ? starred.includes(focused.Path) : false}
         dl={focused ? dlStatusMap.get(focused.Path) : undefined}
         folderSize={focused && focused.IsDir ? folderSizeState(focused.Path) : undefined}
@@ -1592,21 +1656,12 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       />
       )}
       </div>
-
-      {/* Status footer */}
-      <div className="flex items-center justify-between border-t border-[var(--line)] px-4 py-1.5 font-mono text-[10px]">
-        <span className="text-[var(--faint)]">
-          {items.filter((i) => i.IsDir).length} FOLDERS · {items.filter((i) => !i.IsDir).length} FILES
-        </span>
-        <span style={{ color: activeDownloads > 0 ? "var(--acc)" : "var(--faint)" }}>
-          {activeDownloads > 0 ? `${activeDownloads} DOWNLOADING` : "IDLE"}
-        </span>
       </div>
 
       {/* Delete confirmation (cloud deletes go to the provider Trash - recoverable). */}
       {pendingDelete && pendingDelete.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-6" onClick={() => !deleting && setPendingDelete(null)}>
-          <div className="w-full max-w-md rounded-[12px] border border-[var(--border-strong)] bg-[var(--card)] p-5 shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md rounded-[var(--r-inner)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 text-[var(--text)]">
               <Trash2 size={18} className="text-[var(--error)]" />
               <h2 className="text-base font-semibold">
@@ -1631,13 +1686,13 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       {/* New-folder dialog - name it, then create in the current folder. */}
       {newFolder !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-6" onClick={() => !creatingFolder && setNewFolder(null)}>
-          <div className="animate-pop w-full max-w-sm rounded-[12px] border border-[var(--border-strong)] bg-[var(--card)] p-5 shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}>
+          <div className="animate-pop w-full max-w-sm rounded-[var(--r-inner)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 text-[var(--text)]">
               <FolderPlus size={18} className="text-[var(--acc)]" />
               <h2 className="text-base font-semibold">New folder</h2>
             </div>
             <p className="mt-1.5 text-[12.5px] text-[var(--text-2)]">
-              In <span className="font-mono text-[var(--text)]">{currentFolder || displayLabel}</span>
+              In <span className=" text-[var(--text)]">{segments.length ? segments[segments.length - 1] : displayLabel}</span>
             </p>
             <input
               autoFocus
@@ -1648,7 +1703,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 if (e.key === "Enter") void submitNewFolder();
                 else if (e.key === "Escape") setNewFolder(null);
               }}
-              className="mt-3 w-full rounded-[9px] border border-[var(--line2)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--acc)]"
+              className="field mt-3 w-full outline-none placeholder:text-[var(--text-3)] focus:border-[var(--acc)]"
             />
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setNewFolder(null)} disabled={creatingFolder}>Cancel</Button>
@@ -1698,7 +1753,7 @@ function RowAction({
       data-rowbtn
       data-tip={tip}
       aria-label={label}
-      className={`flex h-6 w-6 items-center justify-center rounded-[6px] hover:bg-[var(--soft)] disabled:opacity-40 ${
+      className={`flex h-6 w-6 items-center justify-center rounded-[var(--r-sm)] hover:bg-[var(--soft)] disabled:opacity-40 ${
         active ? "text-[var(--acc)]" : `text-[var(--faint)] ${hover}`
       }`}
     >
@@ -1747,7 +1802,6 @@ const FileRow = memo(function FileRow({
   dl: DlStatus | undefined;
   actions: RowActions;
 }) {
-  const ft = fileType(item.Name, item.IsDir);
   const ext = extOf(item.Name).replace(/^\./, "").slice(0, 4).toUpperCase();
   const sub = item.IsDir
     ? folderCount != null
@@ -1761,13 +1815,13 @@ const FileRow = memo(function FileRow({
   const action = useActionMode(nameRef, cellRef);
 
   const tile = item.IsDir ? (
-    <span className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--accw)]">
-      <Folder size={18} className="text-[var(--acc)]" />
+    <span className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+      <FileIcon name={item.Name} isDir size={28} />
       <FolderBadge hasDownloads={hasDownloads} visited={visited} />
     </span>
   ) : (
-    <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] font-mono text-[9.5px] font-semibold" style={{ background: "var(--accw)", color: ft.color }}>
-      {ext || "FILE"}
+    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+      <FileIcon name={item.Name} isDir={false} size={32} />
     </span>
   );
   const body = (
@@ -1777,7 +1831,7 @@ const FileRow = memo(function FileRow({
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
           {isStarred && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--warn)]" />}
-          {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-hover:opacity-100" />}
+          {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-data-[hover]:opacity-100" />}
         </span>
         {/* Status/download badge sits on the sub-line (with the size/count) so it
             never collides with the fixed hover actions in the Name column. */}
@@ -1815,7 +1869,10 @@ const FileRow = memo(function FileRow({
       onDragOver={item.IsDir ? (e) => { if (actions.dragOverFolder(item)) { e.preventDefault(); e.dataTransfer.dropEffect = e.altKey ? "copy" : "move"; } } : undefined}
       onDrop={item.IsDir ? (e) => { e.preventDefault(); actions.drop(item, e.altKey); } : undefined}
       onContextMenu={(e) => { e.preventDefault(); actions.contextMenu(e.clientX, e.clientY, item); }}
-      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "hover:bg-[var(--hover)]"}`}
+      data-hoverable
+      onMouseEnter={action.measure}
+      onMouseMove={action.measure}
+      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"}`}
     >
       <td className="w-9 py-2.5 pl-1">
         <input
@@ -1835,14 +1892,19 @@ const FileRow = memo(function FileRow({
             above the row with a merged tab background. */}
         {action.mode === "flyout" ? (
           <div
-            className="absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[9px] px-1.5 pb-1.5 pt-1 group-hover:flex"
-            style={{ left: action.left, background: isSelected || isDropTarget ? "var(--accw)" : "var(--hover)" }}
+            className="absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
+            style={{
+              left: action.left,
+              // The row tints are translucent; layer them over the solid panel so
+              // the row above never shows through the lifted tab.
+              background: `linear-gradient(${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}, ${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}), var(--panel)`,
+            }}
           >
             <ActionButtons />
           </div>
         ) : (
           <div
-            className="absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-hover:flex"
+            className="absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
             style={{ left: action.left }}
           >
             <ActionButtons />
@@ -1853,7 +1915,7 @@ const FileRow = memo(function FileRow({
       <td className="tnum whitespace-nowrap py-2 text-right text-[var(--text-2)]">
         <SizeCell item={item} folderSize={folderSize} onCalcSize={actions.calcSize} />
       </td>
-      <td className="hidden py-2.5 pl-6 text-[var(--text-3)] lg:table-cell">{ft.label}</td>
+      <td className="hidden py-2.5 pl-6 text-[var(--text-3)] lg:table-cell">{typeText(item.Name, item.IsDir)}</td>
     </tr>
   );
 
@@ -1946,7 +2008,6 @@ const FileGridItem = memo(function FileGridItem({
   gridIndex: number;
   actions: RowActions;
 }) {
-  const ft = fileType(item.Name, item.IsDir);
   // Size + count line (gray, under the name). macOS-style: shown only when known.
   const sizeStr = !item.IsDir
     ? (item.Size > 0 ? formatBytes(item.Size) : "")
@@ -1965,7 +2026,8 @@ const FileGridItem = memo(function FileGridItem({
       onDrop={item.IsDir ? (e) => { e.preventDefault(); actions.drop(item, e.altKey); } : undefined}
       onContextMenu={(e) => { e.preventDefault(); actions.contextMenu(e.clientX, e.clientY, item); }}
       style={{ animationDelay: `${Math.min(gridIndex, 16) * 22}ms` }}
-      className={`animate-item group relative flex select-none flex-col items-center rounded-[12px] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""}`}
+      data-hoverable
+      className={`animate-item group relative flex select-none flex-col items-center rounded-[var(--r-inner)] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""}`}
     >
       <input
         type="checkbox"
@@ -1973,7 +2035,7 @@ const FileGridItem = memo(function FileGridItem({
         checked={isSelected}
         onChange={() => {}}
         onClick={(e) => { actions.toggle(item.Path, e.shiftKey); actions.focus(item); }}
-        className={`absolute left-2 top-2 z-10 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+        className={`absolute left-2 top-2 z-10 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-data-[hover]:opacity-100"}`}
       />
       <button
         className="flex w-full flex-col items-center gap-1.5"
@@ -1982,12 +2044,12 @@ const FileGridItem = memo(function FileGridItem({
       >
         {/* Icon "container" - big glyph on a rounded tile that lights up on
             hover/selection (the macOS Finder look). The name sits BELOW it. */}
-        <span className={`relative flex h-[64px] w-[64px] items-center justify-center rounded-[16px] transition-colors ${isSelected ? "bg-[var(--accw)]" : "group-hover:bg-[var(--soft)]"}`}>
-          <ft.Icon size={38} style={{ color: ft.color }} />
+        <span className={`relative flex h-[64px] w-[64px] items-center justify-center rounded-[var(--r-win)] transition-colors ${isSelected ? "bg-[var(--accw)]" : "group-data-[hover]:bg-[var(--soft)]"}`}>
+          <FileIcon name={item.Name} isDir={item.IsDir} size={item.IsDir ? 46 : 50} />
           {item.IsDir && <FolderBadge hasDownloads={hasDownloads} visited={visited} />}
         </span>
         {/* Name under the icon; selected name gets a macOS-style pill. */}
-        <span className={`mt-0.5 line-clamp-2 max-w-full rounded-[6px] px-1.5 text-center text-[12.5px] leading-tight ${isSelected ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
+        <span className={`mt-0.5 line-clamp-2 max-w-full rounded-[var(--r-sm)] px-1.5 text-center text-[12.5px] leading-tight ${isSelected ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
         {meta && <span className="tnum text-[11px] text-[var(--text-3)]">{meta}</span>}
         {dl ? <DownloadBadge status={dl} /> : status ? <StatusBadge status={status} /> : null}
       </button>
@@ -2013,9 +2075,9 @@ const FileGridItem = memo(function FileGridItem({
 /** One TYPE/SIZE/… row in the preview panel. */
 function PvRow({ k, v, mono, wrap }: { k: string; v: string; mono?: boolean; wrap?: boolean }) {
   return (
-    <div className={`flex justify-between gap-3 text-[11.5px] ${wrap ? "" : "items-center"}`}>
-      <span className="shrink-0 font-mono text-[10px] tracking-[0.06em] text-[var(--faint)]">{k}</span>
-      <span className={`${mono ? "font-mono text-[10.5px]" : ""} text-[var(--mut)] ${wrap ? "break-all text-right" : "truncate"}`}>{v}</span>
+    <div className={`flex justify-between gap-3 text-[13px] ${wrap ? "" : "items-center"}`}>
+      <span className="shrink-0 text-[var(--mut)]">{k}</span>
+      <span className={`${mono ? "tnum" : ""} text-[var(--ink)] ${wrap ? "break-all text-right" : "truncate"}`}>{v}</span>
     </div>
   );
 }
@@ -2044,52 +2106,52 @@ function PreviewPanel({
     const kind = isVideo(item.Name) ? "VIDEO PREVIEW" : previewable ? "PREVIEW" : (extOf(item.Name).replace(/^\./, "").toUpperCase() || "FILE");
     const downloading = dl?.state === "downloading";
     return (
-      <div className="flex w-[296px] shrink-0 flex-col overflow-y-auto border-l border-[var(--line)]">
-        <div className="px-4 pt-4">
+      <div className="ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto">
+        <div className="px-[18px] pt-[18px]">
           <div
-            className="relative flex aspect-video flex-col items-center justify-center gap-2 overflow-hidden rounded-[11px] border border-[var(--line)]"
-            style={{ background: "repeating-linear-gradient(45deg,var(--soft) 0 10px,var(--card) 10px 20px)" }}
+            className="relative flex aspect-video flex-col items-center justify-center gap-2 overflow-hidden rounded-[var(--r-inner)] shadow-[inset_0_0_0_1px_var(--edge)]"
+            style={{ background: "repeating-linear-gradient(45deg,var(--well) 0 10px,var(--panel) 10px 20px)" }}
           >
             {previewable ? (
               <button onClick={() => actions.openPreview(item)} className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--acc)] hover:opacity-90" aria-label="Preview">
                 <Play size={15} className="text-[var(--onacc)]" fill="currentColor" />
               </button>
             ) : (
-              <ft.Icon size={26} style={{ color: ft.color }} />
+              <FileIcon name={item.Name} isDir={false} size={44} />
             )}
-            <span className="font-mono text-[9.5px] tracking-[0.1em] text-[var(--faint)]">{kind}</span>
+            <span className="text-[11.5px] text-[var(--mut)]">{kind.charAt(0) + kind.slice(1).toLowerCase()}</span>
           </div>
-          <div className="mt-3 break-all text-[13.5px] font-semibold text-[var(--ink)]">{item.Name}</div>
-          <div className="mt-0.5 font-mono text-[10px] text-[var(--faint)]">{rootLabel.toUpperCase()} · {parentName.toUpperCase()}</div>
+          <div className="mt-3.5 break-all text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">{item.Name}</div>
+          <div className="mt-0.5 text-[12.5px] text-[var(--mut)]">{rootLabel} · {parentName}</div>
         </div>
-        <div className="flex flex-col gap-2 px-4 py-3">
-          <PvRow k="TYPE" v={ft.label} />
-          <PvRow k="SIZE" v={size > 0 ? formatBytes(size) : "-"} mono />
-          <PvRow k="MODIFIED" v={dateStr || "-"} mono />
-          <PvRow k="PATH" v={"/" + item.Path} mono wrap />
+        <div className="flex flex-col gap-2.5 px-[18px] py-4">
+          <PvRow k="Type" v={ft.ext ? (ft.label === ft.ext ? ft.ext : `${ft.ext} · ${ft.label}`) : ft.label} />
+          <PvRow k="Size" v={size > 0 ? formatBytes(size) : "-"} mono />
+          <PvRow k="Modified" v={dateStr || "-"} mono />
+          <PvRow k="Path" v={"/" + item.Path} wrap />
         </div>
-        <div className="mt-auto flex flex-col gap-2 px-4 pb-4">
+        <div className="mt-auto flex flex-col gap-2 px-[18px] pb-[18px]">
           {downloading && dl && (
             <div className="flex items-center gap-2">
-              <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--soft)]"><span className="block h-full rounded-full bg-[var(--acc)]" style={{ width: `${dl.pct ?? 0}%` }} /></span>
-              <span className="font-mono text-[10.5px] font-semibold text-[var(--acc)]">{dl.pct ?? 0}%</span>
+              <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--well)]"><span className="block h-full rounded-full bg-[var(--acc)]" style={{ width: `${dl.pct ?? 0}%` }} /></span>
+              <span className="tnum text-[12px] font-semibold text-[var(--ink)]">{dl.pct ?? 0}%</span>
             </div>
           )}
-          <button onClick={() => actions.download(item)} className="flex items-center justify-center gap-2 rounded-[11px] bg-[var(--acc)] py-2.5 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90">
-            <Download size={14} /> Download
+          <button onClick={() => actions.download(item)} className="btn primary w-full">
+            <Download size={15} /> Download
           </button>
           <div className="flex gap-2">
             {previewable && (
-              <button onClick={() => actions.openReview(item)} className="flex flex-1 items-center justify-center gap-1.5 rounded-[11px] border border-[var(--line2)] py-2 text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--ink)]">
-                <Eye size={13} /> Review
+              <button onClick={() => actions.openReview(item)} className="btn flex-1">
+                <Eye size={14} /> Review
               </button>
             )}
-            <button onClick={() => actions.toggleStar(item.Path)} className="flex flex-1 items-center justify-center gap-1.5 rounded-[11px] border border-[var(--line2)] py-2 text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--ink)]">
-              <Star size={13} fill={isStarred ? "currentColor" : "none"} className={isStarred ? "text-[var(--warn)]" : ""} /> Star
+            <button onClick={() => actions.toggleStar(item.Path)} className="btn flex-1">
+              <Star size={14} fill={isStarred ? "currentColor" : "none"} className={isStarred ? "text-[var(--warn)]" : ""} /> Star
             </button>
           </div>
-          <button onClick={(e) => actions.share(item, { x: e.clientX, y: e.clientY })} className="flex items-center justify-center gap-1.5 rounded-[11px] border border-[var(--line2)] py-2 text-[12px] font-semibold text-[var(--mut)] hover:text-[var(--ink)]">
-            <Link2 size={13} /> Copy link
+          <button onClick={(e) => actions.share(item, { x: e.clientX, y: e.clientY })} className="btn w-full">
+            <Link2 size={14} /> Copy link
           </button>
         </div>
       </div>
@@ -2101,40 +2163,40 @@ function PreviewPanel({
   const sizeStr = folderSize?.kind === "known" && folderSize.bytes > 0 ? formatBytes(folderSize.bytes) : folderSize?.kind === "loading" ? "…" : "-";
   const fmt = (n: number) => n.toLocaleString();
   return (
-    <div className="flex w-[296px] shrink-0 flex-col overflow-y-auto border-l border-[var(--line)]">
-      <div className="flex flex-col items-center gap-2.5 px-6 pt-6 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-[16px] bg-[var(--accw)]"><Folder size={28} className="text-[var(--acc)]" /></span>
-        <div className="break-all text-[14px] font-semibold text-[var(--ink)]">{name}</div>
-        <div className="font-mono text-[10px] text-[var(--faint)]">{rootLabel.toUpperCase()}</div>
+    <div className="ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto">
+      <div className="flex flex-col items-center gap-2.5 px-6 pt-7 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-win)] bg-[var(--well)]"><Folder size={28} className="text-[var(--ink)]" /></span>
+        <div className="break-all text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">{name}</div>
+        <div className="text-[12.5px] text-[var(--mut)]">{rootLabel}</div>
       </div>
 
-      <div className="flex flex-col gap-2 px-5 py-4">
-        <PvRow k="TYPE" v="Folder" />
-        <PvRow k="SIZE" v={sizeStr} mono />
+      <div className="flex flex-col gap-2.5 px-[18px] py-4">
+        <PvRow k="Type" v="Folder" />
+        <PvRow k="Size" v={sizeStr} mono />
         {/* Recursive totals - every file/subfolder anywhere beneath this folder,
             not just its direct children. Available once the subtree is indexed. */}
         {folderStats.indexed ? (
           <>
-            <PvRow k="FILES" v={fmt(folderStats.files)} mono />
-            <PvRow k="FOLDERS" v={fmt(folderStats.folders)} mono />
+            <PvRow k="Files" v={fmt(folderStats.files)} mono />
+            <PvRow k="Folders" v={fmt(folderStats.folders)} mono />
           </>
         ) : (
-          <div className="flex items-center justify-between gap-3 text-[11.5px]">
-            <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--faint)]">CONTENTS</span>
-            <button onClick={onIndexFolder} disabled={indexing} className="flex items-center gap-1.5 rounded-[7px] border border-[var(--line2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mut)] hover:text-[var(--ink)] disabled:opacity-50">
-              {indexing ? <Loader2 size={11} className="animate-spin" /> : <FolderSearch size={11} />} Count all
+          <div className="flex items-center justify-between gap-3 text-[13px]">
+            <span className="text-[var(--mut)]">Contents</span>
+            <button onClick={onIndexFolder} disabled={indexing} className="btn h-[28px] px-2.5 text-[12px]">
+              {indexing ? <Loader2 size={12} className="animate-spin" /> : <FolderSearch size={12} />} Count all
             </button>
           </div>
         )}
       </div>
 
-      <div className="mt-auto flex flex-col gap-2 px-5 pb-5">
+      <div className="mt-auto flex flex-col gap-2 px-[18px] pb-[18px]">
         {item ? (
-          <button onClick={() => actions.download(item)} className="flex items-center justify-center gap-2 rounded-[11px] bg-[var(--acc)] py-2.5 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90">
-            <Download size={13} /> Download folder
+          <button onClick={() => actions.download(item)} className="btn primary w-full">
+            <Download size={15} /> Download folder
           </button>
         ) : (
-          <div className="py-4 text-center text-[11px] text-[var(--faint)]">Select a file to preview it here</div>
+          <div className="py-4 text-center text-[12.5px] text-[var(--mut)]">Select a file to see its details</div>
         )}
       </div>
     </div>
@@ -2188,16 +2250,16 @@ function ColumnsView({
         return (
           <div key={prefix || "root"} className="w-[250px] shrink-0 overflow-y-auto border-r border-[var(--line)] p-2">
             <div className="flex justify-between px-2 pb-2 pt-1">
-              <span className="truncate font-mono text-[9.5px] font-semibold tracking-[0.1em] text-[var(--faint)]">{(header || "DRIVE").toUpperCase()}</span>
-              <span className="shrink-0 font-mono text-[9.5px] text-[var(--faint)]">{list?.length ?? ""}</span>
+              <span className="truncate text-[12px] text-[var(--mut)]">{header || "Drive"}</span>
+              <span className="shrink-0 text-[9.5px] text-[var(--faint)]">{list?.length ?? ""}</span>
             </div>
             {list === undefined ? (
               // Skeleton confined to THIS column - already-loaded columns stay visible.
               <div data-testid="column-skeleton">
-                {Array.from({ length: 7 }).map((_, si) => (
-                  <div key={si} className="flex items-center gap-2 px-2 py-[7px]">
-                    <Skeleton className="h-3.5 w-3.5 shrink-0 rounded" />
-                    <Skeleton className="h-3" style={{ width: `${45 + ((si * 19) % 40)}%` }} />
+                {Array.from({ length: 8 }).map((_, si) => (
+                  <div key={si} className="flex items-center gap-2 px-2 py-[7px]" style={{ opacity: Math.max(0.25, 1 - si * 0.1) }}>
+                    <Skeleton className="h-[16px] w-[14px] shrink-0 rounded-[4px]" />
+                    <Skeleton className="h-[9px] rounded-full" style={{ width: `${45 + ((si * 19) % 40)}%` }} />
                   </div>
                 ))}
               </div>
@@ -2208,15 +2270,14 @@ function ColumnsView({
                 <Fragment key={g.key}>
                   {g.label && (
                     <div className="flex items-center gap-2 px-2 pb-1 pt-2.5">
-                      <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">{g.label}</span>
-                      <span className="font-mono text-[9px] text-[var(--faint)]">· {g.items.length}</span>
+                      <span className=" text-[12px] text-[var(--faint)]">{g.label}</span>
+                      <span className=" text-[9px] text-[var(--faint)]">· {g.items.length}</span>
                     </div>
                   )}
                   {g.items.map((it) => {
                 const active = it.IsDir && it.Name === activeName;
                 const focused = it.Path === focusedPath;
                 const checked = selectedPaths.has(it.Path);
-                const ft = fileType(it.Name, it.IsDir);
                 const fs = it.IsDir ? folderSizeState(it.Path) : undefined;
                 const meta = it.IsDir
                   ? (fs?.kind === "known" && fs.bytes > 0 ? formatBytes(fs.bytes) : "")
@@ -2240,18 +2301,19 @@ function ColumnsView({
                     onClick={(e) => (e.shiftKey ? actions.toggle(it.Path, true, list) : it.IsDir ? actions.openDir(it) : actions.focus(it))}
                     onDoubleClick={() => !it.IsDir && isPreviewable(it.Name) && actions.openPreview(it)}
                     onContextMenu={(e) => { e.preventDefault(); actions.contextMenu(e.clientX, e.clientY, it); }}
-                    className={`group flex cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 py-1.5 ${it.Path === dropTarget ? "bg-[var(--accw)] outline-dashed outline-1 outline-[var(--acc)]" : hi ? "bg-[var(--accw)]" : "hover:bg-[var(--soft)]"}`}
+                    data-hoverable
+                    className={`group flex cursor-pointer select-none items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 ${it.Path === dropTarget ? "bg-[var(--accw)] outline-dashed outline-1 outline-[var(--acc)]" : hi ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--soft)]"}`}
                   >
                     {/* Selection tick - folders too. Shift ranges within this column. */}
                     <button
                       onClick={(e) => { e.stopPropagation(); actions.toggle(it.Path, e.shiftKey, list); actions.focus(it); }}
                       aria-label={`Select ${it.Name}`}
-                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${checked ? "border-[var(--acc)] bg-[var(--acc)]" : "border-[var(--line2)] opacity-0 group-hover:opacity-100"}`}
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--r-sm)] border ${checked ? "border-[var(--acc)] bg-[var(--acc)]" : "border-[var(--line2)] opacity-0 group-data-[hover]:opacity-100"}`}
                     >
                       {checked && <Check size={8} strokeWidth={4} className="text-[var(--onacc)]" />}
                     </button>
                     <span className="relative shrink-0">
-                      {it.IsDir ? <Folder size={14} className={hi ? "text-[var(--acc)]" : "text-[var(--mut)]"} /> : <ft.Icon size={14} style={{ color: ft.color }} />}
+                      <FileIcon name={it.Name} isDir={it.IsDir} size={it.IsDir ? 16 : 17} />
                       {/* Mini open/downloaded dot - column-sized version of FolderBadge. */}
                       {(hasDl || visited) && (
                         <span
@@ -2261,7 +2323,7 @@ function ColumnsView({
                       )}
                     </span>
                     <span className={`min-w-0 flex-1 text-[12.5px] ${FADE_NAME} ${hi ? "font-semibold text-[var(--acc)]" : "text-[var(--ink)]"}`}>{it.Name}</span>
-                    {dl ? <DownloadBadge status={dl} /> : st ? <StatusBadge status={st} /> : meta ? <span className="shrink-0 font-mono text-[10px] text-[var(--faint)]">{meta}</span> : null}
+                    {dl ? <DownloadBadge status={dl} /> : st ? <StatusBadge status={st} /> : meta ? <span className="shrink-0 text-[10px] text-[var(--faint)]">{meta}</span> : null}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -2269,7 +2331,7 @@ function ColumnsView({
                         actions.contextMenu(r.left, r.bottom + 2, it);
                       }}
                       aria-label={`Actions for ${it.Name}`}
-                      className="hidden shrink-0 rounded-[5px] p-0.5 text-[var(--faint)] hover:bg-[var(--line)] hover:text-[var(--ink)] group-hover:block"
+                      className="hidden shrink-0 rounded-[var(--r-sm)] p-0.5 text-[var(--faint)] hover:bg-[var(--line)] hover:text-[var(--ink)] group-data-[hover]:block"
                     >
                       <MoreHorizontal size={13} />
                     </button>
@@ -2288,16 +2350,61 @@ function ColumnsView({
   );
 }
 
+/** Loading placeholder that mirrors a real list row - checkbox, file tile,
+ *  name + meta line, Modified / Size / Type - so content lands in place with no
+ *  jump. One shimmer sweeps across every bar together (fixed attachment), and
+ *  rows fade out further down to read as "more coming". */
+const SKELETON_NAME = [46, 62, 38, 70, 52, 34, 58, 44, 66, 40];
 function FileListSkeleton() {
   return (
-    <div className="py-2" data-testid="file-list-skeleton">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 border-b border-[var(--border)]/40 py-3">
-          <Skeleton className="h-[18px] w-[18px] shrink-0 rounded" />
-          <Skeleton className="h-3.5" style={{ width: `${30 + ((i * 13) % 45)}%` }} />
-          <div className="flex-1" />
-          <Skeleton className="h-3 w-28 shrink-0" />
-          <Skeleton className="h-3 w-16 shrink-0" />
+    <table className="w-full table-fixed border-collapse" data-testid="file-list-skeleton" aria-hidden>
+      <tbody>
+        {SKELETON_NAME.map((w, i) => (
+          <tr key={i} className="border-b border-[var(--border)]/60" style={{ opacity: Math.max(0.25, 1 - i * 0.085) }}>
+            <td className="w-9 py-2.5 pl-1">
+              <Skeleton className="h-[14px] w-[14px] rounded-[4px]" />
+            </td>
+            <td className="py-1.5 pr-3">
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-[30px] w-[26px] shrink-0 rounded-[7px]" />
+                <div className="min-w-0 flex-1">
+                  <Skeleton className="h-[11px] rounded-full" style={{ width: `${w}%`, maxWidth: 360 }} />
+                  <Skeleton className="mt-[7px] h-[8px] rounded-full" style={{ width: `${Math.round(w * 0.45)}%`, maxWidth: 140 }} />
+                </div>
+              </div>
+            </td>
+            <td className="hidden w-32 py-2.5 lg:table-cell">
+              <Skeleton className="h-[9px] w-[72px] rounded-full" />
+            </td>
+            <td className="w-24 py-2.5">
+              <Skeleton className="ml-auto h-[9px] w-[44px] rounded-full" />
+            </td>
+            <td className="hidden w-24 py-2.5 pl-6 lg:table-cell">
+              <Skeleton className="h-[9px] w-[34px] rounded-full" />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Grid-view counterpart of FileListSkeleton: tiles laid out on the SAME
+ *  auto-fill grid as real items (icon block, name, meta), fading row by row. */
+function FileGridSkeleton() {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-1 py-2" data-testid="file-grid-skeleton" aria-hidden>
+      {Array.from({ length: 24 }).map((_, i) => (
+        <div
+          key={i}
+          className="flex flex-col items-center px-1 pb-2.5 pt-3"
+          style={{ opacity: Math.max(0.25, 1 - Math.floor(i / 6) * 0.2) }}
+        >
+          <span className="flex h-[64px] w-[64px] items-center justify-center">
+            <Skeleton className={i % 3 === 0 ? "h-[40px] w-[48px] rounded-[9px]" : "h-[50px] w-[42px] rounded-[9px]"} />
+          </span>
+          <Skeleton className="mt-2.5 h-[10px] rounded-full" style={{ width: `${SKELETON_NAME[i % SKELETON_NAME.length] + 18}%` }} />
+          <Skeleton className="mt-[6px] h-[8px] w-[34%] rounded-full" />
         </div>
       ))}
     </div>
@@ -2309,9 +2416,9 @@ function BrowseEmptyState({ q, section }: { q: string; section: Section }) {
   const Icon = q ? FileSearch : section === "starred" ? Star : FolderOpen;
   const title = q ? "No matches" : section === "starred" ? "No starred items yet" : "This folder is empty";
   const body = q
-    ? `Nothing here matches “${q}”. Try a different search.`
+    ? `Nothing matches “${q}”.`
     : section === "starred"
-      ? "Star files and folders to pin them here for quick access."
-      : "Nothing to show in this folder.";
+      ? "Starred items show up here."
+      : "No files here.";
   return <EmptyState icon={<Icon size={20} />} title={title} body={body} />;
 }

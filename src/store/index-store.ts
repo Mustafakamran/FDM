@@ -13,7 +13,6 @@ import {
 } from "../lib/account-index";
 import type { Account } from "../lib/tauri/commands";
 import { useToasts } from "./toast";
-import { driveSegmentLabel } from "../lib/rc/browse";
 
 export type IndexStatus = "idle" | "loading" | "crawling" | "ready" | "error";
 
@@ -43,6 +42,9 @@ export interface IndexEntry {
 
 interface IndexState {
   byAccount: Record<string, IndexEntry>;
+  /** Epoch-ms of the user's last Stop per account - lets a queued multi-folder
+   *  index (selection bar) halt instead of starting the next folder. */
+  cancelledAt: Record<string, number>;
   ensure: (account: Account) => Promise<void>;
   /** Restore a saved index from disk into memory (no crawl) - call on open so
    *  persisted folder sizes/counts come back instantly, even with auto-index off. */
@@ -111,15 +113,8 @@ export const useIndex = create<IndexState>((set, get) => {
           patch(ev.payload.accountId, { status: "ready", progress: blankProgress(), index: idx, error: undefined, target: undefined });
           if (wasCrawling) {
             // Per-folder index → name that folder; whole-drive → total file count.
-            // Drive targets are id chains, so resolve the id to a folder name.
-            const acct = ev.payload.accountId;
-            const label = target
-              ? acct.startsWith("drive_")
-                ? driveSegmentLabel(acct, target.split("/").filter(Boolean).pop() ?? target)
-                : (target.split("/").pop() ?? target)
-              : undefined;
-            const msg = label
-              ? `Indexed ${label}`
+            const msg = target
+              ? `Indexed ${target}`
               : `Index complete · ${(idx?.tree ? Object.values(idx.tree).reduce((n, arr) => n + arr.filter((i) => !i.IsDir).length, 0) : 0).toLocaleString()} files`;
             useToasts.getState().push(msg, "success");
           }
@@ -136,6 +131,7 @@ export const useIndex = create<IndexState>((set, get) => {
 
   return {
     byAccount: {},
+    cancelledAt: {},
 
     ensure: async (account) => {
       autoIndexCancelled.delete(account.id); // an explicit start re-enables auto
@@ -181,6 +177,7 @@ export const useIndex = create<IndexState>((set, get) => {
     },
 
     cancel: async (accountId) => {
+      set((s) => ({ cancelledAt: { ...s.cancelledAt, [accountId]: Date.now() } }));
       // Remember the user stopped this one so ensureAuto() won't restart it.
       autoIndexCancelled.add(accountId);
       // Optimistically settle the UI; a final index-ready/index-error still lands if the crawl flushes.

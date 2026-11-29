@@ -6,6 +6,56 @@
 
 const DEFAULT_PORT = 53713;
 
+// ---- Dev mock ---------------------------------------------------------------
+// Opened outside Chrome (e.g. popup.html in a plain browser tab while working
+// on the design), there's no extension runtime. Stub just the APIs this popup
+// uses with fake data. Pick a scenario with ?state=ok|fail|outdated|unpaired.
+if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) {
+  const scenario = new URLSearchParams(location.search).get("state") || "ok";
+  const store = {
+    fdmToken: scenario === "unpaired" ? "" : "dev-token-1234",
+    fdmPort: DEFAULT_PORT,
+    fdmIntercept: true,
+  };
+  window.chrome = {
+    runtime: {
+      id: "dev-mock",
+      lastError: undefined,
+      getManifest: () => ({ version: "0.3.1" }),
+      sendMessage: (msg, cb) =>
+        setTimeout(() => {
+          if (scenario === "fail") return cb({ ok: false });
+          if (msg.type === "fdm:status") {
+            const t = (Date.now() / 1000) % 100;
+            return cb({
+              ok: true,
+              transfers:
+                scenario === "idle"
+                  ? { speed: 0, active: [], queued: 0 }
+                  : {
+                      speed: 41.3e6,
+                      queued: 2,
+                      active: [
+                        { name: "C0001.MP4", pct: Math.round(t), speed: 28.4e6, eta: 74, upload: false },
+                        { name: "Wedding Film Editing Tracker.pdf", pct: 88, speed: 1.2e6, eta: 3, upload: false },
+                        { name: "Selects_v2.mov", pct: 34, speed: 11.7e6, eta: 312, upload: true },
+                        { name: "vimeo.com/123456789", pct: null, speed: 0, eta: null, upload: false },
+                      ],
+                    },
+            });
+          }
+          cb({ ok: true, version: "2.11.0", extVersion: scenario === "outdated" ? "0.4.0" : "0.3.1" });
+        }, 600),
+    },
+    storage: {
+      local: {
+        get: async (keys) => Object.fromEntries(keys.map((k) => [k, store[k]])),
+        set: async (obj) => Object.assign(store, obj),
+      },
+    },
+  };
+}
+
 const $token = document.getElementById("token");
 const $port = document.getElementById("port");
 const $save = document.getElementById("save");
@@ -17,6 +67,11 @@ const $setup = document.getElementById("setup");
 const $summary = $setup.querySelector("summary");
 const $msg = $status.querySelector(".msg");
 const $update = document.getElementById("update");
+const $sub = document.getElementById("status-sub");
+const $xfers = document.getElementById("xfers");
+const $xList = document.getElementById("x-list");
+const $xSpeed = document.getElementById("x-speed");
+const $ver = document.getElementById("ver");
 
 // Compare dotted versions; returns >0 if a is newer than b.
 function cmpVersions(a, b) {
@@ -28,10 +83,12 @@ function cmpVersions(a, b) {
   return 0;
 }
 
-function setStatus(state, text) {
+function setStatus(state, title, sub = "", version = "") {
   $status.classList.remove("ok", "fail");
   if (state === "ok" || state === "fail") $status.classList.add(state);
-  $msg.textContent = text;
+  $msg.textContent = title;
+  $sub.textContent = sub;
+  $ver.textContent = version ? `v${version}` : "";
 }
 
 // Reflect "paired" in the collapsed summary so the closed section still tells
@@ -81,19 +138,21 @@ async function save() {
 
 function test() {
   const port = parseInt($port.value, 10) || DEFAULT_PORT;
-  setStatus("", "Checking…");
+  setStatus("", "Checking…", "Looking for the FDM app");
   chrome.runtime.sendMessage({ type: "fdm:ping", port }, (res) => {
     const err = chrome.runtime.lastError;
     if (err || !res || !res.ok) {
-      setStatus("fail", "FDM isn’t running (or wrong port).");
+      setStatus("fail", "FDM isn’t running", `Open the app, or check the port (${port})`);
+      stopTransfers();
       return;
     }
-    const v = res.version ? ` · v${res.version}` : "";
     if (!$token.value.trim()) {
-      setStatus("ok", `FDM found${v} - paste a token below.`);
+      setStatus("ok", "FDM found", "Paste a pairing token below", res.version);
       $setup.open = true;
+      stopTransfers();
     } else {
-      setStatus("ok", `Connected to FDM${v}.`);
+      setStatus("ok", "Connected to FDM", "Sending downloads to the app", res.version);
+      startTransfers();
     }
     // Nudge to re-setup when the app bundles a newer extension than the loaded one.
     const loaded = chrome.runtime.getManifest().version;
@@ -101,10 +160,68 @@ function test() {
     $update.hidden = !outdated;
     if (outdated) {
       document.getElementById("update-msg").innerHTML =
-        `FDM bundles <b>v${res.extVersion}</b> - you have <b>v${loaded}</b>. In FDM: ` +
-        `<b>Settings → Browser extension → Set up</b>, then reload this extension in chrome://extensions.`;
+        `Update available: <b>v${res.extVersion}</b> (you have v${loaded}). In FDM open ` +
+        `<b>Settings → Browser extension → Set up</b>, then reload it in chrome://extensions.`;
     }
   });
+}
+
+// ---- Live transfers ---------------------------------------------------------
+
+const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
+const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+
+function fmtSpeed(bps) {
+  if (!bps) return "";
+  const mb = bps / 1e6;
+  return mb >= 1 ? `${mb.toFixed(mb >= 100 ? 0 : 1)} MB/s` : `${Math.round(bps / 1e3)} KB/s`;
+}
+function fmtEta(s) {
+  if (s == null || !isFinite(s)) return "";
+  if (s < 60) return `${Math.max(1, Math.round(s))}s left`;
+  if (s < 3600) return `${Math.round(s / 60)}m left`;
+  return `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m left`;
+}
+function esc(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function renderTransfers(t) {
+  if (!t) { $xfers.hidden = true; return; }
+  $xfers.hidden = false;
+  $xSpeed.textContent = fmtSpeed(t.speed);
+  const rows = (t.active || []).map((j) => {
+    const meta = [j.speed ? fmtSpeed(j.speed) : j.pct == null ? "Starting…" : "", fmtEta(j.eta)].filter(Boolean).join(" · ");
+    return `<div class="x-row">
+      <div class="x-line"><span class="x-dir">${j.upload ? ICON_UP : ICON_DOWN}</span>
+        <span class="x-name" title="${esc(j.name)}">${esc(j.name)}</span>
+        <span class="x-pct">${j.pct == null ? "" : j.pct + "%"}</span></div>
+      <div class="x-bar${j.pct == null ? " ind" : ""}"><i style="width:${j.pct ?? 0}%"></i></div>
+      ${meta ? `<div class="x-meta">${esc(meta)}</div>` : ""}
+    </div>`;
+  });
+  if (!rows.length) rows.push(`<div class="x-empty">Nothing downloading right now.</div>`);
+  if (t.queued) rows.push(`<div class="x-more">${t.queued} more queued</div>`);
+  $xList.innerHTML = rows.join("");
+}
+
+let pollTimer = null;
+function pollTransfers() {
+  const port = parseInt($port.value, 10) || DEFAULT_PORT;
+  chrome.runtime.sendMessage({ type: "fdm:status", port }, (res) => {
+    const err = chrome.runtime.lastError;
+    renderTransfers(!err && res && res.ok ? res.transfers || { active: [], queued: 0, speed: 0 } : null);
+  });
+}
+function startTransfers() {
+  if (pollTimer) return;
+  pollTransfers();
+  pollTimer = setInterval(pollTransfers, 1500);
+}
+function stopTransfers() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+  renderTransfers(null);
 }
 
 // ---- Wire up ----------------------------------------------------------------

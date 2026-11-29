@@ -144,7 +144,7 @@ export function SpeedGraph({
       {/* Overlay: current speed (left) and peak (right) - only when the caller
           opts in by passing a live speed (keeps the speed-test graph clean). */}
       {speed !== undefined && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-1.5 pt-0.5 font-mono text-[10px]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-1.5 pt-0.5 text-[10px]">
           <span className="font-semibold" style={{ color }}>{formatSpeed(Math.max(0, speed))}</span>
           {peak ? <span className="text-[var(--faint)]">peak {formatSpeed(peak)}</span> : null}
         </div>

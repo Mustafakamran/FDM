@@ -24,14 +24,14 @@ export function SettingsDialog() {
       aria-label="Settings"
     >
       <div
-        className="animate-rise relative my-auto w-full max-w-3xl overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--card)] shadow-[var(--shadow-lg)]"
+        className="animate-pop relative my-auto w-full max-w-[860px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={closeSettings}
           aria-label="Close settings"
           data-tip="Close (Esc)"
-          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+          className="icon-btn absolute right-3 top-3 z-10"
         >
           <X size={16} />
         </button>

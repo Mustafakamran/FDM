@@ -5,7 +5,7 @@ import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useNewFolders } from "../lib/use-new-folders";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 import { ProviderIcon } from "./icons";
-import { EmptyState } from "./ui";
+import { Button, EmptyState, PageHeader } from "./ui";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { StatusBadge } from "./ui/StatusBadge";
 import { SharePopover } from "./SharePopover";
@@ -150,16 +150,16 @@ export function NewFoldersView() {
     const unread = driveUnread(g);
     const { sum, exact } = driveSize(g);
     return (
-      <div key={g.account.id} className="overflow-hidden rounded-[13px] border border-[var(--line)]">
+      <div key={g.account.id} className="ui-panel overflow-hidden p-[6px]">
         {/* Drive header - click to collapse; hover reveals per-drive actions. */}
-        <div className="group/head flex items-center gap-2 bg-[var(--soft)] px-3 py-2">
+        <div className="group/head flex items-center gap-2 rounded-[var(--r-ctl)] px-3 py-2.5">
           <button onClick={() => toggleCollapse(g.account.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-tip={isCollapsed ? "Expand" : "Collapse"}>
             {isCollapsed ? <ChevronRight size={15} className="shrink-0 text-[var(--faint)]" /> : <ChevronDown size={15} className="shrink-0 text-[var(--faint)]" />}
             <ProviderIcon provider={g.account.provider} size={14} />
-            <span className="truncate text-[12.5px] font-semibold text-[var(--ink)]">{accountLabel(meta[g.account.id]?.label, g.account)}</span>
-            <span className="tnum shrink-0 rounded-full bg-[var(--card)] px-1.5 text-[11px] font-semibold text-[var(--mut)]">{g.folders.length}</span>
-            {unread > 0 && <span className="tnum shrink-0 rounded-full bg-[var(--acc)] px-1.5 text-[11px] font-semibold text-[var(--onacc)]">{unread} new</span>}
-            <span className="tnum shrink-0 text-[11px] text-[var(--faint)]">{formatBytes(sum)}{!exact && "+"}</span>
+            <span className="truncate text-[15px] font-medium tracking-[-0.01em] text-[var(--ink)]">{accountLabel(meta[g.account.id]?.label, g.account)}</span>
+            <span className="chip shrink-0">{g.folders.length}</span>
+            {unread > 0 && <span className="chip shrink-0 !bg-[var(--acc)] !text-[var(--onacc)] font-medium">{unread} new</span>}
+            <span className="tnum shrink-0 text-[12.5px] text-[var(--mut)]">{formatBytes(sum)}{!exact && "+"}</span>
           </button>
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/head:opacity-100">
             {unread > 0 && <MiniBtn icon={Check} title="Mark this drive read" onClick={() => markDriveRead(g)} />}
@@ -167,7 +167,7 @@ export function NewFoldersView() {
           </div>
         </div>
         {!isCollapsed && (
-          <div>
+          <div className="flex flex-col gap-[2px]">
             {sortFolders(g.account.id, g.folders).map((f) => {
               const status = statusByAccount[g.account.id]?.[f.Path];
               const opened = openedOf(g.account.id).includes(f.Path);
@@ -179,17 +179,17 @@ export function NewFoldersView() {
                   tabIndex={0}
                   onClick={() => { if (!mockOn) setView({ kind: "browse", accountId: g.account.id, section: "all", path: f.Path }); }}
                   onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, account: g.account, folder: f }); }}
-                  className={`group flex w-full cursor-pointer items-center gap-3 border-t border-[var(--line)] bg-[var(--card)] px-4 py-3 text-left transition-colors hover:bg-[var(--hover)] ${opened ? "opacity-60" : ""}`}
+                  className={`group flex w-full cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)] ${opened ? "opacity-60" : ""}`}
                 >
-                  <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--accw)]">
-                    <Folder size={18} className="text-[var(--acc)]" />
+                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--well)]">
+                    <Folder size={17} className="text-[var(--ink)]" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="select-text truncate text-[13.5px] font-medium text-[var(--ink)]">{f.Name}</span>
+                      <span className="select-text truncate text-[14px] font-medium text-[var(--ink)]">{f.Name}</span>
                       {status && <StatusBadge status={status} />}
                     </span>
-                    <span className="block truncate text-[11.5px] text-[var(--faint)]">
+                    <span className="block truncate text-[12.5px] text-[var(--mut)]">
                       {seen ? `Identified ${formatDateTime(seen)}` : `Added ${formatDate(f.ModTime)}`}{opened ? " · opened" : ""}
                     </span>
                   </span>
@@ -207,83 +207,62 @@ export function NewFoldersView() {
   };
 
   return (
-    <div className="h-full overflow-auto px-8 py-7">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.025em] text-[var(--ink)]">
-            <FolderPlus size={22} className="text-[var(--acc)]" /> Recently added
-          </h1>
-          <p className="mt-1 text-[13.5px] text-[var(--mut)]">
-            {listedCount > 0 ? (
-              <>
-                <span className="font-semibold text-[var(--ink)]">{listedCount}</span> folder{listedCount === 1 ? "" : "s"}
-                {count > 0 && <> · <span className="font-semibold text-[var(--acc)]">{count} new</span></>} ·{" "}
-                <span className="tnum">{formatBytes(totalSize)}</span>{!allSized && <span className="text-[var(--faint)]">+</span>} total
-              </>
-            ) : (
-              `Top-level folders a client has added to your drives, that you haven't downloaded yet, show up here.`
+    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-0 pl-1 pr-4 pt-3">
+      <PageHeader
+        title="Recent Folders"
+        sub={
+          listedCount > 0 ? (
+            <>
+              {listedCount} folder{listedCount === 1 ? "" : "s"}
+              {count > 0 && <> · <span className="font-medium text-[var(--ink)]">{count} new</span></>} ·{" "}
+              <span className="tnum">{formatBytes(totalSize)}</span>
+              {!allSized && "+"} total
+            </>
+          ) : (
+            "New client folders you haven't downloaded yet."
+          )
+        }
+        actions={
+          <>
+            {import.meta.env.DEV && (
+              <Button variant="secondary" onClick={() => (mockOn ? unloadMock() : loadMock())} data-tip="Dev only: toggle sample data" className={mockOn ? "!text-[var(--warn)]" : ""}>
+                <FlaskConical size={15} /> {mockOn ? "Sample on" : "Sample data"}
+              </Button>
             )}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {import.meta.env.DEV && (
-            <button
-              onClick={() => (mockOn ? unloadMock() : loadMock())}
-              className={`flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-[12.5px] font-semibold ${mockOn ? "border-[var(--warn)] text-[var(--warn)]" : "border-dashed border-[var(--line2)] text-[var(--faint)] hover:text-[var(--ink)]"}`}
-              data-tip="Dev only: toggle sample data"
-            >
-              <FlaskConical size={14} /> {mockOn ? "Sample on" : "Sample data"}
-            </button>
-          )}
-          {listedCount > 0 && count > 0 && (
-            <button
-              onClick={() => doMarkAllRead()}
-              className="flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)]"
-              data-tip="Clear the new badges but keep folders listed"
-            >
-              <Check size={14} /> Mark all read
-            </button>
-          )}
-          {listedCount > 0 && (
-            <button
-              onClick={() => setConfirmClear(true)}
-              className="flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)]"
-              data-tip="Remove every folder from this list"
-            >
-              <CheckCheck size={14} /> Clear recents
-            </button>
-          )}
-        </div>
-      </div>
+            {listedCount > 0 && count > 0 && (
+              <Button variant="secondary" onClick={() => doMarkAllRead()} data-tip="Clear the new badges but keep folders listed">
+                <Check size={15} /> Mark all read
+              </Button>
+            )}
+            {listedCount > 0 && (
+              <Button variant="secondary" onClick={() => setConfirmClear(true)} data-tip="Remove every folder from this list">
+                <CheckCheck size={15} /> Clear recents
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {listedCount === 0 ? (
         <EmptyState
           icon={<FolderPlus size={20} />}
           title="No new folders"
-          body={`When a client adds a folder to one of your drives, it appears here so you know what still needs downloading. Right-click a folder to mark it Downloading / On hold / Downloaded / Copied. Folders you've already downloaded are hidden.`}
+          body="New client folders show up here."
         />
       ) : (
         <>
           {/* Sort control */}
-          <div className="mb-4 flex items-center gap-2">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">Sort</span>
-            <div className="flex items-center gap-0.5 rounded-[9px] border border-[var(--line)] bg-[var(--card)] p-0.5">
-              {SORTS.map((s) => {
-                const on = sort === s.key;
-                return (
-                  <button
-                    key={s.key}
-                    onClick={() => setSort(s.key)}
-                    className={`flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] font-semibold ${on ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--mut)] hover:text-[var(--ink)]"}`}
-                  >
-                    <s.icon size={13} /> {s.label}
-                  </button>
-                );
-              })}
+          <div className="flex items-center">
+            <div className="seg">
+              {SORTS.map((s) => (
+                <button key={s.key} onClick={() => setSort(s.key)} className={sort === s.key ? "on" : ""}>
+                  <s.icon size={14} /> {s.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-[14px]">
             {owned.length > 0 && (
               <Section label={shared.length > 0 ? "Your drives" : undefined} icon={HardDrive}>
                 {owned.map(renderDrive)}
@@ -302,20 +281,20 @@ export function NewFoldersView() {
       {share && <SharePopover account={share.account} item={share.item} anchor={share.anchor} onClose={() => setShare(null)} />}
 
       {confirmClear && (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/40 p-4" onMouseDown={() => setConfirmClear(false)}>
-          <div className="animate-pop w-[420px] max-w-full rounded-[14px] border border-[var(--line)] bg-[var(--card)] p-5 shadow-[var(--shadow-lg)]" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="animate-fade fixed inset-0 z-[160] flex items-center justify-center bg-black/30 p-4" onMouseDown={() => setConfirmClear(false)}>
+          <div className="animate-pop w-[420px] max-w-full rounded-[var(--r-win)] bg-[var(--panel)] p-5 shadow-[var(--shadow-pop)]" onMouseDown={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2">
-              <CheckCheck size={16} className="text-[var(--acc)]" />
-              <h2 className="text-[15px] font-semibold text-[var(--ink)]">Clear recents</h2>
+              <CheckCheck size={17} className="text-[var(--ink)]" />
+              <h2 className="text-[17px] font-medium tracking-[-0.01em] text-[var(--ink)]">Clear recents</h2>
             </div>
-            <p className="mt-2 text-[12.5px] text-[var(--faint)]">
+            <p className="mt-2 text-[13px] text-[var(--mut)]">
               Remove all <span className="font-semibold text-[var(--ink)]">{listedCount}</span> folder{listedCount === 1 ? "" : "s"} from this list? They’ll no longer show as new. Folders added later will still appear. To just clear the badge, use “Mark all read” instead.
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setConfirmClear(false)} className="rounded-[9px] px-3 py-2 text-[13px] font-medium text-[var(--faint)] hover:text-[var(--ink)]">Cancel</button>
+              <button onClick={() => setConfirmClear(false)} className="btn ghost text-[var(--mut)]">Cancel</button>
               <button
                 onClick={() => { doClearAll(); setConfirmClear(false); }}
-                className="rounded-[9px] border border-[var(--acc)] bg-[var(--acc)] px-3 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90"
+                className="btn primary"
               >
                 Clear recents
               </button>
@@ -332,11 +311,11 @@ function Section({ label, icon: Icon, children }: { label?: string; icon: typeof
   return (
     <div>
       {label && (
-        <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">
-          <Icon size={12} /> {label}
+        <div className="mb-2 flex items-center gap-1.5 pl-1 text-[13px] text-[var(--mut)]">
+          <Icon size={14} /> {label}
         </div>
       )}
-      <div className="flex flex-col gap-3">{children}</div>
+      <div className="flex flex-col gap-[14px]">{children}</div>
     </div>
   );
 }
@@ -348,7 +327,7 @@ function MiniBtn({ icon: Icon, title, onClick, className = "" }: { icon: typeof 
       onClick={(e) => { e.stopPropagation(); onClick(e); }}
       data-tip={title}
       aria-label={title}
-      className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] text-[var(--faint)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--ink)] ${className}`}
+      className={`flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--r-sm)] text-[var(--mut)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)] ${className}`}
     >
       <Icon size={14} />
     </button>
@@ -356,7 +335,7 @@ function MiniBtn({ icon: Icon, title, onClick, className = "" }: { icon: typeof 
 }
 
 function SizeLabel({ size }: { size: SizeValue | undefined }) {
-  if (typeof size === "number") return <span className="tnum shrink-0 text-[12.5px] text-[var(--text-2)]">{formatBytes(size)}</span>;
+  if (typeof size === "number") return <span className="tnum shrink-0 text-[13px] text-[var(--ink-soft)]">{formatBytes(size)}</span>;
   if (size === "error") return <span className="shrink-0 text-[12px] text-[var(--faint)]">size n/a</span>;
   return <Loader2 size={14} className="shrink-0 animate-spin text-[var(--faint)]" />;
 }

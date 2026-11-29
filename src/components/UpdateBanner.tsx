@@ -2,62 +2,84 @@ import { Download, X, Loader2, RefreshCw } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
 
-/** Slim banner shown when an OTA update is available / installing. */
+/**
+ * OTA update notice - a floating card under the top bar (not a full-width
+ * strip that pushes the layout down). Available → Later / Restart; downloading
+ * → progress in the same card; ready → restarting.
+ */
 export function UpdateBanner() {
   const { phase, version, downloaded, total, dismissed, install, dismiss } = useUpdater();
 
   if (phase === "available" && !dismissed) {
     return (
-      <Bar>
-        <Download size={15} className="shrink-0 text-[var(--accent)]" />
-        <span className="text-sm text-[var(--text)]">
-          Version <span className="font-semibold">{version}</span> is available.
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={() => void install()}
-            className="rounded-[6px] bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
-          >
-            Install &amp; restart
-          </button>
-          <button onClick={dismiss} aria-label="Dismiss" title="Dismiss" className="text-[var(--text-3)] hover:text-[var(--text)]">
-            <X size={15} />
-          </button>
+      <Card>
+        <Badge>
+          <Download size={16} />
+        </Badge>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13.5px] font-medium text-[var(--ink)]">FDM {version} is available</div>
+          <div className="mt-[2px] text-[12px] text-[var(--mut)]">Installs in seconds, then FDM restarts.</div>
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => void install()} className="btn primary h-[32px] px-3 text-[12.5px]">
+              <RefreshCw size={13} /> Install and restart
+            </button>
+            <button onClick={dismiss} className="btn h-[32px] px-3 text-[12.5px]">
+              Later
+            </button>
+          </div>
         </div>
-      </Bar>
+        <button onClick={dismiss} aria-label="Dismiss" className="icon-btn -mr-1 -mt-1 h-7 w-7">
+          <X size={14} />
+        </button>
+      </Card>
     );
   }
 
   if (phase === "downloading") {
     const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
     return (
-      <Bar>
-        <Loader2 size={15} className="shrink-0 animate-spin text-[var(--accent)]" />
-        <span className="whitespace-nowrap text-sm text-[var(--text)]">Downloading update…</span>
-        <div className="mx-1 h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--hover)]">
-          <div className="h-full rounded-full bg-[var(--accent)] transition-[width]" style={{ width: `${pct}%` }} />
+      <Card>
+        <Badge>
+          <Loader2 size={16} className="animate-spin" />
+        </Badge>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[13.5px] font-medium text-[var(--ink)]">Downloading FDM {version}</span>
+            <span className="tnum text-[12px] font-medium text-[var(--mut)]">{total > 0 ? `${pct}%` : ""}</span>
+          </div>
+          <div className="mt-2 h-[4px] overflow-hidden rounded-full bg-[var(--well)]">
+            <div className="h-full rounded-full bg-[var(--acc)] transition-[width] duration-500" style={{ width: `${total > 0 ? pct : 30}%` }} />
+          </div>
+          <div className="tnum mt-1.5 text-[11.5px] text-[var(--mut)]">
+            {total > 0 ? `${formatBytes(downloaded)} of ${formatBytes(total)}` : formatBytes(downloaded)}
+          </div>
         </div>
-        <span className="tnum shrink-0 text-xs text-[var(--text-3)]">
-          {total > 0 ? `${formatBytes(downloaded)} / ${formatBytes(total)}` : formatBytes(downloaded)}
-        </span>
-      </Bar>
+      </Card>
     );
   }
 
   if (phase === "ready") {
     return (
-      <Bar>
-        <RefreshCw size={15} className="shrink-0 text-[var(--accent)]" />
-        <span className="text-sm text-[var(--text)]">Update installed, restarting…</span>
-      </Bar>
+      <Card>
+        <Badge>
+          <RefreshCw size={16} />
+        </Badge>
+        <div className="min-w-0 flex-1 self-center text-[13.5px] font-medium text-[var(--ink)]">Update installed, restarting…</div>
+      </Card>
     );
   }
 
   return null;
 }
 
-function Bar({ children }: { children: React.ReactNode }) {
+function Card({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">{children}</div>
+    <div className="animate-pop fixed right-4 top-[64px] z-[95] flex w-[340px] items-start gap-3 rounded-[var(--r-win)] bg-[var(--raised)] p-3.5 shadow-[var(--shadow-pop)]" style={{ transformOrigin: "top right" }}>
+      {children}
+    </div>
   );
+}
+
+function Badge({ children }: { children: React.ReactNode }) {
+  return <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-[var(--accw)] text-[var(--acc)]">{children}</span>;
 }

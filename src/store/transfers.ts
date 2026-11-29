@@ -56,6 +56,7 @@ export const MEGA_ACCOUNT_ID = "mega";
 export const TORRENT_ACCOUNT_ID = "torrent";
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollInFlight = false;
 let pumping = false;
 // The 1s poll writes fresh byte counts to localStorage every tick while a
 // download is active - a synchronous disk write (WebView2's store on Windows
@@ -685,6 +686,9 @@ export const useTransfers = create<TransfersState>((set, get) => ({
       if (u.kind !== "upload") continue;
       if (u.finished && !uploadToasted.has(u.jobId)) {
         uploadToasted.add(u.jobId);
+        // Persist every finished upload (success, failure or cancel) so the
+        // Transfers screen keeps showing it after dismissal or a restart.
+        useHistory.getState().recordUpload(u);
         if (u.success) {
           useToasts.getState().push(`Upload complete · ${u.name}`, "success");
           logActivity(u.jobId, u.name, u.accountId, u.dest, u.totalBytes || u.bytes, "upload");
@@ -911,9 +915,17 @@ export const useTransfers = create<TransfersState>((set, get) => ({
   ensurePolling: () => {
     if (pollTimer) return;
     pollTimer = setInterval(() => {
+      // list_jobs is async now (off the main thread), so a slow poll can outlast
+      // the 1s tick - skip ticks while one is in flight so snapshots can't land
+      // out of order (a stale "unfinished" after a "finished").
+      if (pollInFlight) return;
+      pollInFlight = true;
       get()
         .refresh()
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          pollInFlight = false;
+        });
     }, 1000);
   },
 

@@ -5,192 +5,254 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FDM Downloader</title>
     <style>
-      /* FDM design tokens, mirrored from the app (the extension can't read the
-         app's CSS vars). Dark by default - the app's default theme - flipping to
+      /* FDM design system v3, mirrored from the app (the extension can't read
+         the app's CSS): tone-on-tone surfaces with a 1px edge highlight instead
+         of borders, concentric radii, sentence-case labels. Dark by default,
          the app's light palette on a light OS. */
       :root {
-        --bg: #0e0f12;
-        --card: #17181c;
-        --soft: #202229;
-        --line: #272930;
-        --line2: #34363d;
-        --ink: #f2f3f5;
-        --mut: #9aa1ad;
-        --faint: #6b7280;
-        --acc: #f2f3f5;
-        --onacc: #15161a;
-        --accw: rgba(242, 243, 245, 0.1);
-        --ok: #22c55e;
+        --outer: #161616;
+        --panel: #1f1f1f;
+        --well: #292929;
+        --raised: #303030;
+        --edge: rgba(255, 255, 255, 0.08);
+        --edge-strong: rgba(255, 255, 255, 0.14);
+        --hover: rgba(255, 255, 255, 0.06);
+        --ink: #f3f3f3;
+        --ink-soft: #cccccc;
+        --mut: #a1a1a1;
+        --faint: #717171;
+        --acc: #f3f3f3;
+        --onacc: #141414;
+        --ok: #3ccf74;
         --warn: #e0a13a;
         --err: #f0616a;
-        --shadow: 0 10px 28px rgba(8, 9, 14, 0.45);
-        --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --cube-top: #ffffff;
+        --cube-left: #aeaeae;
+        --cube-right: #707070;
+        --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px -14px rgba(0, 0, 0, 0.75);
+        --r-inner: 12px;
+        --r-ctl: 10px;
+        --r-sm: 7px;
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
       }
       @media (prefers-color-scheme: light) {
         :root {
-          --bg: #eef0f6;
-          --card: #ffffff;
-          --soft: #f5f6f9;
-          --line: #ebedf1;
-          --line2: #dfe2e8;
-          --ink: #1a1c23;
-          --mut: #646b78;
-          --faint: #9aa1ad;
-          --acc: #1a1c23;
+          --outer: #e2e2e2;
+          --panel: #f5f5f5;
+          --well: #eaeaea;
+          --raised: #ffffff;
+          --edge: rgba(0, 0, 0, 0.1);
+          --edge-strong: rgba(0, 0, 0, 0.16);
+          --hover: rgba(0, 0, 0, 0.05);
+          --ink: #1c1c1c;
+          --ink-soft: #3a3a3a;
+          --mut: #6b6b6b;
+          --faint: #9a9a9a;
+          --acc: #1c1c1c;
           --onacc: #ffffff;
-          --accw: rgba(26, 28, 35, 0.07);
           --ok: #16a34a;
-          --warn: #d9881f;
+          --warn: #c47a12;
           --err: #e5484d;
-          --shadow: 0 10px 28px rgba(20, 22, 40, 0.14);
+          --cube-top: #1c1c1c;
+          --cube-left: #5a5a5a;
+          --cube-right: #8c8c8c;
+          --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 6px 20px -14px rgba(0, 0, 0, 0.22);
         }
       }
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
-        background: var(--bg);
+        background: var(--outer);
         color: var(--ink);
-        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font: 13px/1.45 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
-        width: 300px;
+        width: 320px;
       }
-      .wrap { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+      .wrap { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 
-      header { display: flex; align-items: center; gap: 10px; }
-      .logo {
-        width: 30px; height: 30px; border-radius: 9px;
-        background: var(--acc); color: var(--onacc);
-        display: grid; place-items: center; flex: none;
-      }
-      .logo svg { width: 17px; height: 17px; }
-      header h1 { font-size: 14px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
-      header .sub { font-size: 11px; color: var(--faint); margin-top: 1px; }
+      /* Header */
+      header { display: flex; align-items: center; gap: 11px; padding: 2px 2px 4px; }
+      .logo { width: 30px; height: 30px; flex: none; }
+      header h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: -0.015em; }
+      header .sub { font-size: 12px; color: var(--mut); margin-top: 1px; }
 
-      /* Status pill - the everyday state. */
-      .status {
-        display: flex; align-items: center; gap: 9px;
-        padding: 10px 12px; border-radius: 11px;
-        background: var(--card); border: 1px solid var(--line);
-        font-size: 12.5px; font-weight: 500;
+      .card {
+        background: var(--panel);
+        border-radius: var(--r-inner);
+        box-shadow: var(--shadow-panel);
       }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-      .status.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
-      .status.ok .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
-      .status.fail { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
-      .status.fail .dot { background: var(--err); }
-      .status .msg { min-width: 0; line-height: 1.3; }
 
-      /* Intercept toggle - the one everyday control. */
-      .toggle {
-        display: flex; align-items: center; justify-content: space-between; gap: 10px;
-        padding: 11px 12px; border-radius: 11px;
-        background: var(--card); border: 1px solid var(--line);
+      /* Status: badge + message + version chip */
+      .status { display: flex; align-items: center; gap: 11px; padding: 10px 12px 10px 10px; }
+      .badge {
+        width: 30px; height: 30px; flex: none; border-radius: var(--r-ctl);
+        display: grid; place-items: center;
+        background: var(--well); color: var(--faint);
+        transition: background 0.2s ease, color 0.2s ease;
       }
-      .t-title { font-size: 12.5px; font-weight: 600; }
-      .t-sub { font-size: 11px; color: var(--faint); margin-top: 2px; line-height: 1.3; }
-      .switch { position: relative; width: 38px; height: 22px; flex: none; }
-      .switch input { opacity: 0; width: 0; height: 0; }
+      .badge svg { width: 15px; height: 15px; }
+      .badge .i-ok, .badge .i-fail { display: none; }
+      .status.ok .badge { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+      .status.fail .badge { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
+      .status.ok .badge .i-wait, .status.fail .badge .i-wait { display: none; }
+      .status.ok .badge .i-ok { display: block; }
+      .status.fail .badge .i-fail { display: block; }
+      .badge .i-wait { animation: spin 0.9s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .s-text { min-width: 0; flex: 1; }
+      .s-title { font-size: 13px; font-weight: 600; line-height: 1.25; }
+      .s-sub { font-size: 11.5px; color: var(--mut); margin-top: 1px; line-height: 1.3; }
+      .ver {
+        flex: none; font-size: 11px; font-weight: 600; color: var(--mut);
+        background: var(--well); border-radius: 999px; padding: 2px 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .ver:empty { display: none; }
+
+      /* Update nudge - quiet, tone-only */
+      .update {
+        display: flex; align-items: flex-start; gap: 10px;
+        padding: 10px 12px; border-radius: var(--r-inner);
+        background: color-mix(in srgb, var(--warn) 11%, var(--panel));
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+        font-size: 12px; line-height: 1.4; color: var(--ink-soft);
+      }
+      .update[hidden] { display: none; }
+      .update svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--warn); }
+      .update b { font-weight: 600; color: var(--ink); }
+
+      /* Live transfers */
+      .xfers { padding: 11px 12px 8px; }
+      .xfers[hidden] { display: none; }
+      .x-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+      .x-title { font-size: 13px; font-weight: 600; }
+      .x-speed { font-size: 11.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+      .x-row { padding: 6px 0 7px; }
+      .x-row + .x-row { box-shadow: 0 -1px 0 var(--edge); }
+      .x-line { display: flex; align-items: center; gap: 8px; }
+      .x-dir { flex: none; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; background: var(--well); color: var(--mut); }
+      .x-dir svg { width: 11px; height: 11px; }
+      .x-name { min-width: 0; flex: 1; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .x-pct { flex: none; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .x-bar { margin: 6px 0 0 26px; height: 3px; border-radius: 99px; background: var(--well); overflow: hidden; }
+      .x-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--acc); transition: width 0.6s var(--ease); }
+      .x-bar.ind > i { width: 30% !important; animation: ind 1.2s ease-in-out infinite; }
+      @keyframes ind { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+      .x-meta { margin: 4px 0 0 26px; font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
+      .x-empty { font-size: 12px; color: var(--mut); padding: 2px 0 4px; }
+      .x-more { font-size: 11.5px; color: var(--mut); padding: 4px 0 2px; }
+
+      /* Intercept row */
+      .row-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; }
+      .t-title { font-size: 13px; font-weight: 600; }
+      .t-sub { font-size: 11.5px; color: var(--mut); margin-top: 1px; line-height: 1.3; }
+      .switch { position: relative; width: 36px; height: 22px; flex: none; }
+      .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
       .slider {
         position: absolute; inset: 0; cursor: pointer; border-radius: 999px;
-        background: var(--soft); border: 1px solid var(--line2);
-        transition: background 0.15s ease, border-color 0.15s ease;
+        background: var(--well); box-shadow: inset 0 0 0 1px var(--edge-strong);
+        transition: background 0.2s ease, box-shadow 0.2s ease;
       }
       .slider::before {
-        content: ""; position: absolute; height: 16px; width: 16px; left: 2px; top: 2px;
+        content: ""; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px;
         background: var(--faint); border-radius: 50%;
-        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease;
+        transition: transform 0.28s var(--ease), background 0.2s ease;
       }
-      .switch input:checked + .slider { background: var(--acc); border-color: var(--acc); }
-      .switch input:checked + .slider::before { transform: translateX(16px); background: var(--onacc); }
+      .switch input:checked + .slider { background: var(--acc); box-shadow: none; }
+      .switch input:checked + .slider::before { transform: translateX(14px); background: var(--onacc); }
+      .switch input:focus-visible + .slider { box-shadow: 0 0 0 2px var(--edge-strong); }
 
-      /* Setup - collapsed once paired; the details/summary is native + JS-opened
-         automatically when there's no token yet. */
-      details.setup {
-        border: 1px solid var(--line); border-radius: 11px;
-        background: var(--card); overflow: hidden;
-      }
+      /* Connection (collapsible) */
+      details.setup { overflow: hidden; }
       details.setup > summary {
         list-style: none; cursor: pointer; user-select: none;
         display: flex; align-items: center; gap: 8px;
-        padding: 10px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink);
+        padding: 11px 12px; font-size: 13px; font-weight: 600;
+        border-radius: var(--r-inner);
+        transition: background 0.15s ease;
       }
+      details.setup > summary:hover { background: var(--hover); }
       details.setup > summary::-webkit-details-marker { display: none; }
-      summary .chev { margin-left: auto; color: var(--faint); transition: transform 0.18s ease; }
+      summary .chev { margin-left: auto; color: var(--faint); display: grid; transition: transform 0.25s var(--ease); }
       details[open] summary .chev { transform: rotate(90deg); }
-      summary .paired { font-size: 11px; font-weight: 500; color: var(--ok); margin-left: auto; }
-      .setup-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-
-      label {
-        display: block; font-family: var(--mono);
-        font-size: 10px; font-weight: 600; color: var(--faint);
-        text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px;
+      summary .paired {
+        margin-left: auto; font-size: 11px; font-weight: 600; color: var(--ok);
+        background: color-mix(in srgb, var(--ok) 14%, transparent);
+        border-radius: 999px; padding: 2px 8px;
       }
+      summary .paired + .chev { margin-left: 4px; }
+      .setup-body { padding: 2px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+
+      label.f { display: block; font-size: 12px; font-weight: 500; color: var(--mut); margin-bottom: 5px; }
       input[type="text"], input[type="password"], input[type="number"] {
-        width: 100%; background: var(--bg); color: var(--ink);
-        border: 1px solid var(--line2); border-radius: 8px;
-        padding: 8px 10px; font: inherit; outline: none;
-        transition: border-color 0.12s ease;
+        width: 100%; height: 34px; background: var(--well); color: var(--ink);
+        border: 0; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--edge);
+        padding: 0 11px; font: inherit; outline: none;
+        transition: box-shadow 0.15s ease;
       }
       input::placeholder { color: var(--faint); }
-      input:focus { border-color: var(--acc); }
+      input:focus { box-shadow: inset 0 0 0 1px var(--edge-strong), 0 0 0 3px var(--hover); }
       .row { display: flex; gap: 8px; }
-      .row > .grow { flex: 1; }
-      .row > .port { width: 84px; flex: none; }
+      .row > .grow { flex: 1; min-width: 0; }
+      .row > .port { width: 88px; flex: none; }
 
       button {
-        font: inherit; font-weight: 600; cursor: pointer;
-        border-radius: 8px; padding: 9px 12px; border: 1px solid transparent;
-        transition: opacity 0.12s ease, background 0.12s ease, transform 0.04s ease;
+        font: inherit; font-weight: 600; cursor: pointer; height: 34px;
+        border-radius: var(--r-ctl); padding: 0 14px; border: 0;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        transition: opacity 0.12s ease, background 0.12s ease, transform 0.06s ease;
       }
       button:active { transform: translateY(1px); }
       button.primary { background: var(--acc); color: var(--onacc); }
       button.primary:hover { opacity: 0.9; }
-      button.ghost { background: var(--card); color: var(--ink); border-color: var(--line2); }
-      button.ghost:hover { background: var(--soft); }
+      button.ghost { background: var(--well); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge-strong); }
+      button.ghost:hover { background: var(--raised); }
       button.full { width: 100%; }
       .iconbtn {
-        flex: none; width: 40px; display: grid; place-items: center;
-        background: var(--card); color: var(--mut); border: 1px solid var(--line2);
-        border-radius: 8px; cursor: pointer;
+        flex: none; width: 34px; padding: 0; color: var(--mut);
+        background: var(--well); box-shadow: inset 0 0 0 1px var(--edge);
       }
-      .iconbtn:hover { background: var(--soft); color: var(--ink); }
+      .iconbtn:hover { color: var(--ink); background: var(--raised); }
       .iconbtn svg { width: 15px; height: 15px; }
 
-      .update {
-        display: flex; align-items: flex-start; gap: 9px;
-        padding: 10px 12px; border-radius: 11px;
-        background: color-mix(in srgb, var(--warn) 12%, var(--card));
-        border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
-        color: var(--ink); font-size: 11.5px; line-height: 1.4;
-      }
-      .update svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--warn); }
-      .update b { font-weight: 600; }
-
-      .hint {
-        font-size: 11px; color: var(--faint); line-height: 1.5;
-      }
-      .hint code {
-        font-family: var(--mono); font-size: 10.5px;
-        background: var(--soft); border: 1px solid var(--line);
-        border-radius: 5px; padding: 1px 5px; color: var(--mut);
-      }
+      .hint { font-size: 11.5px; color: var(--mut); line-height: 1.5; }
+      .hint b { color: var(--ink-soft); font-weight: 600; }
     </style>
   </head>
   <body>
     <div class="wrap">
       <header>
-        <div class="logo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 12l6 6 6-6M5 20h14" /></svg>
-        </div>
+        <!-- FDM "sliced cube" mark -->
+        <svg class="logo" viewBox="10 8 80 84" aria-hidden="true">
+          <defs>
+            <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+              <rect width="100" height="100" fill="#fff" />
+              <path d="M50 20V76M39 65 50 76 61 65" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+            </mask>
+          </defs>
+          <g mask="url(#cut)">
+            <path d="M50 12 83 31 50 50 17 31Z" fill="var(--cube-top)" />
+            <path d="M17 31 50 50 50 88 17 69Z" fill="var(--cube-left)" />
+            <path d="M50 50 83 31 83 69 50 88Z" fill="var(--cube-right)" />
+          </g>
+        </svg>
         <div>
           <h1>FDM Downloader</h1>
           <div class="sub">Send links straight to FDM</div>
         </div>
       </header>
 
-      <div id="status" class="status">
-        <span class="dot"></span>
-        <span class="msg">Checking…</span>
+      <div id="status" class="status card">
+        <span class="badge" aria-hidden="true">
+          <svg class="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6" /></svg>
+          <svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          <svg class="i-fail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01" /></svg>
+        </span>
+        <span class="s-text">
+          <div class="msg s-title">Checking…</div>
+          <div id="status-sub" class="s-sub">Looking for the FDM app</div>
+        </span>
+        <span id="ver" class="ver"></span>
       </div>
 
       <div id="update" class="update" hidden>
@@ -198,10 +260,18 @@
         <span id="update-msg">A newer extension ships with FDM. Re-run <b>Set up extension</b> in FDM Settings, then reload here.</span>
       </div>
 
-      <div class="toggle">
+      <div id="xfers" class="xfers card" hidden>
+        <div class="x-head">
+          <span class="x-title">Transfers</span>
+          <span id="x-speed" class="x-speed"></span>
+        </div>
+        <div id="x-list"></div>
+      </div>
+
+      <div class="row-card card">
         <div>
           <div class="t-title">Intercept downloads</div>
-          <div class="t-sub">Hand new downloads to FDM.</div>
+          <div class="t-sub">Hand new browser downloads to FDM</div>
         </div>
         <label class="switch" title="Intercept browser downloads">
           <input id="intercept" type="checkbox" checked />
@@ -209,32 +279,30 @@
         </label>
       </div>
 
-      <details class="setup" id="setup">
+      <details class="setup card" id="setup">
         <summary>
           Connection
           <span class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
         </summary>
         <div class="setup-body">
           <div>
-            <label for="token">Pairing token</label>
+            <label class="f" for="token">Pairing token</label>
             <div class="row">
               <input id="token" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="Paste from FDM Settings" />
-              <button id="reveal" class="iconbtn" type="button" title="Show / hide">
+              <button id="reveal" class="iconbtn" type="button" title="Show or hide">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
               </button>
             </div>
           </div>
           <div>
-            <label for="port">Port</label>
+            <label class="f" for="port">Port</label>
             <div class="row">
               <input id="port" class="port" type="number" min="1" max="65535" value="53713" />
               <button id="save" class="primary grow" type="button">Save</button>
             </div>
           </div>
           <button id="test" class="ghost full" type="button">Test connection</button>
-          <div class="hint">
-            In FDM: <code>Settings → Browser extension</code> → copy the token, paste it above, <strong>Save</strong>.
-          </div>
+          <div class="hint">In FDM open <b>Settings → Browser extension</b>, copy the token, paste it above and press <b>Save</b>.</div>
         </div>
       </details>
     </div>

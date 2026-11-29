@@ -23,37 +23,37 @@
   color-scheme: dark;
 
   /* Window: a soft radial backdrop behind the panels, plus the window surface. */
-  --win: radial-gradient(130% 130% at 20% -10%, #1a1c22 0%, #0a0b0e 75%);
-  --bg: #0e0f12;
+  --win: var(--outer-flat);
+  --bg: #161616;
 
   /* Surfaces */
-  --surface: #17181c;
-  --card: #17181c;
-  --soft: #202229;
-  --hover: #202229;
-  --line: #272930;
-  --border: #272930;
-  --line2: #34363d;
-  --border-strong: #34363d;
+  --surface: #1f1f1f;
+  --card: #1f1f1f;
+  --soft: #292929;
+  --hover: #292929;
+  --line: #303030;
+  --border: #303030;
+  --line2: #3d3d3d;
+  --border-strong: #3d3d3d;
 
   /* Text */
-  --ink: #f2f3f5;
-  --text: #f2f3f5;
-  --mut: #9aa1ad;
-  --text-2: #9aa1ad;
-  --faint: #6b7280;
-  --text-3: #6b7280;
+  --ink: #f3f3f3;
+  --text: #f3f3f3;
+  --mut: #a1a1a1;
+  --text-2: #a1a1a1;
+  --faint: #717171;
+  --text-3: #717171;
 
   /* Monochrome accent (flips per theme) */
-  --acc: #f2f3f5;
-  --accent: #f2f3f5;
+  --acc: #f3f3f3;
+  --accent: #f3f3f3;
   --acc-d: #ffffff;
   --accent-hover: #ffffff;
-  --onacc: #15161a;
-  --accent-ink: #15161a;
-  --accw: rgba(242, 243, 245, 0.1);
-  --accent-weak: rgba(242, 243, 245, 0.1);
-  --accent-glow: rgba(242, 243, 245, 0.14);
+  --onacc: #161616;
+  --accent-ink: #161616;
+  --accw: rgba(243, 243, 243, 0.1);
+  --accent-weak: rgba(243, 243, 243, 0.1);
+  --accent-glow: rgba(243, 243, 243, 0.14);
 
   /* Meaningful color: green = downloads/speed, red = delete, amber = warn */
   --ok: #22c55e;
@@ -71,18 +71,32 @@
   --errw: rgba(240, 97, 106, 0.16);
 
   --window-radius: 18px;
-  --radius: 11px;
-  /* Canonical radius scale - new components should reach for these instead of
-     one-off rounded-[Npx] values (the app has accumulated ~9 distinct ones). */
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 16px;
+  /* Concentric radius system (TimerOS-style): one soft family, applied by ROLE so
+     nested corners stay concentric (inner radius ~= outer minus padding).
+       --r-win   panels, cards, tiles, dialogs, the big surfaces
+       --r-inner elements nested inside a card: menus, toasts, path/msg boxes,
+                 tooltips, list rows, panels-within-panels
+       --r-ctl   controls: icon buttons, crumb buttons, options, toast buttons,
+                 pickers, input fields
+       --r-sm    small bits / chips that aren't full pills
+     Full pills (999px) and circles (50%) are used directly, not tokenised. */
+  --r-win: 16px;
+  --r-card: var(--r-win);
+  --r-tile: var(--r-win);
+  --r-inner: 12px;
+  --r-ctl: 10px;
+  --r-sm: 7px;
+  /* Legacy aliases (pre-concentric) - kept so any stragglers still resolve. */
+  --radius: var(--r-inner);
+  --radius-sm: var(--r-ctl);
+  --radius-md: var(--r-inner);
+  --radius-lg: var(--r-win);
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --mono: var(--font-mono);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 10px 30px rgba(8, 9, 14, 0.4);
-  --shadow-lg: 0 30px 80px rgba(8, 9, 14, 0.55);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 30px 80px rgba(0, 0, 0, 0.55);
 
   /* Animation vocabulary - duration + easing tokens so new transitions reach
      for a shared vocabulary instead of hand-rolled durations per component. */
@@ -96,34 +110,34 @@
 html.light {
   color-scheme: light;
 
-  --win: radial-gradient(130% 130% at 20% -10%, #eef0f6 0%, #e2e5ee 75%);
-  --bg: #eef0f6;
+  --win: var(--outer-flat);
+  --bg: #f0f0f0;
 
   --surface: #ffffff;
   --card: #ffffff;
-  --soft: #f5f6f9;
-  --hover: #f5f6f9;
-  --line: #ebedf1;
-  --border: #ebedf1;
-  --line2: #dfe2e8;
-  --border-strong: #dfe2e8;
+  --soft: #f6f6f6;
+  --hover: #f6f6f6;
+  --line: #ededed;
+  --border: #ededed;
+  --line2: #e2e2e2;
+  --border-strong: #e2e2e2;
 
-  --ink: #1a1c23;
-  --text: #1a1c23;
-  --mut: #646b78;
-  --text-2: #646b78;
-  --faint: #9aa1ad;
-  --text-3: #9aa1ad;
+  --ink: #1c1c1c;
+  --text: #1c1c1c;
+  --mut: #6b6b6b;
+  --text-2: #6b6b6b;
+  --faint: #a1a1a1;
+  --text-3: #a1a1a1;
 
-  --acc: #1a1c23;
-  --accent: #1a1c23;
+  --acc: #1c1c1c;
+  --accent: #1c1c1c;
   --acc-d: #000000;
   --accent-hover: #000000;
   --onacc: #ffffff;
   --accent-ink: #ffffff;
-  --accw: rgba(26, 28, 35, 0.07);
-  --accent-weak: rgba(26, 28, 35, 0.07);
-  --accent-glow: rgba(26, 28, 35, 0.1);
+  --accw: rgba(28, 28, 28, 0.07);
+  --accent-weak: rgba(28, 28, 28, 0.07);
+  --accent-glow: rgba(28, 28, 28, 0.1);
 
   --ok: #16a34a;
   --success: #16a34a;
@@ -138,8 +152,8 @@ html.light {
   --errw: rgba(229, 72, 77, 0.12);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow: 0 10px 30px rgba(20, 22, 40, 0.12);
-  --shadow-lg: 0 30px 80px rgba(20, 22, 40, 0.18);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 30px 80px rgba(0, 0, 0, 0.18);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -148,17 +162,18 @@ html.light {
    accent. These give the user a real color instead, applied via
    `data-accent` on <html> (see store/theme.ts). Each needs distinct light
    and dark values to stay readable against each background, so every preset
-   below is defined twice. --onacc/--accent-ink stay white for all of these -
-   they're vivid enough that white text reads fine in both themes, unlike
-   Mono which must flip black/white with the theme itself.
+   below is defined twice. In DARK mode the presets are light shades, so text
+   and icons on them (--onacc/--accent-ink) use a near-black ink (#141414,
+   ~6-9:1 contrast vs ~2-3:1 for white); in LIGHT mode they are deep shades
+   and keep white ink. Mono flips black/white with the theme itself.
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-accent="blue"] {
   --acc: #5b9cf6;
   --accent: #5b9cf6;
   --acc-d: #7fb0ff;
   --accent-hover: #7fb0ff;
-  --onacc: #ffffff;
-  --accent-ink: #ffffff;
+  --onacc: #141414;
+  --accent-ink: #141414;
   --accw: rgba(91, 156, 246, 0.14);
   --accent-weak: rgba(91, 156, 246, 0.14);
   --accent-glow: rgba(91, 156, 246, 0.28);
@@ -180,8 +195,8 @@ html.light[data-accent="blue"] {
   --accent: #a78bfa;
   --acc-d: #bda6fd;
   --accent-hover: #bda6fd;
-  --onacc: #ffffff;
-  --accent-ink: #ffffff;
+  --onacc: #141414;
+  --accent-ink: #141414;
   --accw: rgba(167, 139, 250, 0.14);
   --accent-weak: rgba(167, 139, 250, 0.14);
   --accent-glow: rgba(167, 139, 250, 0.28);
@@ -203,8 +218,8 @@ html.light[data-accent="purple"] {
   --accent: #fb7185;
   --acc-d: #fd8a9c;
   --accent-hover: #fd8a9c;
-  --onacc: #ffffff;
-  --accent-ink: #ffffff;
+  --onacc: #141414;
+  --accent-ink: #141414;
   --accw: rgba(251, 113, 133, 0.14);
   --accent-weak: rgba(251, 113, 133, 0.14);
   --accent-glow: rgba(251, 113, 133, 0.28);
@@ -226,8 +241,8 @@ html.light[data-accent="rose"] {
   --accent: #fb923c;
   --acc-d: #fdab6b;
   --accent-hover: #fdab6b;
-  --onacc: #ffffff;
-  --accent-ink: #ffffff;
+  --onacc: #141414;
+  --accent-ink: #141414;
   --accw: rgba(251, 146, 60, 0.14);
   --accent-weak: rgba(251, 146, 60, 0.14);
   --accent-glow: rgba(251, 146, 60, 0.28);
@@ -249,8 +264,8 @@ html.light[data-accent="orange"] {
   --accent: #2dd4bf;
   --acc-d: #52e0cd;
   --accent-hover: #52e0cd;
-  --onacc: #ffffff;
-  --accent-ink: #ffffff;
+  --onacc: #141414;
+  --accent-ink: #141414;
   --accw: rgba(45, 212, 191, 0.14);
   --accent-weak: rgba(45, 212, 191, 0.14);
   --accent-glow: rgba(45, 212, 191, 0.28);
@@ -265,6 +280,308 @@ html.light[data-accent="teal"] {
   --accw: rgba(13, 148, 136, 0.1);
   --accent-weak: rgba(13, 148, 136, 0.1);
   --accent-glow: rgba(13, 148, 136, 0.2);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   v3 design system - TimerOS's surface model on FDM's own palette.
+
+   No hairline borders around surfaces. Depth comes from TONE + a soft
+   two-part shadow (a 1px inset top highlight + a long, low drop):
+     --outer    the window backdrop everything floats on
+     --panel    sidebar, cards, tiles, dialogs (one shared surface tone)
+     --well     recessed tracks inside a panel: segmented tracks, progress
+                rails, search field, timeline tracks
+     --raised   controls lifted off a panel: active segment, menus, popovers
+     --edge     a 1px ring (box-shadow) where a raised thing needs definition
+   Colors stay FDM's (cool blue-black dark / cool white light + the accent
+   presets); only the ROLES and the depth recipe follow TimerOS.
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  --outer: var(--outer-flat);
+  --outer-flat: #161616;
+  --panel: #1f1f1f;
+  --well: #292929;
+  --raised: #303030;
+  --hover: rgba(255, 255, 255, 0.06);
+  --edge: rgba(255, 255, 255, 0.08);
+  --edge-strong: rgba(255, 255, 255, 0.14);
+  --ink-soft: #cccccc;
+  --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px -14px rgba(0, 0, 0, 0.75);
+  --shadow-pop: 0 0 0 1px var(--edge), 0 18px 48px -18px rgba(0, 0, 0, 0.75);
+  --shadow-ring: 0 0 0 1px var(--edge), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --font-ui: -apple-system, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* Surfaces drop their hairlines: legacy border tokens collapse to the faint
+     edge so any remaining dividers read as TimerOS's barely-there lines. */
+  --card: var(--panel);
+  --line: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.06);
+  --line2: var(--edge-strong);
+  --border-strong: var(--edge-strong);
+  --soft: var(--well);
+  --shadow: var(--shadow-panel);
+  --shadow-lg: var(--shadow-pop);
+}
+html.light {
+  --outer: var(--outer-flat);
+  --outer-flat: #e2e2e2;
+  --panel: #f5f5f5;
+  --well: #eaeaea;
+  --raised: #ffffff;
+  --hover: rgba(0, 0, 0, 0.055);
+  --edge: rgba(0, 0, 0, 0.1);
+  --edge-strong: rgba(0, 0, 0, 0.16);
+  --ink-soft: #3f3f3f;
+  --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 6px 20px -14px rgba(0, 0, 0, 0.22);
+  --shadow-pop: 0 0 0 1px var(--edge), 0 18px 44px -18px rgba(0, 0, 0, 0.28);
+  --shadow-ring: 0 0 0 1px var(--edge), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --card: var(--panel);
+  --line: rgba(0, 0, 0, 0.07);
+  --border: rgba(0, 0, 0, 0.07);
+  --line2: var(--edge-strong);
+  --border-strong: var(--edge-strong);
+  --soft: var(--well);
+  --shadow: var(--shadow-panel);
+  --shadow-lg: var(--shadow-pop);
+}
+
+/* ---- v3 primitives (mirror TimerOS's measured specs) ---- */
+@layer components {
+  /* Surfaces */
+  .ui-panel {
+    background: var(--panel);
+    border-radius: var(--r-win);
+    box-shadow: var(--shadow-panel);
+  }
+  .ui-card {
+    background: var(--panel);
+    border-radius: var(--r-win);
+    box-shadow: var(--shadow-panel);
+    padding: 16px 18px;
+  }
+  .ui-tile {
+    container-type: inline-size;
+    background: var(--panel);
+    border-radius: var(--r-win);
+    box-shadow: var(--shadow-panel);
+    padding: 14px 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ui-tile.accent {
+    background: var(--acc);
+    color: var(--onacc);
+  }
+  .ui-tile .t-k {
+    font-size: 13px;
+    color: var(--mut);
+  }
+  .ui-tile.accent .t-k,
+  .ui-tile.accent .t-s {
+    color: color-mix(in srgb, var(--onacc) 66%, transparent);
+  }
+  .ui-tile .t-v {
+    /* Scales with the tile so long values ("278.00 MB/s") never wrap. */
+    font-size: clamp(20px, 14cqi, 30px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-tile .t-s {
+    font-size: 12.5px;
+    color: var(--mut);
+  }
+  .ui-pop {
+    background: var(--raised);
+    border-radius: var(--r-inner);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Type */
+  .page-h1 {
+    font-size: 32px;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--mut);
+  }
+  .card-title {
+    font-size: 18.5px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .card-sub {
+    font-size: 13px;
+    color: var(--mut);
+  }
+  .sec-label {
+    font-size: 12px;
+    color: var(--mut);
+  }
+
+  /* Controls */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: var(--r-ctl);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--edge-strong);
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s var(--ease-out);
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn.primary {
+    background: var(--acc);
+    color: var(--onacc);
+    font-weight: 600;
+    box-shadow: var(--shadow-panel);
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: var(--acc-d);
+  }
+  .btn.danger {
+    color: var(--err);
+  }
+  .btn.ghost {
+    box-shadow: none;
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-sm);
+    color: var(--mut);
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .icon-btn:hover:not(:disabled),
+  .icon-btn.on {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .icon-btn:disabled {
+    opacity: 0.35;
+  }
+
+  /* Segmented control: recessed track + raised active segment */
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--r-ctl);
+    background: var(--well);
+  }
+  .seg > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: var(--r-sm);
+    font-size: 13px;
+    color: var(--mut);
+    white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .seg > button:hover {
+    color: var(--ink);
+  }
+  .seg > button.on {
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow-ring);
+  }
+
+  /* Count chip (sidebar counts, tab counts) */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: var(--r-sm);
+    background: var(--well);
+    color: var(--mut);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Text field */
+  .field {
+    height: 34px;
+    border-radius: var(--r-ctl);
+    background: var(--well);
+    padding: 0 11px;
+    font-size: 13.5px;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow 0.2s ease, background 0.2s ease;
+  }
+  .field:focus,
+  .field:focus-within {
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--edge-strong);
+  }
+}
+
+/* Toasts spring in from below (TimerOS's toastIn). */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-toast-in {
+  animation: toast-in 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+/* Screens enter with a soft fade + rise (TimerOS's screen transition). */
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* `backwards`, not `both`: a held end-state transform (even `none` resolves to
+   an identity matrix) makes this wrapper the containing block for every
+   position:fixed child - the file-list marquee, dialogs, menus - offsetting
+   them by the wrapper's position. */
+.screen-in {
+  animation: screen-in 0.32s var(--ease-out) backwards;
 }
 
 html,
@@ -290,7 +607,8 @@ body {
   /* Transparent so the rounded app window shows the desktop at its corners. */
   background: transparent;
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-ui);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -328,9 +646,7 @@ p,
 
 /* Tabular, non-jittering numbers for metrics. */
 .tnum {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
 }
 
 /* Smooth, consistent interaction feel. */
@@ -393,56 +709,6 @@ input[type="checkbox"]:active {
   transform-origin: top left;
 }
 
-/* Transfers drawer expanding out of its collapsed circular button: grows from
-   the bottom-right corner (where the button sits), morphing the border-radius
-   from a circle toward the rounded rectangle while the contents scale in. */
-@keyframes drawer-expand {
-  from {
-    opacity: 0;
-    transform: scale(0.45);
-    border-radius: 28px;
-  }
-  60% {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-    border-radius: 14px;
-  }
-}
-.animate-drawer {
-  animation: drawer-expand 0.34s var(--ease-out) both;
-  transform-origin: bottom right;
-  will-change: transform, opacity;
-}
-/* Reverse: the drawer shrinks back into the circular button. */
-@keyframes drawer-collapse {
-  from {
-    opacity: 1;
-    transform: scale(1);
-    border-radius: 14px;
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.45);
-    border-radius: 28px;
-  }
-}
-.animate-drawer-out {
-  animation: drawer-collapse 0.26s var(--ease-out) both;
-  transform-origin: bottom right;
-  will-change: transform, opacity;
-}
-/* The button and the drawer's inner content fade/slide in just after the shell
-   starts opening, so the icon + title feel like they travel into place. */
-@keyframes drawer-content {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.animate-drawer-content {
-  animation: drawer-content 0.28s var(--ease-out) 0.06s both;
-}
 
 /* Flash a row/card that was jumped to (e.g. from a search result) so the eye
    catches it. Pulses the accent tint a couple of times, then settles. */
@@ -508,14 +774,6 @@ input[type="checkbox"]:active {
 }
 
 /* One-shot spin (e.g. a refresh control acknowledging a click). */
-@keyframes spin-once {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.animate-spin-once {
-  animation: spin-once 0.5s var(--ease-out);
-}
 
 /* Toast dismissal - slide + fade out to the right before unmounting. */
 @keyframes toast-out {
@@ -562,60 +820,47 @@ input[type="checkbox"]:active {
   transform-origin: top center;
 }
 
-/* Right-side slide-over sheet (e.g. the Shared Drive browser panel). */
-@keyframes sheet-in {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-.animate-sheet-in {
-  animation: sheet-in 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-@keyframes sheet-out {
-  from { transform: translateX(0); }
-  to { transform: translateX(100%); }
-}
-.animate-sheet-out {
-  animation: sheet-out 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-pop,
-  .animate-drawer,
-  .animate-drawer-out,
-  .animate-drawer-content,
   .animate-tip,
   .animate-dropdown,
   .animate-item,
   .animate-badge,
   .animate-fade,
-  .animate-spin-once,
-  .animate-toast-out,
-  .animate-sheet-in,
-  .animate-sheet-out {
+  .animate-toast-out {
     animation: none;
   }
 }
 
 /* Skeleton shimmer - a moving highlight sweeps a muted placeholder block while
    real content loads. Honors prefers-reduced-motion (just a static fill). */
-@keyframes skeleton-shimmer {
-  100% {
-    background-position: -200% 0;
-  }
-}
 .skeleton {
-  background-color: var(--hover);
+  /* Soft sheen sweeping over a well-toned base. `fixed` attachment ties the
+     gradient to the viewport, so every bar on screen shimmers as ONE sweep. */
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
   background-image: linear-gradient(
-    90deg,
-    var(--hover) 0%,
-    var(--border-strong) 20%,
-    var(--hover) 40%
+    100deg,
+    transparent 0%,
+    transparent 38%,
+    color-mix(in srgb, var(--ink) 7%, transparent) 50%,
+    transparent 62%,
+    transparent 100%
   );
-  background-size: 200% 100%;
-  background-position: 0 0;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   border-radius: 6px;
+}
+@keyframes skeleton-sweep {
+  from {
+    background-position: -150vw 0;
+  }
+  to {
+    background-position: 50vw 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
@@ -640,4 +885,279 @@ input[type="checkbox"]:active {
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* =====================================================================
+   Sidebar (TimerOS): one continuous motion.
+   The rail is 60px and every icon sits on its centre line in BOTH states
+   (6px side padding + 15px row inset + 9px half icon = 30px), so ONLY the
+   width animates; labels never reflow - they stay in the DOM, can't wrap,
+   and simply fade. Corners are concentric: row radius 10 + inset 6 = 16.
+   ===================================================================== */
+:root {
+  --side-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --side-dur: 0.36s;
+  --side-w: 232px;
+  --side-w-rail: 60px;
+}
+.side {
+  width: var(--side-w);
+  padding: 6px;
+  gap: 2px;
+  overflow: hidden;
+  transition: width var(--side-dur) var(--side-ease);
+}
+.side[data-collapsed] {
+  width: var(--side-w-rail);
+}
+/* every row: full width, fixed height, fixed left inset - the icon never moves */
+.side .s-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 15px;
+  border-radius: var(--r-ctl);
+  font-size: 14.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-align: left;
+  transition-property: background, color, opacity, box-shadow;
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
+}
+.side .s-row > svg:first-child,
+.side .s-row > .s-ico {
+  flex: none;
+}
+.side .s-row:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.side .s-row.on {
+  background: var(--acc);
+  color: var(--onacc);
+  /* Same edge highlight as the accent buttons. */
+  box-shadow: var(--shadow-panel);
+  transition: none;
+}
+/* labels, counts, chevrons: stay mounted, fade (in after a beat, out fast) */
+.side .s-fade {
+  transition: opacity 0.22s ease 0.1s;
+}
+.side[data-collapsed] .s-fade {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.side .s-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* section label (Accounts) */
+.side .s-sec {
+  padding: 14px 12px 4px 15px;
+  font-size: 12px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+/* toggle inside the Home row: 3px inset, radius concentric with the row (10-3) */
+.side .s-tg {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--mut);
+  transition: opacity 0.18s ease 0.12s, background 0.15s ease, color 0.15s ease;
+}
+.side .s-tg:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.side .s-row-wrap.on .s-tg {
+  color: color-mix(in srgb, var(--onacc) 70%, transparent);
+}
+.side .s-row-wrap.on .s-tg:hover {
+  background: color-mix(in srgb, var(--onacc) 14%, transparent);
+  color: var(--onacc);
+}
+.side[data-collapsed] .s-tg {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+}
+/* rail toggle grows in above the bottom row when collapsed */
+.side .s-rail {
+  height: 0;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+  transition: height var(--side-dur) var(--side-ease), opacity 0.2s ease, margin var(--side-dur) var(--side-ease), background 0.15s ease;
+}
+.side[data-collapsed] .s-rail {
+  height: 40px;
+  opacity: 1;
+  margin-bottom: 2px;
+  pointer-events: auto;
+  transition-delay: 0s, 0.12s, 0s, 0s;
+}
+/* account list folds instead of disappearing */
+.side .s-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  min-height: 0;
+  transition: grid-template-rows var(--side-dur) var(--side-ease), opacity 0.2s ease;
+}
+.side .s-fold.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.side .s-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.side .s-fold.open > div {
+  overflow-y: auto;
+  /* Scrolls, but never shows a scrollbar (it also flashed during the fold
+     animation) - the scroll-fade edges signal there's more. */
+  scrollbar-width: none;
+}
+.side .s-fold > div::-webkit-scrollbar {
+  display: none;
+}
+/* small dot on a rail icon when its row carries a count */
+.side .s-dot {
+  position: absolute;
+  left: 30px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  box-shadow: 0 0 0 2px var(--panel);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.side[data-collapsed] .s-dot {
+  opacity: 1;
+}
+.side .s-row.on .s-dot {
+  box-shadow: 0 0 0 2px var(--acc);
+  background: var(--onacc);
+}
+
+/* ---- TimerOS parity: global craft tokens ---- */
+/* Lighter, refined icon stroke across the whole app (lucide default is 2). CSS
+   stroke-width overrides lucide's presentation attribute, so this is global. */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+:root {
+  --ease-tos: var(--side-ease);
+  /* Legacy alias - the v3 panel depth recipe. */
+  --shadow-card: var(--shadow-panel);
+}
+
+/* One row style for every dropdown / context menu (matches ContextMenu.tsx). */
+.menu-item {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  transition: background-color 75ms, color 75ms;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+  outline: none;
+}
+.menu-item svg {
+  flex-shrink: 0;
+}
+
+/* Soft fade where a screen's scroll area meets the window edge, instead of a
+   hard cut. Long eased bands (multi-stop alpha, not a linear ramp). Where
+   scroll-driven animations exist, each band grows in only once there's content
+   past that edge - at rest (top) / at the end (bottom) the content is crisp. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.scroll-fade {
+  --fade-top: 12px;
+  --fade-bot: 28px;
+  --scroll-mask: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0.18) calc(var(--fade-top) * 0.25),
+    rgba(0, 0, 0, 0.5) calc(var(--fade-top) * 0.5),
+    rgba(0, 0, 0, 0.82) calc(var(--fade-top) * 0.75),
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bot)),
+    rgba(0, 0, 0, 0.82) calc(100% - var(--fade-bot) * 0.75),
+    rgba(0, 0, 0, 0.5) calc(100% - var(--fade-bot) * 0.5),
+    rgba(0, 0, 0, 0.18) calc(100% - var(--fade-bot) * 0.25),
+    rgba(0, 0, 0, 0) 100%
+  );
+  -webkit-mask-image: var(--scroll-mask);
+  mask-image: var(--scroll-mask);
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-fade {
+    /* Non-scrolling content -> inactive timeline -> no fade at all. */
+    --fade-top: 0px;
+    --fade-bot: 0px;
+    animation:
+      scroll-fade-top linear both,
+      scroll-fade-bot linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 56px,
+      calc(100% - 56px) 100%;
+  }
+}
+@keyframes scroll-fade-top {
+  from { --fade-top: 0px; }
+  to { --fade-top: 56px; }
+}
+@keyframes scroll-fade-bot {
+  from { --fade-bot: 56px; }
+  to { --fade-bot: 0px; }
+}
+
+/* A trigger button while its MorphPopover is open: its own fill is handed to
+   the morphing tab underneath, so it goes transparent and its label/icon use
+   ink to stay readable on the dropdown colour. */
+[data-morph-open] {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
+  transition: color 0.2s ease;
 }

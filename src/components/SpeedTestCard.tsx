@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowDown, ArrowUp, Gauge, Loader2, Zap, MapPin, Server } from "lucide-react";
+import { ArrowDown, ArrowUp, Gauge, Zap, Server } from "lucide-react";
 import { startSpeedTest, cancelSpeedTest } from "../lib/tauri/commands";
 import { SpeedGraph } from "./ui/SpeedGraph";
 
@@ -84,65 +84,72 @@ export function SpeedTestCard() {
   const activeHist = phase === "upload" ? upHist : downHist;
   const phaseLabel = state === "done" ? "Complete" : phase === "upload" ? "Testing upload…" : phase === "download" ? "Testing download…" : "Starting…";
 
+  const running = state === "running";
+  const ran = running || state === "done";
+  const heroLabel = running ? phaseLabel : state === "done" ? "Download" : "Download";
+  const downMB = down > 0 ? down / 8 : null;
+
   return (
-    <div className="rounded-[15px] border border-[var(--line)] bg-[var(--card)] p-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--ink)]">
-          <Zap size={15} className="text-[var(--acc)]" /> Speed test
+    <div>
+      {/* Hero: download speed + the action. */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--mut)]">
+            {running ? (
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--acc)] opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--acc)]" />
+              </span>
+            ) : (
+              <ArrowDown size={13} />
+            )}
+            {heroLabel}
+          </div>
+          <div className="tnum mt-1 flex items-baseline gap-1.5 leading-none">
+            <span className={`text-[34px] font-semibold tracking-[-0.03em] ${ran && down > 0 ? "text-[var(--ink)]" : "text-[var(--faint)]"}`}>
+              {ran && down > 0 ? down.toFixed(1) : "\u2014"}
+            </span>
+            <span className="text-[13px] font-medium text-[var(--mut)]">Mbps</span>
+          </div>
+          <div className="tnum mt-1.5 text-[12px] text-[var(--mut)]">
+            {downMB != null && ran ? `${downMB.toFixed(downMB < 10 ? 2 : 1)} MB/s` : state === "idle" ? "Download, upload and ping · about 15s" : "\u00a0"}
+          </div>
         </div>
-        {state === "running" ? (
-          <button onClick={cancel} className="rounded-full border border-[var(--line)] px-3 py-1 text-[12px] font-semibold text-[var(--mut)] hover:border-[var(--line2)]">Cancel</button>
+        {running ? (
+          <button onClick={cancel} className="btn shrink-0">
+            Cancel
+          </button>
         ) : (
-          <button onClick={run} className="rounded-full bg-[var(--acc)] px-3 py-1 text-[12px] font-semibold text-[var(--onacc)] hover:opacity-90">
-            {state === "done" || state === "error" ? "Run again" : "Run test"}
+          <button onClick={run} className="btn primary shrink-0">
+            <Zap size={14} /> {state === "done" || state === "error" ? "Run again" : "Run test"}
           </button>
         )}
       </div>
 
-      {state === "idle" && (
-        <p className="mt-3 text-[12px] text-[var(--faint)]">
-          Measures your connection's download &amp; upload throughput and ping against Cloudflare's edge (~15s), independent of any connected drive.
-        </p>
-      )}
+      {state === "error" && <p className="mt-3 text-[12.5px] text-[var(--err)]">{error}</p>}
 
-      {state === "error" && <p className="mt-3 text-[12px] text-[var(--err)]">{error}</p>}
-
-      {(state === "running" || state === "done") && (
+      {ran && (
         <>
-          <div className="mt-3 flex items-center gap-2 text-[11.5px] font-medium text-[var(--faint)]">
-            {state === "running" && <Loader2 size={12} className="animate-spin" />}
-            {phaseLabel}
+          {/* Secondary stats */}
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Stat icon={<ArrowUp size={13} />} label="Upload" value={up > 0 ? up.toFixed(1) : null} unit="Mbps" active={phase === "upload"} />
+            <Stat icon={<Gauge size={13} />} label="Ping" value={pingMs != null && pingMs > 0 ? pingMs.toFixed(0) : null} unit="ms" />
           </div>
 
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            <Metric icon={<ArrowDown size={13} />} label="Download" value={down} unit="Mbps" active={phase === "download"} />
-            <Metric icon={<ArrowUp size={13} />} label="Upload" value={up} unit="Mbps" active={phase === "upload"} />
-            <Metric icon={<Gauge size={13} />} label="Ping" value={pingMs} unit="ms" digits={0} />
-          </div>
-
-          <div className="mt-3 h-14">
+          <div className="mt-4 h-14">
             <SpeedGraph samples={activeHist} color="var(--acc)" />
           </div>
 
           {(meta || result) && (
-            <div className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3 text-[11.5px] text-[var(--faint)]">
-              {meta && (
-                <>
-                  <div className="flex items-center gap-1.5">
-                    <MapPin size={12} className="shrink-0" />
-                    <span className="text-[var(--mut)]">Client</span>
-                    <span className="truncate tnum">{meta.clientIp}{meta.clientLoc ? ` · ${meta.clientLoc}` : ""}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Server size={12} className="shrink-0" />
-                    <span className="text-[var(--mut)]">Server</span>
-                    <span className="truncate">Cloudflare{meta.serverColo ? ` · ${meta.serverColo}` : ""}</span>
-                  </div>
-                </>
-              )}
-              {result && (
-                <div className="tnum pt-0.5">Peak {result.peakDownMbps.toFixed(0)} ↓ / {result.peakUpMbps.toFixed(0)} ↑ Mbps</div>
-              )}
+            <div
+              className="tnum mt-3 flex items-center gap-1.5 truncate text-[12px] text-[var(--mut)]"
+              data-tip={meta ? `Your IP ${meta.clientIp}${meta.clientLoc ? ` · ${meta.clientLoc}` : ""}` : undefined}
+            >
+              <Server size={12} className="shrink-0" />
+              <span className="truncate">
+                Cloudflare{meta?.serverColo ? ` · ${meta.serverColo}` : ""}
+                {result ? ` · peak ${result.peakDownMbps.toFixed(0)}↓ ${result.peakUpMbps.toFixed(0)}↑ Mbps` : ""}
+              </span>
             </div>
           )}
         </>
@@ -151,23 +158,17 @@ export function SpeedTestCard() {
   );
 }
 
-function Metric({ icon, label, value, unit, active, digits = 1 }: { icon: React.ReactNode; label: string; value: number | null; unit: string; active?: boolean; digits?: number }) {
-  const has = value != null && value > 0;
-  // For a Mbps (megabit) reading also show MB/s (megabytes ÷ 8), which is what
-  // download sizes are measured in.
-  const mbytes = unit === "Mbps" && has ? value! / 8 : null;
+/** Compact secondary metric pill (no borders - tone only). */
+function Stat({ icon, label, value, unit, active }: { icon: React.ReactNode; label: string; value: string | null; unit: string; active?: boolean }) {
   return (
-    <div className={`rounded-[11px] border p-2.5 transition-colors ${active ? "border-[var(--acc)] bg-[var(--accw)]" : "border-[var(--line)]"}`}>
-      <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[var(--faint)]">
+    <div className={`flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-3 py-2.5 transition-colors ${active ? "bg-[var(--accw)]" : "bg-[var(--well)]"}`}>
+      <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--mut)]">
         {icon} {label}
-      </div>
-      <div className="tnum mt-1 text-[21px] font-bold leading-none tracking-[-0.02em] text-[var(--ink)]">
-        {has ? value!.toFixed(digits) : "-"}
-        <span className="ml-1 text-[11px] font-medium text-[var(--faint)]">{unit}</span>
-      </div>
-      {mbytes != null && (
-        <div className="tnum mt-1 text-[11px] text-[var(--faint)]">{mbytes.toFixed(mbytes < 10 ? 2 : 1)} MB/s</div>
-      )}
+      </span>
+      <span className="tnum whitespace-nowrap text-[15px] font-semibold text-[var(--ink)]">
+        {value ?? "-"}
+        <span className="ml-1 text-[11.5px] font-medium text-[var(--mut)]">{unit}</span>
+      </span>
     </div>
   );
 }

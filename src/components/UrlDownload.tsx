@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Globe, Folder, Plus, X } from "lucide-react";
+import { Globe, Plus, X, Magnet, Send, Film, Cloud, FileDown, FileUp, Download } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { Button } from "./ui";
-import { FOLDER_KEY, pickDownloadDest } from "../lib/ingest";
-import { saveRaw } from "../lib/persisted";
+import { MorphPopover } from "./ui/MorphPopover";
+import { pickDownloadDest } from "../lib/ingest";
 
 /**
  * "Add web download" - a compact button that opens a dropdown with the URL input,
@@ -39,12 +39,6 @@ export function UrlDownload() {
     if (open_) setTimeout(() => inputRef.current?.focus(), 0);
   }, [open_]);
 
-  useEffect(() => {
-    if (!open_) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open_]);
 
   async function submit() {
     const trimmed = url.trim();
@@ -68,98 +62,121 @@ export function UrlDownload() {
     setOpen(false);
   }
 
-  async function pickFolder() {
-    const picked = await open({ directory: true, multiple: false });
-    if (typeof picked === "string") {
-      saveRaw(FOLDER_KEY, picked);
-      toast("Download folder set", "success");
-    }
-  }
+  const kind = detectKind(url);
 
   return (
     <div ref={wrapRef} className="relative">
-      <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add link">
+      <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add a link">
         <Plus size={15} /> Add download
       </Button>
 
-      {open_ && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="animate-pop absolute right-0 top-[calc(100%+8px)] z-50 w-[420px] rounded-[12px] border border-[var(--line2)] bg-[var(--card)] p-4 shadow-[var(--shadow-lg)]">
-            <div className="mb-1 flex items-center gap-2">
-              <Globe size={15} className="shrink-0 text-[var(--acc)]" />
-              <h2 className="text-sm font-semibold text-[var(--ink)]">Download from a link</h2>
-              <button onClick={() => setOpen(false)} aria-label="Close" className="ml-auto text-[var(--faint)] hover:text-[var(--ink)]">
-                <X size={15} />
-              </button>
-            </div>
-            <p className="mb-3 text-xs text-[var(--faint)]">Paste a direct file URL, a <span className="text-[var(--ink)]">WeTransfer</span> / <span className="text-[var(--ink)]">Filemail</span> / <span className="text-[var(--ink)]">Frame.io</span> link, or a <span className="text-[var(--ink)]">magnet</span> link - it downloads alongside your Drive/Dropbox transfers.</p>
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Globe size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--faint)]" />
-                <input
-                  ref={inputRef}
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void submit()}
-                  placeholder="Paste a URL, magnet, or WeTransfer/Filemail/Frame.io link…"
-                  aria-label="URL to download"
-                  className="focus-accent w-full rounded-[8px] border border-[var(--line)] bg-[var(--soft)] py-2 pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--faint)]"
-                />
+      <MorphPopover anchorRef={wrapRef} open={open_} onClose={() => setOpen(false)} width={400} className="p-[14px]">
+            <div className="flex items-start gap-2 px-0.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-semibold text-[var(--ink)]">Add download</div>
+                <div className="truncate text-[12px] text-[var(--mut)]">Files, transfer links, video pages or magnets</div>
               </div>
-              <button
-                onClick={() => void pickFolder()}
-                aria-label="Choose download folder"
-                data-tip="Choose folder"
-                className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[var(--line)] text-[var(--faint)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
-              >
-                <Folder size={15} />
+              <button onClick={() => setOpen(false)} aria-label="Close" className="icon-btn -mr-1 -mt-1 h-7 w-7">
+                <X size={14} />
               </button>
             </div>
+
+            <div className="mt-3 flex h-[38px] items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--well)] pl-2.5 pr-1 shadow-[inset_0_0_0_1px_var(--edge)] focus-within:shadow-[inset_0_0_0_1px_var(--edge-strong),0_0_0_3px_var(--hover)]">
+              <Globe size={15} className="shrink-0 text-[var(--faint)]" />
+              <input
+                ref={inputRef}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void submit()}
+                placeholder="Paste a link…"
+                aria-label="Link to download"
+                spellCheck={false}
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--faint)]"
+              />
+              {url ? (
+                <button onClick={() => setUrl("")} aria-label="Clear" className="icon-btn h-7 w-7 text-[var(--mut)]">
+                  <X size={14} />
+                </button>
+              ) : (
+                // A hint, not a clipboard read: reading the clipboard from the
+                // page makes macOS WebKit pop its own "Paste" permission bubble.
+                <span className="mr-1.5 rounded-[6px] bg-[var(--raised)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--mut)] shadow-[var(--shadow-ring)]">
+                  {navigator.platform.toLowerCase().includes("mac") ? "⌘V" : "Ctrl V"}
+                </span>
+              )}
+            </div>
+
+            {/* What the link was recognised as */}
+            {kind && (
+              <div className="mt-2 flex items-center">
+                <span className="chip h-[20px] gap-1 px-2 text-[11px] font-medium">
+                  <kind.Icon size={11} /> {kind.label}
+                </span>
+              </div>
+            )}
+
             {isFrameio && (
-              <div className="mt-3 rounded-[9px] border border-[var(--line)] bg-[var(--soft)] p-2.5">
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--faint)]">Frame.io quality</div>
-                <div className="flex gap-1.5">
+              <div className="mt-3 rounded-[var(--r-inner)] bg-[var(--well)] p-2.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[12.5px] font-medium text-[var(--ink)]">Frame.io quality</span>
+                  <span className="text-[11.5px] text-[var(--mut)]">{mode === "original" ? "Full-resolution masters" : "Smaller H.264 previews"}</span>
+                </div>
+                <div className="seg flex w-full">
                   {(["original", "proxy"] as const).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setMode(m)}
-                      className={`h-7 flex-1 rounded-[7px] border px-2 text-[12px] font-semibold ${
-                        mode === m ? "border-[var(--acc)] bg-[var(--acc)] text-[var(--onacc)]" : "border-[var(--line)] text-[var(--mut)] hover:border-[var(--line2)]"
-                      }`}
-                    >
+                    <button key={m} onClick={() => setMode(m)} className={`flex-1 justify-center ${mode === m ? "on" : ""}`}>
                       {m === "original" ? "Original" : "Proxy"}
                     </button>
                   ))}
                 </div>
                 {mode === "proxy" && (
-                  <select
-                    value={proxyRes}
-                    onChange={(e) => setProxyRes(e.target.value as typeof proxyRes)}
-                    className="focus-accent mt-2 w-full rounded-[7px] border border-[var(--line)] bg-[var(--card)] px-2 py-1.5 text-[12px] text-[var(--ink)]"
-                  >
-                    <option value="highest">Highest resolution</option>
-                    <option value="1080">1080p</option>
-                    <option value="720">720p</option>
-                    <option value="smallest">Smallest</option>
-                  </select>
+                  <div className="seg mt-2 flex w-full">
+                    {([
+                      ["highest", "Highest"],
+                      ["1080", "1080p"],
+                      ["720", "720p"],
+                      ["smallest", "Smallest"],
+                    ] as const).map(([v, l]) => (
+                      <button key={v} onClick={() => setProxyRes(v)} className={`flex-1 justify-center ${proxyRes === v ? "on" : ""}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
                 )}
-                <p className="mt-1.5 text-[11px] text-[var(--faint)]">
-                  {mode === "original" ? "Full-resolution master files." : "Smaller H.264 preview renditions."}
-                </p>
               </div>
             )}
+
             <div className="mt-3 flex items-center justify-between">
-              <button onClick={() => void addTorrentFile()} className="text-[12px] font-medium text-[var(--faint)] hover:text-[var(--ink)]" data-tip="Load a .torrent file from disk">
-                Add .torrent file…
+              <button onClick={() => void addTorrentFile()} className="btn ghost h-[30px] px-2 text-[12px] text-[var(--mut)]" data-tip="Load a .torrent file from disk">
+                <FileUp size={13} /> Open .torrent
               </button>
-              <Button variant="download" onClick={() => void submit()} disabled={!url.trim()}>
-                <Plus size={15} /> Download
-              </Button>
+              <button onClick={() => void submit()} disabled={!url.trim()} className="btn primary h-[32px] px-3.5 text-[12.5px] disabled:opacity-40">
+                <Download size={14} /> Download
+              </button>
             </div>
-          </div>
-        </>
-      )}
+      </MorphPopover>
     </div>
   );
+}
+
+/** Recognise what a pasted link is, for the confirmation chip. */
+function detectKind(raw: string): { label: string; Icon: typeof Globe } | null {
+  const t = raw.trim();
+  if (!t) return null;
+  if (/^magnet:/i.test(t)) return { label: "Magnet link", Icon: Magnet };
+  let host = "";
+  let path = "";
+  try {
+    const u = new URL(t);
+    host = u.hostname.toLowerCase().replace(/^www\./, "");
+    path = u.pathname.toLowerCase();
+  } catch {
+    return { label: "Not a link yet", Icon: Globe };
+  }
+  if (host.endsWith("wetransfer.com") || host === "we.tl") return { label: "WeTransfer", Icon: Send };
+  if (host.includes("filemail")) return { label: "Filemail", Icon: Send };
+  if (host === "frame.io" || host.endsWith(".frame.io") || host === "f.io") return { label: "Frame.io", Icon: Film };
+  if (host.includes("mega.nz") || host.includes("mega.io")) return { label: "MEGA", Icon: Cloud };
+  if (/(youtube\.com|youtu\.be|vimeo\.com|instagram\.com|tiktok\.com|facebook\.com|x\.com|twitter\.com)$/.test(host)) return { label: "Video page", Icon: Film };
+  if (/\.[a-z0-9]{2,5}$/.test(path)) return { label: "Direct file", Icon: FileDown };
+  return { label: "Web link", Icon: Globe };
 }

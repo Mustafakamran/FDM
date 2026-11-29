@@ -5,6 +5,11 @@ import { loadJson, saveJson } from "../lib/persisted";
 
 const KEY = "download_history_v1";
 const CAP = 500;
+/** Finished uploads, kept apart so download stats (Home, recent folders) never
+ *  count them. Previously uploads lived only in memory and vanished once their
+ *  toast fired or the app restarted. */
+const UPLOAD_KEY = "upload_history_v1";
+const UPLOAD_CAP = 200;
 
 /**
  * Per-job stats accumulated while a download is in flight (from the 1s poll
@@ -112,6 +117,10 @@ interface HistoryState {
   items: HistoryEntry[];
   recorded: Set<string>;
   record: (job: JobStatus, item?: DownloadItem, stats?: JobStats) => void;
+  /** Persisted finished uploads (newest first). */
+  uploads: HistoryEntry[];
+  recordUpload: (job: JobStatus) => void;
+  removeUpload: (jobId: number) => void;
   /** Drop one entry (e.g. after the user resumes a failed download). */
   removeEntry: (jobId: number) => void;
   clear: () => void;
@@ -119,9 +128,42 @@ interface HistoryState {
 
 export const useHistory = create<HistoryState>((set, get) => {
   const items = load();
+  const uploads = loadJson<HistoryEntry[]>(UPLOAD_KEY, []);
   return {
     items,
-    recorded: new Set(items.map(keyOf)),
+    uploads,
+    recorded: new Set([...items, ...uploads].map(keyOf)),
+
+    recordUpload: (job) => {
+      if (!job.finished && !job.cancelled) return;
+      const status = job.cancelled ? "cancelled" : job.success ? "success" : "failed";
+      const size = job.totalBytes || job.bytes;
+      const key = `up|${finishKey(job.jobId, job.name, job.dest, size, status)}`;
+      if (get().recorded.has(key)) return;
+      const entry: HistoryEntry = {
+        id: key,
+        jobId: job.jobId,
+        name: job.name,
+        accountId: job.accountId,
+        dest: job.dest,
+        size,
+        status,
+        at: Date.now(),
+        error: status === "failed" ? job.error : undefined,
+        category: categoryFor(job.name),
+      };
+      const recorded = new Set(get().recorded);
+      recorded.add(key);
+      const next = [entry, ...get().uploads].slice(0, UPLOAD_CAP);
+      saveJson(UPLOAD_KEY, next);
+      set({ uploads: next, recorded });
+    },
+
+    removeUpload: (jobId) => {
+      const next = get().uploads.filter((u) => u.jobId !== jobId);
+      saveJson(UPLOAD_KEY, next);
+      set({ uploads: next });
+    },
 
     record: (job, item, stats) => {
       if (!job.finished && !job.cancelled) return;
@@ -172,7 +214,8 @@ export const useHistory = create<HistoryState>((set, get) => {
 
     clear: () => {
       persist([]);
-      set({ items: [], recorded: new Set() });
+      saveJson(UPLOAD_KEY, []);
+      set({ items: [], uploads: [], recorded: new Set() });
     },
   };
 });

@@ -149,22 +149,6 @@ export function resolveShortcut(accountId: string, shortcutId: string): Promise<
   return invoke<ShortcutTarget>("drive_resolve_shortcut", { accountId, shortcutId });
 }
 
-/** One row of an ID-native Drive listing (folder id "root" = My Drive, "__shared__" = Shared with me). */
-export interface DriveRow {
-  id: string;
-  name: string;
-  isDir: boolean;
-  size: number;
-  modTime: string;
-  mimeType: string;
-  parentId: string;
-  isShortcut: boolean;
-}
-/** List a Google Drive folder by ID via the Drive API (owned + shared, like Drive web). */
-export function driveList(accountId: string, folderId: string): Promise<DriveRow[]> {
-  return invoke<DriveRow[]>("drive_list", { accountId, folderId });
-}
-
 /** Create/fetch an "anyone with the link" Google Drive share URL for a folder/file id. */
 export function driveShareLink(accountId: string, fileId: string): Promise<string> {
   return invoke<string>("drive_share_link", { accountId, fileId });
