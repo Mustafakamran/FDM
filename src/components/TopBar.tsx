@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check } from "lucide-react";
+import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check, Sparkles } from "lucide-react";
+import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
 import { MorphPopover } from "./ui/MorphPopover";
 import { useShallow } from "zustand/react/shallow";
 import { showError } from "../store/error-dialog";
@@ -328,6 +329,15 @@ function DevMenu() {
           className="menu-item"
         >
           <AlertTriangle size={14} /> Show sample error
+        </button>
+        <button
+          onClick={() => {
+            setOpen(false);
+            window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT));
+          }}
+          className="menu-item"
+        >
+          <Sparkles size={14} /> Show welcome dialog
         </button>
       </MorphPopover>
     </>

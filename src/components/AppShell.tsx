@@ -12,6 +12,7 @@ import { ConnectView } from "./ConnectView";
 import { DownloadsDock } from "./DownloadsDock";
 import { IndexBanner } from "./IndexBanner";
 import { SavePrompt } from "./SavePrompt";
+import { WhatsNewDialog } from "./WhatsNewDialog";
 import { ToastHost } from "./ToastHost";
 import { ErrorDialog } from "./ErrorDialog";
 import { NotificationsPanel } from "./NotificationsPanel";
@@ -93,6 +94,7 @@ export function AppShell() {
       <UpdateBanner />
       <ToastHost />
       <SavePrompt />
+      <WhatsNewDialog />
       <ErrorDialog />
       <NotificationsPanel />
       <SettingsDialog />
