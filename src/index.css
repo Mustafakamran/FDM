@@ -997,14 +997,26 @@ input[type="checkbox"]:active {
   pointer-events: none;
   transition: opacity 0.1s ease;
 }
-/* TimerOS toggle glyph: the filled pane narrows as the sidebar collapses */
-.side-ico .pane {
+/* TimerOS panel glyph (PaneGlyph): the filled pane narrows when its panel is closed */
+.pane-ico .pane {
   transform-box: fill-box;
-  transform-origin: 0 50%;
   transition: transform var(--side-dur) var(--side-ease);
 }
-.side-ico.c .pane {
+.pane-left .pane {
+  transform-origin: 0 50%;
+}
+.pane-right .pane {
+  transform-origin: 100% 50%;
+}
+.pane-bottom .pane {
+  transform-origin: 50% 100%;
+}
+.pane-left.c .pane,
+.pane-right.c .pane {
   transform: scaleX(0.45);
+}
+.pane-bottom.c .pane {
+  transform: scaleY(0.45);
 }
 .side .s-rail {
   color: var(--mut);
@@ -1090,10 +1102,10 @@ svg.lucide {
 .menu-item {
   display: flex;
   width: 100%;
-  height: 28px;
+  height: 32px;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
+  gap: 9px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   text-align: left;
   font-size: 13px;
@@ -1173,8 +1185,6 @@ svg.lucide {
 [data-morph-open] {
   background: transparent !important;
   box-shadow: none !important;
-  color: var(--ink) !important;
-  transition: color 0.2s ease;
 }
 
 /* Fullscreen (macOS) / maximized (Windows): the window is square, so the app
@@ -1192,4 +1202,356 @@ svg.lucide {
   width: 34px;
   height: 34px;
   border-radius: var(--r-ctl);
+}
+
+/* Theme switch circular reveal: no default cross-fade - the new snapshot is
+   clipped by a growing circle (see switchThemeWithReveal in TopBar). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Dropdown rows sit concentric inside the 16px panel corner: 10px padding +
+   6px row radius = 16. */
+.morph-body .menu-item {
+  border-radius: 6px;
+}
+
+/* Sidebar update card (SidebarUpdate). Badge on the rail icon line (11px
+   inset + 13px half badge = 24 = rail centre) in both states; only the width
+   animates, the text fades and the action row folds away when collapsed. */
+.side .s-upd {
+  flex: none;
+  margin-bottom: 4px;
+  padding: 9px 10px 10px 11px;
+  border-radius: var(--r-ctl);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  overflow: hidden;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+.side .s-upd.is-rail:hover {
+  background: var(--hover);
+}
+.side .s-upd-more {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--side-dur) var(--side-ease), opacity 0.2s ease 0.08s;
+}
+.side .s-upd-more > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.side[data-collapsed] .s-upd-more {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows var(--side-dur) var(--side-ease), opacity 0.1s ease;
+}
+
+/* FeedbackButton: icon cell slides in on hover; spinner while working; a
+   check draws in on success; a shake on failure. */
+.fb-btn {
+  --fb-cell: 32px;
+  position: relative;
+  overflow: hidden;
+  transition:
+    padding 0.32s var(--side-ease),
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.15s var(--ease-out);
+}
+.fb-btn:hover:not(:disabled),
+.fb-btn[data-fb="loading"],
+.fb-btn[data-fb="done"],
+.fb-btn[data-fb="error"] {
+  padding-right: calc(14px + var(--fb-cell));
+}
+.fb-btn[data-fb="loading"]:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.fb-cell {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--fb-cell);
+  display: grid;
+  place-items: center;
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  transform: translateX(calc(100% + 1px));
+  transition: transform 0.32s var(--side-ease);
+}
+.fb-btn:hover:not(:disabled) .fb-cell,
+.fb-btn[data-fb="loading"] .fb-cell,
+.fb-btn[data-fb="done"] .fb-cell,
+.fb-btn[data-fb="error"] .fb-cell {
+  transform: translateX(0);
+  transition-delay: 0.04s;
+}
+.fb-cell > * {
+  grid-area: 1 / 1;
+}
+.fb-arrow {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.3s var(--side-ease), opacity 0.2s ease;
+}
+.fb-btn[data-fb="loading"] .fb-arrow,
+.fb-btn[data-fb="done"] .fb-arrow,
+.fb-btn[data-fb="error"] .fb-arrow {
+  transform: scale(0);
+  opacity: 0;
+}
+.fb-spin {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.25s ease, transform 0.3s var(--side-ease);
+}
+.fb-btn[data-fb="loading"] .fb-spin {
+  opacity: 1;
+  transform: scale(1);
+  animation: fb-rotate 0.9s linear infinite;
+}
+@keyframes fb-rotate {
+  to {
+    rotate: 360deg;
+  }
+}
+.fb-check {
+  width: 15px;
+  height: 15px;
+}
+.fb-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0s;
+}
+.fb-btn[data-fb="done"] .fb-check path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.42s cubic-bezier(0.65, 0, 0.35, 1) 0.08s;
+}
+.fb-btn[data-fb="error"] {
+  animation: fb-shake 0.42s var(--ease-out);
+}
+@keyframes fb-shake {
+  20%,
+  60% {
+    translate: -3px 0;
+  }
+  40%,
+  80% {
+    translate: 3px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb-btn,
+  .fb-cell,
+  .fb-arrow {
+    transition-duration: 0.01s;
+  }
+}
+.fb-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* File viewer details sidebar: slides open/closed with the sidebar curve. */
+.viewer-info {
+  width: 0;
+  transition: width var(--side-dur) var(--side-ease);
+}
+.viewer-info.open {
+  width: 320px;
+}
+
+/* File picker details panel slides with the sidebar curve. */
+.picker-info {
+  width: 0;
+  border-left-width: 0;
+  transition: width var(--side-dur) var(--side-ease);
+}
+.picker-info.open {
+  width: 270px;
+  border-left-width: 1px;
+}
+
+/* Accounts hierarchy (tree): a guide line drops from the Accounts icon
+   (rail centre, x = 23px), each account branches off it with a short tick
+   ending in a dot, and the last one turns a rounded elbow. Collapsed, the
+   tree fades and the rows slide back onto the rail line. */
+.side .acct-row {
+  position: relative;
+}
+.side .acct-row::before,
+.side .acct-branch,
+.side .acct-branch::after {
+  transition: opacity 0.2s ease;
+}
+/* trunk through the row (stops at the elbow on the last row) */
+.side .acct-row::before {
+  content: "";
+  position: absolute;
+  left: 23px;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--edge-strong);
+}
+.side .acct-row:last-child::before {
+  bottom: auto;
+  height: 13px;
+}
+/* branch: a straight tick at the row's centre... */
+.side .acct-branch {
+  position: absolute;
+  left: 23px;
+  top: 19.25px;
+  width: 7px;
+  height: 1.5px;
+  background: var(--edge-strong);
+}
+/* ...or, on the last row, the rounded elbow */
+.side .acct-row:last-child .acct-branch {
+  top: 13px;
+  width: 5.5px;
+  height: 7.75px;
+  background: none;
+  border-left: 1.5px solid var(--edge-strong);
+  border-bottom: 1.5px solid var(--edge-strong);
+  border-bottom-left-radius: 7px;
+}
+/* the dot at the branch's end */
+.side .acct-branch::after {
+  content: "";
+  position: absolute;
+  right: -3.5px;
+  bottom: -1.25px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--edge-strong);
+}
+.side[data-collapsed] .acct-row::before,
+.side[data-collapsed] .acct-branch {
+  opacity: 0;
+}
+.side .acct-item {
+  transition: margin-left var(--side-dur) var(--side-ease), padding-left var(--side-dur) var(--side-ease), background-color 0.15s ease;
+}
+/* Expanded: the row (and its hover/active fill) starts just right of the
+   guide line, so the line stays visible beside every account. */
+.side:not([data-collapsed]) .acct-item {
+  margin-left: 35px;
+  padding-left: 6px !important;
+  gap: 8px;
+}
+
+/* Compact custom checkbox for the file picker (same look on WebKit/WebView2). */
+.pick-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border-radius: 4px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1.25px var(--edge-strong);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+}
+.pick-check:hover {
+  box-shadow: inset 0 0 0 1.25px color-mix(in srgb, var(--acc) 60%, transparent);
+}
+.pick-check:checked {
+  background: var(--acc);
+  box-shadow: none;
+}
+.pick-check:checked::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--onacc);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2l2.3 2.3L8.5 2.6' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2l2.3 2.3L8.5 2.6' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Global search (TopBar). One surface: a soft field at rest; on focus it
+   widens, lifts to the raised colour with the pop shadow, and the results
+   unfold beneath it (grid-rows) on the sidebar curve. */
+.search-wrap {
+  max-width: 520px;
+  transition: max-width var(--side-dur) var(--side-ease);
+}
+.search-wrap.is-open {
+  max-width: 660px;
+}
+.search-shell {
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  transition:
+    border-radius var(--side-dur) var(--side-ease),
+    background 0.2s ease,
+    box-shadow 0.25s ease;
+}
+.search-wrap:hover:not(.is-open) .search-shell {
+  background: color-mix(in srgb, var(--panel) 80%, var(--raised));
+}
+.search-wrap.is-open .search-shell {
+  border-radius: var(--r-win);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+.search-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--side-dur) var(--side-ease);
+}
+.search-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.search-wrap.is-open .search-body {
+  grid-template-rows: 1fr;
+}
+.search-sec {
+  padding: 8px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mut);
+}
+.search-row {
+  transition: background-color 0.1s ease;
+}
+.search-row[data-active] {
+  background: var(--hover);
+}
+.search-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mut);
 }

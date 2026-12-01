@@ -66,6 +66,8 @@ export interface ReviewTarget {
   fileId: string;
   size: number;
   ext: string;
+  /** Last modified (ISO), when the caller knows it - shown in the viewer's details. */
+  modTime?: string;
 }
 
 /** Cap on the back/forward history so a long session can't grow unbounded. */

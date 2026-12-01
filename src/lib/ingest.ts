@@ -1,6 +1,6 @@
 import { downloadDir } from "@tauri-apps/api/path";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { save, open } from "@tauri-apps/plugin-dialog";
+import { pickFolder, pickSave } from "../store/file-picker";
 import { useTransfers, filenameFromUrl, HTTP_ACCOUNT_ID } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { getAskWhereToSave } from "./ask-where";
@@ -26,8 +26,8 @@ export const FOLDER_KEY = "default_download_folder";
  */
 export async function pickDownloadDest(): Promise<string | null> {
   const prev = loadRaw(FOLDER_KEY, "");
-  const picked = await open({ directory: true, multiple: false, defaultPath: prev || undefined });
-  if (typeof picked !== "string") return null;
+  const picked = await pickFolder({ title: "Download to", subtitle: "Open the folder to save into, then choose it", startDir: prev || undefined, purpose: "download", confirmLabel: "Download here" });
+  if (!picked) return null;
   saveRaw(FOLDER_KEY, picked);
   return picked;
 }
@@ -161,7 +161,12 @@ export async function ingest(
   const enqueue = deps.enqueue ?? useTransfers.getState().enqueue;
   const pushToast = deps.pushToast ?? ((m: string) => useToasts.getState().push(m, "success"));
   const askWhere = (deps.askWhereToSave ?? getAskWhereToSave)();
-  const saveDialog = deps.saveDialog ?? save;
+  const saveDialog =
+    deps.saveDialog ??
+    (async ({ defaultPath }: { defaultPath?: string }) => {
+      const r = await pickSave({ defaultName: defaultPath?.split(/[\\/]/).pop(), purpose: "download" });
+      return r ? `${r.dir}${r.dir.includes("\\") ? "\\" : "/"}${r.name}` : null;
+    });
   const folderDialog = deps.folderDialog ?? pickDownloadDest;
 
   const defaultFolder = await (deps.dest ?? resolveDest)();

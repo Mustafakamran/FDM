@@ -5,7 +5,8 @@ import { buildFs, type RcItem } from "../lib/rc/browse";
 import type { Account } from "../lib/tauri/commands";
 import { useToasts } from "../store/toast";
 import { loadJson, saveJson } from "../lib/persisted";
-import { ArrowDownUp, PanelBottom, PanelBottomClose } from "lucide-react";
+import { ArrowDownUp } from "lucide-react";
+import { PaneGlyph } from "./ui/PaneGlyph";
 import { useShallow } from "zustand/react/shallow";
 import { useApp, type TransferFilter } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -244,7 +245,7 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
           data-tip={showDetails ? "Hide details" : "Show details"}
           className={`icon-btn ${showDetails ? "on" : ""}`}
         >
-          {showDetails ? <PanelBottomClose size={16} /> : <PanelBottom size={16} />}
+          <PaneGlyph side="bottom" open={showDetails} />
         </button>
       </div>
 

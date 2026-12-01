@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check, Sparkles } from "lucide-react";
+import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check, Sparkles, Download } from "lucide-react";
 import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
+import { useUpdater } from "../store/updater";
 import { MorphPopover } from "./ui/MorphPopover";
+import { ThemeMorphIcon } from "./ui/ThemeMorphIcon";
 import { useShallow } from "zustand/react/shallow";
 import { showError } from "../store/error-dialog";
 import { useApp, type View } from "../store/app";
@@ -72,6 +75,17 @@ export function TopBar() {
   const [fullscreen, setFullscreen] = useState(false);
   // The unified search dropdown (files + commands) opens on focus, Slack-style.
   const [open, setOpen] = useState(false);
+  // Keep the results mounted until the panel has folded away, so closing
+  // animates instead of snapping shut.
+  const [resultsMounted, setResultsMounted] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setResultsMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setResultsMounted(false), 380);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   // Track maximized / fullscreen. Either one squares the window off (no rounded
   // corners - see [data-frame] in index.css), and macOS fullscreen hides the
@@ -142,49 +156,42 @@ export function TopBar() {
 
       {/* FDM's big search - a floating control on the backdrop */}
       <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center px-4">
-        <div ref={searchRef} className="relative w-full max-w-[560px]">
-          <div
-            className={`flex h-[34px] items-center gap-2 bg-[var(--panel)] px-3 shadow-[var(--shadow-panel)] transition-[border-radius] duration-150 ${
-              open ? "rounded-t-[var(--r-ctl)] rounded-b-none" : "rounded-[var(--r-ctl)]"
-            }`}
-          >
-            <Search size={15} className="shrink-0 text-[var(--faint)]" />
-            <input
-              ref={inputRef}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onFocus={() => setOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setOpen(false);
-                  setQ("");
-                  inputRef.current?.blur();
-                }
-              }}
-              placeholder="Search files, folders, or jump to anything…"
-              className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
-            />
-            {q ? (
-              <button onClick={() => setQ("")} aria-label="Clear search" className="text-[var(--faint)] hover:text-[var(--ink)]">
-                <X size={14} />
-              </button>
-            ) : (
-              <button
-                onClick={() => requestFocus()}
-                aria-label="Focus search"
-                className="shrink-0 rounded-[5px] bg-[var(--well)] px-1.5 py-px text-[11px] font-medium text-[var(--faint)] hover:text-[var(--mut)]"
-              >
-                {isMac ? "⌘K" : "Ctrl K"}
-              </button>
-            )}
-          </div>
-          {/* Results panel - merged with the search box: no gap, square top
-              corners meeting the box's squared bottom, one continuous surface. */}
-          {open && (
-            <div className="animate-dropdown absolute left-0 right-0 top-full z-50">
-              <GlobalSearchResults onClose={() => setOpen(false)} attached />
+        {/* width animates: 520 at rest → 660 open (see .search-wrap) */}
+        <div ref={searchRef} className={`search-wrap relative h-[34px] w-full ${open ? "is-open" : ""}`}>
+          {/* One surface: at rest a 34px field; open, the field and its results
+              lift into a single raised card that widens and unfolds. */}
+          <div className="search-shell absolute inset-x-0 top-0 z-50">
+            <div className="flex h-[34px] items-center gap-2.5 px-3">
+              <Search size={15} className={`shrink-0 transition-colors ${open ? "text-[var(--ink)]" : "text-[var(--mut)]"}`} />
+              <input
+                ref={inputRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onFocus={() => setOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setOpen(false);
+                    setQ("");
+                    inputRef.current?.blur();
+                  }
+                }}
+                placeholder="Search files, folders or commands"
+                className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--mut)] focus:outline-none"
+              />
+              {q ? (
+                <button onClick={() => setQ("")} aria-label="Clear search" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]">
+                  <X size={13} />
+                </button>
+              ) : (
+                <button onClick={() => requestFocus()} aria-label="Focus search" className="search-kbd shrink-0">
+                  {isMac ? "⌘K" : "Ctrl K"}
+                </button>
+              )}
             </div>
-          )}
+            <div className="search-body">
+              <div>{resultsMounted && <GlobalSearchResults onClose={() => setOpen(false)} attached />}</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -215,7 +222,7 @@ export function TopBar() {
           )}
         </button>
         <button
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          onClick={(e) => switchThemeWithReveal(e.currentTarget, theme === "dark" ? "light" : "dark", setTheme)}
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           data-tip={theme === "dark" ? "Light theme" : "Dark theme"}
           className="icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)]"
@@ -256,25 +263,35 @@ export function TopBar() {
 }
 
 /**
- * Theme toggle glyph: a solid sun (shown in dark mode - "switch to light") and
- * a solid crescent (light mode - "switch to dark"), cross-faded with a small
- * turn. Filled shapes instead of hairline rays so it reads at 17px.
+ * Switch theme with a circular reveal: the new theme grows out of the toggle
+ * button over the old one (View Transitions API - WebView2 and WKWebView on
+ * macOS 15+). Falls back to an instant switch where unsupported or when the
+ * user prefers reduced motion.
  */
+function switchThemeWithReveal(btn: HTMLElement, next: "light" | "dark", apply: (t: "light" | "dark") => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+  if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    apply(next);
+    return;
+  }
+  const r = btn.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const vt = doc.startViewTransition(() => flushSync(() => apply(next)));
+  vt.ready
+    .then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+        { duration: 800, easing: "cubic-bezier(0.32, 0.72, 0, 1)", pseudoElement: "::view-transition-new(root)" },
+      );
+    })
+    .catch(() => {});
+}
+
+/** Theme toggle glyph: sun in dark mode ("switch to light"), moon in light. */
 function ThemeGlyph({ dark }: { dark: boolean }) {
-  const t = "transition-[opacity,transform] duration-300 ease-[var(--ease-out)]";
-  return (
-    <span className="relative grid h-[18px] w-[18px] place-items-center">
-      <svg viewBox="0 0 24 24" width="18" height="18" className={`absolute ${t} ${dark ? "rotate-0 opacity-100" : "-rotate-90 scale-75 opacity-0"}`} aria-hidden>
-        <circle cx="12" cy="12" r="4.6" fill="currentColor" />
-        <g stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-          <path d="M12 2.6v1.6M12 19.8v1.6M2.6 12h1.6M19.8 12h1.6M5.35 5.35l1.13 1.13M17.52 17.52l1.13 1.13M5.35 18.65l1.13-1.13M17.52 6.48l1.13-1.13" />
-        </g>
-      </svg>
-      <svg viewBox="0 0 24 24" width="18" height="18" className={`absolute ${t} ${dark ? "rotate-90 scale-75 opacity-0" : "rotate-0 opacity-100"}`} aria-hidden>
-        <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a.6.6 0 0 0-.8-.7A9.2 9.2 0 1 0 20.9 15.4a.6.6 0 0 0-.7-.8Z" fill="currentColor" />
-      </svg>
-    </span>
-  );
+  return <ThemeMorphIcon moon={!dark} />;
 }
 
 /**
@@ -323,7 +340,7 @@ function DevMenu() {
       >
         <FlaskConical size={16} />
       </button>
-      <MorphPopover anchorRef={btnRef} open={open} onClose={() => setOpen(false)} width={220} className="p-1">
+      <MorphPopover anchorRef={btnRef} open={open} onClose={() => setOpen(false)} width={220} className="p-2.5">
         <button
           disabled={!tauri}
           onClick={() => {
@@ -352,6 +369,15 @@ function DevMenu() {
           className="menu-item"
         >
           <Sparkles size={14} /> Show welcome dialog
+        </button>
+        <button
+          onClick={() => {
+            setOpen(false);
+            useUpdater.getState().simulate();
+          }}
+          className="menu-item"
+        >
+          <Download size={14} /> Preview update flow
         </button>
       </MorphPopover>
     </>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, MessageSquarePlus, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion } from "lucide-react";
+import { X, Loader2, MessageSquarePlus, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { usePreview } from "../store/preview";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -12,6 +12,11 @@ import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
 import { openInFileManager, revealPath, listArchive, extractArchive, type DownloadItem, type ArchiveEntry } from "../lib/tauri/commands";
 import { ReviewPlayer } from "./ReviewPlayer";
+import { SharePopover } from "./SharePopover";
+import { FileIcon } from "./ui/FileIcon";
+import { PaneGlyph } from "./ui/PaneGlyph";
+import { FeedbackButton } from "./ui/FeedbackButton";
+import { loadRaw, saveRaw } from "../lib/persisted";
 
 const NO_COMMENTS: never[] = [];
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
@@ -44,25 +49,126 @@ function joinPath(dir: string, name: string): string {
   return dir.endsWith("/") || dir.endsWith("\\") ? dir + name : dir + sep + name;
 }
 
+const INFO_KEY = "viewer_info_open_v1";
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
 function PreviewBody() {
   const current = usePreview((s) => s.current)!;
   const close = usePreview((s) => s.close);
+  const step = usePreview((s) => s.step);
   const openReview = useApp((s) => s.openReview);
-  const { accountId, target } = current;
+  const accounts = useApp((s) => s.accounts);
+  const { accountId, target, list } = current;
+  const account = accounts.find((a) => a.id === accountId);
+  const index = list.findIndex((t) => t.path === target.path);
+  const many = list.length > 1;
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const [noCors, setNoCors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest } =
-    useMediaSource(accountId, target);
+  const [share, setShare] = useState<{ x: number; y: number } | null>(null);
+  const [info, setInfo] = useState(() => loadRaw(INFO_KEY, "1") === "1");
+  const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
+  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest } = useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
+  const toggleInfo = () =>
+    setInfo((v) => {
+      saveRaw(INFO_KEY, v ? "0" : "1");
+      return !v;
+    });
+
+  // Image zoom: null = fit to the stage; a number = scale of the natural size.
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // The image is always LAID OUT at its fitted size (max-w/h full) and zoomed
+  // with a transform - never by making the element thousands of px wide, which
+  // WebKit can fail to paint (the "zoom went blank" bug).
+  const fitScale = () => {
+    const el = imgRef.current;
+    if (!el || !el.naturalWidth || !el.clientWidth) return 1;
+    return el.clientWidth / el.naturalWidth;
+  };
+  const effZoom = zoom ?? fitScale();
+  const setZoomTo = (z: number | null) => {
+    setZoom(z === null ? null : Math.max(0.05, Math.min(8, z)));
+    if (z === null) setPan({ x: 0, y: 0 });
+  };
+  const zoomRef = useRef(effZoom);
+  zoomRef.current = effZoom;
+
+  // Pinch (Safari gesture events on macOS) and ⌘/Ctrl+scroll zoom the image.
+  // Native non-passive listeners: React's onWheel is passive, so it couldn't
+  // stop the webview from zooming the WHOLE window instead.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || !isImg) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      e.preventDefault();
+      setZoom(Math.max(0.05, Math.min(8, zoomRef.current * Math.exp(-e.deltaY * 0.01))));
+    };
+    let start = 1;
+    const gStart = (e: Event) => {
+      e.preventDefault();
+      start = zoomRef.current;
+    };
+    const gChange = (e: Event) => {
+      e.preventDefault();
+      const sc = (e as unknown as { scale: number }).scale || 1;
+      setZoom(Math.max(0.05, Math.min(8, start * sc)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", gStart);
+    el.addEventListener("gesturechange", gChange);
+    el.addEventListener("gestureend", gChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", gStart);
+      el.removeEventListener("gesturechange", gChange);
+      el.removeEventListener("gestureend", gChange);
+    };
+  }, [isImg, url]);
+  const zoomBy = (dir: 1 | -1) => {
+    const cur = effZoom;
+    const next = dir > 0 ? ZOOM_STEPS.find((s) => s > cur + 0.001) : [...ZOOM_STEPS].reverse().find((s) => s < cur - 0.001);
+    if (next) setZoomTo(next);
+  };
+
+  // Reset per file.
+  useEffect(() => {
+    setZoom(null);
+    setPan({ x: 0, y: 0 });
+    setDims(null);
+    setMenuOpen(false);
+    setShare(null);
+  }, [target.path]);
+
+  // Keyboard: ← / → step, +/- zoom, 0 fit, I details.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input,textarea")) return;
+      if (e.key === "ArrowRight" && many) step(1);
+      else if (e.key === "ArrowLeft" && many) step(-1);
+      else if (isImg && (e.key === "+" || e.key === "=")) zoomBy(1);
+      else if (isImg && e.key === "-") zoomBy(-1);
+      else if (isImg && e.key === "0") setZoomTo(null);
+      else if (e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) toggleInfo();
+      else return;
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [many, isImg, effZoom]);
 
   // The source URL resolving isn't the same as pixels on screen: keep a loader
   // up until the image decodes / the video has a first frame, and bring it back
-  // while the video buffers.
-  // Which URL has decoded (not a boolean): a cached image can fire onLoad
-  // before any reset effect would run, so keying on the URL avoids the race.
+  // while the video buffers. Keyed on the URL (a cached image can fire onLoad
+  // before any reset effect would run).
   const [loadedImg, setLoadedImg] = useState<string | null>(null);
   const imgReady = !!url && loadedImg === url;
   const [vidReady, setVidReady] = useState(false);
@@ -78,8 +184,11 @@ function PreviewBody() {
       setVidReady(true);
       setBuffering(false);
     };
+    const meta = () => v.videoWidth && setDims({ w: v.videoWidth, h: v.videoHeight, dur: v.duration });
     const wait = () => setBuffering(true);
     if (v.readyState >= 2) ready();
+    if (v.readyState >= 1) meta();
+    v.addEventListener("loadedmetadata", meta);
     v.addEventListener("loadeddata", ready);
     v.addEventListener("canplay", ready);
     v.addEventListener("playing", ready);
@@ -87,6 +196,7 @@ function PreviewBody() {
     v.addEventListener("seeking", wait);
     v.addEventListener("seeked", ready);
     return () => {
+      v.removeEventListener("loadedmetadata", meta);
       v.removeEventListener("loadeddata", ready);
       v.removeEventListener("canplay", ready);
       v.removeEventListener("playing", ready);
@@ -97,142 +207,359 @@ function PreviewBody() {
   }, [url, hlsUrl, noCors, isVideoFile]);
   const localFile = localDest ? joinPath(localDest, target.name) : null;
 
-  const toReview = () => { close(); openReview(accountId, target); };
+  const toReview = () => {
+    close();
+    openReview(accountId, target);
+  };
   const download = async () => {
     setMenuOpen(false);
     const dest = await pickDownloadDest();
-    if (!dest) return;
+    if (!dest) return false;
     const item: DownloadItem = { path: target.path, name: target.name, isDir: false, size: target.size, id: target.fileId };
     useTransfers.getState().enqueue(accountId, [item], dest);
     useToasts.getState().push(`Queued ${target.name}`, "success");
   };
-  const openExternal = () => { setMenuOpen(false); if (localFile) void openInFileManager(localFile); };
-  const reveal = () => { setMenuOpen(false); if (localFile) void revealPath(localFile); };
+  const openExternal = () => {
+    setMenuOpen(false);
+    if (localFile) void openInFileManager(localFile);
+  };
+  const reveal = () => {
+    setMenuOpen(false);
+    if (localFile) void revealPath(localFile);
+  };
+  const canShare = account?.provider === "drive" || account?.provider === "dropbox";
+  const folder = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
 
   return (
-    <div className="animate-rise fixed inset-0 z-[120] flex flex-col bg-[var(--surface)]" onClick={close}>
-      {/* Title bar - draggable, and inset past the macOS traffic lights. */}
-      <div
-        data-tauri-drag-region
-        className={`flex h-14 shrink-0 select-none items-center gap-3 border-b border-[var(--line)] bg-[var(--card)] pr-3 ${isMac ? "pl-[104px]" : "pl-4"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--soft)]">
-          <ft.Icon size={17} style={{ color: ft.color }} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold leading-tight text-[var(--ink)]">{target.name}</div>
-          <div className="truncate text-[11px] text-[var(--faint)]">
-            {target.ext ? `${target.ext.toUpperCase()} · ` : ""}{formatBytes(target.size)}{localDest ? " · downloaded" : ""}
+    <div className="viewer animate-fade fixed inset-0 z-[120] flex bg-[#0d0d0e] text-white">
+      {/* Stage */}
+      <div className="group/stage relative min-w-0 flex-1">
+        {/* Top bar - floats over the media; draggable, clears the traffic lights. */}
+        <div
+          data-tauri-drag-region
+          className={`absolute inset-x-0 top-0 z-20 flex h-[60px] select-none items-center gap-2 bg-gradient-to-b from-black/70 to-transparent pr-3 ${isMac ? "pl-[96px]" : "pl-3"}`}
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-white/10">
+            <ft.Icon size={17} style={{ color: ft.color }} />
+          </span>
+          <div className="min-w-0 flex-1" data-tauri-drag-region>
+            <div className="truncate text-[13.5px] font-semibold leading-tight">{target.name}</div>
+            <div className="tnum truncate text-[11.5px] text-white/55">
+              {many ? `${index + 1} of ${list.length} · ` : ""}
+              {target.ext ? `${target.ext.toUpperCase()} · ` : ""}
+              {formatBytes(target.size)}
+              {localDest ? " · on this computer" : ""}
+            </div>
           </div>
+
+          {isVideoFile && (
+            <GlassButton onClick={toReview} tip="Open in the reviewer">
+              <MessageSquarePlus size={15} /> Review
+            </GlassButton>
+          )}
+          {canShare && (
+            <GlassButton
+              onClick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setShare({ x: r.left, y: r.bottom + 8 });
+              }}
+              tip="Copy a share link"
+            >
+              <Link2 size={15} /> Share
+            </GlassButton>
+          )}
+          <GlassButton onClick={() => void download()} tip={localDest ? "Download again" : "Download"}>
+            <Download size={15} /> Download
+          </GlassButton>
+          {localFile && (
+            <div className="relative">
+              <GlassIcon onClick={() => setMenuOpen((v) => !v)} label="More" active={menuOpen}>
+                <MoreHorizontal size={17} />
+              </GlassIcon>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-0" onClick={() => setMenuOpen(false)} />
+                  <div className="animate-pop absolute right-0 z-10 mt-2 w-56 rounded-[var(--r-win)] bg-[var(--raised)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-pop)]">
+                    <MenuItem icon={ExternalLink} label="Open in default app" onClick={openExternal} />
+                    <MenuItem icon={FolderOpen} label={isMac ? "Reveal in Finder" : "Show in Explorer"} onClick={reveal} />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <span className="mx-1 h-5 w-px bg-white/15" />
+          <GlassIcon onClick={toggleInfo} label={info ? "Hide details (I)" : "Show details (I)"} active={info}>
+            <PaneGlyph side="right" open={info} />
+          </GlassIcon>
+          <GlassIcon onClick={close} label="Close (Esc)">
+            <X size={18} />
+          </GlassIcon>
         </div>
 
-        {isVideoFile && (
-          <button onClick={toReview} data-tip="Open reviewer" className="flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-[var(--panel)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--mut)] hover:border-[var(--line2)] hover:text-[var(--ink)]">
-            <MessageSquarePlus size={14} /> Review
-          </button>
-        )}
-
-        {/* Actions menu */}
-        <div className="relative">
-          <button onClick={() => setMenuOpen((v) => !v)} aria-label="More actions" data-tip="Actions" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
-            <MoreHorizontal size={17} />
-          </button>
-          {menuOpen && (
-            <>
-              <div className="fixed inset-0 z-0" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 z-10 mt-1.5 w-52 overflow-hidden rounded-[var(--r-inner)] bg-[var(--panel)] py-1 text-[12.5px] text-[var(--ink)] shadow-[var(--shadow-pop)]">
-                {localFile && (
-                  <>
-                    <MenuItem icon={ExternalLink} label="Open in default app" onClick={openExternal} />
-                    <MenuItem icon={FolderOpen} label="Reveal in Finder" onClick={reveal} />
-                    <div className="my-1 h-px bg-[var(--line)]" />
-                  </>
-                )}
-                <MenuItem icon={Download} label={localDest ? "Download again" : "Download"} onClick={() => void download()} />
+        {/* Media */}
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden px-6 pb-6 pt-[68px]">
+          {isImg ? (
+            err ? (
+              <Fallback icon={ft.Icon} title="Couldn’t load the image" body={err} onDownload={download} />
+            ) : url ? (
+              <div
+                ref={stageRef}
+                className={`relative flex h-full w-full items-center justify-center ${zoom !== null && effZoom > fitScale() ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"}`}
+                onDoubleClick={() => setZoomTo(zoom === null ? 1 : null)}
+                onMouseDown={(e) => {
+                  if (zoom === null) return;
+                  drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+                  const move = (ev: MouseEvent) => drag.current && setPan({ x: drag.current.px + ev.clientX - drag.current.x, y: drag.current.py + ev.clientY - drag.current.y });
+                  const up = () => {
+                    drag.current = null;
+                    window.removeEventListener("mousemove", move);
+                    window.removeEventListener("mouseup", up);
+                  };
+                  window.addEventListener("mousemove", move);
+                  window.addEventListener("mouseup", up);
+                }}
+              >
+                <img
+                  ref={imgRef}
+                  key={url}
+                  src={url}
+                  alt={target.name}
+                  draggable={false}
+                  onLoad={(e) => {
+                    setLoadedImg(url);
+                    setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+                  }}
+                  style={{
+                    transform: zoom === null ? undefined : `translate(${pan.x}px, ${pan.y}px) scale(${effZoom / fitScale()})`,
+                    transition: drag.current ? "opacity 0.3s" : "opacity 0.3s, transform 0.12s ease-out",
+                  }}
+                  className={`max-h-full max-w-full select-none object-contain shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)] ${imgReady ? "opacity-100" : "opacity-0"}`}
+                  onError={() => setErr("This image format doesn’t decode in-app on this OS. Download it to view.")}
+                />
+                {!imgReady && <LoadingOverlay label="Loading image…" dark />}
               </div>
-            </>
+            ) : (
+              <LoadingOverlay label="Opening…" dark />
+            )
+          ) : isAudioFile ? (
+            err ? (
+              <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
+            ) : url ? (
+              <div className="animate-fade flex w-full max-w-md flex-col items-center gap-5 rounded-[var(--r-win)] bg-white/[0.06] px-8 py-10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
+                <span className="flex h-20 w-20 items-center justify-center rounded-[var(--r-win)] bg-white/10">
+                  <ft.Icon size={38} style={{ color: ft.color }} />
+                </span>
+                <div className="w-full text-center">
+                  <div className="truncate text-[14px] font-semibold">{target.name}</div>
+                  <div className="mt-0.5 text-[11.5px] text-white/50">{formatBytes(target.size)}</div>
+                </div>
+                <audio
+                  src={url}
+                  controls
+                  autoPlay
+                  className="w-full"
+                  onLoadedMetadata={(e) => setDims({ w: 0, h: 0, dur: e.currentTarget.duration })}
+                  onError={() => setErr("The player couldn’t decode this audio. Download it to play in your app.")}
+                />
+              </div>
+            ) : (
+              <Spinner label="Opening…" />
+            )
+          ) : isPdfFile ? (
+            err ? (
+              <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={download} />
+            ) : url ? (
+              <embed src={url} type="application/pdf" className="animate-fade h-full w-full max-w-5xl rounded-[var(--r-ctl)] bg-white" />
+            ) : (
+              <Spinner label="Opening…" />
+            )
+          ) : isVideoFile ? (
+            err ? (
+              <Fallback icon={ft.Icon} title="Couldn’t play this file" body={err} onDownload={download} />
+            ) : url ? (
+              <div className="relative flex h-full max-h-full w-full items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black">
+                <ReviewPlayer
+                  videoRef={videoRef}
+                  src={url}
+                  hlsSrc={hlsUrl}
+                  noCors={noCors}
+                  comments={NO_COMMENTS}
+                  duration={0}
+                  onDuration={() => {}}
+                  onTime={() => {}}
+                  onError={() => {
+                    if (!noCors) setNoCors(true);
+                    else setErr(diag || "The player couldn’t decode this file. Download it to review in your editor.");
+                  }}
+                />
+                {(!vidReady || buffering) && <LoadingOverlay label={vidReady ? "Buffering…" : "Loading video…"} dark />}
+              </div>
+            ) : (
+              <LoadingOverlay label="Opening stream…" dark />
+            )
+          ) : isArchive(target.name) ? (
+            <ArchiveView name={target.name} localFile={localFile} onDownload={download} />
+          ) : (
+            <Fallback icon={FileQuestion} title="No in-app preview" body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`} onDownload={download} />
           )}
         </div>
 
-        <button onClick={close} aria-label="Close preview" data-tip="Close (Esc)" className="flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)]">
-          <X size={17} />
-        </button>
-      </div>
+        {/* Prev / next */}
+        {many && (
+          <>
+            <NavArrow side="left" onClick={() => step(-1)} />
+            <NavArrow side="right" onClick={() => step(1)} />
+          </>
+        )}
 
-      {/* Body - a neutral document canvas. */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg)] p-6" onClick={(e) => e.stopPropagation()}>
-        {isImg ? (
-          err ? <Fallback icon={ft.Icon} title="Couldn’t load the image" body={err} onDownload={download} />
-          : url ? (
-            <div className="relative flex h-full w-full items-center justify-center">
-              <img
-                key={url}
-                src={url}
-                alt={target.name}
-                onLoad={() => setLoadedImg(url)}
-                className={`max-h-full max-w-full rounded-[var(--r-ctl)] object-contain shadow-[var(--shadow)] transition-opacity duration-300 ${imgReady ? "opacity-100" : "opacity-0"}`}
-                onError={() => setErr("This image format doesn’t decode in-app on this OS. Download it to view.")}
-              />
-              {!imgReady && <LoadingOverlay label="Loading image…" />}
-            </div>
-          ) : <LoadingOverlay label="Opening…" />
-        ) : isAudioFile ? (
-          err ? <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
-          : url ? (
-            <div className="animate-fade flex w-full max-w-md flex-col items-center gap-5 rounded-[var(--r-win)] bg-[var(--panel)] px-8 py-10 shadow-[var(--shadow-panel)]">
-              <span className="flex h-20 w-20 items-center justify-center rounded-[var(--r-win)] bg-[var(--soft)]"><ft.Icon size={38} style={{ color: ft.color }} /></span>
-              <div className="w-full text-center">
-                <div className="truncate text-[14px] font-semibold text-[var(--ink)]">{target.name}</div>
-                <div className="mt-0.5 text-[11.5px] text-[var(--faint)]">{formatBytes(target.size)}</div>
-              </div>
-              <audio src={url} controls autoPlay className="w-full" onError={() => setErr("The player couldn’t decode this audio. Download it to play in your app.")} />
-            </div>
-          ) : <Spinner label="Opening…" />
-        ) : isPdfFile ? (
-          err ? <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={download} />
-          : url ? (
-            <embed src={url} type="application/pdf" className="animate-fade h-full w-full rounded-[var(--r-ctl)] bg-white shadow-[var(--shadow)]" />
-          ) : <Spinner label="Opening…" />
-        ) : isVideoFile ? (
-          err ? <Fallback icon={ft.Icon} title="Couldn’t play this file" body={err} onDownload={download} />
-          : url ? (
-            <div className="relative flex h-full max-h-full w-full max-w-5xl items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black shadow-[var(--shadow)]">
-              <ReviewPlayer
-                videoRef={videoRef}
-                src={url}
-                hlsSrc={hlsUrl}
-                noCors={noCors}
-                comments={NO_COMMENTS}
-                duration={0}
-                onDuration={() => {}}
-                onTime={() => {}}
-                onError={() => {
-                  if (!noCors) setNoCors(true);
-                  else setErr(diag || "The player couldn’t decode this file. Download it to review in your editor.");
-                }}
-              />
-              {(!vidReady || buffering) && <LoadingOverlay label={vidReady ? "Buffering…" : "Loading video…"} dark />}
-            </div>
-          ) : <LoadingOverlay label="Opening stream…" />
-        ) : isArchive(target.name) ? (
-          <ArchiveView name={target.name} localFile={localFile} onDownload={download} />
-        ) : (
-          <Fallback
-            icon={FileQuestion}
-            title="No in-app preview"
-            body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`}
-            onDownload={download}
-          />
+        {/* Image zoom pill */}
+        {isImg && imgReady && (
+          <div className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-black/60 p-1 opacity-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-md transition-opacity duration-200 group-hover/stage:opacity-100">
+            <button onClick={() => zoomBy(-1)} aria-label="Zoom out" data-tip="Zoom out (−)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+              <ZoomOut size={15} />
+            </button>
+            <button onClick={() => setZoomTo(zoom === null ? 1 : null)} data-tip={zoom === null ? "Actual size" : "Fit (0)"} className="tnum h-8 min-w-[56px] rounded-full px-2 text-[12px] font-medium text-white/85 hover:bg-white/10">
+              {Math.round(effZoom * 100)}%
+            </button>
+            <button onClick={() => zoomBy(1)} aria-label="Zoom in" data-tip="Zoom in (+)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+              <ZoomIn size={15} />
+            </button>
+            <span className="mx-0.5 h-4 w-px bg-white/15" />
+            <button onClick={() => setZoomTo(null)} aria-label="Fit" data-tip="Fit to window (0)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+              <Maximize2 size={14} />
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Details sidebar */}
+      <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
+        <div className="flex h-full w-[320px] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
+          <div className={`flex h-[60px] shrink-0 items-center gap-2 px-4 ${isMac ? "" : ""}`} data-tauri-drag-region>
+            <span className="flex-1 text-[14px] font-semibold">Details</span>
+            <button onClick={toggleInfo} aria-label="Hide details" className="icon-btn">
+              <X size={15} />
+            </button>
+          </div>
+          <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            <div className="flex items-center gap-3 rounded-[var(--r-inner)] bg-[var(--well)] p-3">
+              <FileIcon name={target.name} isDir={false} size={40} />
+              <div className="min-w-0">
+                <div className="break-words text-[13px] font-medium leading-snug">{target.name}</div>
+                <div className="mt-0.5 text-[11.5px] text-[var(--mut)]">{ft.label}</div>
+              </div>
+            </div>
+
+            <dl className="mt-4 flex flex-col">
+              <InfoRow label="Size" value={formatBytes(target.size)} />
+              <InfoRow label="Type" value={target.ext ? `${target.ext.toUpperCase()} file` : "File"} />
+              {target.modTime && <InfoRow label="Modified" value={fmtWhen(target.modTime)} />}
+              {dims && dims.w > 0 && <InfoRow label="Dimensions" value={`${dims.w} × ${dims.h}`} />}
+              {dims?.dur && Number.isFinite(dims.dur) ? <InfoRow label="Duration" value={fmtDur(dims.dur)} /> : null}
+              <InfoRow label="Account" value={account ? accountLabelOf(account) : accountId} />
+              <InfoRow label="Location" value={folder ? `/${folder}` : "Top level"} mono />
+              {localFile && <InfoRow label="On this computer" value={localFile} mono />}
+            </dl>
+
+            <div className="mt-4 flex flex-col gap-2">
+              <FeedbackButton onAction={download} className="w-full justify-center">
+                <Download size={15} /> {localDest ? "Download again" : "Download"}
+              </FeedbackButton>
+              {isVideoFile && (
+                <button onClick={toReview} className="btn w-full justify-center">
+                  <MessageSquarePlus size={15} /> Open in reviewer
+                </button>
+              )}
+              {localFile && (
+                <button onClick={reveal} className="btn w-full justify-center">
+                  <FolderOpen size={15} /> {isMac ? "Reveal in Finder" : "Show in Explorer"}
+                </button>
+              )}
+            </div>
+            {many && <p className="mt-4 text-center text-[11.5px] text-[var(--faint)]">← → to browse · I for details · Esc to close</p>}
+          </div>
+        </div>
+      </aside>
+
+      {share && account && (
+        <SharePopover
+          account={account}
+          item={{ Name: target.name, Path: target.path, Size: target.size, IsDir: false, ModTime: target.modTime ?? "", MimeType: "", ID: target.fileId || undefined }}
+          anchor={share}
+          onClose={() => setShare(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function fmtWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime()) || d.getTime() < Date.UTC(2001, 0, 1)) return "-";
+  return d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+function fmtDur(s: number): string {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = Math.floor(s % 60);
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+}
+function accountLabelOf(a: { label?: string; id: string }): string {
+  return a.label || a.id;
+}
+
+function InfoRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex gap-3 border-t border-[var(--line)] py-2.5 first:border-t-0">
+      <dt className="w-[92px] shrink-0 text-[12px] text-[var(--mut)]">{label}</dt>
+      <dd className={`min-w-0 flex-1 break-all text-[12.5px] text-[var(--ink)] ${mono ? "tnum" : ""}`} title={value}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function GlassButton({ onClick, tip, children }: { onClick: (e: React.MouseEvent) => void; tip?: string; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      data-tip={tip}
+      className="flex h-[34px] shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] bg-white/10 px-3 text-[12.5px] font-medium text-white/90 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-md transition-colors hover:bg-white/[0.16] hover:text-white"
+    >
+      {children}
+    </button>
+  );
+}
+
+function GlassIcon({ onClick, label, active, children }: { onClick: () => void; label: string; active?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      data-tip={label}
+      className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[var(--r-ctl)] transition-colors ${active ? "bg-white/[0.16] text-white" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function NavArrow({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={side === "left" ? "Previous file" : "Next file"}
+      data-tip={side === "left" ? "Previous (←)" : "Next (→)"}
+      className={`absolute top-1/2 z-20 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white/85 opacity-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] backdrop-blur-md transition-opacity duration-200 hover:bg-black/70 hover:text-white group-hover/stage:opacity-100 ${side === "left" ? "left-4" : "right-4"}`}
+    >
+      {side === "left" ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
+    </button>
   );
 }
 
 /** Archive preview: lists a local ZIP/RAR's contents and offers one-click extract.
  *  A cloud archive must be downloaded first (can't list without random access). */
-function ArchiveView({ name, localFile, onDownload }: { name: string; localFile: string | null; onDownload: () => void }) {
+function ArchiveView({ name, localFile, onDownload }: { name: string; localFile: string | null; onDownload: () => unknown }) {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -301,7 +628,7 @@ function ArchiveView({ name, localFile, onDownload }: { name: string; localFile:
 
 function MenuItem({ icon: Icon, label, onClick }: { icon: typeof Download; label: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-[var(--soft)]">
+    <button onClick={onClick} className="menu-item">
       <Icon size={14} className="text-[var(--mut)]" /> {label}
     </button>
   );
@@ -326,21 +653,21 @@ function LoadingOverlay({ label, dark = false }: { label: string; dark?: boolean
 
 function Spinner({ label }: { label: string }) {
   return (
-    <div className="flex items-center gap-2 text-sm text-[var(--mut)]">
+    <div className="flex items-center gap-2 text-sm text-white/60">
       <Loader2 size={16} className="animate-spin" /> {label}
     </div>
   );
 }
 
-function Fallback({ icon: Icon, title, body, onDownload }: { icon: typeof Download; title: string; body: string; onDownload: () => void }) {
+function Fallback({ icon: Icon, title, body, onDownload }: { icon: typeof Download; title: string; body: string; onDownload: () => unknown }) {
   return (
     <div className="flex max-w-md flex-col items-center gap-3 rounded-[var(--r-win)] bg-[var(--panel)] px-10 py-12 text-center text-[var(--ink)] shadow-[var(--shadow)]">
       <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-win)] bg-[var(--soft)]"><Icon size={30} className="text-[var(--mut)]" /></span>
       <div className="text-[15px] font-semibold">{title}</div>
       <div className="text-[13px] leading-relaxed text-[var(--faint)]">{body}</div>
-      <button onClick={onDownload} className="mt-2 flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-4 py-2 text-[13px] font-semibold text-[var(--onacc)] hover:opacity-90">
+      <FeedbackButton onAction={onDownload} className="mt-2">
         <Download size={14} /> Download
-      </button>
+      </FeedbackButton>
     </div>
   );
 }

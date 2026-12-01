@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import { PaneGlyph } from "./ui/PaneGlyph";
+import { SidebarUpdate } from "./SidebarUpdate";
 import {
   Plus,
   Home,
@@ -199,7 +201,7 @@ export function Sidebar() {
         <div className={`s-row-wrap relative ${view.kind === "home" ? "on" : ""}`}>
           <NavRow icon={<Home {...ICON} />} label="Home" active={view.kind === "home"} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
           <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
-            <SideGlyph collapsed={collapsed} />
+            <PaneGlyph side="left" open={!collapsed} />
           </button>
         </div>
         <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />
@@ -221,7 +223,7 @@ export function Sidebar() {
 
       <div className={`s-fold min-h-0 ${fold ? "open" : ""}`}>
         <div className="sidebar-scroll scroll-fade">
-          <div className="flex flex-col gap-[2px] pb-1 pt-[2px]">
+          <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
             {!accountsLoaded && accounts.length === 0
               ? Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="flex h-[46px] items-center gap-2.5 pl-[11px]">
@@ -256,9 +258,12 @@ export function Sidebar() {
 
       <div className="min-h-0 flex-1" />
 
+      {/* Software update: lives here, follows the sidebar's collapse. */}
+      <SidebarUpdate collapsed={collapsed} />
+
       {/* Rail toggle grows in above the bottom row when collapsed. */}
       <button onClick={toggleCollapsed} data-tip="Expand sidebar  ⌘\" aria-label="Expand sidebar" className="s-row s-rail">
-        <SideGlyph collapsed={collapsed} rail />
+        <PaneGlyph side="left" open={!collapsed} size={19} />
       </button>
 
       {/* Connect account - the bottom row (TimerOS's profile slot). Outside the
@@ -277,7 +282,7 @@ export function Sidebar() {
         </button>
         {/* Morphs up out of the button (portalled, so the sidebar's overflow
             clip can never cut it off - in either sidebar state). */}
-        <MorphPopover anchorRef={connectRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={220} align="left" placement="top" className="p-1">
+        <MorphPopover anchorRef={connectRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={220} align="left" placement="top" className="p-2.5">
           {(["drive", "dropbox"] as Provider[]).map((p) => (
             <button
               key={p}
@@ -295,18 +300,6 @@ export function Sidebar() {
 
       {addProvider && <AddAccountDialog provider={addProvider} onClose={() => setAddProvider(null)} />}
     </aside>
-  );
-}
-
-/** TimerOS sidebar glyph: a window outline with a filled left pane that
- *  narrows when the sidebar collapses (same glyph in both states). */
-function SideGlyph({ collapsed, rail }: { collapsed: boolean; rail?: boolean }) {
-  const s = rail ? 19 : 17;
-  return (
-    <svg className={`s-ico side-ico ${collapsed ? "c" : ""}`} width={s} height={s} viewBox="0 0 18 18" fill="none" aria-hidden>
-      <rect x="1.75" y="2.75" width="14.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
-      <rect className="pane" x="3.5" y="4.5" width="4" height="9" rx="1.2" fill="currentColor" />
-    </svg>
   );
 }
 
@@ -336,7 +329,7 @@ function UsageRing({ pct }: { pct: number }) {
   const C = 2 * Math.PI * R;
   const full = pct >= 90;
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" className="-rotate-90" data-tip={`${pct}% used`}>
+    <svg width="14" height="14" viewBox="0 0 18 18" className="-rotate-90" data-tip={`${pct}% used`}>
       <circle cx="9" cy="9" r={R} fill="none" stroke="var(--edge-strong)" strokeWidth="2.2" />
       <circle
         cx="9"
@@ -351,6 +344,18 @@ function UsageRing({ pct }: { pct: number }) {
       />
     </svg>
   );
+}
+
+/** Compact size for the narrow sidebar: "475 GB", "5 TB", "1.8 TB". */
+function shortBytes(n: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  const v = n >= 100 || Number.isInteger(n) ? Math.round(n) : Math.round(n * 10) / 10;
+  return `${v} ${units[i]}`;
 }
 
 const AccountRow = memo(function AccountRow({
@@ -396,6 +401,8 @@ const AccountRow = memo(function AccountRow({
 
   return (
     <div className="acct-row">
+      {/* Tree branch: tick (or the last row's rounded elbow) + dot. */}
+      <span className="acct-branch" aria-hidden />
       <div
         role="button"
         tabIndex={0}
@@ -407,12 +414,12 @@ const AccountRow = memo(function AccountRow({
           setMenuPos({ x: e.clientX, y: e.clientY });
         }}
         data-tip={tip}
-        className={`group relative flex h-[44px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 transition-colors duration-150 ${
+        className={`acct-item group relative flex h-[40px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 transition-colors duration-150 ${
           isActive ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"
         }`}
       >
         <span className="flex w-[18px] shrink-0 justify-center">
-          <ProviderIcon provider={a.provider} size={16} />
+          <ProviderIcon provider={a.provider} size={14} />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
           {renaming ? (
@@ -431,12 +438,12 @@ const AccountRow = memo(function AccountRow({
             />
           ) : (
             <>
-              <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">{name}</div>
-              <div className="tnum mt-[2px] truncate text-[11.5px] text-[var(--mut)]">
+              <div className="truncate text-[12.5px] font-medium text-[var(--ink)]">{name}</div>
+              <div className="tnum mt-[1px] truncate text-[11px] text-[var(--mut)]">
                 {indexing
                   ? `Indexing${idxPct != null ? ` · ${idxPct}%` : "…"}`
                   : st && st.total > 0
-                    ? `${formatBytes(st.used)} of ${formatBytes(st.total)}`
+                    ? `${shortBytes(st.used)} of ${shortBytes(st.total)}`
                     : providerName(a.provider)}
               </div>
             </>

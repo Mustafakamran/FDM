@@ -1,14 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-const DURATION = 420; // ms, open and close
+const DURATION = 520; // ms, open and close
 const EDGE = 12;
 const FILLET = 12; // concave joint radius where the tab meets the panel
 const PANEL_R = 16; // panel corner radius (--r-win)
+/** The tab runs this far past the button before the panel spreads, so the
+ *  panel opens clear of the neighbouring controls instead of flush with them. */
+const NECK = 8;
+/** Neck length at progress p: grows first, with the panel's drop. */
+const neckAt = (p: number) => NECK * Math.max(0, Math.min(1, p / 0.3));
 
-/** cubic-bezier(0.32, 0.72, 0, 1) - the sidebar curve - solved numerically. */
+/** cubic-bezier(0.65, 0, 0.35, 1) - a symmetric ease-in-out, so size, position
+ *  and corner radius all glide together like a shape morph - solved numerically. */
 function ease(t: number): number {
-  const x1 = 0.32, y1 = 0.72, x2 = 0, y2 = 1;
+  const x1 = 0.65, y1 = 0, x2 = 0.35, y2 = 1;
   const bx = (u: number) => 3 * u * (1 - u) ** 2 * x1 + 3 * u * u * (1 - u) * x2 + u ** 3;
   const by = (u: number) => 3 * u * (1 - u) ** 2 * y1 + 3 * u * u * (1 - u) * y2 + u ** 3;
   let lo = 0, hi = 1, u = t;
@@ -61,7 +67,7 @@ interface Geo {
  */
 /** Width lags height: the panel first drops straight down at the button's width
  *  (a clean extension of the button), then spreads - never a thin wide sliver. */
-const spread = (p: number) => Math.max(0, Math.min(1, (p - 0.18) / 0.82));
+const spread = (p: number) => Math.max(0, Math.min(1, (p - 0.08) / 0.92));
 
 function shapePath(g: Geo, p: number): string {
   const { tl, tr, th, rt } = g;
@@ -76,11 +82,12 @@ function shapePath(g: Geo, p: number): string {
     // Closed: exactly the button.
     return `M${tl + r},0 H${tr - r} A${r},${r} 0 0 1 ${tr},${r} V${th - r} A${r},${r} 0 0 1 ${tr - r},${th} H${tl + r} A${r},${r} 0 0 1 ${tl},${th - r} V${r} A${r},${r} 0 0 1 ${tl + r},0 Z`;
   }
-  const y0 = th; // panel top = tab bottom
-  const y1 = th + h;
+  const y0 = th + neckAt(p); // panel top = tab bottom + neck
+  const y1 = y0 + h;
   const gl = tl - x0; // panel overhang left of the tab
   const gr = x1 - tr; // ...and right of it
-  const R = Math.min(PANEL_R, h / 2, (x1 - x0) / 2);
+  // Corners round from the button's radius to the panel's as it grows.
+  const R = Math.min(rt + (PANEL_R - rt) * p, h / 2, (x1 - x0) / 2);
   // Concave joints grow with the panel - never bigger than its height or overhang.
   const fl = Math.max(0, Math.min(FILLET, gl / 2, h / 2));
   const fr = Math.max(0, Math.min(FILLET, gr / 2, h / 2));
@@ -140,6 +147,7 @@ export function MorphPopover({
   const pathRef = useRef<SVGPathElement>(null);
   const contentWrapRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   const [tab, setTab] = useState<DOMRect | null>(null);
   const [rt, setRt] = useState(10);
@@ -151,26 +159,32 @@ export function MorphPopover({
 
   const triggerEl = () => (anchorRef.current ? paintEl(anchorRef.current) : null);
   const shellRef = useRef<HTMLDivElement>(null);
-  // Toggle the trigger's "handed its fill to the shape" state with a short
-  // crossfade, so its own colour fades out/in instead of snapping.
-  const fadeTrigger = (on: boolean) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  // The trigger's own colours, snapshotted at open: the shape STARTS as exactly
+  // this button (same fill) and blends to the dropdown colour as it grows, so
+  // there is only ever one surface - no second background fading in or out.
+  const fromBg = useRef("transparent");
+  const fromFg = useRef("currentColor");
+  // Hand the trigger's fill to the shape (instantly - at progress 0 the shape
+  // looks identical to the button), or take it back.
+  const handoff = (on: boolean) => {
     const t = triggerEl();
     if (!t) return;
-    t.style.transition = "background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease";
-    if (on) t.setAttribute("data-morph-open", "");
-    else t.removeAttribute("data-morph-open");
-    window.setTimeout(() => {
-      t.style.transition = "";
-      if (!on) t.style.zIndex = "";
-    }, 260);
-  };
-  const releaseTrigger = () => {
-    const t = triggerEl();
-    if (t) {
+    if (on) {
+      const cs = getComputedStyle(t);
+      fromBg.current = cs.backgroundColor || "transparent";
+      fromFg.current = cs.color || "currentColor";
+      t.style.transition = "none";
+      t.setAttribute("data-morph-open", "");
+    } else {
       t.removeAttribute("data-morph-open");
+      t.style.removeProperty("color");
       t.style.zIndex = "";
+      // Re-enable the button's own transitions after this frame.
+      requestAnimationFrame(() => (t.style.transition = ""));
     }
   };
+  const releaseTrigger = () => handoff(false);
 
   // Open: snapshot the trigger, hand its fill to the shape, mount on it.
   useEffect(() => {
@@ -187,17 +201,18 @@ export function MorphPopover({
       if (cs.position === "static") p.style.position = "relative";
       p.style.zIndex = "121";
     }
-    fadeTrigger(true);
-    if (shellRef.current) shellRef.current.style.opacity = "1";
+    handoff(true);
     setMounted(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Content's natural height.
+  // Content's natural height - measured on the inner, non-scrolling box: WebKit
+  // leaves a scroll container's bottom padding out of scrollHeight, which made
+  // the panel 1 padding short (last item flush with the far edge) on macOS.
   useLayoutEffect(() => {
-    const el = contentRef.current;
+    const el = innerRef.current;
     if (!el) return;
-    const measure = () => setContentH(el.scrollHeight);
+    const measure = () => setContentH(Math.ceil(el.getBoundingClientRect().height));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -211,13 +226,13 @@ export function MorphPopover({
     const vh = window.innerHeight;
     const down = placement === "bottom";
     const w = Math.max(tab.width, Math.min(width, vw - EDGE * 2));
-    const room = down ? vh - tab.bottom - EDGE : tab.top - EDGE;
+    const room = (down ? vh - tab.bottom - EDGE : tab.top - EDGE) - NECK;
     const ph = Math.max(40, Math.min(contentH || 0, maxHeight, Math.max(120, room)));
     const left = Math.max(EDGE, Math.min(align === "right" ? tab.right - w : tab.left, vw - w - EDGE));
     const ox = Math.min(left, tab.left);
     const W = Math.max(left + w, tab.right) - ox;
-    const H = tab.height + ph;
-    const oy = down ? tab.top : tab.top - ph;
+    const H = tab.height + NECK + ph;
+    const oy = down ? tab.top : tab.top - NECK - ph;
     return { ox, oy, W, H, tl: tab.left - ox, tr: tab.right - ox, th: tab.height, rt, px0: left - ox, px1: left + w - ox, ph };
   })();
   geoRef.current = geo;
@@ -229,6 +244,17 @@ export function MorphPopover({
     const cw = contentWrapRef.current;
     if (!g || !path || !cw) return;
     path.setAttribute("d", shapePath(g, p));
+    // One surface: fill blends button colour → dropdown colour, the label
+    // blends with it (white on accent → ink on the dropdown).
+    const c = Math.round(Math.max(0, Math.min(1, p / 0.75)) * 100);
+    path.style.fill = `color-mix(in srgb, var(--raised) ${c}%, ${fromBg.current})`;
+    // The label flips fast around the fill's midpoint so it never sits on a
+    // same-grey background (fill and label cross over there).
+    const tc = Math.round(Math.max(0, Math.min(1, (c / 100 - 0.38) / 0.2)) * 100);
+    triggerEl()?.style.setProperty("color", `color-mix(in srgb, var(--ink) ${tc}%, ${fromFg.current})`, "important");
+    if (svgRef.current) {
+      svgRef.current.style.filter = `drop-shadow(0 0 0.6px var(--edge-strong)) drop-shadow(0 14px 24px rgba(0,0,0,${(0.2 * p).toFixed(3)}))`;
+    }
     const sp = spread(p);
     const x0 = g.tl + (g.px0 - g.tl) * sp;
     const x1 = g.tr + (g.px1 - g.tr) * sp;
@@ -236,7 +262,8 @@ export function MorphPopover({
     cw.style.left = `${x0}px`;
     cw.style.width = `${x1 - x0}px`;
     cw.style.height = `${h}px`;
-    cw.style.top = placement === "bottom" ? `${g.th}px` : `${g.H - g.th - h}px`;
+    const nk = neckAt(p);
+    cw.style.top = placement === "bottom" ? `${g.th + nk}px` : `${g.H - g.th - nk - h}px`;
     // Content shows once there's room for it, and leaves first on close.
     cw.style.opacity = String(Math.max(0, Math.min(1, (p - 0.35) / 0.45)));
   };
@@ -264,15 +291,10 @@ export function MorphPopover({
       paint(progress.current);
       if (k < 1) raf.current = requestAnimationFrame(step);
       else if (!open) {
-        // Fully back on the button: crossfade - the white shape fades out while
-        // the button's own colour fades back in - then unmount.
-        fadeTrigger(false);
-        const shell = shellRef.current;
-        if (shell) {
-          shell.style.transition = "opacity 0.2s ease";
-          shell.style.opacity = "0";
-        }
-        raf.current = window.setTimeout(() => setMounted(false), 220) as unknown as number;
+        // Fully back on the button: the shape IS the button again (same shape,
+        // same colour), so just hand the fill back and unmount - no crossfade.
+        handoff(false);
+        setMounted(false);
       }
     };
     paint(start);
@@ -330,15 +352,15 @@ export function MorphPopover({
         width={geo.W}
         height={geo.H}
         className="absolute inset-0 overflow-visible"
-        style={{ filter: "drop-shadow(0 0 0.6px var(--edge-strong)) drop-shadow(0 14px 24px rgba(0,0,0,0.2))" }}
+        ref={svgRef}
         aria-hidden
       >
-        <path ref={pathRef} style={{ fill: "var(--raised)" }} transform={down ? undefined : `translate(0 ${geo.H}) scale(1 -1)`} />
+        <path ref={pathRef} transform={down ? undefined : `translate(0 ${geo.H}) scale(1 -1)`} />
       </svg>
       <div ref={contentWrapRef} role="dialog" className="pointer-events-auto absolute overflow-hidden" style={{ height: 0, opacity: 0 }}>
         <div
           ref={contentRef}
-          className={`absolute overflow-y-auto ${className}`}
+          className="absolute overflow-y-auto"
           style={{
             width: geo.px1 - geo.px0,
             maxHeight: geo.ph,
@@ -346,7 +368,9 @@ export function MorphPopover({
             [down ? "top" : "bottom"]: 0,
           }}
         >
-          {children}
+          <div ref={innerRef} className={`morph-body ${className}`}>
+            {children}
+          </div>
         </div>
       </div>
     </div>,

@@ -118,6 +118,60 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     return null;
   }
   switch (cmd) {
+    // FDM's own file picker - a small fake local disk.
+    case "local_places":
+      return {
+        home: "/Users/you",
+        sep: "/",
+        places: [
+          { id: "home", name: "Home", path: "/Users/you" },
+          { id: "desktop", name: "Desktop", path: "/Users/you/Desktop" },
+          { id: "downloads", name: "Downloads", path: "/Users/you/Downloads" },
+          { id: "documents", name: "Documents", path: "/Users/you/Documents" },
+          { id: "videos", name: "Movies", path: "/Users/you/Movies" },
+        ],
+        volumes: [{ id: "vol-ext", name: "EXT SSD", path: "/Volumes/EXT SSD" }],
+      };
+    case "local_list": {
+      const p = String((args as { path?: string })?.path || "/Users/you/Downloads");
+      const day = 86400000;
+      const now = Date.now();
+      const kids =
+        p.endsWith("Downloads")
+          ? [
+              ["Client Deliveries", true, 0],
+              ["Khora & Mauricio", true, 0],
+              ["Wedding Proxies", true, 0],
+              ["A001_C003_0412.mxf", false, 4_812_000_000],
+              ["LUT Pack v3.zip", false, 182_000_000],
+              ["contract.pdf", false, 340_000],
+              ["teaser_final.mp4", false, 912_000_000],
+              ["ubuntu-24.04.torrent", false, 210_000],
+            ]
+          : [
+              ["Day 1", true, 0],
+              ["Day 2", true, 0],
+              ["selects.mov", false, 2_400_000_000],
+            ];
+      return {
+        path: p,
+        parent: p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/",
+        entries: kids.map(([name, dir, size], i) => ({
+          name,
+          path: `${p.replace(/\/$/, "")}/${name}`,
+          is_dir: dir,
+          size,
+          modified: now - i * 3 * day,
+          hidden: false,
+        })),
+      };
+    }
+    case "local_folder_size":
+      return new Promise((r) => setTimeout(() => r({ bytes: 48_300_000_000, files: 1284, folders: 37 }), 600));
+    case "local_image_preview":
+      return null;
+    case "local_mkdir":
+      return `${(args as { parent: string }).parent}/${(args as { name: string }).name}`;
     case "list_accounts":
       return ACCOUNTS;
     case "account_email":

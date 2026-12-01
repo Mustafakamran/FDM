@@ -78,7 +78,7 @@ export default function App() {
 
   // When the updater finds a NEW available version, nudge the user with a toast
   // whose action installs it. Track the last-notified version so the same
-  // release doesn't re-toast on every poll. The UpdateBanner stays as well.
+  // release doesn't re-toast on every poll. The sidebar update card stays as well.
   const pushToast = useToasts((s) => s.push);
   const notified = useRef<string>("");
   useEffect(() => {

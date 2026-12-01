@@ -23,9 +23,12 @@ export interface AppSettings {
   notifyOnComplete: boolean;
   /** Play a short chime when a transfer completes. */
   completionSound: boolean;
+  /** File browser: one click opens a folder / shows a file (off = one click
+   *  selects, double-click opens - the Finder/Explorer default). */
+  singleClickOpen: boolean;
 }
 
-const DEFAULTS: AppSettings = { autoIndex: false, showTransferDrawer: true, notifyOnComplete: true, completionSound: true };
+const DEFAULTS: AppSettings = { autoIndex: false, showTransferDrawer: true, notifyOnComplete: true, completionSound: true, singleClickOpen: false };
 
 function load(): AppSettings {
   return { ...DEFAULTS, ...loadJson<Partial<AppSettings>>(KEY, {}) };
@@ -36,6 +39,7 @@ interface SettingsState extends AppSettings {
   setShowTransferDrawer: (v: boolean) => void;
   setNotifyOnComplete: (v: boolean) => void;
   setCompletionSound: (v: boolean) => void;
+  setSingleClickOpen: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -44,6 +48,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     showTransferDrawer: s.showTransferDrawer,
     notifyOnComplete: s.notifyOnComplete,
     completionSound: s.completionSound,
+    singleClickOpen: s.singleClickOpen,
   });
   // Persist the WHOLE settings object on any change (so one setter never drops
   // the others' values).
@@ -57,5 +62,6 @@ export const useSettings = create<SettingsState>((set, get) => {
     setShowTransferDrawer: (showTransferDrawer) => persist({ showTransferDrawer }),
     setNotifyOnComplete: (notifyOnComplete) => persist({ notifyOnComplete }),
     setCompletionSound: (completionSound) => persist({ completionSound }),
+    setSingleClickOpen: (singleClickOpen) => persist({ singleClickOpen }),
   };
 });

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Globe, Plus, X, Magnet, Send, Film, Cloud, FileDown, FileUp, Download } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickOpen } from "../store/file-picker";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { Button } from "./ui";
+import { FeedbackButton } from "./ui/FeedbackButton";
 import { MorphPopover } from "./ui/MorphPopover";
 import { pickDownloadDest } from "../lib/ingest";
 
@@ -42,19 +43,23 @@ export function UrlDownload() {
 
   async function submit() {
     const trimmed = url.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const dest = await pickDownloadDest();
-    if (!dest) return;
+    if (!dest) return false;
     const quality = isFrameio ? (mode === "original" ? "original" : `proxy-${proxyRes}`) : undefined;
     enqueueUrl(trimmed, dest, quality);
     toast(trimmed.toLowerCase().startsWith("magnet:") ? "Queued torrent" : "Queued download from URL", "success");
-    setUrl("");
-    setOpen(false);
+    // Let the button's check draw in before the popover folds away.
+    window.setTimeout(() => {
+      setUrl("");
+      setOpen(false);
+    }, 750);
   }
 
   async function addTorrentFile() {
-    const picked = await open({ multiple: false, filters: [{ name: "Torrent", extensions: ["torrent"] }] });
-    if (typeof picked !== "string") return;
+    const files = await pickOpen({ extensions: ["torrent"], title: "Open a .torrent file", purpose: "torrent" });
+    const picked = files?.[0];
+    if (!picked) return;
     const dest = await pickDownloadDest();
     if (!dest) return;
     enqueueTorrentFile(picked, dest);
@@ -149,9 +154,9 @@ export function UrlDownload() {
               <button onClick={() => void addTorrentFile()} className="btn ghost h-[30px] px-2 text-[12px] text-[var(--mut)]" data-tip="Load a .torrent file from disk">
                 <FileUp size={13} /> Open .torrent
               </button>
-              <button onClick={() => void submit()} disabled={!url.trim()} className="btn primary h-[32px] px-3.5 text-[12.5px] disabled:opacity-40">
+              <FeedbackButton onAction={submit} disabled={!url.trim()} className="h-[32px] px-3.5 text-[12.5px] disabled:opacity-40">
                 <Download size={14} /> Download
-              </button>
+              </FeedbackButton>
             </div>
       </MorphPopover>
     </div>

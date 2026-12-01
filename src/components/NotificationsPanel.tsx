@@ -60,7 +60,7 @@ export function NotificationsPanel() {
         </div>
 
         {items.length === 0 ? (
-          <div className="mx-3 mb-3 flex flex-col items-center gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-6 py-10 text-center">
+          <div className="mx-[6px] mb-[6px] flex flex-col items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--well)] px-6 py-10 text-center">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--raised)] text-[var(--mut)] shadow-[var(--shadow-ring)]">
               <Bell size={18} />
             </span>

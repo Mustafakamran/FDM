@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod archive;
 pub mod bdm;
 pub mod health;
+pub mod localfs;
 pub mod download;
 pub mod drive;
 pub mod dropbox;
@@ -325,6 +326,11 @@ pub fn run() {
             health::log_ui_error,
             health::ui_log_dir,
             health::open_devtools,
+            localfs::local_list,
+            localfs::local_places,
+            localfs::local_mkdir,
+            localfs::local_image_preview,
+            localfs::local_folder_size,
         ])
         .setup(|app| {
             // Magnet deep links (macOS delivers them via an Apple event to the

@@ -13,6 +13,7 @@ import { DownloadsDock } from "./DownloadsDock";
 import { IndexBanner } from "./IndexBanner";
 import { SavePrompt } from "./SavePrompt";
 import { WhatsNewDialog } from "./WhatsNewDialog";
+import { FilePickerHost } from "./FilePicker";
 import { ToastHost } from "./ToastHost";
 import { ErrorDialog } from "./ErrorDialog";
 import { NotificationsPanel } from "./NotificationsPanel";
@@ -22,7 +23,6 @@ import { NewFoldersView } from "./NewFoldersView";
 import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
-import { UpdateBanner } from "./UpdateBanner";
 import { TooltipLayer } from "./ui/Tooltip";
 
 export function AppShell() {
@@ -91,10 +91,10 @@ export function AppShell() {
       style={{ background: "var(--outer)" }}
     >
       <TopBar />
-      <UpdateBanner />
       <ToastHost />
       <SavePrompt />
       <WhatsNewDialog />
+      <FilePickerHost />
       <ErrorDialog />
       <NotificationsPanel />
       <SettingsDialog />

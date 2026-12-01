@@ -15,6 +15,10 @@ export type UpdatePhase =
 // The pending Update handle is a class instance from the plugin - kept outside
 // zustand state (not serializable / not for rendering).
 let pending: Update | null = null;
+// Dev preview of the update flow (Settings → Developer / dev menu): fake
+// version + fake download progress, never touches the real updater.
+let simulated = false;
+let simCount = 0;
 
 interface UpdaterState {
   phase: UpdatePhase;
@@ -33,6 +37,8 @@ interface UpdaterState {
   /** Download + install the pending update, then relaunch. */
   install: () => Promise<void>;
   dismiss: () => void;
+  /** Dev: walk through the update UI with a fake release (nothing installs). */
+  simulate: () => void;
 }
 
 export const useUpdater = create<UpdaterState>((set, get) => ({
@@ -47,6 +53,7 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
 
   check: async (manual = false) => {
     if (get().phase === "downloading") return; // never interrupt an install
+    if (simulated) return; // don't let a poll stomp on a preview
     set({ phase: "checking", error: "", manual, dismissed: false });
     try {
       const update = await check();
@@ -65,6 +72,26 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
   },
 
   install: async () => {
+    if (simulated) {
+      // Fake ~48 MB download over ~4s, "installed", then back to normal.
+      const total = 48 * 1024 * 1024;
+      set({ phase: "downloading", downloaded: 0, total, error: "" });
+      await new Promise<void>((done) => {
+        const t = window.setInterval(() => {
+          const next = Math.min(total, get().downloaded + total / 40);
+          set({ downloaded: next });
+          if (next >= total) {
+            window.clearInterval(t);
+            done();
+          }
+        }, 100);
+      });
+      set({ phase: "ready" });
+      await new Promise((r) => setTimeout(r, 2200));
+      simulated = false;
+      set({ phase: "idle", downloaded: 0, total: 0 });
+      return;
+    }
     if (!pending) return;
     set({ phase: "downloading", downloaded: 0, total: 0, error: "" });
     let prepared = false;
@@ -94,5 +121,17 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
     }
   },
 
-  dismiss: () => set({ dismissed: true }),
+  dismiss: () => {
+    set({ dismissed: true });
+    if (simulated && get().phase === "available") {
+      simulated = false;
+      set({ phase: "idle" });
+    }
+  },
+
+  simulate: () => {
+    if (get().phase === "downloading") return;
+    simulated = true;
+    set({ phase: "available", version: `9.9.${++simCount}`, notes: "Preview release", dismissed: false, error: "" });
+  },
 }));

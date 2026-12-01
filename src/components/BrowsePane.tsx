@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, PanelRight, PanelRightClose, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { PaneGlyph } from "./ui/PaneGlyph";
+import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
+import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
 import { useIndex } from "../store/index-store";
@@ -188,6 +189,12 @@ interface RowActions {
    *  folder, else navigates by path. Use for folder clicks (openFolder is still
    *  used for path-only nav like breadcrumbs). */
   openDir: (item: RcItem) => void;
+  /** Click on a row / card (not its checkbox or buttons). Single-click mode:
+   *  open folder / show file. Default: select just this item (⌘/Ctrl adds,
+   *  Shift selects a range) and show it in the details panel. */
+  click: (item: RcItem, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, list?: RcItem[]) => void;
+  /** Double-click: open a folder, preview a file. */
+  dblClick: (item: RcItem) => void;
   /** Single-click a file: show it in the right preview panel. */
   focus: (item: RcItem) => void;
   /** Lightweight preview overlay (from the panel / actions). */
@@ -519,7 +526,11 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [creatingFolder, setCreatingFolder] = useState(false);
   const submitNewFolder = async () => {
     const name = (newFolder ?? "").trim();
-    if (!name || creatingFolder) return;
+    if (creatingFolder) return;
+    if (!name) {
+      setNewFolder(null);
+      return;
+    }
     setCreatingFolder(true);
     try {
       await createFolder(account, path, name);
@@ -553,7 +564,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     setDeleting(false);
     setPendingDelete(null);
   }
-  const reviewTarget = (i: RcItem): ReviewTarget => ({ path: i.Path, name: i.Name, fileId: i.ID ?? "", size: sizeOf(i), ext: extOf(i.Name) });
+  const reviewTarget = (i: RcItem): ReviewTarget => ({ path: i.Path, name: i.Name, fileId: i.ID ?? "", size: sizeOf(i), ext: extOf(i.Name), modTime: i.ModTime });
 
   // Marquee selection: drag on empty space (list, grid, OR columns) to rubber-band
   // select. Holding Shift/Cmd adds to the existing selection. Hit-tests rendered
@@ -948,10 +959,15 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     (account.provider === "drive" || account.provider === "dropbox");
   async function pickUpload(directory: boolean) {
     setUploadOpen(false);
-    const picked = await open(directory ? { directory: true, multiple: true } : { multiple: true });
-    if (!picked) return;
-    const paths = (Array.isArray(picked) ? picked : [picked]).filter((p): p is string => typeof p === "string");
-    if (paths.length === 0) return;
+    const paths = await pickOpen({
+      directory,
+      multiple: true,
+      title: directory ? "Upload folders" : "Upload files",
+      subtitle: `Into ${path ? path.split("/").pop() : "this folder"}`,
+      confirmLabel: "Upload",
+      purpose: "upload",
+    });
+    if (!paths) return;
     void useTransfers.getState().startUploads(account.id, paths, path);
   }
 
@@ -1089,7 +1105,37 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         ? void openShortcutFolder(account.id, item.Name, item.LinkFolderId)
         : navigate("all", item.Path),
     focus: (item) => setFocused(item),
-    openPreview: (item) => usePreview.getState().open(account.id, reviewTarget(item)),
+    click: (item, e, list) => {
+      if (e.shiftKey) {
+        toggle(item.Path, true, list);
+        return;
+      }
+      if (useSettings.getState().singleClickOpen) {
+        if (item.IsDir) actionsRef.current.openDir(item);
+        else setFocused(item);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey) toggle(item.Path, false, list);
+      else {
+        // Plain click: this item becomes the whole selection.
+        useSelection.getState().setAccount(account.id, [{ item, size: sizeOf(item) }]);
+        lastToggledPath.current = item.Path;
+      }
+      setFocused(item);
+    },
+    dblClick: (item) => {
+      if (item.IsDir) {
+        if (!useSettings.getState().singleClickOpen) actionsRef.current.openDir(item);
+      } else if (isPreviewable(item.Name)) actionsRef.current.openPreview(item);
+      else setFocused(item);
+    },
+    // The viewer gets this folder's other viewable files, in on-screen order, for ← / →.
+    openPreview: (item) =>
+      usePreview.getState().open(
+        account.id,
+        reviewTarget(item),
+        (items.some((i) => i.Path === item.Path) ? items : [item]).filter((i) => !i.IsDir && isPreviewable(i.Name)).map(reviewTarget),
+      ),
     openReview: (item) => openReview(account.id, reviewTarget(item)),
     download: (item) => void enqueueItems([item]),
     share: (item, anchor) => setShare({ item, anchor }),
@@ -1112,6 +1158,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     openFolder: (p) => actionsRef.current.openFolder(p),
     openDir: (item) => actionsRef.current.openDir(item),
     focus: (item) => actionsRef.current.focus(item),
+    click: (item, e, list) => actionsRef.current.click(item, e, list),
+    dblClick: (item) => actionsRef.current.dblClick(item),
     openPreview: (item) => actionsRef.current.openPreview(item),
     openReview: (item) => actionsRef.current.openReview(item),
     download: (item) => actionsRef.current.download(item),
@@ -1191,7 +1239,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         { g: "date" as const, label: "Date modified" }, { g: "size" as const, label: "Size" },
       ]).map(({ g, label }) => ({ label: groupBy === g ? `${label} ✓` : label, onClick: () => setGroupBy(g) })),
     });
-    if (folderView) out.push({ label: "New folder", icon: FolderPlus, separator: true, onClick: () => setNewFolder("") });
+    if (folderView) out.push({ label: "New folder", icon: FolderPlus, separator: true, onClick: () => setNewFolder("untitled folder") });
     if (canUpload) {
       out.push({ label: "Upload files…", icon: FileUp, separator: out.length > 0, onClick: () => void pickUpload(false) });
       out.push({ label: "Upload folder…", icon: FolderUp, onClick: () => void pickUpload(true) });
@@ -1332,7 +1380,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             <button ref={uploadBtnRef} onClick={() => setUploadOpen((o) => !o)} data-tip="Upload here" className="btn primary">
               <Upload size={15} /> Upload <ChevronDown size={13} className="opacity-70" />
             </button>
-            <MorphPopover anchorRef={uploadBtnRef} open={uploadOpen} onClose={() => setUploadOpen(false)} width={200} className="p-1">
+            <MorphPopover anchorRef={uploadBtnRef} open={uploadOpen} onClose={() => setUploadOpen(false)} width={200} className="p-2.5">
                   <button onClick={() => void pickUpload(false)} className="menu-item">
                     <FileUp size={14} /> Upload files…
                   </button>
@@ -1345,7 +1393,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
         {/* New folder sits with Upload as the toolbar's accent actions. */}
         {folderView && (
-          <button onClick={() => setNewFolder("")} data-tip="New folder" aria-label="New folder" className="btn primary w-[34px] justify-center px-0">
+          <button onClick={() => setNewFolder("untitled folder")} data-tip="New folder" aria-label="New folder" className="btn primary w-[34px] justify-center px-0">
             <FolderPlus size={16} />
           </button>
         )}
@@ -1365,7 +1413,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             <button ref={groupBtnRef} onClick={() => setGroupOpen((o) => !o)} data-tip="Group by" aria-label="Group by" className={`icon-btn ${groupBy !== "none" ? "on" : ""}`}>
               <Layers size={16} />
             </button>
-            <MorphPopover anchorRef={groupBtnRef} open={groupOpen} onClose={() => setGroupOpen(false)} width={190} className="p-1">
+            <MorphPopover anchorRef={groupBtnRef} open={groupOpen} onClose={() => setGroupOpen(false)} width={190} className="p-2.5">
                   {([
                     { g: "none" as const, label: "No grouping" },
                     { g: "type" as const, label: "Type" },
@@ -1407,7 +1455,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           aria-label={showPreview ? "Hide details" : "Show details"}
           data-tip={showPreview ? "Hide details" : "Show details"}
         >
-          {showPreview ? <PanelRightClose size={16} /> : <PanelRight size={16} />}
+          <PaneGlyph side="right" open={showPreview} />
         </button>
       </div>
 
@@ -1455,6 +1503,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             ))
           ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-1 py-2">
+            {newFolder !== null && (
+              <NewFolderInline tile value={newFolder} busy={creatingFolder} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
+            )}
             {items.map((item, gi) => renderGrid(item, gi))}
           </div>
         )) : (
@@ -1484,6 +1535,14 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               </tr>
             </thead>
             <tbody>
+              {newFolder !== null && (
+                <tr className="animate-item">
+                  <td className="py-1.5 pl-1" />
+                  <td colSpan={4} className="py-1.5">
+                    <NewFolderInline value={newFolder} busy={creatingFolder} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
+                  </td>
+                </tr>
+              )}
               {grouped ? (
                 // Grouped: header rows + all items (virtualization off - opt-in).
                 groups.map((g) => (
@@ -1686,8 +1745,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         </div>
       )}
 
-      {/* New-folder dialog - name it, then create in the current folder. */}
-      {newFolder !== null && (
+      {/* New-folder dialog - only for the Columns view (List / Grid name the
+          new folder inline, in place, like Finder / Explorer). */}
+      {newFolder !== null && (view === "columns" || (grid && grouped)) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-6" onClick={() => !creatingFolder && setNewFolder(null)}>
           <div className="animate-pop w-full max-w-sm rounded-[var(--r-inner)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 text-[var(--text)]">
@@ -1772,6 +1832,66 @@ function RowAction({
  * the account. Props are per-row primitives/derived values (not raw store
  * state) precisely so the comparator can tell "did THIS row change".
  */
+/**
+ * A new folder being named in place (Finder/Explorer style): folder icon +
+ * a selected name field, as a list row or a grid tile. Enter or clicking away
+ * creates it; Esc cancels.
+ */
+function NewFolderInline({
+  value,
+  busy,
+  onChange,
+  onSubmit,
+  onCancel,
+  tile,
+}: {
+  value: string;
+  busy: boolean;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+  tile?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const input = (
+    <input
+      ref={ref}
+      value={value}
+      disabled={busy}
+      spellCheck={false}
+      aria-label="New folder name"
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={() => !busy && onSubmit()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") onSubmit();
+        else if (e.key === "Escape") onCancel();
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      className={`h-[26px] min-w-0 rounded-[6px] bg-[var(--raised)] px-2 text-[13px] text-[var(--ink)] shadow-[inset_0_0_0_1.5px_var(--acc)] outline-none ${tile ? "w-full text-center" : "w-[320px] max-w-full"}`}
+    />
+  );
+  if (tile)
+    return (
+      <div className="animate-item flex flex-col items-center gap-1.5 rounded-[var(--r-inner)] bg-[var(--accw)] px-2 pb-2.5 pt-3">
+        <FileIcon name="" isDir size={56} />
+        {input}
+        {busy && <Loader2 size={12} className="animate-spin text-[var(--mut)]" />}
+      </div>
+    );
+  return (
+    <div className="flex h-[30px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1.5 pr-2">
+      <FileIcon name="" isDir size={26} />
+      {input}
+      {busy && <Loader2 size={13} className="animate-spin text-[var(--mut)]" />}
+    </div>
+  );
+}
+
 const FileRow = memo(function FileRow({
   item,
   isSelected,
@@ -1852,12 +1972,11 @@ const FileRow = memo(function FileRow({
   // the name: open a folder, focus a file (double-click previews it).
   const primaryClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button,input,a,[data-rowbtn]")) return;
-    if (e.shiftKey) { actions.toggle(item.Path, true); return; }
-    if (item.IsDir) actions.openDir(item); else actions.focus(item);
+    actions.click(item, e);
   };
   const primaryDouble = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button,input,a,[data-rowbtn]")) return;
-    if (!item.IsDir && previewableFlag) actions.openPreview(item);
+    actions.dblClick(item);
   };
   return (
     <tr
@@ -2042,8 +2161,8 @@ const FileGridItem = memo(function FileGridItem({
       />
       <button
         className="flex w-full flex-col items-center gap-1.5"
-        onClick={(e) => (e.shiftKey ? actions.toggle(item.Path, true) : item.IsDir ? actions.openDir(item) : actions.focus(item))}
-        onDoubleClick={() => !item.IsDir && isPreviewable(item.Name) && actions.openPreview(item)}
+        onClick={(e) => actions.click(item, e)}
+        onDoubleClick={() => actions.dblClick(item)}
       >
         {/* Icon "container" - big glyph on a rounded tile that lights up on
             hover/selection (the macOS Finder look). The name sits BELOW it. */}

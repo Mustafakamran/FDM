@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Download, Eye, Play, Loader2, AlertCircle, FileSearch, Folder, FolderOpen, FolderSearch, HardDrive, Globe } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Eye, Play, Loader2, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSearch, type SearchScope } from "../store/search";
 import { type GlobalHit } from "../store/global-search";
@@ -10,8 +10,8 @@ import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { ProviderIcon } from "./icons";
-import { EmptyState, Skeleton } from "./ui";
-import { fileType } from "../lib/file-types";
+import { Skeleton } from "./ui";
+import { FileIcon } from "./ui/FileIcon";
 import { isPreviewable, isVideo, extOf } from "../lib/review";
 import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
@@ -20,11 +20,28 @@ import { useScopedSearch } from "../lib/use-scoped-search";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
 
+/** `name` with the first case-insensitive match of `q` emphasised. */
+function Highlight({ name, q }: { name: string; q: string }) {
+  const needle = q.trim().toLowerCase();
+  const i = needle ? name.toLowerCase().indexOf(needle) : -1;
+  if (i < 0) return <>{name}</>;
+  return (
+    <>
+      {name.slice(0, i)}
+      <mark className="rounded-[3px] bg-[color-mix(in_srgb,var(--acc)_18%,transparent)] px-[1px] text-[var(--ink)]">{name.slice(i, i + needle.length)}</mark>
+      {name.slice(i + needle.length)}
+    </>
+  );
+}
+
 /** One search hit, tagged with its drive. */
 function HitRow({
   hit,
   account,
   label,
+  q,
+  active,
+  onHover,
   onOpenLocation,
   onPreview,
   onReview,
@@ -33,74 +50,57 @@ function HitRow({
   hit: GlobalHit;
   account: Account | undefined;
   label: string;
+  q: string;
+  active: boolean;
+  onHover: () => void;
   onOpenLocation: (h: GlobalHit) => void;
   onPreview: (h: GlobalHit) => void;
   onReview: (h: GlobalHit) => void;
   onDownload: (h: GlobalHit) => void;
 }) {
-  const ft = fileType(hit.Name, hit.IsDir);
-  const ext = extOf(hit.Name).replace(/^\./, "").slice(0, 4).toUpperCase();
   const previewable = !hit.IsDir && isPreviewable(hit.Name);
   const provider = (account?.provider ?? hit.Provider ?? "drive") as Provider;
-
-  const tile = hit.IsDir ? (
-    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--accw)]">
-      <Folder size={17} className="text-[var(--acc)]" />
-    </span>
-  ) : (
-    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] text-[9px] font-semibold" style={{ background: "var(--accw)", color: ft.color }}>
-      {ext || "FILE"}
-    </span>
-  );
-
   const isVid = !hit.IsDir && isVideo(hit.Name);
   // Clicking a hit's name takes you to WHERE it lives (open the folder, or jump
   // to a file's containing folder) - preview/review are the explicit icon actions.
   const openName = () => onOpenLocation(hit);
+  const act = "grid h-7 w-7 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]";
 
   return (
-    <div className="group flex animate-item items-center gap-3 rounded-[var(--r-ctl)] px-3 py-2 transition-colors hover:bg-[var(--hover)]">
+    <div
+      data-active={active || undefined}
+      onMouseMove={onHover}
+      className="search-row group flex items-center gap-3 rounded-[var(--r-ctl)] px-2.5 py-[7px]"
+    >
       <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={openName}>
-        {tile}
+        <FileIcon name={hit.Name} isDir={hit.IsDir} size={30} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium text-[var(--ink)]">{hit.Name}</span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--faint)]">
+          <span className="block truncate text-[13.5px] font-medium text-[var(--ink)]">
+            <Highlight name={hit.Name} q={q} />
+          </span>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--mut)]">
             <ProviderIcon provider={provider} size={11} />
             <span className="truncate">{label}</span>
-            {!hit.IsDir && hit.Size > 0 && <span>· {formatBytes(hit.Size)}</span>}
+            {!hit.IsDir && hit.Size > 0 && <span className="tnum">· {formatBytes(hit.Size)}</span>}
             {hit.IsDir && <span>· Folder</span>}
           </span>
         </span>
       </button>
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className={`flex shrink-0 items-center gap-0.5 transition-opacity ${active ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
         {previewable && (
-          <button
-            onClick={() => onPreview(hit)}
-            data-tip="Preview"
-            aria-label={`Preview ${hit.Name}`}
-            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
-          >
+          <button onClick={() => onPreview(hit)} data-tip="Preview" aria-label={`Preview ${hit.Name}`} className={act}>
             <Eye size={14} />
           </button>
         )}
         {isVid && (
-          <button
-            onClick={() => onReview(hit)}
-            data-tip="Review"
-            aria-label={`Review ${hit.Name}`}
-            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--acc)] group-hover:opacity-100"
-          >
+          <button onClick={() => onReview(hit)} data-tip="Review" aria-label={`Review ${hit.Name}`} className={act}>
             <Play size={14} />
           </button>
         )}
-        <button
-          onClick={() => onDownload(hit)}
-          data-tip="Download"
-          aria-label={`Download ${hit.Name}`}
-          className="flex h-7 w-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--faint)] opacity-0 hover:bg-[var(--soft)] hover:text-[var(--dl)] group-hover:opacity-100"
-        >
+        <button onClick={() => onDownload(hit)} data-tip="Download" aria-label={`Download ${hit.Name}`} className={act}>
           <Download size={14} />
         </button>
+        {active && <CornerDownLeft size={13} className="ml-1 text-[var(--faint)]" />}
       </div>
     </div>
   );
@@ -257,6 +257,36 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
     onClose();
   };
 
+  // Keyboard: ↑/↓ move through commands then hits (in on-screen order), ↵
+  // runs/opens the active one. The search input keeps focus throughout.
+  const flatHits = useMemo(() => groups.flatMap(([, gh]) => gh), [groups]);
+  const total = commands.length + (hasQuery ? flatHits.length : 0);
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => setActive(0), [q, scope]);
+  const actRef = useRef({ active, total, commands, flatHits });
+  actRef.current = { active, total, commands, flatHits };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { active: a, total: n, commands: cmds, flatHits: fh } = actRef.current;
+      if (!n) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((a + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (a < cmds.length) runCommand(cmds[a]);
+        else if (fh[a - cmds.length]) void openLocation(fh[a - cmds.length]);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    listRef.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
   const folderName = folderPath ? folderPath.split("/").pop() : "";
   const scopeLabel =
     scope === "folder" ? `in ${folderName || "this folder"}` : scope === "drive" ? `in ${labelFor(scopeAccount?.id)}` : "across all drives";
@@ -266,27 +296,20 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
     onClose();
   };
 
+  let idx = -1; // running index across commands + hits for the active row
   return (
-    <div className={`flex max-h-[min(70vh,560px)] min-h-0 flex-col overflow-hidden shadow-[var(--shadow-pop)] ${attached ? "rounded-b-[var(--r-inner)] rounded-t-none bg-[var(--panel)]" : "rounded-[var(--r-win)] bg-[var(--raised)]"}`}>
-      {/* Header + scope chips only once you've typed a query. */}
+    <div className={`flex max-h-[min(68vh,560px)] min-h-0 flex-col overflow-hidden ${attached ? "" : "rounded-[var(--r-win)] bg-[var(--raised)] shadow-[var(--shadow-pop)]"}`}>
+      {/* Scope - where to search, once you've typed something. */}
       {hasQuery && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 text-[13px]">
-          <FileSearch size={16} className="text-[var(--acc)]" />
-          <span className="truncate text-[var(--text-2)]">Search {scopeLabel}</span>
-          {loading && <Loader2 size={14} className="animate-spin text-[var(--faint)]" />}
-          <div className="ml-auto flex items-center gap-1.5">
-            {available.map((s) => {
-              const on = s === scope;
-              const meta_ = SCOPE_META[s];
+        <div className="flex items-center gap-2 px-4 pb-2 pt-1 text-[12.5px]">
+          <span className="truncate text-[var(--mut)]">Searching {scopeLabel}</span>
+          {loading && <Loader2 size={13} className="shrink-0 animate-spin text-[var(--faint)]" />}
+          <div className="seg ml-auto shrink-0">
+            {available.map((sc) => {
+              const m = SCOPE_META[sc];
               return (
-                <button
-                  key={s}
-                  onClick={() => setScope(s)}
-                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${
-                    on ? "border-[var(--acc)] bg-[var(--acc)] text-[var(--onacc)]" : "border-[var(--line)] text-[var(--mut)] hover:border-[var(--line2)]"
-                  }`}
-                >
-                  <meta_.Icon size={11} /> {meta_.label}
+                <button key={sc} onClick={() => setScope(sc)} className={sc === scope ? "on" : ""}>
+                  <m.Icon size={12} /> {m.label}
                 </button>
               );
             })}
@@ -294,22 +317,28 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div ref={listRef} className="scroll-fade min-h-0 flex-1 overflow-auto border-t border-[var(--line)] p-1.5">
         {/* Commands / quick nav - all of them on focus, filtered as you type. */}
         {commands.length > 0 && (
           <div className="mb-1">
-            <div className="px-3 py-1.5 text-[12px] text-[var(--faint)]">{hasQuery ? "Commands" : "Jump to"}</div>
-            {commands.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => runCommand(c)}
-                className="flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-3 py-2 text-left text-[13.5px] text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              >
-                <span className="shrink-0 text-[var(--text-3)]">{c.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                {c.hint && <span className="shrink-0 text-xs text-[var(--text-3)]">{c.hint}</span>}
-              </button>
-            ))}
+            <div className="search-sec">{hasQuery ? "Commands" : "Jump to"}</div>
+            {commands.map((c) => {
+              idx++;
+              const i = idx;
+              return (
+                <button
+                  key={c.id}
+                  data-active={active === i || undefined}
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => runCommand(c)}
+                  className="search-row flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-2.5 py-[7px] text-left"
+                >
+                  <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--mut)] shadow-[inset_0_0_0_1px_var(--edge)]">{c.icon}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--ink)]">{c.label}</span>
+                  {c.hint && <kbd className="search-kbd">{c.hint}</kbd>}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -319,54 +348,85 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
             {scope === "folder" && !folderRecursive && scopeAccount && folderPath && (
               <button
                 onClick={() => void useIndex.getState().indexFolder(scopeAccount, folderPath)}
-                className="mb-2 flex w-full items-center gap-2 rounded-[var(--r-ctl)] border border-dashed border-[var(--line2)] px-3 py-2 text-left text-[12.5px] text-[var(--faint)] hover:text-[var(--text-2)]"
+                className="mx-1 mb-2 flex w-[calc(100%-8px)] items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-left text-[12.5px] text-[var(--mut)] shadow-[inset_0_0_0_1px_var(--edge)] hover:text-[var(--ink)]"
               >
-                <FolderSearch size={14} /> Searching this folder’s contents only - index it to search every subfolder too.
+                <FolderSearch size={14} className="shrink-0" /> Only this folder's own files are searched - index it to include every subfolder.
               </button>
             )}
 
             {loading && results.length === 0 ? (
-              <div className="px-2 py-2">
+              <div className="px-2.5 py-1">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 py-2.5">
-                    <Skeleton className="h-[34px] w-[34px] shrink-0 rounded-[var(--r-ctl)]" />
-                    <Skeleton className="h-3.5" style={{ width: `${30 + ((i * 13) % 45)}%` }} />
+                  <div key={i} className="flex items-center gap-3 py-2">
+                    <Skeleton className="h-[30px] w-[30px] shrink-0 rounded-[var(--r-sm)]" />
+                    <div className="flex flex-1 flex-col gap-1.5">
+                      <Skeleton className="h-3" style={{ width: `${30 + ((i * 13) % 45)}%` }} />
+                      <Skeleton className="h-2.5 w-24" />
+                    </div>
                   </div>
                 ))}
               </div>
             ) : error ? (
-              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-[var(--mut)]">
-                <AlertCircle size={18} className="text-[var(--err)]" /> Couldn’t search. Check the connection and try again.
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-[13px] text-[var(--mut)]">
+                <AlertCircle size={18} className="text-[var(--err)]" /> Couldn't search. Check the connection and try again.
               </div>
             ) : results.length === 0 ? (
               commands.length === 0 && (
-                <EmptyState icon={<FileSearch size={20} />} title="No matches" body={`Nothing matches “${q}”.`} />
+                <div className="flex flex-col items-center gap-2 py-12 text-center">
+                  <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--well)] text-[var(--mut)]">
+                    <FileSearch size={18} />
+                  </span>
+                  <p className="text-[13px] font-medium text-[var(--ink)]">No matches</p>
+                  <p className="text-[12px] text-[var(--mut)]">Nothing {scopeLabel} matches "{q}".</p>
+                </div>
               )
             ) : (
               groups.map(([id, groupHits]) => (
-                <div key={id || "unknown"} className="mb-2">
-                  <div className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--card)] px-3 py-1.5 text-[12px] text-[var(--faint)]">
-                    <ProviderIcon provider={(acctById.get(id)?.provider ?? groupHits[0]?.Provider ?? "drive") as Provider} size={13} />
+                <div key={id || "unknown"} className="mb-1">
+                  <div className="search-sec sticky top-0 z-10 flex items-center gap-1.5 bg-[var(--raised)]">
+                    <ProviderIcon provider={(acctById.get(id)?.provider ?? groupHits[0]?.Provider ?? "drive") as Provider} size={12} />
                     <span className="truncate">{labelFor(id)}</span>
-                    <span>· {groupHits.length}</span>
+                    <span className="tnum text-[var(--faint)]">{groupHits.length}</span>
                   </div>
-                  {groupHits.map((h) => (
-                    <HitRow
-                      key={`${id}:${h.ID || h.Path}:${h.Name}`}
-                      hit={h}
-                      account={acctById.get(id)}
-                      label={labelFor(id)}
-                      onOpenLocation={openLocation}
-                      onPreview={preview}
-                      onReview={review}
-                      onDownload={download}
-                    />
-                  ))}
+                  {groupHits.map((h) => {
+                    idx++;
+                    const i = idx;
+                    return (
+                      <HitRow
+                        key={`${id}:${h.ID || h.Path}:${h.Name}`}
+                        hit={h}
+                        account={acctById.get(id)}
+                        label={labelFor(id)}
+                        q={q}
+                        active={active === i}
+                        onHover={() => active !== i && setActive(i)}
+                        onOpenLocation={openLocation}
+                        onPreview={preview}
+                        onReview={review}
+                        onDownload={download}
+                      />
+                    );
+                  })}
                 </div>
               ))
             )}
           </>
         )}
+      </div>
+
+      {/* Key hints */}
+      <div className="flex items-center gap-3 border-t border-[var(--line)] px-4 py-2 text-[11.5px] text-[var(--mut)]">
+        <span className="flex items-center gap-1">
+          <kbd className="search-kbd">↑</kbd>
+          <kbd className="search-kbd">↓</kbd> to move
+        </span>
+        <span className="flex items-center gap-1">
+          <kbd className="search-kbd">↵</kbd> to open
+        </span>
+        <span className="flex items-center gap-1">
+          <kbd className="search-kbd">esc</kbd> to close
+        </span>
+        {hasQuery && results.length > 0 && <span className="tnum ml-auto">{results.length} result{results.length === 1 ? "" : "s"}</span>}
       </div>
     </div>
   );

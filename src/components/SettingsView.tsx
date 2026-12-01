@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Cloud, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, Sparkles, FileText, RotateCw, type LucideIcon } from "lucide-react";
+import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Cloud, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
 import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
 import { Button, TextField } from "./ui";
-import { LogoMark } from "./ui/Logo";
+import { LogoMark, CubeGlyph } from "./ui/Logo";
+import { FeedbackButton } from "./ui/FeedbackButton";
 import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
 import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools as toggleDevtoolsWindow } from "../lib/ui-health";
 import { useToasts } from "../store/toast";
@@ -98,14 +99,21 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function Row({ title, hint, children, stack }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean }) {
+/** A setting row. Default: label | control. `stack`: label above a column of
+ *  controls. `wide`: label above one full-width line (value box + buttons). */
+function Row({ title, hint, children, stack, wide }: { title?: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; wide?: boolean }) {
+  const below = stack || wide;
   return (
-    <div className={`border-t border-[var(--line)] py-3.5 first:border-t-0 ${stack ? "flex flex-col gap-3" : "flex items-center justify-between gap-5"}`}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>
-        {hint && <div className="text-[12.5px] leading-snug text-[var(--mut)]">{hint}</div>}
-      </div>
-      {children && <div className={stack ? "" : "flex shrink-0 items-center justify-end gap-2"}>{children}</div>}
+    <div className={`border-t border-[var(--line)] py-3.5 first:border-t-0 ${below ? "flex flex-col gap-3" : "flex items-center justify-between gap-5"}`}>
+      {(title || hint) && (
+        <div className="flex min-w-0 flex-col gap-0.5">
+          {title && <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>}
+          {hint && <div className="text-[12.5px] leading-snug text-[var(--mut)]">{hint}</div>}
+        </div>
+      )}
+      {children && (
+        <div className={wide ? "flex min-w-0 items-center gap-2" : stack ? "flex flex-col gap-4" : "flex shrink-0 items-center justify-end gap-2"}>{children}</div>
+      )}
     </div>
   );
 }
@@ -128,7 +136,7 @@ function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 }
 
 function PathBox({ children }: { children: ReactNode }) {
-  return <div className="tnum min-w-0 max-w-[340px] flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--ink-soft)]">{children}</div>;
+  return <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--ink-soft)]">{children}</div>;
 }
 
 function Kbd({ children }: { children: ReactNode }) {
@@ -166,6 +174,8 @@ export function SettingsView() {
   const notify = useSettings((s) => s.notifyOnComplete);
   const setNotify = useSettings((s) => s.setNotifyOnComplete);
   const sound = useSettings((s) => s.completionSound);
+  const singleClickOpen = useSettings((s) => s.singleClickOpen);
+  const setSingleClickOpen = useSettings((s) => s.setSingleClickOpen);
   const setSound = useSettings((s) => s.setCompletionSound);
 
   // Load the pairing token lazily when the Browser-extension tab is first opened
@@ -241,8 +251,8 @@ export function SettingsView() {
     markSaved("bdm", "Sync settings saved");
   }
   async function pickDestRoot() {
-    const picked = await open({ directory: true, multiple: false });
-    if (typeof picked === "string") setBdm((b) => ({ ...b, destRoot: picked }));
+    const picked = await pickFolder({ title: "BDM download folder", startDir: bdm.destRoot || undefined, purpose: "bdm" });
+    if (picked) setBdm((b) => ({ ...b, destRoot: picked }));
   }
 
   useEffect(() => {
@@ -276,8 +286,8 @@ export function SettingsView() {
     markSaved("dropbox", "Dropbox credentials saved");
   }
   async function chooseFolder() {
-    const picked = await open({ directory: true, multiple: false });
-    if (typeof picked === "string") {
+    const picked = await pickFolder({ title: "Default download folder", startDir: folder || undefined, purpose: "download" });
+    if (picked) {
       setFolder(picked);
       saveRaw(FOLDER_KEY, picked);
       markSaved("folder", "Default folder set");
@@ -363,6 +373,18 @@ export function SettingsView() {
                   </div>
                 </Row>
               </Section>
+              <Section title="File browser">
+                <Row
+                  title="Open with a single click"
+                  hint={
+                    singleClickOpen
+                      ? "One click opens folders and shows files. Select with the checkbox or by dragging."
+                      : "One click selects, double-click opens - like Finder and Explorer."
+                  }
+                >
+                  <Switch on={singleClickOpen} onChange={setSingleClickOpen} label="Open with a single click" />
+                </Row>
+              </Section>
               <StartupSection />
             </>
           )}
@@ -410,14 +432,20 @@ export function SettingsView() {
                     <Download size={15} /> Install &amp; restart
                   </Button>
                 ) : (
-                  <Button variant="primary" onClick={() => void updater.check(true)} disabled={updater.phase === "checking" || updater.phase === "downloading"}>
+                  <FeedbackButton
+                    onAction={async () => {
+                      await updater.check(true);
+                      if (useUpdater.getState().phase === "error") throw new Error("check failed");
+                    }}
+                    disabled={updater.phase === "downloading"}
+                  >
                     <RefreshCw size={15} /> Check for updates
-                  </Button>
+                  </FeedbackButton>
                 )}
               </Row>
               <Row title="What's new" hint="See the welcome tour for the v3 design again.">
                 <Button variant="secondary" onClick={() => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT))}>
-                  <Sparkles size={15} /> Show
+                  <CubeGlyph size={15} color="currentColor" /> Show
                 </Button>
               </Row>
             </Section>
@@ -425,12 +453,12 @@ export function SettingsView() {
 
           {tab === "downloads" && (
             <Section title="Location">
-              <Row title="Default download folder" hint="Downloads are saved here unless you choose otherwise.">
-                {tick("folder")}
+              <Row title="Default download folder" wide hint="Downloads are saved here unless you choose otherwise.">
                 <PathBox>{folder || "Not set"}</PathBox>
                 <Button variant="primary" onClick={chooseFolder}>
                   <FolderOpen size={15} /> Choose…
                 </Button>
+                {tick("folder")}
               </Row>
               <Row title="Ask where to save" hint="Pick a folder for each download sent from the browser.">
                 {tick("askwhere")}
@@ -486,12 +514,12 @@ export function SettingsView() {
           {tab === "extension" && (
             <>
               <Section title="Pairing">
-                <Row title="Pairing token" hint={<>Paste this into the extension's options. Keep it private. Listening on <span className="tnum">127.0.0.1:{INGEST_PORT}</span>.</>}>
-                  {tick("token")}
+                <Row title="Pairing token" wide hint={<>Paste this into the extension's options. Keep it private. Listening on <span className="tnum">127.0.0.1:{INGEST_PORT}</span>.</>}>
                   <PathBox>{tokenErr ? "Unavailable" : token ?? "Loading…"}</PathBox>
                   <Button variant="primary" onClick={copyToken} disabled={!token}>
                     <Copy size={15} /> Copy
                   </Button>
+                  {tick("token")}
                 </Row>
               </Section>
               <Section title="Install">
@@ -503,7 +531,7 @@ export function SettingsView() {
                   </Button>
                 </Row>
                 {extFolder && (
-                  <Row title="Extension folder">
+                  <Row title="Extension folder" wide>
                     <PathBox>{extFolder}</PathBox>
                     <Button variant="secondary" onClick={() => void revealPath(extFolder).catch(() => {})}>
                       <FolderOpen size={15} /> Reveal
@@ -533,30 +561,24 @@ export function SettingsView() {
           {tab === "apis" && (
             <>
               <Section title="Google Drive" hint="Your Google OAuth client, shared by all Google accounts.">
-                <Row title="Credentials" stack>
+                <Row stack>
                   <div className="grid grid-cols-2 gap-3">
                     <TextField label="Client ID" value={googleId} onChange={(e) => setGoogleId(e.target.value)} />
                     <TextField label="Client Secret" type="password" value={googleSecret} onChange={(e) => setGoogleSecret(e.target.value)} />
                   </div>
                   <div className="flex items-center justify-end gap-3">
-                    {tick("google")}
-                    <Button variant="primary" onClick={saveGoogle}>
-                      Save Google credentials
-                    </Button>
+                    <FeedbackButton onAction={saveGoogle}>Save Google credentials</FeedbackButton>
                   </div>
                 </Row>
               </Section>
               <Section title="Dropbox" hint="Your Dropbox app, shared by all Dropbox accounts.">
-                <Row title="Credentials" stack>
+                <Row stack>
                   <div className="grid grid-cols-2 gap-3">
                     <TextField label="App key" value={dropboxKey} onChange={(e) => setDropboxKey(e.target.value)} />
                     <TextField label="App secret" type="password" value={dropboxSecret} onChange={(e) => setDropboxSecret(e.target.value)} />
                   </div>
                   <div className="flex items-center justify-end gap-3">
-                    {tick("dropbox")}
-                    <Button variant="primary" onClick={saveDropbox}>
-                      Save Dropbox credentials
-                    </Button>
+                    <FeedbackButton onAction={saveDropbox}>Save Dropbox credentials</FeedbackButton>
                   </div>
                 </Row>
               </Section>
@@ -568,7 +590,7 @@ export function SettingsView() {
               <Row title="Enable sync" hint={bdm.status ? `Status: ${bdm.status}` : "Check the portal for assigned downloads."}>
                 <Switch on={bdm.enabled} onChange={(v) => setBdm((b) => ({ ...b, enabled: v }))} label="Enable sync agent" />
               </Row>
-              <Row title="Connection" stack>
+              <Row stack>
                 <div className="grid grid-cols-2 gap-3">
                   <TextField label="Portal URL" value={bdm.portalUrl} onChange={(e) => setBdm((b) => ({ ...b, portalUrl: e.target.value }))} />
                   <TextField label="Machine name" value={bdm.machine} onChange={(e) => setBdm((b) => ({ ...b, machine: e.target.value }))} />
@@ -581,17 +603,14 @@ export function SettingsView() {
                   onChange={(e) => setBdmKey(e.target.value)}
                 />
               </Row>
-              <Row title="Download folder" hint="Downloads go to <folder>/client/couple.">
+              <Row title="Download folder" wide hint="Downloads go to <folder>/client/couple.">
                 <PathBox>{bdm.destRoot || "Not set"}</PathBox>
                 <Button variant="secondary" onClick={pickDestRoot}>
                   <FolderOpen size={15} /> Choose…
                 </Button>
               </Row>
               <div className="flex items-center justify-end gap-3 border-t border-[var(--line)] py-3.5">
-                {tick("bdm")}
-                <Button variant="primary" onClick={saveBdm}>
-                  Save sync settings
-                </Button>
+                <FeedbackButton onAction={saveBdm}>Save sync settings</FeedbackButton>
               </div>
             </Section>
           )}
@@ -619,6 +638,11 @@ export function SettingsView() {
                   onClick={() => void invoke<string>("ui_log_dir").then((d) => revealPath(d)).catch(() => toast("Couldn't open the log folder", "error"))}
                 >
                   <FileText size={15} /> Open log folder
+                </Button>
+              </Row>
+              <Row title="Preview update flow" hint="Walk through what users see when an update arrives - nothing is downloaded or installed.">
+                <Button variant="secondary" onClick={() => updater.simulate()}>
+                  <Download size={15} /> Preview
                 </Button>
               </Row>
               <Row title="Reload window" hint="Redraw the interface. Downloads keep running.">

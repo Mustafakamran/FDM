@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, MessageSquarePlus, Trash2, Check, FileDown, Loader2, AlertCircle, Clock, Lock, Unlock } from "lucide-react";
-import { save } from "@tauri-apps/plugin-dialog";
+import { pickSave } from "../store/file-picker";
 import { useApp, type ReviewTarget } from "../store/app";
 import { useReview, fileKey, type FileReview } from "../store/review";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
@@ -130,7 +130,8 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
 
       const b64 = bufToBase64(doc.output("arraybuffer"));
       const fname = `${target.name.replace(/\.[^.]+$/, "")}, review.pdf`;
-      const path = await save({ defaultPath: fname, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      const choice = await pickSave({ title: "Export review PDF", defaultName: fname, purpose: "export", confirmLabel: "Export" });
+      const path = choice ? `${choice.dir}${choice.dir.includes("\\") ? "\\" : "/"}${choice.name}` : null;
       if (path) {
         await writeBinaryFile(path, b64);
         toast("Review PDF exported", "success");

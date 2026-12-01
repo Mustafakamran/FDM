@@ -3,9 +3,11 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const pickFolderMock = vi.fn();
+vi.mock("../store/file-picker", () => ({ pickFolder: (...a: unknown[]) => pickFolderMock(...a), pickOpen: vi.fn(), pickSave: vi.fn() }));
 
 import { BrowsePane } from "./BrowsePane";
+import { useSettings } from "../store/settings";
 import { useApp } from "../store/app";
 import { useIndex } from "../store/index-store";
 import { useBrowse } from "../store/browse";
@@ -65,20 +67,38 @@ describe("BrowsePane", () => {
     expect(screen.queryByText(/2\.9 KB/)).not.toBeNull();
   });
 
-  it("navigates into a folder by updating the view", async () => {
+  it("double-click opens a folder; a single click only selects it", async () => {
     render(<BrowsePane account={account} section="all" path="" />);
     const list = await screen.findByTestId("file-list");
     fireEvent.click(within(list).getByText("FolderA"));
+    expect((screen.getByLabelText("Select FolderA") as HTMLInputElement).checked).toBe(true);
+    const before = useApp.getState().view;
+    expect(before.kind === "browse" && before.path).not.toBe("FolderA");
+    fireEvent.doubleClick(within(list).getByText("FolderA"));
     await waitFor(() => {
       const v = useApp.getState().view;
       expect(v.kind === "browse" && v.path).toBe("FolderA");
     });
   });
 
+  it("opens a folder on a single click when that setting is on", async () => {
+    useSettings.getState().setSingleClickOpen(true);
+    try {
+      render(<BrowsePane account={account} section="all" path="" />);
+      const list = await screen.findByTestId("file-list");
+      fireEvent.click(within(list).getByText("FolderA"));
+      await waitFor(() => {
+        const v = useApp.getState().view;
+        expect(v.kind === "browse" && v.path).toBe("FolderA");
+      });
+    } finally {
+      useSettings.getState().setSingleClickOpen(false);
+    }
+  });
+
   it("prompts for a destination then downloads the selected files there", async () => {
-    // Download now ALWAYS prompts for a folder (the dialog returns it here).
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValue("/Volumes/EXT");
+    // Download now ALWAYS prompts for a folder (FDM's own picker returns it here).
+    pickFolderMock.mockResolvedValue("/Volumes/EXT");
     render(<BrowsePane account={account} section="all" path="" />);
     await screen.findByTestId("file-list");
     fireEvent.click(screen.getByLabelText("Select a.mxf"));
