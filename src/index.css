@@ -997,6 +997,21 @@ input[type="checkbox"]:active {
   pointer-events: none;
   transition: opacity 0.1s ease;
 }
+/* TimerOS toggle glyph: the filled pane narrows as the sidebar collapses */
+.side-ico .pane {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  transition: transform var(--side-dur) var(--side-ease);
+}
+.side-ico.c .pane {
+  transform: scaleX(0.45);
+}
+.side .s-rail {
+  color: var(--mut);
+}
+.side .s-rail:hover {
+  color: var(--ink);
+}
 /* rail toggle grows in above the bottom row when collapsed */
 .side .s-rail {
   height: 0;
@@ -1160,4 +1175,21 @@ svg.lucide {
   box-shadow: none !important;
   color: var(--ink) !important;
   transition: color 0.2s ease;
+}
+
+/* Fullscreen (macOS) / maximized (Windows): the window is square, so the app
+   drops its rounded corners and edge ring. Set by TopBar on resize. */
+:root[data-frame] {
+  --window-radius: 0px;
+}
+:root[data-frame] .app-frame {
+  box-shadow: none !important;
+}
+
+/* File-browser toolbar: icon buttons match the 34px controls beside them
+   (Upload, the view segment) so the whole row lines up. */
+.browse-tb .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-ctl);
 }

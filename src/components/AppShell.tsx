@@ -87,7 +87,7 @@ export function AppShell() {
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden rounded-[var(--window-radius)] shadow-[inset_0_0_0_1px_var(--edge)]"
+      className="app-frame flex h-screen flex-col overflow-hidden rounded-[var(--window-radius)] shadow-[inset_0_0_0_1px_var(--edge)]"
       style={{ background: "var(--outer)" }}
     >
       <TopBar />

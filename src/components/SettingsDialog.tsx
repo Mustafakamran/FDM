@@ -24,7 +24,7 @@ export function SettingsDialog() {
       aria-label="Settings"
     >
       <div
-        className="animate-pop relative my-auto w-full max-w-[860px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] shadow-[var(--shadow-pop)]"
+        className="animate-pop relative my-auto w-full max-w-[920px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
         <button

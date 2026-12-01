@@ -1302,7 +1302,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       )}
 
       {/* Toolbar: history + section segments left; actions + view mode right. */}
-      <div className={`flex items-center gap-2 ${embedded ? "px-5 pb-3" : ""}`}>
+      <div className={`browse-tb flex items-center gap-2 ${embedded ? "px-5 pb-3" : ""}`}>
         {!embedded && (
           <div className="flex shrink-0 items-center">
             <button onClick={goBack} disabled={!canGoBack} aria-label="Back" data-tip="Back" className="icon-btn">
@@ -1350,7 +1350,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           </button>
         )}
 
-        <div className="flex items-center">
+        <div className="flex items-center gap-1.5">
           {/* Sorting lives in the list-view column headers; folders-first stays a toggle. */}
           <button
             onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
@@ -1382,14 +1382,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                   ))}
                 </MorphPopover>
           </div>
-          <button
-            className={`icon-btn ${showPreview ? "on" : ""}`}
-            onClick={() => setShowPreview((v) => !v)}
-            aria-label={showPreview ? "Hide details" : "Show details"}
-            data-tip={showPreview ? "Hide details" : "Show details"}
-          >
-            {showPreview ? <PanelRightClose size={16} /> : <PanelRight size={16} />}
-          </button>
           <button className="icon-btn" onClick={() => useIndex.getState().recrawl(account)} disabled={showCrawl} aria-label="Re-index" data-tip="Re-index">
             <RefreshCw size={16} className={showCrawl ? "animate-spin" : ""} />
           </button>
@@ -1406,6 +1398,17 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             </button>
           ))}
         </div>
+
+        {/* Details panel toggle sits at the far right, next to the panel it opens. */}
+        <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
+        <button
+          className={`icon-btn ${showPreview ? "on" : ""}`}
+          onClick={() => setShowPreview((v) => !v)}
+          aria-label={showPreview ? "Hide details" : "Show details"}
+          data-tip={showPreview ? "Hide details" : "Show details"}
+        >
+          {showPreview ? <PanelRightClose size={16} /> : <PanelRight size={16} />}
+        </button>
       </div>
 
       {/* Main area: file view + right preview panel */}

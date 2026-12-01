@@ -69,12 +69,26 @@ export function TopBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   // The unified search dropdown (files + commands) opens on focus, Slack-style.
   const [open, setOpen] = useState(false);
 
+  // Track maximized / fullscreen. Either one squares the window off (no rounded
+  // corners - see [data-frame] in index.css), and macOS fullscreen hides the
+  // traffic lights, so the header drops their reserved space.
   useEffect(() => {
-    appWindow.isMaximized().then(setMaximized).catch(() => {});
-    const un = appWindow.onResized(() => appWindow.isMaximized().then(setMaximized).catch(() => {}));
+    const sync = () => {
+      void Promise.all([appWindow.isMaximized().catch(() => false), appWindow.isFullscreen().catch(() => false)]).then(([max, full]) => {
+        setMaximized(max);
+        setFullscreen(full);
+        const root = document.documentElement;
+        if (full) root.dataset.frame = "fullscreen";
+        else if (max && !isMac) root.dataset.frame = "maximized";
+        else delete root.dataset.frame;
+      });
+    };
+    sync();
+    const un = appWindow.onResized(sync);
     return () => {
       un.then((f) => f()).catch(() => {});
     };
@@ -114,7 +128,7 @@ export function TopBar() {
   return (
     <header
       data-tauri-drag-region
-      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? "pl-[96px]" : "pl-4 !pr-0"}`}
+      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? (fullscreen ? "pl-5" : "pl-[96px]") : "pl-4 !pr-0"} transition-[padding] duration-300 ease-[var(--side-ease)]`}
     >
       {/* Brand + crumb: "FDM / page" */}
       <button onClick={showHome} aria-label="Home" className="flex shrink-0 items-center gap-2">
@@ -179,8 +193,8 @@ export function TopBar() {
         <UrlDownload />
       </div>
 
-      {/* Icon actions */}
-      <div className="flex shrink-0 items-center">
+      {/* Icon actions - gapped so an open dropdown's tab never butts into its neighbour. */}
+      <div className="ml-1 flex shrink-0 items-center gap-1.5">
         {import.meta.env.DEV && <DevMenu />}
         <button
           onClick={() => togglePanel()}

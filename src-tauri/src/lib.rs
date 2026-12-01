@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod archive;
 pub mod bdm;
+pub mod health;
 pub mod download;
 pub mod drive;
 pub mod dropbox;
@@ -260,6 +261,8 @@ pub fn run() {
         .manage(hls::HlsState::default())
         .manage(bdm::BdmState::default())
         .manage(speedtest::SpeedTestState::default())
+        .manage(health::Heartbeat::default())
+        .manage(health::FocusedSince::default())
         .invoke_handler(tauri::generate_handler![
             take_pending_magnets,
             archive::list_archive,
@@ -318,6 +321,10 @@ pub fn run() {
             search::search_all_accounts,
             speedtest::start_speed_test,
             speedtest::cancel_speed_test,
+            health::ui_heartbeat,
+            health::log_ui_error,
+            health::ui_log_dir,
+            health::open_devtools,
         ])
         .setup(|app| {
             // Magnet deep links (macOS delivers them via an Apple event to the
@@ -378,8 +385,10 @@ pub fn run() {
             // a quick UI call, safe to do synchronously here.
             if let Some(icon) = app.default_window_icon().cloned() {
                 let show_i = MenuItem::with_id(app, "show", "Show FDM", true, None::<&str>)?;
+                // Escape hatch if the window ever goes blank: re-create the page.
+                let reload_i = MenuItem::with_id(app, "reload", "Reload window", true, None::<&str>)?;
                 let quit_i = MenuItem::with_id(app, "quit", "Quit FDM", true, None::<&str>)?;
-                let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+                let menu = Menu::with_items(app, &[&show_i, &reload_i, &quit_i])?;
                 TrayIconBuilder::with_id("main-tray")
                     .icon(icon)
                     .tooltip("FDM")
@@ -387,6 +396,10 @@ pub fn run() {
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id.as_ref() {
                         "show" => show_main_window(app),
+                        "reload" => {
+                            show_main_window(app);
+                            health::reload_main(app, "tray: Reload window");
+                        }
                         "quit" => {
                             app.state::<Quitting>().0.store(true, Ordering::SeqCst);
                             shutdown_cleanup(app);
@@ -454,6 +467,9 @@ pub fn run() {
                 }
             });
 
+            // Reload the page if its renderer dies (blank white window on Windows).
+            health::start_watchdog(app.handle());
+
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match start_rclone(&handle) {
@@ -502,6 +518,7 @@ pub fn run() {
                     let _ = window.emit("app-hidden", ());
                 }
             }
+            tauri::WindowEvent::Focused(f) => health::on_focus(window.app_handle(), *f),
             tauri::WindowEvent::Destroyed => {
                 stop_rclone(&window.state::<RcloneState>());
                 // Best-effort: clear the HLS segment cache dir on exit.

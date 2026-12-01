@@ -3,6 +3,12 @@ import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./index.css";
+import { installUiHealth } from "./lib/ui-health";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+
+// Before anything else: heartbeat + error log + devtools shortcut, so they
+// survive even a crash of the React tree.
+installUiHealth();
 
 async function boot() {
   // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so
@@ -25,7 +31,9 @@ async function boot() {
   const { default: App } = await import("./App");
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </React.StrictMode>,
   );
 }

@@ -15,7 +15,6 @@ import {
   FolderSearch,
   ArrowUp,
   ArrowDown,
-  PanelLeft,
   Cloud,
   ChevronDown,
 } from "lucide-react";
@@ -200,7 +199,7 @@ export function Sidebar() {
         <div className={`s-row-wrap relative ${view.kind === "home" ? "on" : ""}`}>
           <NavRow icon={<Home {...ICON} />} label="Home" active={view.kind === "home"} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
           <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
-            <PanelLeft size={17} />
+            <SideGlyph collapsed={collapsed} />
           </button>
         </div>
         <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />
@@ -259,7 +258,7 @@ export function Sidebar() {
 
       {/* Rail toggle grows in above the bottom row when collapsed. */}
       <button onClick={toggleCollapsed} data-tip="Expand sidebar  ⌘\" aria-label="Expand sidebar" className="s-row s-rail">
-        <PanelLeft size={18} />
+        <SideGlyph collapsed={collapsed} rail />
       </button>
 
       {/* Connect account - the bottom row (TimerOS's profile slot). Outside the
@@ -296,6 +295,18 @@ export function Sidebar() {
 
       {addProvider && <AddAccountDialog provider={addProvider} onClose={() => setAddProvider(null)} />}
     </aside>
+  );
+}
+
+/** TimerOS sidebar glyph: a window outline with a filled left pane that
+ *  narrows when the sidebar collapses (same glyph in both states). */
+function SideGlyph({ collapsed, rail }: { collapsed: boolean; rail?: boolean }) {
+  const s = rail ? 19 : 17;
+  return (
+    <svg className={`s-ico side-ico ${collapsed ? "c" : ""}`} width={s} height={s} viewBox="0 0 18 18" fill="none" aria-hidden>
+      <rect x="1.75" y="2.75" width="14.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
+      <rect className="pane" x="3.5" y="4.5" width="4" height="9" rx="1.2" fill="currentColor" />
+    </svg>
   );
 }
 

@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
-import { FolderOpen, Check, RefreshCw, Download, Loader2, Layers, Copy, Puzzle, Sun, Moon, Palette, FolderTree, Power, Rocket, ArrowDownUp, Cloud, HardDrive, Bell, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Cloud, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, Sparkles, FileText, RotateCw, type LucideIcon } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getVersion } from "@tauri-apps/api/app";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
 import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
-import { Button, TextField, Card } from "./ui";
+import { Button, TextField } from "./ui";
+import { LogoMark } from "./ui/Logo";
+import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
+import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools as toggleDevtoolsWindow } from "../lib/ui-health";
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
@@ -36,38 +40,103 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "appearance" | "downloads" | "transfers" | "indexing" | "startup" | "extension" | "google" | "dropbox" | "sync" | "updates";
-/** Left-nav sections, grouped like the Claude desktop settings. */
+type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "advanced";
+/** Left-nav sections. */
 const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }[] }[] = [
   {
-    group: "General",
+    group: "App",
     items: [
-      { key: "appearance", label: "Appearance", icon: Palette },
-      { key: "downloads", label: "Downloads", icon: Download },
-      { key: "transfers", label: "Transfers", icon: ArrowDownUp },
-      { key: "indexing", label: "Indexing", icon: FolderTree },
-      { key: "startup", label: "Startup", icon: Power },
+      { key: "general", label: "General", icon: SlidersHorizontal },
+      { key: "notifications", label: "Notifications", icon: Bell },
+      { key: "updates", label: "Updates", icon: RefreshCw },
     ],
   },
   {
-    group: "Accounts",
+    group: "Downloads",
     items: [
-      { key: "google", label: "Google Drive", icon: HardDrive },
-      { key: "dropbox", label: "Dropbox", icon: Cloud },
+      { key: "downloads", label: "Saving", icon: Download },
+      { key: "performance", label: "Speed", icon: Gauge },
+      { key: "indexing", label: "Indexing", icon: FolderTree },
+    ],
+  },
+  {
+    group: "Connections",
+    items: [
+      { key: "extension", label: "Browser extension", icon: Puzzle },
+      { key: "apis", label: "Cloud API keys", icon: KeyRound },
+      { key: "sync", label: "BDM sync", icon: Cloud },
     ],
   },
   {
     group: "Advanced",
-    items: [
-      { key: "extension", label: "Browser extension", icon: Puzzle },
-      { key: "sync", label: "Sync (BDM)", icon: RefreshCw },
-      { key: "updates", label: "Updates", icon: RefreshCw },
-    ],
+    items: [{ key: "advanced", label: "Developer", icon: Code2 }],
   },
 ];
 
+const SUB: Record<Tab, string> = {
+  general: "Look, feel and how FDM starts.",
+  notifications: "What FDM tells you when transfers finish.",
+  updates: "Keep FDM up to date.",
+  downloads: "Where your downloads land.",
+  performance: "How hard FDM pulls from the cloud.",
+  indexing: "Folder sizes and file counts.",
+  extension: "Send downloads from Chrome straight to FDM.",
+  apis: "Your own OAuth apps for Google Drive and Dropbox.",
+  sync: "Take downloads assigned from the Bilal-Drive-Man portal.",
+  advanced: "Tools for troubleshooting.",
+};
+
+/* ---------- building blocks: a titled section of label | control rows ---------- */
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="ui-card px-5 pb-1 pt-4">
+      <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">{title}</h2>
+      {hint && <p className="mt-0.5 text-[12.5px] text-[var(--mut)]">{hint}</p>}
+      <div className="mt-2">{children}</div>
+    </section>
+  );
+}
+
+function Row({ title, hint, children, stack }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean }) {
+  return (
+    <div className={`border-t border-[var(--line)] py-3.5 first:border-t-0 ${stack ? "flex flex-col gap-3" : "flex items-center justify-between gap-5"}`}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>
+        {hint && <div className="text-[12.5px] leading-snug text-[var(--mut)]">{hint}</div>}
+      </div>
+      {children && <div className={stack ? "" : "flex shrink-0 items-center justify-end gap-2"}>{children}</div>}
+    </div>
+  );
+}
+
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      onClick={() => onChange(!on)}
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      className={`relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${on ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge-strong)]"}`}
+    >
+      <span
+        className={`absolute left-[3px] top-[3px] h-5 w-5 rounded-full shadow-[0_1px_3px_rgba(0,0,0,.3)] transition-transform duration-200 ease-[var(--side-ease)] ${on ? "translate-x-[18px] bg-[var(--onacc)]" : "bg-white"}`}
+      />
+    </button>
+  );
+}
+
+function PathBox({ children }: { children: ReactNode }) {
+  return <div className="tnum min-w-0 max-w-[340px] flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--ink-soft)]">{children}</div>;
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="rounded-[6px] bg-[var(--well)] px-1.5 py-0.5 font-sans text-[11.5px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--edge)]">{children}</kbd>;
+}
+
 export function SettingsView() {
-  const [tab, setTab] = useState<Tab>("appearance");
+  const [tab, setTab] = useState<Tab>("general");
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
   const accent = useTheme((s) => s.accent);
@@ -89,6 +158,15 @@ export function SettingsView() {
   const [askWhere, setAskWhere] = useState<boolean>(() => getAskWhereToSave());
   const [extFolder, setExtFolder] = useState<string | null>(null);
   const [extBusy, setExtBusy] = useState(false);
+  const [devtools, setDevtools] = useState<boolean>(() => devtoolsEnabled());
+  const autoIndex = useSettings((s) => s.autoIndex);
+  const setAutoIndex = useSettings((s) => s.setAutoIndex);
+  const showDrawer = useSettings((s) => s.showTransferDrawer);
+  const setShowDrawer = useSettings((s) => s.setShowTransferDrawer);
+  const notify = useSettings((s) => s.notifyOnComplete);
+  const setNotify = useSettings((s) => s.setNotifyOnComplete);
+  const sound = useSettings((s) => s.completionSound);
+  const setSound = useSettings((s) => s.setCompletionSound);
 
   // Load the pairing token lazily when the Browser-extension tab is first opened
   // (it generates one on first read, no need to do it on every Settings mount).
@@ -135,6 +213,12 @@ export function SettingsView() {
     const next = { ...dl, [k]: Number.isFinite(v) && v >= 0 ? v : 0 };
     setDl(next);
     saveDlSettings(next);
+  }
+
+  function toggleDevtools(on: boolean) {
+    setDevtools(on);
+    setDevtoolsEnabled(on);
+    toast(on ? `Developer tools enabled - press ${DEVTOOLS_SHORTCUT}` : "Developer tools disabled", "success");
   }
 
   const [bdm, setBdm] = useState({
@@ -202,433 +286,357 @@ export function SettingsView() {
 
   const tick = (key: string) =>
     saved === key ? (
-      <span className="flex items-center gap-1 text-sm text-[var(--success)]">
-        <Check size={15} /> Saved
+      <span className="flex items-center gap-1 text-[12.5px] text-[var(--ok)]">
+        <Check size={14} /> Saved
       </span>
     ) : null;
 
   const activeLabel = NAV.flatMap((g) => g.items).find((i) => i.key === tab)?.label ?? "Settings";
   return (
-    <div className="flex h-[70vh] max-h-[660px] min-h-[440px]">
-      {/* Left nav - grouped sections (Claude-desktop style). */}
-      <nav className="w-[216px] shrink-0 overflow-y-auto px-3 py-4">
+    <div className="flex h-[74vh] max-h-[700px] min-h-[460px] gap-3 p-3">
+      {/* Left nav: its own panel, grouped sections. */}
+      <nav className="ui-card flex w-[214px] shrink-0 flex-col overflow-y-auto p-2">
+        <div className="flex items-center gap-2 px-2.5 pb-3 pt-2">
+          <LogoMark size={22} />
+          <span className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink)]">Settings</span>
+        </div>
         {NAV.map((grp) => (
-          <div key={grp.group} className="mb-4">
-            <div className="px-3 pb-1 pt-1 text-[12px] text-[var(--mut)]">{grp.group}</div>
-            {grp.items.map((it) => {
-              const on = tab === it.key;
-              return (
-                <button
-                  key={it.key}
-                  onClick={() => setTab(it.key)}
-                  className={`flex h-[38px] w-full items-center gap-[11px] rounded-[var(--r-ctl)] px-3 text-left text-[14px] transition-colors ${on ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--ink-soft)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
-                >
-                  <it.icon size={17} className={on ? "text-[var(--onacc)]" : "text-[var(--mut)]"} /> {it.label}
-                </button>
-              );
-            })}
+          <div key={grp.group} className="mb-2">
+            <div className="px-3 pb-1 pt-1.5 text-[11.5px] font-medium text-[var(--mut)]">{grp.group}</div>
+            <div className="flex flex-col gap-0.5">
+              {grp.items.map((it) => {
+                const on = tab === it.key;
+                return (
+                  <button
+                    key={it.key}
+                    onClick={() => setTab(it.key)}
+                    aria-current={on ? "page" : undefined}
+                    className={`flex h-[36px] w-full items-center gap-[10px] rounded-[var(--r-ctl)] px-3 text-left text-[13.5px] ${on ? "bg-[var(--acc)] text-[var(--onacc)] shadow-[var(--shadow-panel)]" : "text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
+                  >
+                    <it.icon size={16} className={on ? "text-[var(--onacc)]" : "text-[var(--mut)]"} /> {it.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ))}
+        <div className="mt-auto px-3 pb-1 pt-3 text-[11.5px] text-[var(--faint)]">{appVersion ? `FDM ${appVersion}` : "FDM"}</div>
       </nav>
 
-      {/* Right pane - the active section's content. */}
-      <div className="scroll-fade min-w-0 flex-1 overflow-y-auto pb-7 pt-5 pl-2 pr-6">
-        <h1 className="mb-4 text-[24px] font-medium tracking-[-0.025em] text-[var(--ink)]">{activeLabel}</h1>
+      {/* Right pane - the active section. */}
+      <div className="scroll-fade min-w-0 flex-1 overflow-y-auto pb-4 pl-2 pr-3 pt-3">
+        <div key={tab} className="screen-in flex flex-col gap-3">
+          <div className="mb-1 pr-10">
+            <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink)]">{activeLabel}</h1>
+            <p className="mt-0.5 text-[13px] text-[var(--mut)]">{SUB[tab]}</p>
+          </div>
 
-      {tab === "appearance" && (
-        <div className="flex flex-col gap-4">
-          <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-              <Palette size={16} /> Appearance
-            </h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Theme and accent color.</p>
-            <div className="seg">
-              <button
-                onClick={() => setTheme("light")}
-                className={theme === "light" ? "on" : ""}
+          {tab === "general" && (
+            <>
+              <Section title="Appearance">
+                <Row title="Theme" hint="Light or dark interface.">
+                  <div className="seg">
+                    <button onClick={() => setTheme("light")} className={theme === "light" ? "on" : ""}>
+                      <Sun size={13} /> Light
+                    </button>
+                    <button onClick={() => setTheme("dark")} className={theme === "dark" ? "on" : ""}>
+                      <Moon size={13} /> Dark
+                    </button>
+                  </div>
+                </Row>
+                <Row title="Accent colour" hint="Used for primary buttons, selection and progress.">
+                  <div className="flex items-center gap-2">
+                    {ACCENTS.map((a) => (
+                      <button
+                        key={a}
+                        onClick={() => setAccent(a)}
+                        aria-label={`${ACCENT_LABEL[a]} accent`}
+                        data-tip={ACCENT_LABEL[a]}
+                        className={`relative flex h-[30px] w-[30px] items-center justify-center rounded-full ring-2 ring-offset-2 ring-offset-[var(--panel)] transition-shadow ${
+                          accent === a ? "ring-[var(--acc)]" : "ring-transparent hover:ring-[var(--edge-strong)]"
+                        }`}
+                      >
+                        <span className="h-[22px] w-[22px] rounded-full" style={{ background: ACCENT_SWATCH[a] }} />
+                        {accent === a && <Check size={12} className="absolute text-white mix-blend-difference" />}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+              </Section>
+              <StartupSection />
+            </>
+          )}
+
+          {tab === "notifications" && (
+            <Section title="When a transfer finishes">
+              <Row title="Desktop notification" hint="A system notification for each finished download or upload.">
+                <Switch on={notify} onChange={setNotify} label="Desktop notification" />
+              </Row>
+              <Row title="Completion chime" hint="Play a short sound when a transfer completes.">
+                <Switch on={sound} onChange={setSound} label="Completion chime" />
+              </Row>
+              <Row title="Transfers drawer" hint="The floating panel (or round button) showing live transfers.">
+                <Switch on={showDrawer} onChange={setShowDrawer} label="Transfers drawer" />
+              </Row>
+            </Section>
+          )}
+
+          {tab === "updates" && (
+            <Section title="Software update">
+              <Row
+                title={appVersion ? `FDM ${appVersion}` : "FDM"}
+                hint={
+                  updater.phase === "checking" ? (
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 size={13} className="animate-spin" /> Checking…
+                    </span>
+                  ) : updater.phase === "uptodate" ? (
+                    <span className="flex items-center gap-1.5 text-[var(--ok)]">
+                      <Check size={13} /> You're on the latest version.
+                    </span>
+                  ) : updater.phase === "available" ? (
+                    <span className="text-[var(--ink)]">Version {updater.version} is available.</span>
+                  ) : updater.phase === "downloading" ? (
+                    "Downloading update…"
+                  ) : updater.phase === "error" ? (
+                    <span className="text-[var(--err)]">{updater.error}</span>
+                  ) : (
+                    "FDM also checks automatically on launch."
+                  )
+                }
               >
-                <Sun size={13} /> Light
-              </button>
-              <button
-                onClick={() => setTheme("dark")}
-                className={theme === "dark" ? "on" : ""}
+                {updater.phase === "available" ? (
+                  <Button variant="primary" onClick={() => void updater.install()}>
+                    <Download size={15} /> Install &amp; restart
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={() => void updater.check(true)} disabled={updater.phase === "checking" || updater.phase === "downloading"}>
+                    <RefreshCw size={15} /> Check for updates
+                  </Button>
+                )}
+              </Row>
+              <Row title="What's new" hint="See the welcome tour for the v3 design again.">
+                <Button variant="secondary" onClick={() => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT))}>
+                  <Sparkles size={15} /> Show
+                </Button>
+              </Row>
+            </Section>
+          )}
+
+          {tab === "downloads" && (
+            <Section title="Location">
+              <Row title="Default download folder" hint="Downloads are saved here unless you choose otherwise.">
+                {tick("folder")}
+                <PathBox>{folder || "Not set"}</PathBox>
+                <Button variant="primary" onClick={chooseFolder}>
+                  <FolderOpen size={15} /> Choose…
+                </Button>
+              </Row>
+              <Row title="Ask where to save" hint="Pick a folder for each download sent from the browser.">
+                {tick("askwhere")}
+                <Switch on={askWhere} onChange={toggleAskWhere} label="Ask where to save" />
+              </Row>
+            </Section>
+          )}
+
+          {tab === "performance" && (
+            <Section title="Download speed" hint="More connections are usually faster. 0 means no limit.">
+              <Row title="Simultaneous downloads" hint="How many files download at the same time.">
+                <input
+                  type="number"
+                  min={1}
+                  value={concurrency}
+                  onChange={(e) => setConcurrency(Number(e.target.value))}
+                  aria-label="Simultaneous downloads"
+                  className="field w-[88px] text-right"
+                />
+              </Row>
+              <Row title="Connections per file" hint="Parallel streams for each file (1–16).">
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={dl.connections}
+                  onChange={(e) => setDlField("connections", Number(e.target.value))}
+                  aria-label="Connections per file"
+                  className="field w-[88px] text-right"
+                />
+              </Row>
+              <Row title="Bandwidth limit" hint="Cap total download speed in MB/s (0 = off).">
+                <input
+                  type="number"
+                  min={0}
+                  value={dl.bwLimitMbps}
+                  onChange={(e) => setDlField("bwLimitMbps", Number(e.target.value))}
+                  aria-label="Bandwidth limit"
+                  className="field w-[88px] text-right"
+                />
+              </Row>
+            </Section>
+          )}
+
+          {tab === "indexing" && (
+            <Section title="Folder index">
+              <Row title="Index folders automatically" hint={autoIndex ? "Folder sizes and file counts show everywhere, kept up to date in the background." : "Off - size folders on demand from the file browser."}>
+                <Switch on={autoIndex} onChange={setAutoIndex} label="Index folders automatically" />
+              </Row>
+            </Section>
+          )}
+
+          {tab === "extension" && (
+            <>
+              <Section title="Pairing">
+                <Row title="Pairing token" hint={<>Paste this into the extension's options. Keep it private. Listening on <span className="tnum">127.0.0.1:{INGEST_PORT}</span>.</>}>
+                  {tick("token")}
+                  <PathBox>{tokenErr ? "Unavailable" : token ?? "Loading…"}</PathBox>
+                  <Button variant="primary" onClick={copyToken} disabled={!token}>
+                    <Copy size={15} /> Copy
+                  </Button>
+                </Row>
+              </Section>
+              <Section title="Install">
+                <Row title="Set up the Chrome extension" hint="Opens the extension folder so Chrome can load it.">
+                  {tick("ext")}
+                  <Button variant="primary" onClick={() => void installExtension()} disabled={extBusy}>
+                    {extBusy ? <Loader2 size={15} className="animate-spin" /> : <Puzzle size={15} />}
+                    Set up
+                  </Button>
+                </Row>
+                {extFolder && (
+                  <Row title="Extension folder">
+                    <PathBox>{extFolder}</PathBox>
+                    <Button variant="secondary" onClick={() => void revealPath(extFolder).catch(() => {})}>
+                      <FolderOpen size={15} /> Reveal
+                    </Button>
+                  </Row>
+                )}
+                <Row title="Steps" stack>
+                  <ol className="ml-4 list-decimal space-y-1.5 text-[12.5px] leading-snug text-[var(--mut)]">
+                    <li>
+                      Click <span className="text-[var(--ink)]">Set up</span> - the extension folder opens in your file manager.
+                    </li>
+                    <li>
+                      In Chrome, open <span className="tnum text-[var(--ink)]">chrome://extensions</span> and turn on{" "}
+                      <span className="text-[var(--ink)]">Developer mode</span>.
+                    </li>
+                    <li>
+                      Click <span className="text-[var(--ink)]">Load unpacked</span> and choose that folder.
+                    </li>
+                    <li>Open the extension's options, paste the pairing token and save.</li>
+                    <li>A green dot in the extension means it's connected to FDM.</li>
+                  </ol>
+                </Row>
+              </Section>
+            </>
+          )}
+
+          {tab === "apis" && (
+            <>
+              <Section title="Google Drive" hint="Your Google OAuth client, shared by all Google accounts.">
+                <Row title="Credentials" stack>
+                  <div className="grid grid-cols-2 gap-3">
+                    <TextField label="Client ID" value={googleId} onChange={(e) => setGoogleId(e.target.value)} />
+                    <TextField label="Client Secret" type="password" value={googleSecret} onChange={(e) => setGoogleSecret(e.target.value)} />
+                  </div>
+                  <div className="flex items-center justify-end gap-3">
+                    {tick("google")}
+                    <Button variant="primary" onClick={saveGoogle}>
+                      Save Google credentials
+                    </Button>
+                  </div>
+                </Row>
+              </Section>
+              <Section title="Dropbox" hint="Your Dropbox app, shared by all Dropbox accounts.">
+                <Row title="Credentials" stack>
+                  <div className="grid grid-cols-2 gap-3">
+                    <TextField label="App key" value={dropboxKey} onChange={(e) => setDropboxKey(e.target.value)} />
+                    <TextField label="App secret" type="password" value={dropboxSecret} onChange={(e) => setDropboxSecret(e.target.value)} />
+                  </div>
+                  <div className="flex items-center justify-end gap-3">
+                    {tick("dropbox")}
+                    <Button variant="primary" onClick={saveDropbox}>
+                      Save Dropbox credentials
+                    </Button>
+                  </div>
+                </Row>
+              </Section>
+            </>
+          )}
+
+          {tab === "sync" && (
+            <Section title="Sync agent">
+              <Row title="Enable sync" hint={bdm.status ? `Status: ${bdm.status}` : "Check the portal for assigned downloads."}>
+                <Switch on={bdm.enabled} onChange={(v) => setBdm((b) => ({ ...b, enabled: v }))} label="Enable sync agent" />
+              </Row>
+              <Row title="Connection" stack>
+                <div className="grid grid-cols-2 gap-3">
+                  <TextField label="Portal URL" value={bdm.portalUrl} onChange={(e) => setBdm((b) => ({ ...b, portalUrl: e.target.value }))} />
+                  <TextField label="Machine name" value={bdm.machine} onChange={(e) => setBdm((b) => ({ ...b, machine: e.target.value }))} />
+                </div>
+                <TextField
+                  label={bdm.hasKey ? "API key (saved - leave blank to keep)" : "API key (x-api-key)"}
+                  type="password"
+                  placeholder={bdm.hasKey ? "••••••••" : ""}
+                  value={bdmKey}
+                  onChange={(e) => setBdmKey(e.target.value)}
+                />
+              </Row>
+              <Row title="Download folder" hint="Downloads go to <folder>/client/couple.">
+                <PathBox>{bdm.destRoot || "Not set"}</PathBox>
+                <Button variant="secondary" onClick={pickDestRoot}>
+                  <FolderOpen size={15} /> Choose…
+                </Button>
+              </Row>
+              <div className="flex items-center justify-end gap-3 border-t border-[var(--line)] py-3.5">
+                {tick("bdm")}
+                <Button variant="primary" onClick={saveBdm}>
+                  Save sync settings
+                </Button>
+              </div>
+            </Section>
+          )}
+
+          {tab === "advanced" && (
+            <Section title="Troubleshooting">
+              <Row
+                title="Developer tools"
+                hint={
+                  <span className="flex flex-wrap items-center gap-1">
+                    Inspect the app when something looks wrong. Open with <Kbd>{DEVTOOLS_SHORTCUT}</Kbd>
+                  </span>
+                }
               >
-                <Moon size={13} /> Dark
-              </button>
-            </div>
-            <div className="mt-4 flex items-center gap-2.5">
-              {ACCENTS.map((a) => (
-                <button
-                  key={a}
-                  onClick={() => setAccent(a)}
-                  aria-label={`${ACCENT_LABEL[a]} accent`}
-                  data-tip={ACCENT_LABEL[a]}
-                  className={`relative flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-offset-2 ring-offset-[var(--panel)] transition-shadow ${
-                    accent === a ? "ring-[var(--acc)]" : "ring-transparent hover:ring-[var(--line2)]"
-                  }`}
+                {devtools && (
+                  <Button variant="secondary" onClick={toggleDevtoolsWindow}>
+                    <Code2 size={15} /> Open
+                  </Button>
+                )}
+                <Switch on={devtools} onChange={toggleDevtools} label="Enable developer tools" />
+              </Row>
+              <Row title="Error log" hint="FDM writes UI errors here. Send it along with a bug report.">
+                <Button
+                  variant="secondary"
+                  onClick={() => void invoke<string>("ui_log_dir").then((d) => revealPath(d)).catch(() => toast("Couldn't open the log folder", "error"))}
                 >
-                  <span className="h-6 w-6 rounded-full" style={{ background: ACCENT_SWATCH[a] }} />
-                  {accent === a && <Check size={12} className="absolute text-white mix-blend-difference" />}
-                </button>
-              ))}
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {tab === "indexing" && <div className="flex flex-col gap-4"><IndexingCard /></div>}
-      {tab === "transfers" && <div className="flex flex-col gap-4"><TransferDrawerCard /><CompletionNotifyCard /></div>}
-      {tab === "startup" && <div className="flex flex-col gap-4"><StartupCard /></div>}
-
-      {tab === "downloads" && (
-        <div className="flex flex-col gap-4">
-          <Card className="p-5">
-            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Default download folder</h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Where downloads are saved.</p>
-            <div className="flex items-center gap-3">
-              <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
-                {folder || "Not set"}
-              </div>
-              {tick("folder")}
-              <Button variant="primary" onClick={chooseFolder}>
-                <FolderOpen size={16} /> Choose…
-              </Button>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-              <Layers size={16} /> Simultaneous downloads
-            </h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Files downloaded at once.</p>
-            <input
-              type="number"
-              min={1}
-              value={concurrency}
-              onChange={(e) => setConcurrency(Number(e.target.value))}
-              aria-label="Simultaneous downloads"
-              title="Parallel downloads"
-              className="field w-24"
-            />
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Download speed</h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">More connections = faster. 0 = no speed cap.</p>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label="Connections per file (1–16)"
-                type="number"
-                value={dl.connections}
-                onChange={(e) => setDlField("connections", Number(e.target.value))}
-              />
-              <TextField
-                label="Bandwidth limit (MB/s, 0 = off)"
-                type="number"
-                value={dl.bwLimitMbps}
-                onChange={(e) => setDlField("bwLimitMbps", Number(e.target.value))}
-              />
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Ask where to save</h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Pick a folder for each browser download.</p>
-            <div className="flex items-center justify-between gap-3">
-              <label className="flex items-center gap-2 text-sm text-[var(--text)]" title="Ask where to save">
-                <input type="checkbox" checked={askWhere} onChange={(e) => toggleAskWhere(e.target.checked)} />
-                Ask where to save (browser downloads)
-              </label>
-              {tick("askwhere")}
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {tab === "extension" && (
-        <div className="flex flex-col gap-4">
-          <Card className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-              <Puzzle size={16} /> Pairing token
-            </h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Pair the browser extension. Keep it private.</p>
-            <div className="flex items-center gap-3">
-              <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
-                {tokenErr ? "Unavailable (app not running in desktop mode)" : token ?? "Loading…"}
-              </div>
-              {tick("token")}
-              <Button variant="primary" onClick={copyToken} disabled={!token}>
-                <Copy size={16} /> Copy
-              </Button>
-            </div>
-            <div className="mt-3 text-[12.5px] text-[var(--mut)]">
-              Listening on <span className="tnum text-[var(--text-2)]">127.0.0.1:{INGEST_PORT}</span>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Install / set up extension</h2>
-            <p className="mb-4 text-[13px] text-[var(--mut)]">Set up the FDM Chrome extension.</p>
-            <div className="flex items-center gap-3">
-              <Button variant="primary" onClick={() => void installExtension()} disabled={extBusy}>
-                {extBusy ? <Loader2 size={16} className="animate-spin" /> : <Puzzle size={16} />}
-                Install / set up extension
-              </Button>
-              {tick("ext")}
-            </div>
-            {extFolder && (
-              <div className="mt-3 flex items-center gap-3">
-                <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
-                  {extFolder}
-                </div>
-                <Button variant="ghost" onClick={() => void revealPath(extFolder).catch(() => {})}>
-                  <FolderOpen size={16} /> Reveal
+                  <FileText size={15} /> Open log folder
                 </Button>
-              </div>
-            )}
-            <ol className="mt-4 ml-4 list-decimal space-y-1.5 text-xs text-[var(--text-2)]">
-              <li>
-                Click <span className="text-[var(--text)]">Install / set up extension</span> above, it opens the
-                extension folder in your file manager.
-              </li>
-              <li>
-                In Chrome, open <span className="tnum text-[var(--text)]">chrome://extensions</span>.
-              </li>
-              <li>
-                Enable <span className="text-[var(--text)]">Developer mode</span> (top-right toggle).
-              </li>
-              <li>
-                Click <span className="text-[var(--text)]">Load unpacked</span> and choose the folder that was just
-                revealed{extFolder ? "" : " (shown above after you click the button)"}.
-              </li>
-              <li>
-                Open the extension's options, paste the pairing token shown above, and{" "}
-                <span className="text-[var(--text)]">Save</span>.
-              </li>
-              <li>
-                A green dot in the extension means it reached FDM on{" "}
-                <span className="tnum text-[var(--text-2)]">127.0.0.1:{INGEST_PORT}</span>. Now any captured file or
-                video lands in your default download folder.
-              </li>
-            </ol>
-          </Card>
-
-        </div>
-      )}
-
-      {tab === "google" && (
-        <Card className="p-5">
-          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Google Drive API</h2>
-          <p className="mb-4 text-[13px] text-[var(--mut)]">Your Google OAuth client, shared by all Google accounts.</p>
-          <div className="flex flex-col gap-3">
-            <TextField label="Client ID" value={googleId} onChange={(e) => setGoogleId(e.target.value)} />
-            <TextField label="Client Secret" type="password" value={googleSecret} onChange={(e) => setGoogleSecret(e.target.value)} />
-            <div className="flex items-center justify-end gap-3">
-              {tick("google")}
-              <Button variant="primary" onClick={saveGoogle}>
-                Save Google credentials
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {tab === "dropbox" && (
-        <Card className="p-5">
-          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Dropbox API</h2>
-          <p className="mb-4 text-[13px] text-[var(--mut)]">Your Dropbox app key, shared by all Dropbox accounts.</p>
-          <div className="flex flex-col gap-3">
-            <TextField label="App key" value={dropboxKey} onChange={(e) => setDropboxKey(e.target.value)} />
-            <TextField label="App secret" type="password" value={dropboxSecret} onChange={(e) => setDropboxSecret(e.target.value)} />
-            <div className="flex items-center justify-end gap-3">
-              {tick("dropbox")}
-              <Button variant="primary" onClick={saveDropbox}>
-                Save Dropbox credentials
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {tab === "sync" && (
-        <Card className="p-5">
-          <h2 className="mb-1 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">Bilal-Drive-Man sync</h2>
-          <p className="mb-4 text-[13px] text-[var(--mut)]">Take downloads assigned from the BDM portal.</p>
-          <div className="flex flex-col gap-3">
-            <label className="flex items-center gap-2 text-sm text-[var(--text)]" title="Check BDM portal">
-              <input type="checkbox" checked={bdm.enabled} onChange={(e) => setBdm((b) => ({ ...b, enabled: e.target.checked }))} />
-              Enable sync agent
-            </label>
-            <TextField label="Portal URL" value={bdm.portalUrl} onChange={(e) => setBdm((b) => ({ ...b, portalUrl: e.target.value }))} />
-            <TextField label="Machine name" value={bdm.machine} onChange={(e) => setBdm((b) => ({ ...b, machine: e.target.value }))} />
-            <TextField
-              label={bdm.hasKey ? "API key (saved, leave blank to keep)" : "API key (x-api-key)"}
-              type="password"
-              placeholder={bdm.hasKey ? "••••••••" : ""}
-              value={bdmKey}
-              onChange={(e) => setBdmKey(e.target.value)}
-            />
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[var(--text-2)]">Download folder (downloads go to &lt;folder&gt;/client/couple)</span>
-              <div className="flex items-center gap-3">
-                <div className="tnum min-w-0 flex-1 truncate rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13.5px] text-[var(--ink-soft)]">
-                  {bdm.destRoot || "Not set"}
-                </div>
-                <Button variant="ghost" onClick={pickDestRoot}>
-                  <FolderOpen size={16} /> Choose…
+              </Row>
+              <Row title="Reload window" hint="Redraw the interface. Downloads keep running.">
+                <Button variant="secondary" onClick={() => location.reload()}>
+                  <RotateCw size={15} /> Reload
                 </Button>
-              </div>
-            </label>
-            {bdm.status && <p className="text-[12.5px] text-[var(--mut)]">Status: {bdm.status}</p>}
-            <div className="flex items-center justify-end gap-3">
-              {tick("bdm")}
-              <Button variant="primary" onClick={saveBdm}>
-                Save sync settings
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {tab === "updates" && (
-        <Card className="p-5">
-          <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-            <RefreshCw size={16} /> Updates
-          </h2>
-          <p className="mb-4 text-[13px] text-[var(--mut)]">
-            {appVersion ? (
-              <>
-                You're on version <span className="text-[var(--text-2)]">{appVersion}</span>. The app also checks
-                automatically on launch.
-              </>
-            ) : (
-              "The app checks for updates automatically on launch."
-            )}
-          </p>
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1 text-sm">
-              {updater.phase === "checking" && (
-                <span className="flex items-center gap-1.5 text-[var(--text-2)]">
-                  <Loader2 size={14} className="animate-spin" /> Checking…
-                </span>
-              )}
-              {updater.phase === "uptodate" && (
-                <span className="flex items-center gap-1.5 text-[var(--success)]">
-                  <Check size={15} /> You're on the latest version.
-                </span>
-              )}
-              {updater.phase === "available" && (
-                <span className="text-[var(--text)]">
-                  Version <span className="font-semibold">{updater.version}</span> is available.
-                </span>
-              )}
-              {updater.phase === "downloading" && <span className="text-[var(--text-2)]">Downloading update…</span>}
-              {updater.phase === "error" && <span className="text-[var(--error)]">{updater.error}</span>}
-            </div>
-            {updater.phase === "available" ? (
-              <Button variant="primary" onClick={() => void updater.install()}>
-                <Download size={16} /> Install &amp; restart
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={() => void updater.check(true)}
-                disabled={updater.phase === "checking" || updater.phase === "downloading"}
-              >
-                <RefreshCw size={16} /> Check for updates
-              </Button>
-            )}
-          </div>
-        </Card>
-      )}
+              </Row>
+            </Section>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Toggle: auto-build the background folder index so every folder's total size
- *  and file count show by default (vs. per-folder Index/Calculate on demand). */
-function IndexingCard() {
-  const autoIndex = useSettings((s) => s.autoIndex);
-  const setAutoIndex = useSettings((s) => s.setAutoIndex);
-  return (
-    <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-        <FolderTree size={16} /> Folder sizes &amp; file counts
-      </h2>
-      <p className="mb-4 text-[13px] text-[var(--mut)]">Show folder sizes and file counts.</p>
-      <button
-        onClick={() => setAutoIndex(!autoIndex)}
-        role="switch"
-        aria-checked={autoIndex}
-        className="flex items-center gap-3 text-left"
-      >
-        <span
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${autoIndex ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}
-        >
-          <span
-            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${autoIndex ? "translate-x-[22px]" : "translate-x-0.5"}`}
-          />
-        </span>
-        <span className="text-sm text-[var(--text-2)]">
-          {autoIndex ? "On - sizes and file counts show automatically" : "Off - size folders on demand"}
-        </span>
-      </button>
-    </Card>
-  );
-}
-
-/** Toggle the floating Transfers drawer (collapses to a circular button). */
-function TransferDrawerCard() {
-  const show = useSettings((s) => s.showTransferDrawer);
-  const setShow = useSettings((s) => s.setShowTransferDrawer);
-  return (
-    <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-        <ArrowDownUp size={16} /> Transfers drawer
-      </h2>
-      <p className="mb-4 text-[13px] text-[var(--mut)]">Show the floating transfers panel.</p>
-      <button onClick={() => setShow(!show)} role="switch" aria-checked={show} className="flex items-center gap-3 text-left">
-        <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${show ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}>
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${show ? "translate-x-[22px]" : "translate-x-0.5"}`} />
-        </span>
-        <span className="text-sm text-[var(--text-2)]">{show ? "On - drawer / button shown" : "Off - hidden"}</span>
-      </button>
-    </Card>
-  );
-}
-
-/** Notify (desktop notification + chime) when a transfer completes. */
-function CompletionNotifyCard() {
-  const notify = useSettings((s) => s.notifyOnComplete);
-  const setNotify = useSettings((s) => s.setNotifyOnComplete);
-  const sound = useSettings((s) => s.completionSound);
-  const setSound = useSettings((s) => s.setCompletionSound);
-  const Row = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => (
-    <button onClick={() => set(!on)} role="switch" aria-checked={on} className="flex items-center gap-3 text-left">
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${on ? "translate-x-[22px]" : "translate-x-0.5"}`} />
-      </span>
-      <span className="text-sm text-[var(--text-2)]">{label}</span>
-    </button>
-  );
-  return (
-    <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-        <Bell size={16} /> Completion alerts
-      </h2>
-      <p className="mb-4 text-[13px] text-[var(--mut)]">Alert when a transfer finishes.</p>
-      <div className="flex flex-col gap-3">
-        <Row on={notify} set={setNotify} label={notify ? "Desktop notification on complete" : "No desktop notification"} />
-        <Row on={sound} set={setSound} label={sound ? "Play a chime on complete" : "No sound"} />
-      </div>
-    </Card>
-  );
-}
-
 /** Launch-on-startup toggle + a real Quit button (the window close button only
  *  hides FDM to the tray/menu bar so downloads keep running). */
-function StartupCard() {
+function StartupSection() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -657,34 +665,15 @@ function StartupCard() {
   };
 
   return (
-    <Card className="p-5">
-      <h2 className="mb-1 flex items-center gap-2 text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
-        <Rocket size={16} /> Startup &amp; window
-      </h2>
-      <p className="mb-4 text-[13px] text-[var(--mut)]">Keep running in the menu bar when closed.</p>
-      <button
-        onClick={toggle}
-        role="switch"
-        aria-checked={enabled === true}
-        disabled={enabled === null || busy}
-        className="flex items-center gap-3 text-left disabled:opacity-60"
-      >
-        <span
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enabled ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"}`}
-        >
-          <span
-            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[var(--shadow-sm)] transition-transform ${enabled ? "translate-x-[22px]" : "translate-x-0.5"}`}
-          />
-        </span>
-        <span className="text-sm text-[var(--text-2)]">
-          {enabled === null ? "Checking…" : enabled ? "Launch FDM on system startup" : "Don’t launch on startup"}
-        </span>
-      </button>
-      <div className="mt-5 border-t border-[var(--border)] pt-4">
+    <Section title="Startup & window">
+      <Row title="Launch at login" hint="Start FDM in the background when you sign in.">
+        <Switch on={enabled === true} onChange={() => void toggle()} disabled={enabled === null || busy} label="Launch at login" />
+      </Row>
+      <Row title="Quit FDM" hint="Closing the window keeps FDM running in the menu bar / tray so downloads continue.">
         <Button variant="danger" onClick={() => void quitApp()}>
-          <Power size={16} /> Quit FDM
+          <Power size={15} /> Quit
         </Button>
-      </div>
-    </Card>
+      </Row>
+    </Section>
   );
 }
