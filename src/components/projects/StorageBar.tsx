@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { formatBytes } from "../../lib/format";
 
 export interface StorageSegment {
@@ -20,20 +20,37 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
     { label: "Free", bytes: Math.max(0, free), color: FREE_COLOR },
   ].filter((s) => s.bytes > 0);
   const [hover, setHover] = useState<number | null>(null);
+  // The last part hovered: the popover keeps showing it while it fades out, so it never empties mid-fade.
+  const [shown, setShown] = useState<number | null>(null);
+  // Glide only from one part to the next; the first hover lands in place instead of sweeping in.
+  const [glide, setGlide] = useState(false);
+  const enter = (i: number) => {
+    setGlide(hover != null);
+    setHover(i);
+    setShown(i);
+  };
   const share = (b: number) => (total > 0 ? (b / total) * 100 : 0);
   const pctText = (b: number) => {
     const p = share(b);
     return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
   };
 
-  // Popover anchored over the hovered part's middle.
+  // Popover anchored over the shown part's middle; it glides there rather than reappearing.
   let left = 0;
   let anchor = 0;
   parts.forEach((p, i) => {
-    if (i === hover) anchor = left + share(p.bytes) / 2;
+    if (i === shown) anchor = left + share(p.bytes) / 2;
     left += share(p.bytes);
   });
-  const h = hover != null ? parts[hover] : null;
+  const h = shown != null ? parts[shown] : null;
+  const open = hover != null && h != null;
+  const tipStyle = {
+    "--x": `${Math.round(anchor * 100) / 100}%`,
+    left: "clamp(85px, var(--x), calc(100% - 85px))",
+    opacity: open ? 1 : 0,
+    transform: `translateX(-50%) translateY(${open ? 0 : 4}px)`,
+    transition: `${glide && open ? "left 0.28s var(--side-ease), " : ""}opacity 0.16s ease, transform 0.16s ease`,
+  } as CSSProperties;
 
   return (
     <div className="flex flex-col gap-3">
@@ -48,7 +65,7 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
             <div
               key={p.label}
               aria-label={`${p.label}: ${formatBytes(p.bytes)}`}
-              onMouseEnter={() => setHover(i)}
+              onMouseEnter={() => enter(i)}
               className="h-full min-w-[3px] transition-[filter,opacity] duration-150"
               style={{
                 width: `${share(p.bytes)}%`,
@@ -62,13 +79,14 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
         {h && (
           <div
             role="tooltip"
-            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 min-w-[170px] -translate-x-1/2 rounded-[var(--r-inner)] bg-[var(--raised)] px-3 py-2.5 shadow-[var(--shadow-pop)]"
-            style={{ left: `clamp(85px, ${anchor}%, calc(100% - 85px))` }}
+            aria-hidden={!open}
+            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 min-w-[170px] rounded-[var(--r-inner)] bg-[var(--raised)] px-3 py-2.5 shadow-[var(--shadow-pop)]"
+            style={tipStyle}
           >
             <div className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ink)]">
               <i
                 aria-hidden
-                className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                className="inline-block h-2.5 w-2.5 rounded-[3px] transition-[background] duration-200"
                 style={{ background: h.color, boxShadow: h.color === FREE_COLOR ? "inset 0 0 0 1px var(--edge-strong)" : undefined }}
               />
               {h.label}

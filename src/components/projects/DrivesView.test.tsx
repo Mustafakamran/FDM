@@ -289,10 +289,13 @@ describe("Drives page", () => {
   it("only shows a drive's raw name on hover when it differs from the display name", async () => {
     useProjects.setState({ drives: [DRIVE, OTHER] });
     folders[OTHER.path] = [];
-    render(<DrivesView />);
-    const texas = await screen.findByRole("button", { name: /^Texas 2TB/ });
+    const { unmount } = render(<DrivesView />);
+    const texas = await screen.findByRole("heading", { name: /^Texas 2TB/ });
     expect(texas.getAttribute("title")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Alabama 2TB/ }).getAttribute("title")).toBe("alabama 2tb");
+    unmount();
+    useApp.setState({ view: { kind: "drives", drivePath: OTHER.path } });
+    render(<DrivesView />);
+    expect((await screen.findByRole("heading", { name: "Alabama 2TB" })).getAttribute("title")).toBe("alabama 2tb");
   });
 
   it("a deep link selects the drive it names", async () => {
@@ -300,9 +303,18 @@ describe("Drives page", () => {
     folders[OTHER.path] = [];
     useApp.setState({ view: { kind: "drives", drivePath: OTHER.path } });
     render(<DrivesView />);
-    const heading = await screen.findByRole("heading", { name: "Alabama 2TB" });
-    expect(heading.getAttribute("title")).toBe("alabama 2tb"); // the drive's real name on hover
-    expect(screen.getByRole("button", { name: /Alabama 2TB/, pressed: true })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Alabama 2TB" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Texas 2TB/ })).toBeNull();
+  });
+
+  it("the not-connected drives live in a right panel that the header toggle hides and remembers", async () => {
+    useProjects.setState({ projects: [{ ...mk("p", "Ivy & Max", "In Progress"), hardDrives: ["New York 4Tb"] }] });
+    render(<DrivesView />);
+    const list = await screen.findByRole("region", { name: /Not connected/ });
+    expect(list.closest("[aria-hidden]")?.getAttribute("aria-hidden")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Hide not connected drives" }));
+    expect(screen.getByRole("button", { name: "Show not connected drives" })).toBeTruthy();
+    expect(localStorage.getItem("drives_panel")).toBe("false");
   });
 
   it("lists drives named in Notion that aren't connected, one row per drive however it's spelled", async () => {
@@ -310,7 +322,7 @@ describe("Drives page", () => {
       projects: [
         { ...mk("p", "Ivy & Max", "In Progress"), hardDrives: ["New York 4Tb"] },
         { ...mk("q", "Lea & Lo", "Downloaded"), hardDrives: ["new york 4TB"] },
-        ...Array.from({ length: 8 }, (_, i) => ({ ...mk(`z${i}`, `A${i} & B${i}`, "In Progress"), hardDrives: [`Drive ${i}`] })),
+        ...Array.from({ length: 13 }, (_, i) => ({ ...mk(`z${i}`, `A${i} & B${i}`, "In Progress"), hardDrives: [`Drive ${i}`] })),
       ],
     });
     render(<DrivesView />);
@@ -320,6 +332,6 @@ describe("Drives page", () => {
     expect(within(list).getAllByText("New York 4TB")).toHaveLength(1);
     expect(within(list).getByText("2")).toBeTruthy();
     // Long lists start collapsed.
-    expect(within(list).getByRole("button", { name: /Show all 9/ })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: /Show all 14/ })).toBeTruthy();
   });
 });

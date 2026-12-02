@@ -4,14 +4,18 @@ import { useProjects, allConfirmedMatches } from "../../store/projects";
 import { useApp } from "../../store/app";
 import { useSettings } from "../../store/settings";
 import { Button, EmptyState, PageHeader } from "../ui";
-import { formatBytes } from "../../lib/format";
 import { mergeKnownProjects } from "../../lib/projects/pipeline";
 import { displayDriveName } from "../../lib/projects/couples";
 import type { ExtDrive } from "../../lib/tauri/projects";
 import { DriveDetail } from "./DriveDetail";
+import { PaneGlyph } from "../ui/PaneGlyph";
+import { DockedPanel } from "../ui/DockedPanel";
+import { loadJson, saveJson } from "../../lib/persisted";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const OFFLINE_SHOWN = 6;
+const OFFLINE_SHOWN = 12;
+/** Whether the Drives page's "Not connected" panel is open (per machine). */
+const PANEL_KEY = "drives_panel";
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** Drives: every connected drive, what's on it by client, and what can be freed (Success couples only). */
@@ -84,79 +88,81 @@ export function DrivesView() {
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, undefined, { numeric: true }));
   }, [projects, drives]);
   const [showAllOffline, setShowAllOffline] = useState(false);
+  const [showPanel, setShowPanelState] = useState<boolean>(() => loadJson<boolean>(PANEL_KEY, true));
+  const setShowPanel = (v: boolean) => {
+    setShowPanelState(v);
+    saveJson(PANEL_KEY, v);
+  };
+  const panelOpen = showPanel && offline.length > 0;
+  const panelLabel = panelOpen ? "Hide not connected drives" : "Show not connected drives";
 
   return (
-    <div className="scroll-fade flex h-full flex-col gap-4 overflow-y-auto pb-6 pl-1 pr-4 pt-3">
+    // Same frame as Files and Projects: header across the top, the selected drive, and a docked panel.
+    <div className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
       <PageHeader
         title="Drives"
         sub={`${drives.length} connected${offline.length ? ` · ${offline.length} more named in Notion` : ""}`}
         actions={
-          <Button variant="secondary" onClick={() => void refreshDrives()}>
-            <RefreshCw size={14} /> Rescan drives
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => void refreshDrives()}>
+              <RefreshCw size={14} /> Rescan drives
+            </Button>
+            {offline.length > 0 && (
+              <>
+                <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
+                <button className={`icon-btn ${panelOpen ? "on" : ""}`} onClick={() => setShowPanel(!panelOpen)} aria-label={panelLabel} data-tip={panelLabel}>
+                  <PaneGlyph side="right" open={panelOpen} />
+                </button>
+              </>
+            )}
+          </>
         }
       />
-      {drives.length === 0 ? (
-        <EmptyState icon={<HardDrive size={20} />} title="No external drive connected" body="Plug in a drive to see its project folders and what is safe to delete." />
-      ) : (
-        <div className="grid items-start gap-5 min-[900px]:grid-cols-[230px_minmax(0,1fr)]">
-          <nav aria-label="Drives" className="ui-panel flex flex-col p-1.5 min-[900px]:sticky min-[900px]:top-0">
-            <div className="px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-[var(--mut)]">Connected</div>
-            {drives.map((d) => {
-              const pct = d.total > 0 ? Math.min(100, ((d.total - d.free) / d.total) * 100) : 0;
-              const on = d.path === selected?.path;
-              const shown = displayDriveName(d.name);
-              return (
-                <button
-                  key={d.path}
-                  className={`drive-nav ${on ? "is-on" : ""}`}
-                  aria-pressed={on}
-                  title={shown !== d.name ? d.name : undefined}
-                  onClick={() => setPicked(d.path)}
-                >
-                  <span className="flex w-full items-baseline justify-between gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--ink)]">{shown}</span>
-                    <span className="tnum shrink-0 text-[11.5px] text-[var(--faint)]">{formatBytes(d.free)} free</span>
-                  </span>
-                  <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-[var(--well)]">
-                    <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "color-mix(in srgb, var(--ink) 45%, var(--well))" }} />
-                  </span>
-                </button>
-              );
-            })}
-            {offline.length > 0 && (
-              <section aria-label="Not connected" className="mt-2 flex flex-col pt-2 shadow-[inset_0_1px_0_var(--line)]">
-                <div className="flex items-baseline justify-between px-2.5 pb-1 text-[12px] font-medium text-[var(--mut)]">
-                  <span>Not connected</span>
-                  <span className="font-normal text-[var(--faint)]">projects</span>
-                </div>
-                <ul className="flex flex-col">
-                  {(showAllOffline ? offline : offline.slice(0, OFFLINE_SHOWN)).map((o) => (
-                    <li
-                      key={o.name}
-                      title={o.spellings.some((s) => s !== o.name) ? `In Notion as: ${o.spellings.join(", ")}` : undefined}
-                      className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-2.5 py-[5px] text-[12.5px]"
-                    >
-                      <span className="truncate text-[var(--mut)]">{o.name}</span>
-                      <span className="tnum shrink-0 text-[var(--faint)]">{o.count}</span>
-                    </li>
-                  ))}
-                </ul>
-                {offline.length > OFFLINE_SHOWN && (
-                  <button className="mx-1 mb-0.5 rounded-[var(--r-ctl)] px-1.5 py-1 text-left text-[12px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]" onClick={() => setShowAllOffline((v) => !v)}>
-                    {showAllOffline ? "Show fewer" : `Show all ${offline.length}`}
-                  </button>
-                )}
-              </section>
-            )}
-          </nav>
-          <div className="min-w-0">
-            {!ready && failure && <div className="text-[13px] text-[var(--err)]">Couldn&apos;t read Notion projects: {failure}</div>}
-            {!ready && !failure && <div className="text-[12.5px] text-[var(--mut)]">Reading Notion projects…</div>}
-            {ready && selected && <DriveDetail key={selected.path} drive={selected} known={known} confirmed={confirmed} focus={focus} />}
-          </div>
+
+      <div className="flex min-h-0 flex-1 gap-[14px]">
+        {/* Connected drives are listed in the app sidebar (like accounts); this page is the selected one. */}
+        <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
+          {drives.length === 0 ? (
+            <EmptyState icon={<HardDrive size={20} />} title="No external drive connected" body="Plug in a drive to see its project folders and what is safe to delete." />
+          ) : (
+            <div className="min-w-0">
+              {!ready && failure && <div className="text-[13px] text-[var(--err)]">Couldn&apos;t read Notion projects: {failure}</div>}
+              {!ready && !failure && <div className="text-[12.5px] text-[var(--mut)]">Reading Notion projects…</div>}
+              {ready && selected && <DriveDetail key={selected.path} drive={selected} known={known} confirmed={confirmed} focus={focus} />}
+            </div>
+          )}
         </div>
-      )}
+
+        <DockedPanel open={panelOpen} width={260} className="max-[899px]:hidden">
+          <section aria-label="Not connected" className="flex flex-col gap-3 p-[18px]">
+            <div className="flex flex-col gap-1">
+              <h3 className="text-[13px] font-semibold text-[var(--ink)]">Not connected</h3>
+              <p className="text-[12px] leading-snug text-[var(--faint)]">Drives named on Notion cards, with how many projects use each.</p>
+            </div>
+            <ul className="-mx-2 flex flex-col">
+              {(showAllOffline ? offline : offline.slice(0, OFFLINE_SHOWN)).map((o) => (
+                <li
+                  key={o.name}
+                  title={o.spellings.some((sp) => sp !== o.name) ? `In Notion as: ${o.spellings.join(", ")}` : undefined}
+                  className="flex items-center gap-2.5 rounded-[var(--r-ctl)] px-2 py-[7px] text-[12.5px]"
+                >
+                  <HardDrive size={13} className="shrink-0 text-[var(--faint)]" />
+                  <span className="min-w-0 flex-1 truncate text-[var(--ink-soft)]">{o.name}</span>
+                  <span className="tnum shrink-0 text-[var(--faint)]">{o.count}</span>
+                </li>
+              ))}
+            </ul>
+            {offline.length > OFFLINE_SHOWN && (
+              <button
+                className="-mx-2 self-start rounded-[var(--r-ctl)] px-2 py-1 text-[12px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                onClick={() => setShowAllOffline((v) => !v)}
+              >
+                {showAllOffline ? "Show fewer" : `Show all ${offline.length}`}
+              </button>
+            )}
+          </section>
+        </DockedPanel>
+      </div>
     </div>
   );
 }

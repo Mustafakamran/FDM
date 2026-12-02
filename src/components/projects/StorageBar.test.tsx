@@ -22,6 +22,24 @@ describe("StorageBar", () => {
     expect(screen.getByRole("tooltip").textContent).toContain("Safe to delete");
   });
 
+  it("glides one popover between parts and fades it out on leave, instead of remounting", () => {
+    render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    fireEvent.mouseEnter(screen.getByLabelText("Other files: 600.00 GB"));
+    const first = screen.getByRole("tooltip");
+    const xBefore = first.style.getPropertyValue("--x");
+    expect(xBefore).toBe("30%"); // middle of "Other files" (0–60%)
+    fireEvent.mouseEnter(screen.getByLabelText("Free: 200.00 GB"));
+    const second = screen.getByRole("tooltip");
+    expect(second).toBe(first); // same node: it moves, it doesn't pop
+    expect(second.style.getPropertyValue("--x")).toBe("90%");
+    expect(second.style.transition).toMatch(/left/);
+    fireEvent.mouseLeave(screen.getByRole("img"));
+    const gone = screen.getByRole("tooltip", { hidden: true });
+    expect(gone).toBe(first); // still mounted, fading out with its last content
+    expect(gone.style.opacity).toBe("0");
+    expect(gone.textContent).toContain("Free");
+  });
+
   it("leaves empty parts out of the bar and the legend", () => {
     render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     expect(screen.queryByLabelText(/Needs your check/)).toBeNull();

@@ -1680,11 +1680,7 @@ svg.lucide {
   background: var(--hover);
 }
 .proj-row.is-selected {
-  background: var(--hover);
-  box-shadow: inset 2px 0 0 var(--acc);
-}
-.proj-row + .proj-row.is-selected {
-  box-shadow: inset 2px 0 0 var(--acc), inset 0 1px 0 var(--line);
+  background: var(--accw);
 }
 .proj-more {
   display: flex;
@@ -1763,29 +1759,13 @@ ul > li + li > .proj-more {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .drive-row.is-focus {
-  background: color-mix(in srgb, var(--acc) 9%, transparent);
-  box-shadow: inset 2px 0 0 var(--acc);
+  background: var(--accw);
 }
 .drive-check {
   width: 16px;
   height: 16px;
   accent-color: var(--ok);
   cursor: pointer;
-}
-.drive-nav {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 10px;
-  text-align: left;
-  border-radius: var(--r-ctl);
-  transition: background 0.12s ease;
-}
-.drive-nav:hover {
-  background: var(--hover);
-}
-.drive-nav.is-on {
-  background: var(--hover);
-  box-shadow: inset 2px 0 0 var(--acc);
 }
 .drive-tile {
   display: flex;

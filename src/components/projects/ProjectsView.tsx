@@ -12,6 +12,7 @@ import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
 import { PaneGlyph } from "../ui/PaneGlyph";
+import { DockedPanel } from "../ui/DockedPanel";
 import { loadJson, saveJson } from "../../lib/persisted";
 
 /** Whether the Projects details panel is open (per machine). */
@@ -114,21 +115,6 @@ export function ProjectsView() {
 
   // The panel is open when the user wants it, and always when a project is picked.
   const panelOpen = showPanel || !!selected;
-  // Mount the panel first, then start the slide two frames later (so WebKit always animates the
-  // opening); keep it mounted through the closing slide, then drop it.
-  const [panelMounted, setPanelMounted] = useState(panelOpen);
-  const [entered, setEntered] = useState(panelOpen);
-  useEffect(() => {
-    if (panelOpen) {
-      setPanelMounted(true);
-      let f2 = 0;
-      const f1 = requestAnimationFrame(() => { f2 = requestAnimationFrame(() => setEntered(true)); });
-      return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
-    }
-    setEntered(false);
-    const t = window.setTimeout(() => setPanelMounted(false), 400);
-    return () => window.clearTimeout(t);
-  }, [panelOpen]);
 
   return (
     // Same frame as the Files view: header across the top, then the content and a docked details panel.
@@ -223,36 +209,21 @@ export function ProjectsView() {
       {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows
           the overview hides and a selected project opens as a sheet over the list. */}
       {/* Slides open/closed on the sidebar's curve (width + the gap), like the Files details panel. */}
-      <div
-        aria-hidden={!panelOpen}
-        className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ${selected ? "" : "max-[899px]:hidden"}`}
-        style={{
-          width: entered ? 300 : 0,
-          marginLeft: entered ? 0 : -14,
-          opacity: entered ? 1 : 0,
-          transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
-        }}
+      <DockedPanel
+        open={panelOpen}
+        className={selected ? "" : "max-[899px]:hidden"}
+        panelClassName={
+          selected
+            ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:!w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
+            : ""
+        }
       >
-        {panelMounted && (
-          <div
-            style={{
-              transform: entered ? "translateX(0)" : "translateX(24px)",
-              transition: "transform 0.38s var(--side-ease)",
-            }}
-            className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto motion-reduce:!transform-none ${
-              selected
-                ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
-                : ""
-            }`}
-          >
-            {selected ? (
-              <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
-            ) : (
-              <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
-            )}
-          </div>
+        {selected ? (
+          <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+        ) : (
+          <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
         )}
-      </div>
+      </DockedPanel>
       </div>
     </div>
   );

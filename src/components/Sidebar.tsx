@@ -33,6 +33,9 @@ import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { NotionIcon, ProviderIcon, providerName } from "./icons";
 import { useSettings, notionReady } from "../store/settings";
 import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
+import { useProjects } from "../store/projects";
+import { displayDriveName } from "../lib/projects/couples";
+import type { ExtDrive } from "../lib/tauri/projects";
 import { Skeleton } from "./ui";
 import { AddAccountDialog } from "./AddAccountDialog";
 import { formatBytes } from "../lib/format";
@@ -137,6 +140,13 @@ export function Sidebar() {
       release(560);
     }
   }, [collapsed, acctOpen, setSide]);
+  const [drivesOpen, setDrivesOpen] = useState(() => readFlag("fdm.drives", "open", true));
+  const toggleDrives = () =>
+    setDrivesOpen((o) => {
+      writeFlag("fdm.drives", o ? "closed" : "open");
+      return !o;
+    });
+  const extDrives = useProjects((s) => s.drives);
   const toggleAccounts = () => {
     if (collapsed) {
       // From the rail: expand first, then the group opens with it.
@@ -211,6 +221,7 @@ export function Sidebar() {
   );
 
   const fold = acctOpen && foldShown;
+  const drivesFold = drivesOpen && foldShown;
 
   return (
     <aside data-collapsed={collapsed || undefined} onDoubleClick={onSidebarDblClick} className="side ui-panel flex shrink-0 flex-col">
@@ -229,7 +240,39 @@ export function Sidebar() {
         {showNotion && (
           <>
             <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />
-            <NavRow icon={<Usb {...ICON} />} label="Drives" active={view.kind === "drives"} collapsed={collapsed} onClick={() => showDrives()} />
+            {/* Drives: a fold-out group like Accounts - each connected drive is a row. */}
+            <button
+              onClick={() => (collapsed ? showDrives() : toggleDrives())}
+              data-tip={collapsed ? "Drives" : undefined}
+              aria-expanded={drivesFold}
+              aria-label="Drives"
+              className={`s-row ${view.kind === "drives" && collapsed ? "on" : ""}`}
+            >
+              <Usb {...ICON} />
+              <span className="s-label s-fade">Drives</span>
+              <span className="chip s-fade">{extDrives.length}</span>
+              <span className="s-fade -mr-0.5 flex shrink-0 text-[var(--mut)]">
+                <ChevronDown size={15} className={`transition-transform duration-300 ease-[var(--ease-out)] ${drivesFold ? "" : "-rotate-90"}`} />
+              </span>
+            </button>
+            <div className={`s-fold ${drivesFold ? "open" : ""}`}>
+              <div>
+                <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
+                  {extDrives.length === 0 ? (
+                    <div className="py-2 pl-[38px] pr-3 text-[12px] text-[var(--faint)]">No drive connected</div>
+                  ) : (
+                    extDrives.map((d) => (
+                      <DriveRow
+                        key={d.path}
+                        drive={d}
+                        active={view.kind === "drives" && (view.drivePath ?? extDrives[0].path) === d.path}
+                        onOpen={() => showDrives(d.path)}
+                      />
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
           </>
         )}
         <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />
@@ -380,6 +423,44 @@ function shortBytes(n: number): string {
   }
   const v = n >= 100 || Number.isInteger(n) ? Math.round(n) : Math.round(n * 10) / 10;
   return `${v} ${units[i]}`;
+}
+
+/** A connected external drive in the sidebar: same tree row as an account (name, used of total, ring). */
+function DriveRow({ drive: d, active, onOpen }: { drive: ExtDrive; active: boolean; onOpen: () => void }) {
+  const used = Math.max(0, d.total - d.free);
+  const pct = d.total > 0 ? Math.min(100, Math.round((used / d.total) * 100)) : null;
+  const shown = displayDriveName(d.name);
+  return (
+    <div className="acct-row">
+      <span className="acct-branch" aria-hidden />
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => e.key === "Enter" && onOpen()}
+        aria-label={`${shown}, ${shortBytes(used)} of ${shortBytes(d.total)}`}
+        data-tip={shown !== d.name ? `${d.name} · ${formatBytes(d.free)} free` : `${formatBytes(d.free)} free`}
+        className={`acct-item flex h-[40px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 text-left transition-colors duration-150 ${
+          active ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"
+        }`}
+      >
+        <span className="flex w-[18px] shrink-0 justify-center text-[var(--mut)]">
+          <HardDrive size={14} />
+        </span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-[12.5px] font-medium text-[var(--ink)]">{shown}</div>
+          <div className="tnum mt-[1px] truncate text-[11px] text-[var(--mut)]">
+            {shortBytes(used)} of {shortBytes(d.total)}
+          </div>
+        </div>
+        {pct != null && (
+          <span className="flex shrink-0 items-center">
+            <UsageRing pct={pct} />
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const AccountRow = memo(function AccountRow({

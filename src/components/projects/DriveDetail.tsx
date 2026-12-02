@@ -133,7 +133,7 @@ export function DriveDetail({
       <section className="proj-panel flex flex-col gap-3" aria-label={`${drive.name} usage`}>
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={drive.name}>{displayDriveName(drive.name)}</h2>
+            <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={displayDriveName(drive.name) !== drive.name ? drive.name : undefined}>{displayDriveName(drive.name)}</h2>
             <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
           </div>
           {safeBytes > 0 && (

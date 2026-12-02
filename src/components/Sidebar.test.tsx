@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -7,6 +7,8 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}
 
 import { Sidebar } from "./Sidebar";
 import { useSettings } from "../store/settings";
+import { useProjects } from "../store/projects";
+import { useApp } from "../store/app";
 
 beforeEach(() => {
   invokeMock.mockReset();
@@ -26,6 +28,18 @@ describe("Sidebar: Projects and Drives", () => {
     render(<Sidebar />);
     expect(screen.getByRole("button", { name: "Projects" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Drives" })).toBeTruthy();
+  });
+
+  it("lists connected drives under Drives, like accounts, and opens one on click", () => {
+    useSettings.setState({ notionDbId: "db", notionTokenSet: true });
+    useProjects.setState({
+      drives: [{ name: "alabama 2tb", path: "/Volumes/alabama 2tb", total: 2e12, free: 0.5e12 }],
+    });
+    render(<Sidebar />);
+    const row = screen.getByRole("button", { name: /Alabama 2TB/ });
+    expect(row.textContent).toMatch(/of/); // "1.5 TB of 2 TB"
+    fireEvent.click(row);
+    expect(useApp.getState().view).toMatchObject({ kind: "drives", drivePath: "/Volumes/alabama 2tb" });
   });
 
   it("recognises a token saved before this flag existed", async () => {
