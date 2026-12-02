@@ -26,9 +26,27 @@ export interface AppSettings {
   /** File browser: one click opens a folder / shows a file (off = one click
    *  selects, double-click opens - the Finder/Explorer default). */
   singleClickOpen: boolean;
+  /** Projects: Notion database id (parsed from the URL the user pastes). */
+  notionDbId: string;
+  /** Projects: local staging folder that project downloads land in. */
+  projectStaging: string;
+  /** Projects: copy a finished project to its hard drives automatically. */
+  autoCopy: boolean;
+  /** Projects: write Downloaded / Copied progress back to Notion. */
+  notionWriteBack: boolean;
 }
 
-const DEFAULTS: AppSettings = { autoIndex: false, showTransferDrawer: true, notifyOnComplete: true, completionSound: true, singleClickOpen: false };
+const DEFAULTS: AppSettings = {
+  autoIndex: false,
+  showTransferDrawer: true,
+  notifyOnComplete: true,
+  completionSound: true,
+  singleClickOpen: false,
+  notionDbId: "",
+  projectStaging: "",
+  autoCopy: false,
+  notionWriteBack: true,
+};
 
 function load(): AppSettings {
   return { ...DEFAULTS, ...loadJson<Partial<AppSettings>>(KEY, {}) };
@@ -40,6 +58,10 @@ interface SettingsState extends AppSettings {
   setNotifyOnComplete: (v: boolean) => void;
   setCompletionSound: (v: boolean) => void;
   setSingleClickOpen: (v: boolean) => void;
+  setNotionDbId: (v: string) => void;
+  setProjectStaging: (v: string) => void;
+  setAutoCopy: (v: boolean) => void;
+  setNotionWriteBack: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -49,6 +71,10 @@ export const useSettings = create<SettingsState>((set, get) => {
     notifyOnComplete: s.notifyOnComplete,
     completionSound: s.completionSound,
     singleClickOpen: s.singleClickOpen,
+    notionDbId: s.notionDbId,
+    projectStaging: s.projectStaging,
+    autoCopy: s.autoCopy,
+    notionWriteBack: s.notionWriteBack,
   });
   // Persist the WHOLE settings object on any change (so one setter never drops
   // the others' values).
@@ -63,5 +89,9 @@ export const useSettings = create<SettingsState>((set, get) => {
     setNotifyOnComplete: (notifyOnComplete) => persist({ notifyOnComplete }),
     setCompletionSound: (completionSound) => persist({ completionSound }),
     setSingleClickOpen: (singleClickOpen) => persist({ singleClickOpen }),
+    setNotionDbId: (notionDbId) => persist({ notionDbId }),
+    setProjectStaging: (projectStaging) => persist({ projectStaging }),
+    setAutoCopy: (autoCopy) => persist({ autoCopy }),
+    setNotionWriteBack: (notionWriteBack) => persist({ notionWriteBack }),
   };
 });

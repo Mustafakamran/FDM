@@ -53,6 +53,7 @@ export function deleteSecret(key: string): Promise<void> {
 export const SECRET_KEYS = {
   drive: { id: "google_client_id", secret: "google_client_secret" },
   dropbox: { id: "dropbox_app_key", secret: "dropbox_app_secret" },
+  notion: "notion_token",
 } as const;
 
 /** An item to download. */

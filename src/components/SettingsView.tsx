@@ -19,6 +19,7 @@ import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-setti
 import { getAskWhereToSave, setAskWhereToSave } from "../lib/ask-where";
 import { FOLDER_KEY } from "../lib/ingest";
 import { loadRaw, saveRaw } from "../lib/persisted";
+import { parseNotionId, notionTest } from "../lib/tauri/projects";
 
 /** Swatch color shown for each accent preset (the dark-mode shade - reads fine on either background at swatch size). */
 const ACCENT_SWATCH: Record<Accent, string> = {
@@ -41,7 +42,7 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "advanced";
+type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "notion" | "advanced";
 /** Left-nav sections. */
 const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -66,6 +67,7 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
       { key: "extension", label: "Browser extension", icon: Puzzle },
       { key: "apis", label: "Cloud API keys", icon: KeyRound },
       { key: "sync", label: "BDM sync", icon: Cloud },
+      { key: "notion", label: "Notion", icon: FileText },
     ],
   },
   {
@@ -84,6 +86,7 @@ const SUB: Record<Tab, string> = {
   extension: "Send downloads from Chrome straight to FDM.",
   apis: "Your own OAuth apps for Google Drive and Dropbox.",
   sync: "Take downloads assigned from the Bilal-Drive-Man portal.",
+  notion: "Pull projects from Notion and report progress back.",
   advanced: "Tools for troubleshooting.",
 };
 
@@ -177,6 +180,17 @@ export function SettingsView() {
   const singleClickOpen = useSettings((s) => s.singleClickOpen);
   const setSingleClickOpen = useSettings((s) => s.setSingleClickOpen);
   const setSound = useSettings((s) => s.setCompletionSound);
+  const notionDbId = useSettings((s) => s.notionDbId);
+  const setNotionDbId = useSettings((s) => s.setNotionDbId);
+  const projectStaging = useSettings((s) => s.projectStaging);
+  const setProjectStaging = useSettings((s) => s.setProjectStaging);
+  const autoCopy = useSettings((s) => s.autoCopy);
+  const setAutoCopy = useSettings((s) => s.setAutoCopy);
+  const notionWriteBack = useSettings((s) => s.notionWriteBack);
+  const setNotionWriteBack = useSettings((s) => s.setNotionWriteBack);
+  const [notionToken, setNotionToken] = useState("");
+  const [notionUrl, setNotionUrl] = useState(notionDbId);
+  const [notionStatus, setNotionStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Load the pairing token lazily when the Browser-extension tab is first opened
   // (it generates one on first read, no need to do it on every Settings mount).
@@ -269,6 +283,7 @@ export function SettingsView() {
       if (dk) setDropboxKey(dk);
       if (ds) setDropboxSecret(ds);
     })();
+    getSecret(SECRET_KEYS.notion).then((t) => t && setNotionToken(t)).catch(() => {});
   }, []);
 
   function markSaved(key: string, msg: string) {
@@ -284,6 +299,38 @@ export function SettingsView() {
   async function saveDropbox() {
     await Promise.all([setSecret(SECRET_KEYS.dropbox.id, dropboxKey), setSecret(SECRET_KEYS.dropbox.secret, dropboxSecret)]);
     markSaved("dropbox", "Dropbox credentials saved");
+  }
+  async function saveNotion() {
+    const id = parseNotionId(notionUrl);
+    if (!id) {
+      toast("Couldn't find a Notion database id in that URL", "error");
+      return false;
+    }
+    await setSecret(SECRET_KEYS.notion, notionToken);
+    setNotionDbId(id);
+    setNotionUrl(id);
+    markSaved("notion", "Notion connection saved");
+  }
+  async function testNotion() {
+    const id = parseNotionId(notionUrl) ?? notionDbId;
+    if (!id) {
+      setNotionStatus({ ok: false, text: "Enter a database URL first" });
+      return false;
+    }
+    try {
+      const n = await notionTest(id);
+      setNotionStatus({ ok: true, text: `Connected · ${n} projects` });
+    } catch (e) {
+      setNotionStatus({ ok: false, text: String(e) });
+      throw e;
+    }
+  }
+  async function chooseStaging() {
+    const picked = await pickFolder({ title: "Project staging folder", startDir: projectStaging || undefined, purpose: "projects" });
+    if (picked) {
+      setProjectStaging(picked);
+      markSaved("staging", "Staging folder set");
+    }
   }
   async function chooseFolder() {
     const picked = await pickFolder({ title: "Default download folder", startDir: folder || undefined, purpose: "download" });
@@ -452,6 +499,7 @@ export function SettingsView() {
           )}
 
           {tab === "downloads" && (
+            <>
             <Section title="Location">
               <Row title="Default download folder" wide hint="Downloads are saved here unless you choose otherwise.">
                 <PathBox>{folder || "Not set"}</PathBox>
@@ -465,6 +513,19 @@ export function SettingsView() {
                 <Switch on={askWhere} onChange={toggleAskWhere} label="Ask where to save" />
               </Row>
             </Section>
+            <Section title="Projects">
+              <Row title="Project staging folder" wide hint="Project downloads land here before they are copied to drives.">
+                <PathBox>{projectStaging || "Not set"}</PathBox>
+                <Button variant="primary" onClick={chooseStaging}>
+                  <FolderOpen size={15} /> Choose…
+                </Button>
+                {tick("staging")}
+              </Row>
+              <Row title="Auto-copy to drives" hint="Copy a finished project to its hard drives automatically.">
+                <Switch on={autoCopy} onChange={setAutoCopy} label="Auto-copy to drives" />
+              </Row>
+            </Section>
+            </>
           )}
 
           {tab === "performance" && (
@@ -612,6 +673,25 @@ export function SettingsView() {
               <div className="flex items-center justify-end gap-3 border-t border-[var(--line)] py-3.5">
                 <FeedbackButton onAction={saveBdm}>Save sync settings</FeedbackButton>
               </div>
+            </Section>
+          )}
+
+          {tab === "notion" && (
+            <Section title="Notion connection" hint="Needs an integration with: Read content, Update content, Read comments, Read user information without email.">
+              <Row stack>
+                <div className="grid grid-cols-2 gap-3">
+                  <TextField label="Integration token" type="password" value={notionToken} onChange={(e) => setNotionToken(e.target.value)} />
+                  <TextField label="Database URL or ID" value={notionUrl} onChange={(e) => setNotionUrl(e.target.value)} />
+                </div>
+                <div className="flex items-center justify-end gap-3">
+                  {notionStatus && <span className={`text-[12.5px] ${notionStatus.ok ? "text-[var(--ok)]" : "text-[var(--err)]"}`}>{notionStatus.text}</span>}
+                  <FeedbackButton variant="secondary" onAction={testNotion}>Test connection</FeedbackButton>
+                  <FeedbackButton onAction={saveNotion}>Save Notion connection</FeedbackButton>
+                </div>
+              </Row>
+              <Row title="Update Notion status" hint="Mark projects Downloaded / Copied in Notion as work finishes.">
+                <Switch on={notionWriteBack} onChange={setNotionWriteBack} label="Update Notion status" />
+              </Row>
             </Section>
           )}
 
