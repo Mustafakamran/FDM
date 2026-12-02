@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder } from "./couples";
+import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder, displayDriveName } from "./couples";
 
 describe("clientTokens", () => {
   it("drops filler words, case and punctuation", () => {
@@ -49,6 +49,19 @@ describe("isMiscEntry", () => {
     expect(isMiscEntry("Install.dmg")).toBe(true);
     expect(isMiscEntry("$RECYCLE.BIN")).toBe(true);
     expect(isMiscEntry("Aloha media")).toBe(false);
+  });
+});
+
+describe("displayDriveName", () => {
+  it("writes drive names one consistent way", () => {
+    expect(displayDriveName("alabama 2tb")).toBe("Alabama 2TB");
+    expect(displayDriveName("New York 2Tb X")).toBe("New York 2TB X");
+    expect(displayDriveName("ohio 8TB")).toBe("Ohio 8TB");
+    expect(displayDriveName("downloading PC 2")).toBe("Downloading PC 2");
+    expect(displayDriveName("extreme pro")).toBe("Extreme Pro");
+    expect(displayDriveName("Montana 2 2")).toBe("Montana 2 2");
+    expect(displayDriveName("  texas   2 tb ")).toBe("Texas 2 TB");
+    expect(displayDriveName("SSD 500gb")).toBe("SSD 500GB");
   });
 });
 

@@ -179,7 +179,7 @@ export function ProjectsView() {
     {/* Right sidebar, docked like the Files details panel: the selected project, or the overview. On
         narrow windows the overview hides and a selected project opens as a sheet over the list. */}
     <div
-      className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
+      className={`ui-panel mb-1 mt-3 flex w-[300px] shrink-0 flex-col overflow-y-auto ${
         selected
           ? "max-[899px]:fixed max-[899px]:bottom-3 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
           : "max-[899px]:hidden"
@@ -188,7 +188,7 @@ export function ProjectsView() {
       {selected ? (
         <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
       ) : (
-        <ProjectsOverview syncLine={syncLine} loading={loading} onSync={(full) => void sync(full ? { full: true } : undefined)} counts={counts} />
+        <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
       )}
     </div>
     </div>

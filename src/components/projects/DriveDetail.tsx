@@ -6,6 +6,7 @@ import { formatBytes } from "../../lib/format";
 import { classifyDriveFolders, projectLabel, type ClassifiedFolder } from "../../lib/projects/pipeline";
 import { localFolderSize, type ExtDrive, type NotionProject } from "../../lib/tauri/projects";
 import { revealPath } from "../../lib/tauri/commands";
+import { displayDriveName } from "../../lib/projects/couples";
 import { DriveContents } from "./DriveContents";
 
 const SIZE_CONCURRENCY = 3;
@@ -134,7 +135,7 @@ export function DriveDetail({
       <section className="proj-panel flex flex-col gap-3" aria-label={`${drive.name} usage`}>
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{drive.name}</h2>
+            <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={drive.name}>{displayDriveName(drive.name)}</h2>
             <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
           </div>
           {cls.safe.length > 0 && (

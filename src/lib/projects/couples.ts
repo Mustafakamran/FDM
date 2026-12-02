@@ -80,6 +80,27 @@ export function isMiscEntry(name: string): boolean {
   return n.startsWith("start_here") || n.startsWith("adobe") || n.startsWith("davinci");
 }
 
+const DRIVE_ACRONYMS = new Set(["pc", "ssd", "hdd", "usb", "nas", "raid", "ext", "x"]);
+
+/**
+ * One consistent spelling for a drive name, for display only ("alabama 2tb" → "Alabama 2TB",
+ * "New York 2Tb X" → "New York 2TB X"). Matching still uses trim + lowercase equality.
+ */
+export function displayDriveName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      const size = w.match(/^(\d+(?:\.\d+)?)(tb|gb|mb)$/i);
+      if (size) return `${size[1]}${size[2].toUpperCase()}`;
+      if (/^(tb|gb|mb)$/i.test(w)) return w.toUpperCase();
+      if (DRIVE_ACRONYMS.has(w.toLowerCase())) return w.toUpperCase();
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
 const WORKING = [
   "project files", "render", "renders", "reference", "references", "song", "songs", "music", "srt",
   "subtitles", "export", "exports", "proxy", "proxies", "luts", "assets", "backup",

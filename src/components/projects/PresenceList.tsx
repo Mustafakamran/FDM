@@ -1,4 +1,5 @@
 import type { Presence } from "../../lib/projects/flow";
+import { displayDriveName } from "../../lib/projects/couples";
 
 const TEXT: Record<Presence["state"], (d: string) => string> = {
   on: (d) => `On ${d}`,
@@ -29,13 +30,14 @@ export function PresenceList({ presence, compact = false, target = false }: { pr
       {presence.map((pr) => {
         const asTarget = target && (pr.state === "missing" || pr.state === "maybe");
         const t = asTarget ? { dot: "var(--ok)", text: "var(--ink-soft)" } : TONE[pr.state];
-        const text = asTarget ? `→ ${pr.drive}` : TEXT[pr.state](pr.drive);
+        const name = displayDriveName(pr.drive);
+        const text = asTarget ? `→ ${name}` : TEXT[pr.state](name);
         return (
           <li
             key={pr.drive}
             className="flex min-w-0 items-center gap-2 text-[12.5px]"
             style={{ color: t.text }}
-            title={asTarget ? `${pr.drive} is connected` : pr.path}
+            title={pr.path ?? `Drive: ${pr.drive}`}
           >
             <span
               aria-hidden

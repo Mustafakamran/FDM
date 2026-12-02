@@ -279,15 +279,26 @@ describe("Drives page", () => {
     folders[OTHER.path] = [];
     useApp.setState({ view: { kind: "drives", drivePath: OTHER.path } });
     render(<DrivesView />);
-    expect(await screen.findByRole("heading", { name: "alabama 2tb" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /alabama 2tb/, pressed: true })).toBeTruthy();
+    const heading = await screen.findByRole("heading", { name: "Alabama 2TB" });
+    expect(heading.getAttribute("title")).toBe("alabama 2tb"); // the drive's real name on hover
+    expect(screen.getByRole("button", { name: /Alabama 2TB/, pressed: true })).toBeTruthy();
   });
 
-  it("lists drives named in Notion that aren't connected", async () => {
-    useProjects.setState({ projects: [mk("p", "Ivy & Max", "In Progress"), { ...mk("q", "Lea & Lo", "Downloaded"), hardDrives: ["New York 4TB"] }].map((p) => ({ ...p, hardDrives: ["New York 4TB"] })) });
+  it("lists drives named in Notion that aren't connected, one row per drive however it's spelled", async () => {
+    useProjects.setState({
+      projects: [
+        { ...mk("p", "Ivy & Max", "In Progress"), hardDrives: ["New York 4Tb"] },
+        { ...mk("q", "Lea & Lo", "Downloaded"), hardDrives: ["new york 4TB"] },
+        ...Array.from({ length: 8 }, (_, i) => ({ ...mk(`z${i}`, `A${i} & B${i}`, "In Progress"), hardDrives: [`Drive ${i}`] })),
+      ],
+    });
     render(<DrivesView />);
-    expect(await screen.findByText("Named in Notion, not connected")).toBeTruthy();
-    expect(screen.getByText("New York 4TB")).toBeTruthy();
-    expect(screen.getByText("2 projects")).toBeTruthy();
+    const list = await screen.findByRole("region", { name: /Not connected/ });
+    const ny = within(list).getByText("New York 4TB");
+    expect(ny.closest("[title]")?.getAttribute("title")).toMatch(/New York 4Tb/);
+    expect(within(list).getAllByText("New York 4TB")).toHaveLength(1);
+    expect(within(list).getByText("2")).toBeTruthy();
+    // Long lists start collapsed.
+    expect(within(list).getByRole("button", { name: /Show all 9/ })).toBeTruthy();
   });
 });
