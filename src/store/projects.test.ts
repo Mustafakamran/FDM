@@ -2,9 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
-const evt = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void), unlisten: vi.fn() }));
+const evt = vi.hoisted(() => ({
+  handler: null as null | ((e: { payload: unknown }) => void),
+  listHandler: null as null | ((e: { payload: unknown }) => void),
+  unlisten: vi.fn(),
+  listUnlisten: vi.fn(),
+}));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: (_n: string, h: (e: { payload: unknown }) => void) => { evt.handler = h; return Promise.resolve(evt.unlisten); },
+  listen: (n: string, h: (e: { payload: unknown }) => void) => {
+    if (n === "notion-list-progress") { evt.listHandler = h; return Promise.resolve(evt.listUnlisten); }
+    evt.handler = h;
+    return Promise.resolve(evt.unlisten);
+  },
 }));
 vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}) }));
 
@@ -508,6 +517,36 @@ describe("refresh keeps known comment links until the new fetch finishes", () =>
     release([]);
     await run;
     expect(useProjects.getState().sources[P.id]).toEqual(["https://x/a"]);
+  });
+});
+
+describe("refresh list progress + success projects", () => {
+  it("lists with scope active, exposes listProgress while listing, unlistens afterwards", async () => {
+    evt.listUnlisten.mockReset();
+    let release!: (v: unknown) => void;
+    const gate = new Promise((r) => { release = r; });
+    responses.notion_list_projects = () => gate;
+    const run = useProjects.getState().refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    evt.listHandler!({ payload: { pages: 40, clientsDone: 2, clientsTotal: 9 } });
+    expect(useProjects.getState().listProgress).toEqual({ pages: 40, clientsDone: 2, clientsTotal: 9 });
+    release([]);
+    await run;
+    expect(useProjects.getState().listProgress).toBeNull();
+    expect(evt.listUnlisten).toHaveBeenCalledTimes(1);
+    expect(calls("notion_list_projects")[0][1]).toEqual({ databaseId: "db", scope: "active" });
+  });
+
+  it("loadSuccessProjects asks scope success once and caches; force re-fetches", async () => {
+    useProjects.setState({ successProjects: null });
+    responses.notion_list_projects = () => [{ ...P, id: "s1", progress: "Success" }];
+    const a = await useProjects.getState().loadSuccessProjects();
+    const b = await useProjects.getState().loadSuccessProjects();
+    expect(a).toBe(b);
+    expect(calls("notion_list_projects")).toHaveLength(1);
+    expect(calls("notion_list_projects")[0][1]).toEqual({ databaseId: "db", scope: "success" });
+    await useProjects.getState().loadSuccessProjects(true);
+    expect(calls("notion_list_projects")).toHaveLength(2);
   });
 });
 

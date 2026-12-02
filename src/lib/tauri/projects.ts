@@ -26,7 +26,12 @@ export function parseNotionId(input: string): string | null {
   return m ? m[0].toLowerCase() : null;
 }
 
-export const notionListProjects = (dbId: string) => invoke<NotionProject[]>("notion_list_projects", { databaseId: dbId });
+/** "active" (default) hides Lost/Transfered/Archived/delivered/success; "success" lists only the delivered ones. */
+export type ProjectScope = "active" | "success";
+/** Payload of the `notion-list-progress` event while a list call runs. */
+export interface NotionListProgress { pages: number; clientsDone: number; clientsTotal: number }
+export const notionListProjects = (dbId: string, scope?: ProjectScope) =>
+  invoke<NotionProject[]>("notion_list_projects", { databaseId: dbId, scope: scope ?? null });
 export const notionCommentLinks = (pageId: string, authorIds: string[]) => invoke<string[]>("notion_comment_links", { pageId, authorIds });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 export const notionTest = (dbId: string) => invoke<number>("notion_test", { databaseId: dbId });

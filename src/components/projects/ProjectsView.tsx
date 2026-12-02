@@ -12,7 +12,7 @@ type Filter = "pending" | "in-fdm" | "all";
 const FILTERS: Array<[Filter, string]> = [
   ["pending", "Not downloaded"],
   ["in-fdm", "In FDM"],
-  ["all", "All"],
+  ["all", "All active"],
 ];
 
 const isFinished = (progress: string) => ["success", "archived"].includes(progress.trim().toLowerCase());
@@ -39,6 +39,7 @@ export function ProjectsView() {
   const ledger = useProjects((s) => s.ledger);
   const sources = useProjects((s) => s.sources);
   const loading = useProjects((s) => s.loading);
+  const listProgress = useProjects((s) => s.listProgress);
   const commentsLoading = useProjects((s) => s.commentsLoading);
   const error = useProjects((s) => s.error);
   const refresh = useProjects((s) => s.refresh);
@@ -74,6 +75,12 @@ export function ProjectsView() {
   }, [projects, ledger, sources, filter, query]);
 
   const connected = !!dbId;
+  const loadingTitle =
+    listProgress && listProgress.clientsTotal > 0
+      ? `Looking up clients ${listProgress.clientsDone}/${listProgress.clientsTotal}…`
+      : listProgress
+        ? `Read ${listProgress.pages} projects…`
+        : "Loading projects…";
 
   return (
     <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-4 pl-1 pr-4 pt-3">
@@ -107,7 +114,7 @@ export function ProjectsView() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="seg" role="tablist">
               {FILTERS.map(([id, label]) => (
-                <button key={id} role="tab" aria-selected={filter === id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
+                <button key={id} role="tab" aria-selected={filter === id} title={id === "all" ? "Active projects only: Lost, Transfered, Archived and Success are hidden" : undefined} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
                   {label}
                 </button>
               ))}
@@ -122,7 +129,7 @@ export function ProjectsView() {
           {visible.length === 0 ? (
             <EmptyState
               icon={<Clapperboard size={20} />}
-              title={loading ? "Loading projects…" : "Nothing to download"}
+              title={loading ? loadingTitle : "Nothing to download"}
               body={loading ? "Reading your Notion database." : "No projects match this filter."}
             />
           ) : (

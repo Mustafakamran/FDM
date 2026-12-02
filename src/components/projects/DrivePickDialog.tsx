@@ -31,18 +31,22 @@ const runnable = (r: Result) => ["copy", "finish", "skip"].includes(r.decision.a
  * whose progress is "success" and whose folder name is a strong (unambiguous) or user-confirmed match.
  */
 async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, shortfall: number): Promise<Suggestion> {
-  const { projects, ledger } = useProjects.getState();
-  const others = projects.filter((x) => x.id !== project.id);
+  const { projects, ledger, loadSuccessProjects } = useProjects.getState();
+  // Delivered projects are not in the (active-only) list: load them on demand, once per session.
+  const success = await loadSuccessProjects();
+  const owners = success.filter((x) => x.id !== project.id);
+  // Ambiguity spans active + success + the project being copied.
+  const everyone = [...new Map([...projects, ...success, project].map((x) => [x.id, x])).values()];
   const folders = await driveProjectFolders(drive.path);
   const onDrive: OnDriveProject[] = [];
   const byPath = new Map<string, Folder>();
   for (const f of folders) {
     if (normPath(f.path) === normPath(dst)) continue;
-    const confirmedBy = others.find((x) => Object.values(ledger).some((e) => e.confirmedMatches?.[f.path] === x.id));
-    // Ambiguity is judged over ALL projects, the one being copied included: a folder that also
+    const confirmedBy = owners.find((x) => Object.values(ledger).some((e) => e.confirmedMatches?.[f.path] === x.id));
+    // Ambiguity is judged over every known project, the one being copied included: a folder that also
     // strongly matches the current project may hold its own data, so it is never offered for deletion
     // unless the user explicitly confirmed it belongs to another project.
-    const strong = projects.filter((x) => matchStrength(x.name, f.couple) === "strong");
+    const strong = everyone.filter((x) => matchStrength(x.name, f.couple) === "strong");
     // Ambiguous names (two projects match strongly) are never auto-trusted.
     const owner = confirmedBy ?? (strong.length === 1 && strong[0].id !== project.id ? strong[0] : undefined);
     if (!owner) continue;

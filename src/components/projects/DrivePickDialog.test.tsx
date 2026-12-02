@@ -25,9 +25,11 @@ const ENTRY: LedgerEntry = {
 };
 
 let responses: Record<string, (args: any) => unknown>;
+let successList: NotionProject[] = [];
 const calls = (c: string) => invokeMock.mock.calls.filter((x) => x[0] === c);
 
 beforeEach(() => {
+  successList = [OLD];
   invokeMock.mockReset();
   responses = {
     list_external_drives: () => [T1, T2],
@@ -35,8 +37,9 @@ beforeEach(() => {
     copy_project: () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null }),
   };
   invokeMock.mockImplementation((cmd: string, args: unknown) => Promise.resolve(responses[cmd]?.(args)));
-  useSettings.setState({ projectStaging: "/stage", autoCopy: false, notionWriteBack: false });
-  useProjects.setState({ projects: [P, OLD], sources: {}, ledger: { p1: ENTRY }, drives: [T1, T2], error: null, copyProgress: {} });
+  useSettings.setState({ notionDbId: "db", projectStaging: "/stage", autoCopy: false, notionWriteBack: false });
+  responses.notion_list_projects = (a: { scope?: string }) => (a.scope === "success" ? successList : []);
+  useProjects.setState({ projects: [P], successProjects: null, sources: {}, ledger: { p1: ENTRY }, drives: [T1, T2], error: null, copyProgress: {} });
 });
 
 describe("DrivePickDialog", () => {
@@ -77,6 +80,14 @@ describe("DrivePickDialog", () => {
     expect(calls("copy_project")).toHaveLength(0);
   });
 
+  it("only loads Success projects when a drive actually needs space", async () => {
+    render(<DrivePickDialog project={P} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Texas 2TB" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+    await waitFor(() => expect(calls("copy_project")).toHaveLength(1));
+    expect(calls("notion_list_projects")).toHaveLength(0);
+  });
+
   it("Identical says Already on <drive> and does not copy", async () => {
     responses.compare_project = () => ({ kind: "Identical" });
     render(<DrivePickDialog project={P} onClose={() => {}} />);
@@ -103,6 +114,7 @@ describe("DrivePickDialog", () => {
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
       await screen.findByText(/Cleo and Dan Wedding/);
+      expect(calls("notion_list_projects").map((c) => c[1].scope)).toEqual(["success"]);
       expect(screen.getByText(/60\.00 GB/)).toBeTruthy();
       expect(screen.queryByText(/Other Couple/)).toBeNull();
       expect(calls("delete_dir_permanently")).toHaveLength(0);
@@ -127,7 +139,7 @@ describe("DrivePickDialog", () => {
 
     it("never suggests a folder that also strongly matches the project being copied", async () => {
       // A same-named Success project exists, so the folder may well hold THIS project's data.
-      useProjects.setState({ projects: [P, OLD, { ...OLD, id: "p3", name: "Ana & Ben", client: "Other" }] });
+      successList = [OLD, { ...OLD, id: "p3", name: "Ana & Ben", client: "Other" }];
       responses.drive_project_folders = () => [
         { client: "Elsewhere", couple: "Ana and Ben Wedding", path: "/Volumes/Texas 2TB/Elsewhere/Ana and Ben Wedding" },
       ];
@@ -138,8 +150,16 @@ describe("DrivePickDialog", () => {
       expect(calls("local_folder_size")).toHaveLength(0);
     });
 
+    it("ambiguity spans the active list too: a same-named ACTIVE project blocks the suggestion", async () => {
+      useProjects.setState({ projects: [P, { ...OLD, id: "p4", name: "Cleo & Dan", progress: "Editing" }] });
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/Not enough space even after deleting Success projects/);
+      expect(screen.queryByRole("button", { name: /Delete these/ })).toBeNull();
+    });
+
     it("never suggests a project that is not Success", async () => {
-      useProjects.setState({ projects: [P, { ...OLD, progress: "Editing" }] });
+      successList = [{ ...OLD, progress: "Editing" }];
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
       await screen.findByText(/Not enough space even after deleting Success projects/);

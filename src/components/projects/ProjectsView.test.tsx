@@ -5,7 +5,10 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 const evt = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void) }));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: (_n: string, h: (e: { payload: unknown }) => void) => { evt.handler = h; return Promise.resolve(() => {}); },
+  listen: (n: string, h: (e: { payload: unknown }) => void) => {
+    if (n === "project-copy-progress") evt.handler = h;
+    return Promise.resolve(() => {});
+  },
 }));
 vi.mock("../../store/file-picker", () => ({ pickFolder: vi.fn(), pickOpen: vi.fn(), pickSave: vi.fn() }));
 
@@ -160,5 +163,21 @@ describe("ProjectsView", () => {
     await waitFor(() => expect(evt.handler).toBeTruthy());
     act(() => evt.handler!({ payload: { jobId: "p1:Texas 2TB:1", bytes: 50, total: 100, file: "a" } }));
     expect(screen.getByRole("progressbar", { name: "Copying to drive" }).getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("shows list progress while loading, then client lookup progress", () => {
+    seed([mk({ progress: "success" })], { loading: true, listProgress: { pages: 120, clientsDone: 0, clientsTotal: 0 } });
+    const { rerender } = render(<ProjectsView />);
+    expect(screen.getByText("Read 120 projects…")).toBeTruthy();
+    act(() => useProjects.setState({ listProgress: { pages: 120, clientsDone: 3, clientsTotal: 8 } }));
+    rerender(<ProjectsView />);
+    expect(screen.getByText("Looking up clients 3/8…")).toBeTruthy();
+  });
+
+  it("the All filter says it shows active projects", () => {
+    seed([]);
+    render(<ProjectsView />);
+    const all = screen.getByRole("tab", { name: "All active" });
+    expect(all.getAttribute("title")).toMatch(/Active projects only/);
   });
 });

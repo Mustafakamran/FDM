@@ -4,7 +4,7 @@ import { loadJson, saveJson } from "../lib/persisted";
 import {
   notionListProjects, notionCommentLinks, notionSetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, driveFindReader,
-  type NotionProject, type ExtDrive, type DropboxLinkMeta, type ProjectCopyProgress,
+  type NotionProject, type ExtDrive, type DropboxLinkMeta, type ProjectCopyProgress, type NotionListProgress,
 } from "../lib/tauri/projects";
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
@@ -76,6 +76,11 @@ export interface ProjectsState {
   projects: NotionProject[];
   sources: Record<string, string[]>;
   loading: boolean;
+  /** Live progress of the Notion list call (pages read, clients looked up); null when idle. */
+  listProgress: NotionListProgress | null;
+  /** Delivered ("success") projects, loaded on demand for delete suggestions and cached for the session. */
+  successProjects: NotionProject[] | null;
+  loadSuccessProjects: (force?: boolean) => Promise<NotionProject[]>;
   /** True while comment links are still being fetched in the background after a refresh. */
   commentsLoading: boolean;
   error: string | null;
@@ -257,6 +262,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
     projects: [],
     sources: {},
     loading: false,
+    listProgress: null,
+    successProjects: null,
     commentsLoading: false,
     error: null,
     ledger: loadJson<Ledger>(LEDGER_KEY, {}),
@@ -271,9 +278,24 @@ export const useProjects = create<ProjectsState>((set, get) => {
         return;
       }
       const gen = ++refreshGen;
-      set({ loading: true, commentsLoading: false, error: null });
+      set({ loading: true, commentsLoading: false, listProgress: null, error: null });
+      let unlisten: UnlistenFn | null = null;
       try {
-        const projects = await notionListProjects(dbId);
+        try {
+          unlisten = await listen<NotionListProgress>("notion-list-progress", (ev) => {
+            if (gen === refreshGen) set({ listProgress: ev.payload });
+          });
+        } catch {
+          /* no Tauri runtime */
+        }
+        let projects: NotionProject[];
+        try {
+          projects = await notionListProjects(dbId, "active");
+        } finally {
+          unlisten?.();
+          unlisten = null;
+          if (gen === refreshGen) set({ listProgress: null });
+        }
         if (gen !== refreshGen) return;
         const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
         const sources: Record<string, string[]> = {};
@@ -317,6 +339,16 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } catch (err) {
         if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });
       }
+    },
+
+    loadSuccessProjects: async (force = false) => {
+      const cached = get().successProjects;
+      if (cached && !force) return cached;
+      const dbId = useSettings.getState().notionDbId;
+      if (!dbId) return [];
+      const list = await notionListProjects(dbId, "success");
+      set({ successProjects: list });
+      return list;
     },
 
     refreshDrives: async () => {
