@@ -872,14 +872,20 @@ input[type="checkbox"]:active {
   width: 10px;
   height: 10px;
 }
+/* Thumbs are hidden until their element scrolls (lib/scrollbars.ts adds .is-scrolling), like
+   macOS overlay scrollbars. The track keeps its width so content never shifts. */
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: transparent;
   border-radius: 6px;
   border: 2px solid transparent;
   background-clip: padding-box;
   transition: background-color var(--dur-base) ease;
 }
-::-webkit-scrollbar-thumb:hover {
+.is-scrolling::-webkit-scrollbar-thumb {
+  background: var(--border);
+  background-clip: padding-box;
+}
+.is-scrolling::-webkit-scrollbar-thumb:hover {
   background: var(--text-3);
   background-clip: padding-box;
 }

@@ -4,11 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./index.css";
 import { installUiHealth } from "./lib/ui-health";
+import { installAutoHideScrollbars } from "./lib/scrollbars";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
 // Before anything else: heartbeat + error log + devtools shortcut, so they
 // survive even a crash of the React tree.
 installUiHealth();
+// Scrollbars appear only while something scrolls (like macOS overlay scrollbars).
+installAutoHideScrollbars();
 
 async function boot() {
   // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so
