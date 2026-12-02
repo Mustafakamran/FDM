@@ -341,7 +341,8 @@ export function SettingsView() {
         setLoadedToken(tok);
       }
       const n = await notionTest(id);
-      setNotionStatus({ ok: true, text: `Connected · ${n} ${n === 1 ? "project" : "projects"}` });
+      // The test reads Notion's first page only (max 100 rows) - say "100+".
+      setNotionStatus({ ok: true, text: `Connected · ${n >= 100 ? "100+" : n} ${n === 1 ? "project" : "projects"}` });
     } catch (e) {
       setNotionStatus({ ok: false, text: String(e) });
       throw e;

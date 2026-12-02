@@ -52,7 +52,7 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByText("Test connection"));
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("notion_test", { databaseId: "fe9df8c79660474bb91ea2b1c0d5a3f4" });
-      expect(screen.getByText("Connected · 100 projects")).toBeTruthy();
+      expect(screen.getByText("Connected · 100+ projects")).toBeTruthy();
     });
   });
 });
