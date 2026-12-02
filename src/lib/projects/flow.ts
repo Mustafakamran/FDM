@@ -1,8 +1,10 @@
-import type { DriveProjectFolder, ExtDrive, NotionProject } from "../tauri/projects";
+import type { ChildEntry, DriveProjectFolder, ExtDrive, NotionProject, TopEntry } from "../tauri/projects";
 import { classifyLink } from "./links";
 import { matchStrength } from "./match";
-import { clientTokens, coupleKey, matchClient } from "./couples";
-import { allSourcesDone, canRemoveLocal, projectStage, targetDrives, topUpDrives, type LedgerEntry } from "./pipeline";
+import { clientTokens, coupleKey, isMiscEntry, isWorkingFolder, matchClient } from "./couples";
+import {
+  allSourcesDone, canRemoveLocal, groupCouples, projectStage, targetDrives, topUpDrives, type CoupleGroup, type LedgerEntry,
+} from "./pipeline";
 
 /** Where a project sits on the Projects page. */
 export type Step = "download" | "fdm" | "check" | "editor";
@@ -140,4 +142,79 @@ export function presenceOf(
     if (maybe) return { drive: d.name, state: "maybe", path: maybe.path };
     return { drive: d.name, state: "missing" };
   });
+}
+
+export interface DriveProject {
+  child: ChildEntry;
+  /** The couple's cards (film, teaser, reels…); undefined when only a partial match was found. */
+  group?: CoupleGroup;
+  match: "strong" | "partial";
+}
+
+export type DriveGroup =
+  | {
+      kind: "client";
+      client: string;
+      folderName: string;
+      path: string;
+      projects: DriveProject[];
+      /** Working folders (renders, songs, references…): never projects, never deletable. */
+      other: ChildEntry[];
+      notInNotion: ChildEntry[];
+    }
+  /** A top-level folder that isn't a Notion client (but has folders in it). */
+  | { kind: "unmatched"; folderName: string; path: string; children: ChildEntry[] }
+  /** Apps, installers, tooling and loose files. */
+  | { kind: "misc"; entries: TopEntry[] };
+
+/**
+ * A drive, structured the way the studio thinks of it: client → couple → cards, then folders that
+ * aren't Notion clients, then Misc. Clients are matched by client tokens ("Aloha media" = "Aloha Media
+ * Production"); couples by couple key or a name match within that client. Pure.
+ */
+export function groupDriveContents(tree: TopEntry[], projects: NotionProject[], clients: string[]): DriveGroup[] {
+  const known = [...new Set([...clients, ...projects.map((p) => p.client)].filter((c) => c.trim()))];
+  const groups = groupCouples(projects);
+  const clientGroups: DriveGroup[] = [];
+  const unmatched: DriveGroup[] = [];
+  const misc: TopEntry[] = [];
+
+  for (const top of tree) {
+    if (!top.isDir || isMiscEntry(top.name)) {
+      misc.push(top);
+      continue;
+    }
+    const client = matchClient(top.name, known);
+    if (!client) {
+      if (top.children.length === 0) misc.push(top);
+      else unmatched.push({ kind: "unmatched", folderName: top.name, path: top.path, children: top.children });
+      continue;
+    }
+    const mine = groups.filter((g) => sameTokens(g.client, client));
+    const out: Extract<DriveGroup, { kind: "client" }> = {
+      kind: "client", client, folderName: top.name, path: top.path, projects: [], other: [], notInNotion: [],
+    };
+    for (const child of top.children) {
+      const key = coupleKey(child.name);
+      const strong = mine.filter((g) => g.key === key || g.cards.some((p) => matchStrength(p.name, child.name) === "strong"));
+      if (strong.length === 1) {
+        out.projects.push({ child, group: strong[0], match: "strong" });
+        continue;
+      }
+      if (isWorkingFolder(child.name)) {
+        out.other.push(child);
+        continue;
+      }
+      const partial = mine.filter((g) => g.cards.some((p) => matchStrength(p.name, child.name) === "partial"));
+      if (strong.length === 0 && partial.length === 1) out.projects.push({ child, group: partial[0], match: "partial" });
+      else out.notInNotion.push(child);
+    }
+    clientGroups.push(out);
+  }
+  const byName = (a: { folderName: string }, b: { folderName: string }) => a.folderName.localeCompare(b.folderName, undefined, { sensitivity: "base" });
+  return [
+    ...(clientGroups as Array<Extract<DriveGroup, { kind: "client" }>>).sort(byName),
+    ...(unmatched as Array<Extract<DriveGroup, { kind: "unmatched" }>>).sort(byName),
+    ...(misc.length ? [{ kind: "misc" as const, entries: misc }] : []),
+  ];
 }

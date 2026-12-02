@@ -24,6 +24,7 @@ import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
 import { ProjectsView } from "./projects/ProjectsView";
+import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
 import { TooltipLayer } from "./ui/Tooltip";
 
@@ -121,6 +122,7 @@ export function AppShell() {
               {view.kind === "shared" && <SharedDrivesView />}
               {view.kind === "links" && <LinksView />}
               {view.kind === "projects" && <ProjectsView />}
+              {view.kind === "drives" && <DrivesView />}
               {view.kind === "accounts" && <ConnectView />}
               {view.kind === "transfers" && <TransfersView filter={view.filter} />}
               {view.kind === "review" && <ReviewView accountId={view.accountId} target={view.target} />}
