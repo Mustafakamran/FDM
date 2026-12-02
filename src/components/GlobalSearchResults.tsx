@@ -183,30 +183,27 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       onClose();
       return;
     }
-    // Any Drive FOLDER hit opens by its id as an id-rooted link. This works whether
-    // the folder is in "Shared with me" OR the user's own My Drive - a name-path in
-    // the shared_with_me namespace 404s for owned folders, the recurring Drive bug.
-    {
-      const provider = acctById.get(h.AccountId)?.provider ?? h.Provider;
+    const provider = acctById.get(h.AccountId)?.provider ?? h.Provider;
+    let full = h.Path;
+    try {
+      // driveFolderPath walks parents from any id (file or folder), so it yields
+      // the item's full account-relative path either way.
+      if (provider === "drive" && h.ID) full = await driveFolderPath(h.AccountId, h.ID);
+    } catch {
+      // A Drive folder we can't place by path (e.g. outside the walkable tree)
+      // still opens by id, as an id-rooted link.
       if (provider === "drive" && h.IsDir && h.ID) {
         await openShortcutFolder(h.AccountId, h.Name, h.ID);
         useSearch.getState().set("");
         onClose();
         return;
       }
-    }
-    let full = h.Path;
-    try {
-      const provider = acctById.get(h.AccountId)?.provider ?? h.Provider;
-      // driveFolderPath walks parents from any id (file or folder), so it yields
-      // the item's full account-relative path either way.
-      if (provider === "drive" && h.ID) full = await driveFolderPath(h.AccountId, h.ID);
-    } catch {
       toast(`Couldn’t locate “${h.Name}” on the drive`, "error");
       return;
     }
-    // Folder → open it; file → open the folder that contains it.
-    const target = h.IsDir ? full : full.includes("/") ? full.slice(0, full.lastIndexOf("/")) : "";
+    // Take the user TO the item: open the folder that contains it (file or
+    // folder alike) and flash + select the item there - don't open it.
+    const target = full.includes("/") ? full.slice(0, full.lastIndexOf("/")) : "";
     // Flag the item so the browse view flashes + selects it once it lands there,
     // so you can see exactly which file the search meant.
     useHighlight.getState().set(h.AccountId, full);
