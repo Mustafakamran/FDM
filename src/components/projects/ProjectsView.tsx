@@ -197,7 +197,7 @@ export function ProjectsView() {
             })}
           </div>
           {selected ? (
-            <div className="min-[1100px]:sticky min-[1100px]:top-0 max-[1099px]:fixed max-[1099px]:inset-y-3 max-[1099px]:right-3 max-[1099px]:z-40 max-[1099px]:w-[320px] max-[1099px]:overflow-y-auto">
+            <div className="min-[1100px]:sticky min-[1100px]:top-0 max-[1099px]:fixed max-[1099px]:bottom-3 max-[1099px]:right-4 max-[1099px]:top-[64px] max-[1099px]:z-40 max-[1099px]:w-[330px] max-[1099px]:overflow-y-auto max-[1099px]:rounded-[var(--r-win)] max-[1099px]:shadow-[var(--shadow-pop)]">
               <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
             </div>
           ) : (

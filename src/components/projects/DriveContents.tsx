@@ -62,7 +62,8 @@ function GroupBlock({ g, focus }: { g: DriveGroup; focus?: string }) {
           key={x.child.path}
           path={x.child.path}
           focus={focus}
-          title={x.group ? x.group.cards[0].name + (x.match === "partial" ? "?" : "") : x.child.name}
+          title={x.child.name}
+          note={x.match === "partial" ? "Maybe this card" : undefined}
           cards={x.group?.cards.map((c) => `${c.name} · ${c.progress || "no status"}`)}
         />
       ))}
@@ -94,7 +95,7 @@ function Line({ path, title, note, cards, focus }: { path: string; title: string
     <li data-folder={path} className={`drive-row ${focus === path ? "is-focus" : ""}`}>
       <span />
       <div className="min-w-0">
-        <div className="truncate text-[13px] text-[var(--ink)]">
+        <div className="truncate text-[13px] font-medium text-[var(--ink)]">
           {title}
           {note && <span className="ml-2 text-[12px] text-[var(--faint)]">{note}</span>}
         </div>

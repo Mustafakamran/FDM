@@ -87,7 +87,7 @@ export function ProjectRow({
         )}
         {!quiet && step(row) !== "check" && sources.length > 3 && <span className="text-[12px] text-[var(--faint)]">+{sources.length - 3}</span>}
       </div>
-      <PresenceList presence={presence} compact />
+      <PresenceList presence={presence} compact target={row.step === "download" || (row.step === "fdm" && action.kind !== "on-drive")} />
       <div className="flex min-w-0 justify-end">
         <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
       </div>

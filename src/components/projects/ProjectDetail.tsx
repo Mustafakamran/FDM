@@ -54,7 +54,11 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   const targets = p.hardDrives.length ? p.hardDrives.join(" and ") : "the drive on the card";
   const steps = [
     { label: "Download", done: downloaded, detail: downloadDetail(action.kind, sources.length) },
-    { label: `Copy to ${targets}`, done: onDrive, detail: onDrive ? "Verified copy on the drive" : drivesDetail(presence.map((x) => x.state)) },
+    {
+      label: `Copy to ${targets}`,
+      done: onDrive,
+      detail: onDrive ? "Verified copy on the drive" : downloaded ? drivesDetail(presence.map((x) => x.state)) : waitingDetail(presence.map((x) => x.state)),
+    },
     { label: "Notion: Copied", done: notionDone, detail: notionDone ? "Card updated" : "FDM updates the card for you" },
   ];
   const nowIndex = steps.findIndex((s) => !s.done);
@@ -124,7 +128,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
       )}
 
       <Section title="Drives">
-        <PresenceList presence={presence} />
+        <PresenceList presence={presence} target={row.step === "download" || (row.step === "fdm" && action.kind !== "on-drive")} />
       </Section>
 
       <Section title="Links">
@@ -247,6 +251,11 @@ function downloadDetail(kind: string, links: number): string {
   if (kind === "no-link") return "No link in Raw Data, Brief or comments yet";
   if (kind === "client-missing") return "Add the client in Notion first";
   return links ? `${links} link${links === 1 ? "" : "s"}` : "Downloaded outside FDM";
+}
+
+function waitingDetail(states: string[]): string {
+  if (states.length === 0) return "Add a Hard Drive on the Notion card";
+  return states.every((s) => s === "offline") ? "After the download · drive not connected" : "After the download · drive connected";
 }
 
 function drivesDetail(states: string[]): string {

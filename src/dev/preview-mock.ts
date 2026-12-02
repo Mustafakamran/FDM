@@ -104,6 +104,11 @@ const PROJECTS = [
   { ...PROJECT_BASE, id: "pr2", name: "Nora & Eli", client: "Goodlife Editors", rawLinks: ["https://wetransfer.com/downloads/demo2/hash", "https://drive.google.com/drive/folders/1DemoFolderId"], accountManagerNames: ["Jules Park"], progress: "Not Downloaded", hardDrives: ["Texas 2TB", "Texas 2 2"], sizeGb: 1280, url: "https://www.notion.so/pr2" },
   { ...PROJECT_BASE, id: "pr3", name: "Ivy & Max", client: "Aloha Media", rawLinks: [], accountManagerNames: [], progress: "Not Downloaded", hardDrives: ["Texas 2 2"], sizeGb: null, url: "https://www.notion.so/pr3" },
   { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "Iceland Workshop", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Sam Rivera"], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
+  { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Aloha Media", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "Downloaded", hardDrives: ["Texas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
+  { ...PROJECT_BASE, id: "pr8", name: "Lena & Omar Teaser", client: "Goodlife Editors", rawLinks: ["https://wetransfer.com/downloads/demo8/hash"], accountManagerNames: ["Jules Park"], progress: "Downloaded", hardDrives: ["Ohio 8TB"], sizeGb: 120, url: "https://www.notion.so/pr8" },
+  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Sharp Films", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "In Progress", hardDrives: ["Texas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
+  { ...PROJECT_BASE, id: "pr10", name: "Ava & Noah Reels", client: "Iceland Workshop", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Texas 2 2", "Ohio 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
+  { ...PROJECT_BASE, id: "pr11", name: "Hana & Leo", client: "Aloha Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
 ];
 
 let tick = 0;
@@ -233,7 +238,10 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "http://127.0.0.1:0";
     case "notion_list_projects": {
       const scope = (args as { scope?: string } | undefined)?.scope;
-      if (scope === "hidden") return [];
+      if (scope === "hidden") {
+        // A second card for the same couple, still delivered: keeps "Zoe & Kai" out of Safe to delete.
+        return [{ ...PROJECT_BASE, id: "pr12", name: "Kai & Zoe Social Reels", client: "Iceland Workshop", rawLinks: [], accountManagerNames: [], progress: "delivered", hardDrives: ["Texas 2TB"], sizeGb: 20, url: "https://www.notion.so/pr12" }];
+      }
       if (scope === "success") {
         return [
           ...PROJECTS.filter((p) => p.progress === "success"),
@@ -243,8 +251,25 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       }
       return PROJECTS.filter((p) => p.progress !== "success");
     }
-    case "notion_comment_links":
+    case "notion_list_changed":
       return [];
+    case "notion_comment_links":
+      // Ivy & Max's link was posted by the account manager in a comment (an unsupported host).
+      return (args as { pageId: string }).pageId === "pr3" ? [{ url: "https://mab.to/t/demoLink/eu2", authorId: "u1" }] : [];
+    case "drive_tree": {
+      const d = (args as { drivePath: string }).drivePath;
+      const dir = (name: string, kids: string[]) => ({
+        name, path: `${d}/${name}`, isDir: true, children: kids.map((k) => ({ name: k, path: `${d}/${name}/${k}`, isDir: true })),
+      });
+      return [
+        dir("Adobe Premiere Pro 2026", ["Adobe Premiere Pro 2026.app"]),
+        dir("aloha media", ["Rose and Cam 10.10", "Reference", "Old Client Reel"]),
+        dir("Iceland Workshop", ["Zoe and Kai Wedding"]),
+        dir("Sharp Films", ["Manny and Gwen 10.03", "Khora", "Priya and Dev raw", "renders"]),
+        dir("Stefan & Heimpal", ["(Lea & Lwo)", "song"]),
+        { name: "Start_Here_Mac.app", path: `${d}/Start_Here_Mac.app`, isDir: true, children: [] },
+      ];
+    }
     case "list_external_drives":
       return [
         { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2 * TB, free: 1.3 * TB },
@@ -256,6 +281,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         { client: "Iceland Workshop", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/Iceland Workshop/Zoe and Kai Wedding` },
         { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Manny and Gwen 10.03` },
         { client: "Sharp Films", couple: "Khora", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Khora` },
+        { client: "Sharp Films", couple: "Priya and Dev raw", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Priya and Dev raw` },
+        { client: "aloha media", couple: "Rose and Cam 10.10", path: `${(args as { drivePath: string }).drivePath}/aloha media/Rose and Cam 10.10` },
         { client: "Misc", couple: "Old stuff", path: `${(args as { drivePath: string }).drivePath}/Misc/Old stuff` },
       ];
     case "compare_project":

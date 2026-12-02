@@ -71,6 +71,14 @@ describe("Projects page", () => {
     expect(within(row).getByText("On Ohio 8TB")).toBeTruthy();
   });
 
+  it("before download, the drive is shown as the target, not as missing footage", () => {
+    seed([mk({ id: "a", name: "Mia & Leo", rawLinks: [DBX], hardDrives: ["Ohio 8TB"] })], { scans: { [OHIO.path]: [] } });
+    render(<ProjectsView />);
+    const row = screen.getByRole("button", { name: /Mia & Leo/ });
+    expect(within(row).getByText("→ Ohio 8TB")).toBeTruthy();
+    expect(within(row).queryByText(/Not found/)).toBeNull();
+  });
+
   it("an unsupported link offers Open link; a Dropbox link offers Add to Dropbox", () => {
     seed([mk({ id: "a", name: "Maggie & Tom", rawLinks: ["https://mab.to/t/x"] }), mk({ id: "b", name: "Rose & Cam", rawLinks: [DBX] })]);
     render(<ProjectsView />);
