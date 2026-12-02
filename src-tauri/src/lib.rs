@@ -9,6 +9,7 @@ pub mod dropbox;
 pub mod filemail;
 pub mod frameio;
 pub mod mega;
+pub mod notion;
 pub mod notify;
 pub mod hls;
 pub mod index;
@@ -331,6 +332,10 @@ pub fn run() {
             localfs::local_mkdir,
             localfs::local_image_preview,
             localfs::local_folder_size,
+            notion::notion_list_projects,
+            notion::notion_comment_links,
+            notion::notion_set_progress,
+            notion::notion_test,
         ])
         .setup(|app| {
             // Magnet deep links (macOS delivers them via an Apple event to the

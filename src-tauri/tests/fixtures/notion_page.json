@@ -1,0 +1,31 @@
+{
+  "object": "page",
+  "id": "2f1bed81-9e04-8010-a1b2-c3d4e5f60718",
+  "url": "https://www.notion.so/Wedding-of-Manny-Gwen-RAW-2f1bed819e048010a1b2c3d4e5f60718",
+  "properties": {
+    "Name": {"id": "title", "type": "title", "title": [
+      {"type": "text", "plain_text": "Wedding of Manny & Gwen RAW", "href": null}
+    ]},
+    "Raw Data": {"id": "a1", "type": "rich_text", "rich_text": [
+      {"type": "text", "plain_text": "https://www.dropbox.com/scl/fo/aaa111/AbCd?rlkey=k1&dl=0", "href": "https://www.dropbox.com/scl/fo/aaa111/AbCd?rlkey=k1&dl=0"},
+      {"type": "text", "plain_text": "\n", "href": null},
+      {"type": "text", "plain_text": "https://www.dropbox.com/scl/fo/bbb222/EfGh?rlkey=k2&dl=0", "href": "https://www.dropbox.com/scl/fo/bbb222/EfGh?rlkey=k2&dl=0"}
+    ]},
+    "Brief ": {"id": "a2", "type": "rich_text", "rich_text": [
+      {"type": "text", "plain_text": "Brief doc", "href": "https://docs.google.com/document/d/1abc/edit"}
+    ]},
+    "Clients": {"id": "a3", "type": "relation", "relation": [{"id": "26ebed81-9e04-80d6-88bc-d3d9aa9c404b"}], "has_more": false},
+    "Account Manager": {"id": "a4", "type": "people", "people": [
+      {"object": "user", "id": "189d872b-594c-8128-a153-00027f1d6c7e", "name": "Alex Manager"}
+    ]},
+    "assignee": {"id": "a5", "type": "people", "people": [
+      {"object": "user", "id": "3c0d1e2f-1111-2222-3333-444455556666", "name": "Eddie Editor"}
+    ]},
+    "progress": {"id": "a6", "type": "status", "status": {"id": "s1", "name": "delivered", "color": "green"}},
+    "Hard Drive": {"id": "a7", "type": "multi_select", "multi_select": [{"id": "m1", "name": "Illinois 2", "color": "blue"}]},
+    "Size in Gbs": {"id": "a8", "type": "rich_text", "rich_text": [
+      {"type": "text", "plain_text": "412.5 GB", "href": null}
+    ]},
+    "Date ": {"id": "a9", "type": "date", "date": {"start": "2026-11-20", "end": null, "time_zone": null}}
+  }
+}

@@ -1,0 +1,374 @@
+//! Notion client for the Projects & Drives pipeline.
+//!
+//! Reads the editing database (cards -> download links), resolves the `Clients`
+//! relation to names, pulls links from comments by given authors, and does a
+//! guarded `progress` write-back. The integration token lives in the secrets
+//! vault under `notion_token`; it is never logged.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+const API: &str = "https://api.notion.com/v1";
+const NOTION_VERSION: &str = "2022-06-28";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NotionProject {
+    pub id: String,
+    pub name: String,
+    pub client: String,
+    pub raw_links: Vec<String>,
+    pub brief_links: Vec<String>,
+    pub account_manager_ids: Vec<String>,
+    pub account_manager_names: Vec<String>,
+    pub assignee_ids: Vec<String>,
+    pub progress: String,
+    pub hard_drives: Vec<String>,
+    pub size_gb: Option<f64>,
+    pub date: Option<String>,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum WriteOutcome {
+    Updated,
+    Skipped { current: String },
+}
+
+// ─── Pure parsing ────────────────────────────────────────────────────────────
+
+fn push_unique(out: &mut Vec<String>, url: String) {
+    if !url.is_empty() && !out.contains(&url) {
+        out.push(url);
+    }
+}
+
+/// Distinct http(s) URLs in order of appearance. A URL ends at whitespace or
+/// `<>"')[]`; trailing punctuation is stripped, which unwraps markdown
+/// `[url](url)` and `(url)` forms.
+pub fn extract_links(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(pos) = ["https://", "http://"].iter().filter_map(|p| rest.find(p)).min() {
+        let tail = &rest[pos..];
+        let end = tail
+            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | ')' | ']' | '['))
+            .unwrap_or(tail.len());
+        let url = tail[..end].trim_end_matches(|c| matches!(c, '.' | ',' | ';' | ':' | '!' | '?'));
+        if url.len() > "https://".len() {
+            push_unique(&mut out, url.to_string());
+        }
+        rest = &tail[end.max(1)..];
+    }
+    out
+}
+
+fn plain(runs: &Value) -> String {
+    runs.as_array()
+        .map(|a| a.iter().filter_map(|r| r["plain_text"].as_str()).collect::<String>())
+        .unwrap_or_default()
+}
+
+/// Links from rich_text runs: each run's `href` plus URLs inside `plain_text`.
+fn run_links(runs: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(a) = runs.as_array() {
+        for r in a {
+            if let Some(h) = r["href"].as_str() {
+                for l in extract_links(h) {
+                    push_unique(&mut out, l);
+                }
+            }
+            for l in extract_links(r["plain_text"].as_str().unwrap_or("")) {
+                push_unique(&mut out, l);
+            }
+        }
+    }
+    out
+}
+
+/// Property lookup tolerant of stray spaces in names (`Brief `, `Date `).
+fn prop<'a>(page: &'a Value, name: &str) -> &'a Value {
+    if let Some(props) = page["properties"].as_object() {
+        if let Some(v) = props.get(name) {
+            return v;
+        }
+        for (k, v) in props {
+            if k.trim() == name.trim() {
+                return v;
+            }
+        }
+    }
+    &Value::Null
+}
+
+fn people(p: &Value) -> (Vec<String>, Vec<String>) {
+    let mut ids = Vec::new();
+    let mut names = Vec::new();
+    if let Some(a) = p["people"].as_array() {
+        for u in a {
+            if let Some(id) = u["id"].as_str() {
+                ids.push(id.to_string());
+                names.push(u["name"].as_str().unwrap_or("").to_string());
+            }
+        }
+    }
+    (ids, names)
+}
+
+fn relation_ids(p: &Value) -> Vec<String> {
+    p["relation"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|r| r["id"].as_str().map(String::from)).collect())
+        .unwrap_or_default()
+}
+
+/// Leading number of a size string ("412.5 GB" -> 412.5); zero/unparseable -> None.
+fn parse_size(s: &str) -> Option<f64> {
+    let t = s.trim();
+    let end = t.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).unwrap_or(t.len());
+    let n: f64 = t[..end].replace(',', "").parse().ok()?;
+    if n > 0.0 {
+        Some(n)
+    } else {
+        None
+    }
+}
+
+pub fn parse_project(page: &Value, clients: &HashMap<String, String>) -> NotionProject {
+    let (am_ids, am_names) = people(prop(page, "Account Manager"));
+    let (assignee_ids, _) = people(prop(page, "assignee"));
+    let client = relation_ids(prop(page, "Clients"))
+        .iter()
+        .find_map(|id| clients.get(id).cloned())
+        .unwrap_or_default();
+    NotionProject {
+        id: page["id"].as_str().unwrap_or("").to_string(),
+        name: plain(&prop(page, "Name")["title"]),
+        client,
+        raw_links: run_links(&prop(page, "Raw Data")["rich_text"]),
+        brief_links: run_links(&prop(page, "Brief")["rich_text"]),
+        account_manager_ids: am_ids,
+        account_manager_names: am_names,
+        assignee_ids,
+        progress: prop(page, "progress")["status"]["name"].as_str().unwrap_or("").to_string(),
+        hard_drives: prop(page, "Hard Drive")["multi_select"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|o| o["name"].as_str().map(String::from)).collect())
+            .unwrap_or_default(),
+        size_gb: parse_size(&plain(&prop(page, "Size in Gbs")["rich_text"])),
+        date: prop(page, "Date")["date"]["start"].as_str().map(String::from),
+        url: page["url"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// Write-back guard: only proceed when the card's current progress equals the
+/// expected `from` (case-insensitive, trimmed).
+pub fn guard_progress(current: &str, from: &str) -> bool {
+    current.trim().eq_ignore_ascii_case(from.trim())
+}
+
+// ─── HTTP ────────────────────────────────────────────────────────────────────
+
+fn client() -> reqwest::blocking::Client {
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .unwrap_or_else(|_| reqwest::blocking::Client::new())
+}
+
+fn token() -> Result<String, String> {
+    crate::secrets::get_secret("notion_token")?
+        .filter(|t| !t.trim().is_empty())
+        .ok_or_else(|| "Notion isn't connected".to_string())
+}
+
+fn send(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, String> {
+    let resp = req
+        .bearer_auth(tok)
+        .header("Notion-Version", NOTION_VERSION)
+        .send()
+        .map_err(|e| format!("Notion request failed: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            401 => "Token invalid".to_string(),
+            403 | 404 => "Database not shared with the integration".to_string(),
+            429 => "Notion rate limit hit, try again shortly".to_string(),
+            c => format!("Notion error (HTTP {c})"),
+        });
+    }
+    resp.json().map_err(|e| format!("Bad Notion response: {e}"))
+}
+
+fn query_page(c: &reqwest::blocking::Client, tok: &str, db: &str, cursor: Option<&str>) -> Result<Value, String> {
+    let mut body = json!({ "page_size": 100 });
+    if let Some(cur) = cursor {
+        body["start_cursor"] = json!(cur);
+    }
+    send(c.post(format!("{API}/databases/{db}/query")).json(&body), tok)
+}
+
+/// Title of a related page (a client). Failures yield "" so one unreadable
+/// client doesn't sink the whole list.
+fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> String {
+    send(c.get(format!("{API}/pages/{id}")), tok)
+        .ok()
+        .and_then(|p| {
+            p["properties"]
+                .as_object()
+                .and_then(|props| props.values().find(|v| v["type"] == "title").map(|v| plain(&v["title"])))
+        })
+        .unwrap_or_default()
+}
+
+fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
+    let tok = token()?;
+    let c = client();
+    let mut pages: Vec<Value> = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let r = query_page(&c, &tok, db, cursor.as_deref())?;
+        if let Some(a) = r["results"].as_array() {
+            pages.extend(a.iter().cloned());
+        }
+        match (r["has_more"].as_bool().unwrap_or(false), r["next_cursor"].as_str()) {
+            (true, Some(n)) => cursor = Some(n.to_string()),
+            _ => break,
+        }
+    }
+    let mut cache: HashMap<String, String> = HashMap::new();
+    for p in &pages {
+        for id in relation_ids(prop(p, "Clients")) {
+            if !cache.contains_key(&id) {
+                let name = client_name(&c, &tok, &id);
+                cache.insert(id, name);
+            }
+        }
+    }
+    Ok(pages.iter().map(|p| parse_project(p, &cache)).collect())
+}
+
+fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<String>, String> {
+    let tok = token()?;
+    let c = client();
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut url = format!("{API}/comments?block_id={page_id}&page_size=100");
+        if let Some(cur) = &cursor {
+            url.push_str(&format!("&start_cursor={cur}"));
+        }
+        let r = send(c.get(url), &tok)?;
+        for cm in r["results"].as_array().into_iter().flatten() {
+            let by = cm["created_by"]["id"].as_str().unwrap_or("");
+            if author_ids.iter().any(|a| a == by) {
+                for l in run_links(&cm["rich_text"]) {
+                    push_unique(&mut out, l);
+                }
+            }
+        }
+        match (r["has_more"].as_bool().unwrap_or(false), r["next_cursor"].as_str()) {
+            (true, Some(n)) => cursor = Some(n.to_string()),
+            _ => break,
+        }
+    }
+    Ok(out)
+}
+
+fn set_progress_blocking(page_id: &str, from: &str, to: &str) -> Result<WriteOutcome, String> {
+    let tok = token()?;
+    let c = client();
+    let page = send(c.get(format!("{API}/pages/{page_id}")), &tok)?;
+    let current = prop(&page, "progress")["status"]["name"].as_str().unwrap_or("").to_string();
+    if !guard_progress(&current, from) {
+        return Ok(WriteOutcome::Skipped { current });
+    }
+    let body = json!({ "properties": { "progress": { "status": { "name": to } } } });
+    send(c.patch(format!("{API}/pages/{page_id}")).json(&body), &tok)?;
+    Ok(WriteOutcome::Updated)
+}
+
+fn test_blocking(db: &str) -> Result<usize, String> {
+    let tok = token()?;
+    let r = query_page(&client(), &tok, db, None)?;
+    Ok(r["results"].as_array().map(|a| a.len()).unwrap_or(0))
+}
+
+#[tauri::command]
+pub async fn notion_list_projects(database_id: String) -> Result<Vec<NotionProject>, String> {
+    tauri::async_runtime::spawn_blocking(move || list_projects_blocking(&database_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn notion_comment_links(page_id: String, author_ids: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || comment_links_blocking(&page_id, &author_ids))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn notion_set_progress(page_id: String, from: String, to: String) -> Result<WriteOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || set_progress_blocking(&page_id, &from, &to))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn notion_test(database_id: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || test_blocking(&database_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_all_links_once() {
+        let t = "[https://www.dropbox.com/scl/fo/a?rlkey=x&dl=0](https://www.dropbox.com/scl/fo/a?rlkey=x&dl=0)<br /><br />see https://we.tl/t-abc. and (https://drive.google.com/drive/folders/1W3H?usp=drive_link)";
+        assert_eq!(extract_links(t), vec![
+            "https://www.dropbox.com/scl/fo/a?rlkey=x&dl=0",
+            "https://we.tl/t-abc",
+            "https://drive.google.com/drive/folders/1W3H?usp=drive_link",
+        ]);
+    }
+
+    #[test]
+    fn parses_fixture_page() {
+        let page: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/notion_page.json")).unwrap();
+        let mut clients = HashMap::new();
+        clients.insert("26ebed81-9e04-80d6-88bc-d3d9aa9c404b".into(), "Sharp Films".into());
+        let p = parse_project(&page, &clients);
+        assert_eq!(p.name, "Wedding of Manny & Gwen RAW");
+        assert_eq!(p.client, "Sharp Films");
+        assert_eq!(p.raw_links.len(), 2);
+        assert_eq!(p.hard_drives, vec!["Illinois 2"]);
+        assert_eq!(p.progress, "delivered");
+        assert_eq!(p.account_manager_ids, vec!["189d872b-594c-8128-a153-00027f1d6c7e"]);
+    }
+
+    #[test]
+    fn guard_requires_exact_from() {
+        assert!(guard_progress(" Not Downloaded ", "not downloaded"));
+        assert!(!guard_progress("On Hold", "Not Downloaded"));
+        assert!(!guard_progress("Downloaded", "Not Downloaded"));
+    }
+
+    #[test]
+    fn parses_size_and_misc_fields() {
+        let page: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/notion_page.json")).unwrap();
+        let p = parse_project(&page, &HashMap::new());
+        assert_eq!(p.size_gb, Some(412.5));
+        assert_eq!(p.date.as_deref(), Some("2026-11-20"));
+        assert_eq!(p.brief_links, vec!["https://docs.google.com/document/d/1abc/edit"]);
+        assert_eq!(p.client, "");
+        assert_eq!(parse_size("0"), None);
+    }
+}
