@@ -69,25 +69,46 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
   creates a Notion integration with **Read content only** (no update/insert, no
   comments) and shares it with the **Projects** database *and* the **Clients**
   database (Client name is a relation).
-- **Notion schema** (as BDM reads it today, `pages/api/notion-sync.js`):
-  `Name` (title = couple), `Raw Data` (link; may be rich_text with href or url),
-  `Client name` (relation → Clients DB, title = client), `progress` (status;
-  values include *Not Downloaded, Downloading, Copying, Downloaded, In Progress,
-  Delivered, Success, Failed, Cancelled, Approved*), `Hard Drive` (select/text =
-  drive name), `Size in Gbs`, `Date`.
-- **Drive identity:** the external drive's volume name equals the Notion *Hard
-  Drive* value (case-insensitive, trimmed). No registration step.
-- **Safe to delete:** Notion `progress` is exactly `Success` (case-insensitive).
+- **Notion schema** — verified 2026-12-02 against the live database
+  **"🧑🏻‍💻 Edit"** (Production - Wedits; data source
+  `collection://fe9df8c7-9660-4245-a808-72b4e8a159d3`):
+  - `Name` (title) — the project; messy in practice ("Wedding of Manny & Gwen
+    RAW", "Sharin and Ahmed (Pakistani wedding)w").
+  - `Raw Data` (text) — **often several links** (e.g. two Dropbox links, one a
+    sub-folder deep link), separated by line breaks; rich text with hrefs.
+  - `Brief ` (text, note trailing space) — instructions; may also contain links.
+  - `Clients` (relation → `collection://690f04b8-5d8d-49a1-9d81-2ae1bbcd7d59`)
+    — the client name is that page's title.
+  - `Account Manager` (person) and `assignee` (person = the editor).
+  - `progress` (status) — the team's live workflow field. Options: to-do
+    *Copied, Unsatifactory, Not Downloaded, Downloading, copying, Downloaded,
+    on Hold*; in-progress *In Progress, In Revision*; complete *Lost,
+    Transfered, first done, done, Reviewed, approved, delivered, success,
+    Archived*. A separate `Status` select also has a "Success" value — **it is
+    ignored**.
+  - `Hard Drive` (**multi-select**) — drive names ("Texas 2TB", "Texas 2 2",
+    "New York 4Tb", …) mixed with non-drive values ("Downloading PC 1",
+    "extreme pro", "New York", even a pasted URL).
+  - `Size in Gbs` (text), `Date ` (date).
+- **Meaning of the end states (from the user):** *delivered* = the account
+  manager delivered the edit to the client; *success* = the client is happy,
+  paid, and there are no more revisions.
+- **Drive identity:** the external drive's volume name equals a Notion *Hard
+  Drive* value (case-insensitive, trimmed). No registration step. Hard Drive
+  values that don't match any connected volume are ignored as drive targets.
+- **Twin drives.** Drives come in pairs with near-identical names ("Texas 2TB"
+  and "Texas 2 2" are two different 2 TB drives). A project may list both.
+- **Safe to delete:** Notion `progress` is exactly `success`
+  (case-insensitive). *delivered*, *Archived* and everything else = keep.
 - **One downloader machine, FDM only.** BDM is not linked to this workflow and
   no other machine downloads projects, so the local ledger is the single source
   of "already downloaded" — no cross-machine lock needed. (The existing BDM
   Sync agent stays off.)
 - **Follow-up links.** Clients mostly send one link, but songs or missing
-  footage arrive later and are posted to Notion by **account managers**; editors
-  post final-render links that must be **ignored**. A project therefore has
-  *several sources* over time (see Follow-up links). *Open: where they are
-  posted (page comments vs page body) and the two name lists — supplied by the
-  user before build.*
+  footage arrive later. Account managers post them as **page comments** and
+  sometimes in **Brief**; editors post final-render links that must be
+  **ignored**. Roles come from the card itself: the `Account Manager` person
+  field (follow-ups) and `assignee` (editor). No name lists to maintain.
 - **Platforms:** macOS (external volumes under `/Volumes`) and Windows (drive
   letters; match by volume label). Windows Rust can only be validated in CI —
   `cfg`-gate platform code and type-check snippets for
@@ -126,9 +147,9 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
 
 ### Settings → Connections → Notion
 - Fields: integration token (secret, keychain), Projects database URL or ID,
-  and the **account manager** / **editor** name lists for follow-up links.
-  Integration capabilities: Read content (+ Read comments if follow-up links
-  live in comments). Still no write capabilities.
+  Integration capabilities: **Read content, Read comments, Read user
+  information without email** (to match comment authors to the card's Account
+  Manager). No update/insert capabilities.
   (Clients DB is discovered from the relation property.) "Test connection"
   shows the number of projects read or a clear error (e.g. not shared with the
   integration).
@@ -180,11 +201,13 @@ project is never downloaded twice even though Notion stays read-only.
 - **WeTransfer / MEGA / other supported links:** existing native engines.
   Unsupported link → open in browser + manual.
 
-### Follow-up links (several sources per project)
-- A project has a list of **sources**: the `Raw Data` link plus any links later
-  posted by an account manager (from the place the user specifies). Links by
-  editors (final renders) and by anyone not on the account-manager list are
-  ignored.
+### Sources (several per project)
+- A project's **sources** are: every link in `Raw Data`, links in `Brief`, and
+  links in page comments **authored by that card's `Account Manager`**.
+  Comment links by the `assignee` (editor) or anyone else, the `Reference`
+  property and `Final Delivery` are ignored. Each source is downloaded with the
+  engine for its link type (a Dropbox sub-folder deep link downloads just that
+  sub-folder).
 - FDM re-reads a project's sources on refresh. A new source on an already
   downloaded / on-drive project shows **New files from <manager>** with a
   Download action; it downloads into the same `<Client>/<Couple>` (sub-folder
@@ -210,6 +233,11 @@ the names' significant tokens (both partners' names present = strong match).
 
 ### Copy to drive
 - Destination `<Drive>/<Client>/<Couple>`; drive found by volume name.
+- **Which drive:** among the card's Hard Drive values, the ones that are
+  connected volumes. One → copy there. **Several connected → FDM asks which**
+  (check-boxes; picking several copies to each). With Auto-copy on, a project
+  whose target is ambiguous waits for that choice rather than guessing. A
+  listed drive that isn't connected → "Waiting for Texas 2 2".
 - **Duplicate check** (before copy): destination missing → copy. Exists and
   identical (same relative file list and sizes) → mark *on-drive ✓*, skip.
   Exists and a strict subset (partial) → offer **Finish copy** (copy only the
@@ -219,8 +247,8 @@ the names' significant tokens (both partners' names present = strong match).
   180 GB more — these 3 Success projects free 240 GB") and offer delete
   (confirmed). Auto-copy waits for the confirmation; it never deletes.
 - **Verify:** after copying, every file exists on the drive with the same size.
-  Only then: stage *on-drive ✓*, and the local staging copy is **permanently
-  deleted** (not moved to Trash — Trash wouldn't free the disk) — automatically
+  Only then: stage *on-drive ✓*, and — once **every** chosen drive has a
+  verified copy — the local staging copy is **permanently deleted** (not moved to Trash — Trash wouldn't free the disk) — automatically
   when Auto-copy is on, via a **Remove local copy** button when it's off. A
   failed or partial verify keeps the local copy and shows what's wrong; the
   local delete is never reachable without a passed verify.
