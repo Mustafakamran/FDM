@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
+const evt = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void), unlisten: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (_n: string, h: (e: { payload: unknown }) => void) => { evt.handler = h; return Promise.resolve(evt.unlisten); },
+}));
 vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}) }));
 
-import { useProjects, cancelDropboxPolls, LEDGER_KEY } from "./projects";
+import { useProjects, cancelDropboxPolls, listenCopyProgress, LEDGER_KEY } from "./projects";
 import { useSettings } from "./settings";
 import { useTransfers } from "./transfers";
 import { useHistory, type HistoryEntry } from "./history";
@@ -330,5 +334,139 @@ describe("deleteFromDrive", () => {
     invokeMock.mockClear();
     await useProjects.getState().deleteFromDrive({ ...DRIVE, path: "/Volumes/Other" }, "/Volumes/Other/x");
     expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+});
+
+describe("copy progress listener", () => {
+  it("stores bytes/total per page and cleans up even before the listener resolves", async () => {
+    evt.unlisten.mockReset();
+    const stop = listenCopyProgress();
+    await Promise.resolve();
+    evt.handler!({ payload: { jobId: `${P.id}:Texas 2TB:123`, bytes: 5, total: 10, file: "a.mov" } });
+    expect(useProjects.getState().copyProgress[P.id]).toEqual({ bytes: 5, total: 10, file: "a.mov" });
+    stop();
+    await Promise.resolve();
+    expect(evt.unlisten).toHaveBeenCalledTimes(1);
+    const early = listenCopyProgress();
+    early(); // unsubscribed before the listen() promise settled
+    await new Promise((r) => setTimeout(r, 0));
+    expect(evt.unlisten).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("auto-copy", () => {
+  const done = { url: "u", kind: "other" as const, dir: WT_DIR, status: "done" as const };
+  const B: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 1e12, free: 5e11 };
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+
+  beforeEach(() => {
+    useSettings.setState({ autoCopy: true });
+    responses.compare_project = () => ({ kind: "Missing" });
+    responses.copy_project = () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null });
+    useProjects.setState({ projects: [P] });
+  });
+
+  it("copies without UI when exactly one target is connected and the decision is copy; only once", async () => {
+    seed({ sources: [done], notionDownloadedSent: true });
+    await flush();
+    expect(calls("copy_project")).toHaveLength(1);
+    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBe(true);
+    useProjects.setState({ error: null }); // another store change must not re-trigger
+    await flush();
+    expect(calls("copy_project")).toHaveLength(1);
+  });
+
+  it("several connected targets: asks the user, copies nothing", async () => {
+    useProjects.setState({ projects: [{ ...P, hardDrives: ["Texas 2TB", "Texas 2 2"] }], drives: [DRIVE, B] });
+    seed({ sources: [done], notionDownloadedSent: true });
+    await flush();
+    expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBe(true);
+    expect(calls("compare_project")).toHaveLength(0);
+    expect(calls("copy_project")).toHaveLength(0);
+  });
+
+  it("conflict or need-space: asks the user and never deletes", async () => {
+    responses.compare_project = () => ({ kind: "Subset", missingBytes: 9e12 });
+    seed({ sources: [done], notionDownloadedSent: true });
+    await flush();
+    expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBe(true);
+    expect(calls("copy_project")).toHaveLength(0);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    expect(calls("drive_project_folders")).toHaveLength(0);
+  });
+
+  it("does nothing while the setting is off, and waits (unhandled) with no drive connected", async () => {
+    useSettings.setState({ autoCopy: false });
+    seed({ sources: [done], notionDownloadedSent: true });
+    await flush();
+    expect(calls("compare_project")).toHaveLength(0);
+    useSettings.setState({ autoCopy: true });
+    useProjects.setState({ drives: [] });
+    await flush();
+    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBeFalsy();
+  });
+
+  it("does not auto-copy while a copy is already running", async () => {
+    seed({ sources: [done], notionDownloadedSent: true, drives: { "Texas 2TB": { status: "copying", path: "/x" } } });
+    await flush();
+    expect(calls("compare_project")).toHaveLength(0);
+  });
+});
+
+describe("refresh: projects first, comments in the background", () => {
+  const mkp = (id: string, progress: string): NotionProject => ({ ...P, id, name: `N ${id}`, progress, rawLinks: [`https://x/${id}`] });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("sets projects before comment fetches resolve and merges results as they arrive", async () => {
+    let release!: (v: string[]) => void;
+    const pending = new Promise<string[]>((r) => { release = r; });
+    responses.notion_list_projects = () => [mkp("a", "Not Downloaded")];
+    responses.notion_comment_links = () => pending;
+    const run = useProjects.getState().refresh();
+    await tick();
+    await tick();
+    const mid = useProjects.getState();
+    expect(mid.projects.map((p) => p.id)).toEqual(["a"]);
+    expect(mid.loading).toBe(false);
+    expect(mid.commentsLoading).toBe(true);
+    expect(mid.sources["a"]).toEqual(["https://x/a"]);
+    release(["https://c/1", "https://x/a"]);
+    await run;
+    expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/1"]);
+    expect(useProjects.getState().commentsLoading).toBe(false);
+  });
+
+  it("fetches comments only for Not Downloaded / Downloaded / already-in-ledger projects", async () => {
+    responses.notion_list_projects = () => [
+      mkp("a", "Not Downloaded"), mkp("b", "downloaded"), mkp("c", "Success"), mkp("d", "Editing"), mkp("e", "Archived"),
+    ];
+    responses.notion_comment_links = () => [];
+    useProjects.setState({ ledger: { d: { pageId: "d", client: "c", couple: "n", projectDir: "/d", sources: [], drives: {} } } });
+    await useProjects.getState().refresh();
+    const ids = calls("notion_comment_links").map((c) => c[1].pageId).sort();
+    expect(ids).toEqual(["a", "b", "d"]);
+  });
+
+  it("a second refresh supersedes the first's background merges", async () => {
+    let releaseOld!: (v: string[]) => void;
+    let n = 0;
+    responses.notion_list_projects = () => [mkp("a", "Not Downloaded")];
+    responses.notion_comment_links = () => (n++ === 0 ? new Promise<string[]>((r) => { releaseOld = r; }) : ["https://c/new"]);
+    const first = useProjects.getState().refresh();
+    await tick();
+    await tick();
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
+    releaseOld(["https://c/stale"]);
+    await first;
+    expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
+  });
+});
+
+describe("newSources", () => {
+  it("is derived from sources + ledger", () => {
+    seed({ sources: [{ url: "a", kind: "other", dir: "/d", status: "done" }] });
+    useProjects.setState({ sources: { [P.id]: ["a", "b"] } });
+    expect(useProjects.getState().newSources(P)).toEqual(["b"]);
   });
 });

@@ -1,9 +1,12 @@
+import { useMemo, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { classifyLink, type LinkKind } from "../../lib/projects/links";
-import { projectStage, targetDrives, allSourcesDone, type LedgerEntry, type Stage } from "../../lib/projects/pipeline";
+import { projectStage, targetDrives, allSourcesDone, newSourceUrls, type LedgerEntry, type Stage } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
 import { FeedbackButton } from "../ui/FeedbackButton";
+import { formatBytes } from "../../lib/format";
+import { DrivePickDialog } from "./DrivePickDialog";
 
 export const KIND_LABEL: Record<LinkKind, string> = {
   dropbox: "Dropbox",
@@ -41,11 +44,12 @@ function Chip({ children, tone }: { children: React.ReactNode; tone?: "ok" | "wa
 
 /** One Notion project: sources, target drives, statuses and the single next action. */
 export function ProjectCard({ project: p, entry }: { project: NotionProject; entry: LedgerEntry | undefined }) {
-  const sources = useProjects((s) => s.sources[p.id]) ?? [...p.rawLinks, ...p.briefLinks];
+  const storedSources = useProjects((s) => s.sources[p.id]);
+  const sources = useMemo(() => storedSources ?? [...p.rawLinks, ...p.briefLinks], [storedSources, p.rawLinks, p.briefLinks]);
   const drives = useProjects((s) => s.drives);
-  // Re-render when ledger/sources change; newSources() itself returns a fresh array so it can't be a selector.
-  useProjects((s) => s.ledger[p.id]);
-  const newUrls = useProjects.getState().newSources(p);
+  const progress = useProjects((s) => s.copyProgress[p.id]);
+  const newUrls = useMemo(() => newSourceUrls(storedSources, entry), [storedSources, entry]);
+  const [picking, setPicking] = useState(false);
   const startSource = useProjects((s) => s.startSource);
   const addToDropbox = useProjects((s) => s.addToDropbox);
   const copyTo = useProjects((s) => s.copyTo);
@@ -60,6 +64,7 @@ export function ProjectCard({ project: p, entry }: { project: NotionProject; ent
     ? entry.sources.filter((s) => s.status === "todo" || s.status === "failed").map((s) => s.url)
     : sources;
   const failed = entry?.sources.find((s) => s.status === "failed");
+  const driveErrors = Object.entries(entry?.drives ?? {}).filter(([, d]) => d.status === "failed" && d.error);
   const onlyDropbox = pending.length > 0 && pending.every((u) => classifyLink(u) === "dropbox");
   const driveNames = entry?.chosenDrives?.length ? entry.chosenDrives : Object.keys(entry?.drives ?? {});
 
@@ -79,6 +84,22 @@ export function ProjectCard({ project: p, entry }: { project: NotionProject; ent
         </span>
       );
     }
+    if (stage === "copying" && progress && progress.total > 0) {
+      const pct = Math.min(100, Math.round((progress.bytes / progress.total) * 100));
+      return (
+        <div className="flex min-w-[160px] flex-col gap-1">
+          <span className="tnum text-[12px] text-[var(--mut)]">
+            Copying to drive… {formatBytes(progress.bytes)} / {formatBytes(progress.total)}
+          </span>
+          <div
+            className="h-1 overflow-hidden rounded-full bg-[var(--well)]"
+            role="progressbar" aria-label="Copying to drive" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+          >
+            <div className="h-full rounded-full bg-[var(--acc)]" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      );
+    }
     if (stage === "downloading" || stage === "cloud-pending" || stage === "copying") {
       return (
         <div className="flex min-w-[140px] flex-col gap-1">
@@ -95,14 +116,19 @@ export function ProjectCard({ project: p, entry }: { project: NotionProject; ent
       );
     }
     if (entry && allSourcesDone(entry)) {
+      if (entry.needsDriveChoice && targets.connected.length > 0) {
+        return <button className="btn primary" onClick={() => setPicking(true)}>Choose drive / review</button>;
+      }
       if (targets.connected.length === 1) {
         const name = targets.connected[0].name;
         return <FeedbackButton onAction={() => copyTo(p, [name])}>{`Copy to ${name}`}</FeedbackButton>;
       }
-      // Task 8 replaces this with the drive picker.
+      if (targets.connected.length > 1) {
+        return <button className="btn primary" onClick={() => setPicking(true)}>Choose drive</button>;
+      }
       return (
-        <button className="btn" disabled title="Pick which connected drive to copy to">
-          Choose drive
+        <button className="btn" disabled title={`Connect ${p.hardDrives.join(" or ") || "a target drive"} to copy`}>
+          No drive connected
         </button>
       );
     }
@@ -146,6 +172,10 @@ export function ProjectCard({ project: p, entry }: { project: NotionProject; ent
       </div>
       {entry?.notionNote && <div className="text-[12.5px] text-[var(--mut)]">{entry.notionNote}</div>}
       {failed?.error && <div className="text-[12.5px] text-[var(--err)]">{failed.error}</div>}
+      {driveErrors.map(([name, d]) => (
+        <div key={name} className="text-[12.5px] text-[var(--err)]">{name}: {d.error}</div>
+      ))}
+      {picking && <DrivePickDialog project={p} onClose={() => setPicking(false)} />}
       {newUrls.map((url) => (
         <div key={url} className="flex items-center justify-between gap-3 rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2">
           <div className="min-w-0 text-[13px] text-[var(--ink)]">

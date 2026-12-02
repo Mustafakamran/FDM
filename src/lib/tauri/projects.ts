@@ -69,3 +69,7 @@ export const dropboxLinkMeta = (url: string) => invoke<DropboxLinkMeta>("dropbox
 export const dropboxFindSaved = (name: string, sharedFolderId?: string | null, fileId?: string | null) =>
   invoke<SavedCopy | null>("dropbox_find_saved", { name, sharedFolderId: sharedFolderId ?? null, fileId: fileId ?? null });
 export const driveFindReader = (folderId: string) => invoke<DriveReader | null>("drive_find_reader", { folderId });
+
+/** Recursive size of a local/drive folder (src-tauri/src/localfs.rs). */
+export interface FolderSize { bytes: number; files: number; folders: number }
+export const localFolderSize = (path: string) => invoke<FolderSize>("local_folder_size", { path });

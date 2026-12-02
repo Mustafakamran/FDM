@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Clapperboard, RefreshCw, Search } from "lucide-react";
-import { useProjects } from "../../store/projects";
+import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
-import { projectStage } from "../../lib/projects/pipeline";
+import { newSourceUrls, projectStage } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
 import { Button, EmptyState, PageHeader } from "../ui";
 import { ProjectCard } from "./ProjectCard";
@@ -39,6 +39,7 @@ export function ProjectsView() {
   const ledger = useProjects((s) => s.ledger);
   const sources = useProjects((s) => s.sources);
   const loading = useProjects((s) => s.loading);
+  const commentsLoading = useProjects((s) => s.commentsLoading);
   const error = useProjects((s) => s.error);
   const refresh = useProjects((s) => s.refresh);
   const refreshDrives = useProjects((s) => s.refreshDrives);
@@ -55,18 +56,17 @@ export function ProjectsView() {
     if (useProjects.getState().projects.length === 0) void refresh();
   }, [dbId, refresh, refreshDrives]);
 
+  useEffect(() => listenCopyProgress(), []);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const hasNew = (p: NotionProject) => {
-      const e = ledger[p.id];
-      if (!e || e.sources.length === 0) return false;
-      const have = new Set(e.sources.map((s) => s.url));
-      return (sources[p.id] ?? []).some((u) => !have.has(u));
-    };
+    const hasNew = (p: NotionProject) => newSourceUrls(sources[p.id], ledger[p.id]).length > 0;
     return projects.filter((p) => {
       const stage = projectStage(ledger[p.id]);
       const inFdm = stage !== "idle";
-      if (filter === "pending" && (isFinished(p.progress) || (inFdm && stage !== "failed" && !hasNew(p)))) return false;
+      // Downloaded-but-not-on-a-drive projects stay visible: their Copy action must not be hidden.
+      const needsAction = stage === "downloaded" || stage === "copying" || stage === "failed";
+      if (filter === "pending" && (isFinished(p.progress) || (inFdm && !needsAction && !hasNew(p)))) return false;
       if (filter === "in-fdm" && !inFdm) return false;
       if (!q) return true;
       return `${p.name} ${p.client}`.toLowerCase().includes(q);
@@ -118,6 +118,7 @@ export function ProjectsView() {
             </label>
           </div>
           {error && <div className="text-[13px] text-[var(--err)]">{error}</div>}
+          {commentsLoading && <div className="text-[12px] text-[var(--mut)]">Checking comments for new links…</div>}
           {visible.length === 0 ? (
             <EmptyState
               icon={<Clapperboard size={20} />}

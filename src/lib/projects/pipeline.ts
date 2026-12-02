@@ -35,6 +35,10 @@ export interface LedgerEntry {
   /** Idempotence guards: the Notion write-back for each transition fires at most once. */
   notionDownloadedSent?: boolean;
   notionCopiedSent?: boolean;
+  /** Auto-copy looked at this project once (never twice). */
+  autoCopyHandled?: boolean;
+  /** Auto-copy could not decide alone (several drives, conflict, need-space): the card asks the user. */
+  needsDriveChoice?: boolean;
 }
 
 export function allSourcesDone(e: LedgerEntry): boolean {
@@ -60,6 +64,13 @@ export function projectStage(e: LedgerEntry | undefined): Stage {
   if (e.sources.some((s) => s.status === "queued")) return "downloading";
   if (allSourcesDone(e)) return "downloaded";
   return "idle";
+}
+
+/** Notion sources the ledger never started (only for a project that already has ledger sources). Pure. */
+export function newSourceUrls(sources: string[] | undefined, entry: LedgerEntry | undefined): string[] {
+  if (!entry || entry.sources.length === 0) return [];
+  const have = new Set(entry.sources.map((s) => s.url));
+  return (sources ?? []).filter((u) => !have.has(u));
 }
 
 const norm = (s: string) => s.trim().toLowerCase();

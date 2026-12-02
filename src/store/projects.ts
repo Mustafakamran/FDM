@@ -1,15 +1,16 @@
 import { create } from "zustand";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
   notionListProjects, notionCommentLinks, notionSetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, driveFindReader,
-  type NotionProject, type ExtDrive, type DropboxLinkMeta,
+  type NotionProject, type ExtDrive, type DropboxLinkMeta, type ProjectCopyProgress,
 } from "../lib/tauri/projects";
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import {
-  allSourcesDone, canRemoveLocal, copyDecision, projectStage,
+  allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, projectStage, targetDrives,
   type LedgerEntry, type SourceState,
 } from "../lib/projects/pipeline";
 import { useSettings, effectiveStaging } from "./settings";
@@ -20,7 +21,9 @@ import { downloadShortcutFolder } from "../lib/drive-link";
 export const LEDGER_KEY = "projects_ledger_v1";
 const POLL_MS = 4000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
-const COMMENT_CONCURRENCY = 4;
+const COMMENT_CONCURRENCY = 2;
+/** Bumped by every refresh(); a superseded refresh stops merging its background comment results. */
+let refreshGen = 0;
 
 /** Active Dropbox "save it to your account" polls, keyed by `pageId|url`. */
 const dropboxPolls = new Map<string, ReturnType<typeof setInterval>>();
@@ -33,6 +36,32 @@ export function cancelDropboxPolls() {
 
 type Ledger = Record<string, LedgerEntry>;
 
+export interface CopyProgress { bytes: number; total: number; file: string }
+
+/** Listen for backend copy progress and feed it into the store. Returns a cleanup (safe before the listener resolves). */
+export function listenCopyProgress(): () => void {
+  let un: UnlistenFn | null = null;
+  let dead = false;
+  try {
+    void listen<ProjectCopyProgress>("project-copy-progress", (ev) => {
+      // jobId is `${pageId}:${drive}:${ts}`; Notion page ids contain no colon.
+      const pageId = ev.payload.jobId.split(":")[0];
+      useProjects.setState((s) => ({
+        copyProgress: { ...s.copyProgress, [pageId]: { bytes: ev.payload.bytes, total: ev.payload.total, file: ev.payload.file } },
+      }));
+    })
+      .then((fn) => { if (dead) fn(); else un = fn; })
+      .catch(() => {});
+  } catch {
+    /* no Tauri runtime (plain browser) */
+  }
+  return () => {
+    dead = true;
+    un?.();
+    un = null;
+  };
+}
+
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const norm = (s: string) => s.trim().toLowerCase();
 /** Slash-normalised, trailing-slash-free path for prefix comparison. */
@@ -42,15 +71,18 @@ const isUnder = (path: string, dir: string) => {
   const d = normPath(dir);
   return !!d && (p === d || p.startsWith(d + "/"));
 };
-const isFinishedProgress = (progress: string) => ["success", "archived"].includes(norm(progress));
 
 export interface ProjectsState {
   projects: NotionProject[];
   sources: Record<string, string[]>;
   loading: boolean;
+  /** True while comment links are still being fetched in the background after a refresh. */
+  commentsLoading: boolean;
   error: string | null;
   ledger: Ledger;
   drives: ExtDrive[];
+  /** Live copy progress per project (page id), from `project-copy-progress` events. */
+  copyProgress: Record<string, CopyProgress>;
   syncLedger: () => void;
   refresh: () => Promise<void>;
   refreshDrives: () => Promise<void>;
@@ -225,9 +257,11 @@ export const useProjects = create<ProjectsState>((set, get) => {
     projects: [],
     sources: {},
     loading: false,
+    commentsLoading: false,
     error: null,
     ledger: loadJson<Ledger>(LEDGER_KEY, {}),
     drives: [],
+    copyProgress: {},
     syncLedger,
 
     refresh: async () => {
@@ -236,35 +270,45 @@ export const useProjects = create<ProjectsState>((set, get) => {
         set({ error: "Set the Notion database in Settings first." });
         return;
       }
-      set({ loading: true, error: null });
+      const gen = ++refreshGen;
+      set({ loading: true, commentsLoading: false, error: null });
       try {
         const projects = await notionListProjects(dbId);
+        if (gen !== refreshGen) return;
+        const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
         const sources: Record<string, string[]> = {};
+        for (const p of projects) sources[p.id] = dedupe([...p.rawLinks, ...p.briefLinks]);
+        // Show the projects straight away; comment links (rate-limited by Notion) fill in afterwards.
+        set({ projects, sources, loading: false });
+        syncLedger();
+
+        const ledger = get().ledger;
+        const todo = projects.filter((p) => ["not downloaded", "downloaded"].includes(norm(p.progress)) || !!ledger[p.id]);
+        if (todo.length === 0) return;
+        set({ commentsLoading: true });
         const failures: string[] = [];
-        for (const p of projects) sources[p.id] = [...p.rawLinks, ...p.briefLinks];
-        const todo = projects.filter((p) => !isFinishedProgress(p.progress));
         let next = 0;
         const worker = async () => {
-          while (next < todo.length) {
+          while (next < todo.length && gen === refreshGen) {
             const p = todo[next++];
             try {
-              sources[p.id].push(...(await notionCommentLinks(p.id, p.accountManagerIds)));
+              const links = await notionCommentLinks(p.id, p.accountManagerIds);
+              if (gen !== refreshGen) return;
+              set({ sources: { ...get().sources, [p.id]: dedupe([...(get().sources[p.id] ?? []), ...links]) } });
             } catch (err) {
               failures.push(`${p.name}: ${errMsg(err)}`);
             }
           }
         };
         await Promise.all(Array.from({ length: COMMENT_CONCURRENCY }, worker));
-        for (const id of Object.keys(sources)) {
-          sources[id] = [...new Set(sources[id].map((u) => u.trim()).filter(Boolean))];
-        }
+        if (gen !== refreshGen) return;
         set({
-          projects, sources, loading: false,
+          commentsLoading: false,
           error: failures.length ? `Couldn't read Notion comments for ${failures.length} project(s): ${failures[0]}` : null,
         });
         syncLedger();
       } catch (err) {
-        set({ loading: false, error: errMsg(err) });
+        if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });
       }
     },
 
@@ -277,10 +321,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     },
 
     newSources: (p) => {
-      const entry = get().ledger[p.id];
-      if (!entry || entry.sources.length === 0) return [];
-      const have = new Set(entry.sources.map((s) => s.url));
-      return (get().sources[p.id] ?? []).filter((u) => !have.has(u));
+      return newSourceUrls(get().sources[p.id], get().ledger[p.id]);
     },
 
     startSource: async (p, url) => {
@@ -358,7 +399,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         return;
       }
       // Sticky: every drive ever chosen for this project must verify before the local copy can go.
-      patchEntry(p.id, (e) => ({ ...e, chosenDrives: [...new Set([...(e.chosenDrives ?? []), ...driveNames])] }));
+      patchEntry(p.id, (e) => ({ ...e, needsDriveChoice: false, chosenDrives: [...new Set([...(e.chosenDrives ?? []), ...driveNames])] }));
       for (const name of driveNames) {
         const drive = get().drives.find((d) => norm(d.name) === norm(name));
         if (!drive) {
@@ -392,6 +433,10 @@ export const useProjects = create<ProjectsState>((set, get) => {
           set({ error: errMsg(err) });
         }
       }
+      set((st) => {
+        const { [p.id]: _gone, ...rest } = st.copyProgress;
+        return { copyProgress: rest };
+      });
       void get().refreshDrives();
       const after = get().ledger[p.id];
       if (after && canRemoveLocal(after) && useSettings.getState().autoCopy) await get().removeLocal(p);
@@ -436,3 +481,52 @@ export const useProjects = create<ProjectsState>((set, get) => {
 // Source status follows finished downloads; re-evaluate whenever history or the transfer queue moves.
 useHistory.subscribe(() => useProjects.getState().syncLedger());
 useTransfers.subscribe(() => useProjects.getState().syncLedger());
+
+
+// ------------------------------------------------------------------ auto-copy
+const autoCopyInFlight = new Set<string>();
+
+/**
+ * With Auto-copy on, a freshly downloaded project goes to its drive without UI only when that is
+ * unambiguous: exactly one connected target and the compare says copy/finish. Anything else asks
+ * the user via `needsDriveChoice`. This path never deletes anything from a drive.
+ */
+async function autoCopyOne(pageId: string) {
+  const st = useProjects.getState();
+  const entry = st.ledger[pageId];
+  const p = st.projects.find((x) => x.id === pageId);
+  if (!entry || !p || entry.autoCopyHandled || autoCopyInFlight.has(pageId)) return;
+  if (projectStage(entry) !== "downloaded") return; // also excludes "copying"
+  const targets = targetDrives(p.hardDrives, st.drives);
+  if (targets.connected.length === 0) return; // wait for a drive; not marked handled
+  autoCopyInFlight.add(pageId);
+  const mark = (needsDriveChoice: boolean) => {
+    const cur = useProjects.getState().ledger[pageId];
+    if (!cur) return;
+    useProjects.setState({ ledger: { ...useProjects.getState().ledger, [pageId]: { ...cur, autoCopyHandled: true, needsDriveChoice } } });
+    saveJson(LEDGER_KEY, useProjects.getState().ledger);
+  };
+  try {
+    if (targets.connected.length > 1) return mark(true);
+    mark(false);
+    const drive = targets.connected[0];
+    const dst = `${drive.path.replace(/[\\/]+$/, "")}/${safeFolderName(entry.client)}/${safeFolderName(entry.couple)}`;
+    let action: string;
+    try {
+      action = copyDecision(await compareProject(entry.projectDir, dst), drive.free).action;
+    } catch (err) {
+      useProjects.setState({ error: errMsg(err) });
+      return mark(true);
+    }
+    if (action === "copy" || action === "finish") await useProjects.getState().copyTo(p, [drive.name]);
+    else mark(true);
+  } finally {
+    autoCopyInFlight.delete(pageId);
+  }
+}
+
+function autoCopyScan() {
+  if (!useSettings.getState().autoCopy) return;
+  for (const id of Object.keys(useProjects.getState().ledger)) void autoCopyOne(id);
+}
+useProjects.subscribe(autoCopyScan);

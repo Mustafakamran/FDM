@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal,
+  projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
   type LedgerEntry, type SourceState,
 } from "./pipeline";
 import type { ExtDrive } from "../tauri/projects";
@@ -108,4 +108,16 @@ describe("allSourcesDone / projectStage", () => {
     expect(projectStage(entry({ sources: [src("done")], chosenDrives: ["A"], drives: { A: { status: "failed", path: "", error: "x" } } }))).toBe("failed");
     expect(projectStage(entry({ sources: [src("failed")] }))).toBe("failed");
   });
+});
+
+describe("newSourceUrls", () => {
+  const e = entry({ sources: [src("done")] });
+  it("lists Notion sources the ledger has never started", () => {
+    expect(newSourceUrls(["udone", "other"], e)).toEqual(["other"]);
+  });
+  it("empty without a ledger entry or without ledger sources", () => {
+    expect(newSourceUrls(["a"], undefined)).toEqual([]);
+    expect(newSourceUrls(["a"], entry())).toEqual([]);
+  });
+  it("tolerates undefined sources", () => expect(newSourceUrls(undefined, e)).toEqual([]));
 });

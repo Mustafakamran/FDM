@@ -240,6 +240,14 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2 * TB, free: 1.3 * TB },
         { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 2 * TB, free: 0.4 * TB },
       ];
+    case "drive_project_folders":
+      // Need-space preview: a delivered ("success") project on the drive that the picker may suggest deleting.
+      return [
+        { client: "Iceland Workshop", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/Iceland Workshop/Zoe and Kai Wedding` },
+      ];
+    case "compare_project":
+      // Twin-drive preview: Texas 2 2 is nearly full, so copying there needs space.
+      return (args as { dst: string }).dst.includes("Texas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing" };
     case "dropbox_link_meta":
       return { name: "Raw Footage", id: "id:preview", sharedFolderId: null, isFolder: true };
     case "dropbox_find_saved":

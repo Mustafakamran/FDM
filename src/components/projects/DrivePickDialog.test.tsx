@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
+
+import { DrivePickDialog } from "./DrivePickDialog";
+import { useProjects } from "../../store/projects";
+import { useSettings } from "../../store/settings";
+import type { NotionProject, ExtDrive } from "../../lib/tauri/projects";
+import type { LedgerEntry } from "../../lib/projects/pipeline";
+
+const GB = 1024 ** 3;
+const T1: ExtDrive = { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2000 * GB, free: 900 * GB };
+const T2: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 2000 * GB, free: 800 * GB };
+const P: NotionProject = {
+  id: "p1", name: "Ana & Ben", client: "Aloha", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+  assigneeIds: [], progress: "Not Downloaded", hardDrives: ["Texas 2TB", "Texas 2 2"], sizeGb: null, date: null, url: "u",
+};
+const OLD: NotionProject = { ...P, id: "p2", name: "Cleo & Dan", progress: "Success", hardDrives: [] };
+const ENTRY: LedgerEntry = {
+  pageId: "p1", client: "Aloha", couple: "Ana & Ben", projectDir: "/stage/Aloha/Ana & Ben",
+  sources: [{ url: "u", kind: "other", dir: "/stage/Aloha/Ana & Ben/x", status: "done" }], drives: {},
+};
+
+let responses: Record<string, (args: any) => unknown>;
+const calls = (c: string) => invokeMock.mock.calls.filter((x) => x[0] === c);
+
+beforeEach(() => {
+  invokeMock.mockReset();
+  responses = {
+    list_external_drives: () => [T1, T2],
+    compare_project: () => ({ kind: "Missing" }),
+    copy_project: () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null }),
+  };
+  invokeMock.mockImplementation((cmd: string, args: unknown) => Promise.resolve(responses[cmd]?.(args)));
+  useSettings.setState({ projectStaging: "/stage", autoCopy: false, notionWriteBack: false });
+  useProjects.setState({ projects: [P, OLD], sources: {}, ledger: { p1: ENTRY }, drives: [T1, T2], error: null, copyProgress: {} });
+});
+
+describe("DrivePickDialog", () => {
+  it("twin drives: both unchecked, Copy disabled until one is checked; both checked copies twice", async () => {
+    const onClose = vi.fn();
+    render(<DrivePickDialog project={P} onClose={onClose} />);
+    const a = screen.getByRole("checkbox", { name: "Texas 2TB" }) as HTMLInputElement;
+    const b = screen.getByRole("checkbox", { name: "Texas 2 2" }) as HTMLInputElement;
+    expect(a.checked).toBe(false);
+    expect(b.checked).toBe(false);
+    const copy = screen.getByRole("button", { name: /^Copy/ }) as HTMLButtonElement;
+    expect(copy.disabled).toBe(true);
+    fireEvent.click(a);
+    fireEvent.click(b);
+    expect(copy.disabled).toBe(false);
+    fireEvent.click(copy);
+    await waitFor(() => expect(calls("copy_project")).toHaveLength(2));
+    const dsts = calls("copy_project").map((c) => c[1].dst);
+    expect(dsts).toEqual(["/Volumes/Texas 2TB/Aloha/Ana & Ben", "/Volumes/Texas 2 2/Aloha/Ana & Ben"]);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("a single connected target is pre-checked", () => {
+    useProjects.setState({ drives: [T1] });
+    render(<DrivePickDialog project={P} onClose={() => {}} />);
+    expect((screen.getByRole("checkbox", { name: "Texas 2TB" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("Different compare lists conflicts and offers no overwrite", async () => {
+    responses.compare_project = () => ({ kind: "Different", conflicts: ["A001.mov", "B002.mov"] });
+    render(<DrivePickDialog project={P} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Texas 2TB" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+    await screen.findByText(/A001\.mov/);
+    expect(screen.getByText(/B002\.mov/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /overwrite|replace/i })).toBeNull();
+    expect(calls("copy_project")).toHaveLength(0);
+  });
+
+  it("Identical says Already on <drive> and does not copy", async () => {
+    responses.compare_project = () => ({ kind: "Identical" });
+    render(<DrivePickDialog project={P} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Texas 2TB" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+    await screen.findByText(/Already on Texas 2TB/);
+    expect(calls("copy_project")).toHaveLength(0);
+  });
+
+  describe("need space", () => {
+    const tight: ExtDrive = { ...T1, free: 10 * GB };
+    beforeEach(() => {
+      useProjects.setState({ drives: [tight] });
+      responses.list_external_drives = () => [tight];
+      responses.compare_project = () => ({ kind: "Subset", missingBytes: 50 * GB });
+      responses.drive_project_folders = () => [
+        { client: "Aloha", couple: "Cleo and Dan Wedding", path: "/Volumes/Texas 2TB/Aloha/Cleo and Dan Wedding" },
+        { client: "Aloha", couple: "Other Couple", path: "/Volumes/Texas 2TB/Aloha/Other Couple" },
+      ];
+      responses.local_folder_size = () => ({ bytes: 60 * GB, files: 10, folders: 1 });
+    });
+
+    it("suggests delivered strong matches with sizes; confirm says permanently; deletes only after confirm", async () => {
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/Cleo and Dan Wedding/);
+      expect(screen.getByText(/60\.00 GB/)).toBeTruthy();
+      expect(screen.queryByText(/Other Couple/)).toBeNull();
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole("button", { name: /Delete these and copy/ }));
+      await screen.findByText(/permanently deleted/i);
+      expect(screen.getByText(/cannot be undone/i)).toBeTruthy();
+      expect(screen.getByText(/Cleo and Dan Wedding/)).toBeTruthy();
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+
+      responses.delete_dir_permanently = () => {
+        responses.list_external_drives = () => [{ ...tight, free: 70 * GB }];
+        return undefined;
+      };
+      fireEvent.click(screen.getByRole("button", { name: /Permanently delete/ }));
+      await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
+      expect(calls("delete_dir_permanently")[0][1]).toEqual({
+        path: "/Volumes/Texas 2TB/Aloha/Cleo and Dan Wedding", allowedRoot: "/Volumes/Texas 2TB",
+      });
+      await waitFor(() => expect(calls("copy_project")).toHaveLength(1));
+    });
+
+    it("never suggests a project that is not Success", async () => {
+      useProjects.setState({ projects: [P, { ...OLD, progress: "Editing" }] });
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/Not enough space even after deleting Success projects/);
+      expect(screen.queryByRole("button", { name: /Delete these/ })).toBeNull();
+    });
+
+    it("says so when even deleting everything eligible is not enough", async () => {
+      responses.local_folder_size = () => ({ bytes: 5 * GB, files: 1, folders: 0 });
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/Not enough space even after deleting Success projects/);
+    });
+  });
+});
