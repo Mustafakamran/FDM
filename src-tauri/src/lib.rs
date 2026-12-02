@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod archive;
 pub mod bdm;
 pub mod health;
+pub mod extdrives;
 pub mod localfs;
 pub mod download;
 pub mod drive;
@@ -337,6 +338,11 @@ pub fn run() {
             localfs::local_mkdir,
             localfs::local_image_preview,
             localfs::local_folder_size,
+            extdrives::list_external_drives,
+            extdrives::copy_project,
+            extdrives::compare_project,
+            extdrives::delete_dir_permanently,
+            extdrives::drive_project_folders,
             notion::notion_list_projects,
             notion::notion_comment_links,
             notion::notion_set_progress,

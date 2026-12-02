@@ -44,7 +44,7 @@ pub struct Places {
     pub sep: String,
 }
 
-fn is_hidden(name: &str, _meta: &std::fs::Metadata) -> bool {
+pub(crate) fn is_hidden(name: &str, _meta: &std::fs::Metadata) -> bool {
     if name.starts_with('.') {
         return true;
     }
