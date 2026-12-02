@@ -11,6 +11,11 @@ import { ProjectsOverview } from "./ProjectsOverview";
 import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
+import { PaneGlyph } from "../ui/PaneGlyph";
+import { loadJson, saveJson } from "../../lib/persisted";
+
+/** Whether the Projects details panel is open (per machine). */
+const PANEL_KEY = "projects_panel";
 
 const COLLAPSE_AT = 5;
 
@@ -47,6 +52,11 @@ export function ProjectsView() {
   const openSettings = useUI((s) => s.openSettings);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showPanel, setShowPanelState] = useState<boolean>(() => loadJson<boolean>(PANEL_KEY, true));
+  const setShowPanel = (v: boolean) => {
+    setShowPanelState(v);
+    saveJson(PANEL_KEY, v);
+  };
   const [picking, setPicking] = useState<Row | null>(null);
   const [expanded, setExpanded] = useState<Partial<Record<Step, boolean>>>({});
   const [activeStep, setActiveStep] = useState<Step | null>(null);
@@ -102,9 +112,12 @@ export function ProjectsView() {
       ? `Synced with Notion ${ago(lastSync.at)}${lastSync.full ? " · full listing" : ` · ${lastSync.changed} card${lastSync.changed === 1 ? "" : "s"} changed`}`
       : "Not synced yet";
 
+  // The panel is open when the user wants it, and always when a project is picked.
+  const panelOpen = showPanel || !!selected;
+
   return (
-    <div className="flex h-full min-h-0 gap-3.5">
-    <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 pl-1 pr-1 pt-3">
+    // Same frame as the Files view: header across the top, then the content and a docked details panel.
+    <div className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
       <PageHeader
         title="Projects"
         sub={syncLine}
@@ -117,10 +130,26 @@ export function ProjectsView() {
             <Button variant="secondary" onClick={() => void sync()} disabled={loading}>
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Sync now
             </Button>
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
+            <button
+              className={`icon-btn ${panelOpen ? "on" : ""}`}
+              onClick={() => {
+                if (panelOpen) {
+                  setSelectedId(null);
+                  setShowPanel(false);
+                } else setShowPanel(true);
+              }}
+              aria-label={panelOpen ? "Hide details" : "Show details"}
+              data-tip={panelOpen ? "Hide details" : "Show details"}
+            >
+              <PaneGlyph side="right" open={panelOpen} />
+            </button>
           </>
         }
       />
 
+      <div className="flex min-h-0 flex-1 gap-[14px]">
+      <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-4">
       <StepStrip counts={counts} active={activeStep} onPick={jump} />
 
       <div className="flex items-center gap-3">
@@ -175,22 +204,25 @@ export function ProjectsView() {
           </div>
       )}
       {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
-    </div>
-    {/* Right sidebar, docked like the Files details panel: the selected project, or the overview. On
-        narrow windows the overview hides and a selected project opens as a sheet over the list. */}
-    <div
-      className={`ui-panel mb-1 mt-3 flex w-[300px] shrink-0 flex-col overflow-y-auto ${
-        selected
-          ? "max-[899px]:fixed max-[899px]:bottom-3 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
-          : "max-[899px]:hidden"
-      }`}
-    >
-      {selected ? (
-        <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
-      ) : (
-        <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
+      </div>
+      {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows
+          the overview hides and a selected project opens as a sheet over the list. */}
+      {panelOpen && (
+        <div
+          className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
+            selected
+              ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
+              : "max-[899px]:hidden"
+          }`}
+        >
+          {selected ? (
+            <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+          ) : (
+            <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
+          )}
+        </div>
       )}
-    </div>
+      </div>
     </div>
   );
 }

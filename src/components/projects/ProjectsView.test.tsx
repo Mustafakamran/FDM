@@ -130,6 +130,19 @@ describe("Projects page", () => {
     expect(document.querySelector(".free-strip")).toBeNull();
   });
 
+  it("the details panel collapses and opens again, and remembers the choice", () => {
+    localStorage.removeItem("projects_panel");
+    seed([mk({ id: "a", rawLinks: [DBX] })]);
+    const { unmount } = render(<ProjectsView />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByRole("complementary", { name: "Overview" })).toBeNull();
+    unmount();
+    render(<ProjectsView />);
+    expect(screen.queryByRole("complementary", { name: "Overview" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByRole("complementary", { name: "Overview" })).toBeTruthy();
+  });
+
   it("Full resync lists the whole database again", async () => {
     seed([mk({ id: "a" })]);
     const sync = vi.fn(async () => {});
