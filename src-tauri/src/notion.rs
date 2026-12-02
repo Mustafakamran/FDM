@@ -318,6 +318,21 @@ fn query_body_changed_since(since: &str, cursor: Option<&str>) -> Value {
     body
 }
 
+/// Every card (any status) whose title contains all of `words` — a couple's film, teaser, reels…
+/// Used live right before a drive delete, so the decision never rests on a stale list.
+fn query_body_couple(words: &[String], cursor: Option<&str>) -> Value {
+    let conds: Vec<Value> = words
+        .iter()
+        .filter(|w| !w.trim().is_empty())
+        .map(|w| json!({ "property": "Name", "title": { "contains": w.trim() } }))
+        .collect();
+    let mut body = json!({ "page_size": 100, "filter": { "and": conds } });
+    if let Some(cur) = cursor {
+        body["start_cursor"] = json!(cur);
+    }
+    body
+}
+
 /// Property names `parse_project` reads (exact, incl. trailing spaces).
 const WANTED_PROPS: [&str; 10] = [
     "Name", "Raw Data", "Brief ", "Clients", "Account Manager", "assignee", "progress", "Hard Drive",
@@ -466,6 +481,7 @@ fn list_projects_blocking(
         let done = AtomicUsize::new(0);
         let n_pages = pages.len();
         on_progress(ListProgress { pages: n_pages, clients_done: 0, clients_total: total });
+        let wanted = todo.clone();
         let queue = Mutex::new(todo);
         let fatal: Mutex<Option<String>> = Mutex::new(None);
         std::thread::scope(|s| {
@@ -494,6 +510,19 @@ fn list_projects_blocking(
         });
         if let Some(e) = fatal.into_inner().unwrap_or_else(|e| e.into_inner()) {
             return Err(e);
+        }
+        // Second, slower pass for lookups Notion rate-limited or that timed out: a card listed with a blank
+        // client can't be tied to its couple's other cards (delete safety depends on that).
+        let retry: Vec<String> = {
+            let g = store.lock().unwrap_or_else(|e| e.into_inner());
+            wanted.into_iter().filter(|id| !g.contains_key(id)).collect()
+        };
+        for id in retry {
+            std::thread::sleep(Duration::from_millis(400));
+            let (name, cacheable) = client_name(&c, &tok, &id)?;
+            if cacheable {
+                store.lock().unwrap_or_else(|e| e.into_inner()).insert(id, name);
+            }
         }
     }
     let cache: HashMap<String, String> = store
@@ -613,6 +642,22 @@ pub async fn notion_list_changed(
     .map_err(|e| e.to_string())?
 }
 
+/// Every card whose name contains all of `words` (any status), read live from Notion.
+#[tauri::command]
+pub async fn notion_find_couple_cards(
+    database_id: String,
+    words: Vec<String>,
+) -> Result<Vec<NotionProject>, String> {
+    if words.iter().all(|w| w.trim().is_empty()) {
+        return Err("No couple name to look up".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        list_projects_blocking(&database_id, &|cur| query_body_couple(&words, cur), &|_| {})
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn notion_comment_links(page_id: String, author_ids: Vec<String>) -> Result<Vec<CommentLink>, String> {
     tauri::async_runtime::spawn_blocking(move || comment_links_blocking(&page_id, &author_ids))
@@ -675,6 +720,19 @@ mod tests {
         assert_eq!(b["sorts"][0]["direction"], "ascending");
         assert_eq!(b["start_cursor"], "c2");
         assert_eq!(b["page_size"], 100);
+    }
+
+    #[test]
+    fn couple_cards_body_requires_every_name_word() {
+        let b = super::query_body_couple(&["emma".to_string(), "pablo".to_string()], Some("c"));
+        let conds = b["filter"]["and"].as_array().unwrap();
+        assert_eq!(conds.len(), 2);
+        assert_eq!(conds[0]["property"], "Name");
+        assert_eq!(conds[0]["title"]["contains"], "emma");
+        assert_eq!(conds[1]["title"]["contains"], "pablo");
+        assert_eq!(b["start_cursor"], "c");
+        // Blank words are dropped; none at all means "no query".
+        assert!(super::query_body_couple(&["".to_string()], None)["filter"]["and"].as_array().unwrap().is_empty());
     }
 
     #[test]

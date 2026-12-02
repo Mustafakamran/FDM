@@ -11,7 +11,11 @@ import {
 } from "../../lib/tauri/projects";
 
 /** `pageIds`: every card of the folder's couple group (film, teaser, reels…), all re-checked before deleting. */
-interface Folder { path: string; name: string; bytes: number; pageId: string; pageIds: string[]; project: string }
+interface Folder {
+  path: string; name: string; bytes: number; pageId: string; pageIds: string[]; project: string;
+  /** The couple (key + client): Notion is asked live for all of its cards right before deleting. */
+  couple: { key: string; client: string };
+}
 /** `null` = nothing eligible frees enough space. */
 type Suggestion = { folders: Folder[]; frees: number } | null;
 interface Result {
@@ -59,6 +63,7 @@ async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, 
     byPath.set(it.folder.path, {
       path: it.folder.path, name: `${it.folder.client}/${it.folder.couple}`, bytes, pageId: it.project.id,
       pageIds: it.group.cards.map((c) => c.id),
+      couple: { key: it.group.key, client: it.group.client },
       project: it.group.cards.length > 1 ? `${projectLabel(it.project)} + ${it.group.cards.length - 1} more` : projectLabel(it.project),
     });
   }
@@ -151,7 +156,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
         return stop(err instanceof Error ? err.message : String(err));
       }
       if (!stillSafe) return stop(`${f.name} is no longer safe to delete (the project data changed). It was not deleted.`);
-      const err = await useProjects.getState().deleteFromDrive(drive, f.path, f.pageIds, { silent: true });
+      const err = await useProjects.getState().deleteFromDrive(drive, f.path, f.pageIds, { silent: true, couple: f.couple });
       if (err) return stop(err);
     }
     const names = new Set(results.filter(runnable).map((r) => r.drive.name));

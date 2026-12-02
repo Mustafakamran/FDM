@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
-  notionListProjects, notionListChanged, notionCommentLinks, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
+  notionListProjects, notionListChanged, notionCommentLinks, notionFindCoupleCards, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader, driveProjectFolders,
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
   type DriveProjectFolder,
@@ -10,6 +10,7 @@ import {
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
+import { clientTokens, coupleKey } from "../lib/projects/couples";
 import {
   allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, planCopy, projectStage, targetDrives, topUpDrives,
   type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
@@ -184,7 +185,11 @@ export interface ProjectsState {
    * skips the global `error` (the caller shows it itself).
    */
   /** `pageId` may be every card of the folder's couple group; each is re-read and must still be success. */
-  deleteFromDrive: (drive: ExtDrive, folderPath: string, pageId: string | string[], opts?: { silent?: boolean }) => Promise<string | null>;
+  deleteFromDrive: (
+    drive: ExtDrive, folderPath: string, pageId: string | string[],
+    /** `couple`: also ask Notion live for every card of this couple (key + client) and refuse if one isn't Success. */
+    opts?: { silent?: boolean; couple?: { key: string; client: string } },
+  ) => Promise<string | null>;
   /** Forget a user-confirmed folder match (after the folder is deleted). */
   unconfirmMatch: (folderPath: string) => void;
 }
@@ -825,6 +830,24 @@ export const useProjects = create<ProjectsState>((set, get) => {
           if (norm(progress) !== "success") {
             problem = `Nothing was deleted: a project of this couple is "${progress || "no status"}" in Notion now, not success.`;
             break;
+          }
+        }
+        // Then ask Notion live for EVERY card of this couple (film, teaser, reels…), not just the ones in
+        // FDM's saved list: any of this client's (or of an unknown client) that isn't Success keeps it.
+        if (!problem && opts?.couple?.key) {
+          const words = opts.couple.key.split("+").filter(Boolean);
+          try {
+            const live = await notionFindCoupleCards(useSettings.getState().notionDbId, words);
+            const mine = (live ?? []).filter(
+              (p) => coupleKey(p.name) === opts.couple!.key &&
+                (!p.client.trim() || clientTokens(p.client).join(" ") === clientTokens(opts.couple!.client).join(" ")),
+            );
+            const blocker = mine.find((p) => norm(p.progress) !== "success");
+            if (blocker) {
+              problem = `Nothing was deleted: "${blocker.name}" is ${blocker.progress || "no status"} in Notion and still needs this footage.`;
+            }
+          } catch (err) {
+            problem = `Nothing was deleted: couldn't check this couple's other cards in Notion (${errMsg(err)})`;
           }
         }
         if (!problem) {

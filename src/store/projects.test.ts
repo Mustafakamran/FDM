@@ -563,6 +563,31 @@ describe("deleteFromDrive", () => {
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
 
+  it("asks Notion live for every card of the couple and refuses if one isn't Success", async () => {
+    responses.notion_find_couple_cards = () => [
+      { ...P, id: "pe", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" },
+      { ...P, id: "r", name: "Emma & Pablo 2 Social Media Reels", client: "Bryton Wilson", progress: "delivered" },
+      { ...P, id: "x", name: "Emma & Pablo", client: "Another Studio", progress: "In Progress" }, // other client: ignored
+    ];
+    const couple = { key: "emma+pablo", client: "Bryton Wilson" };
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo", ["pe"], { silent: true, couple });
+    expect(calls("notion_find_couple_cards")[0][1]).toEqual({ databaseId: "db", words: ["emma", "pablo"] });
+    expect(err).toMatch(/Emma & Pablo 2 Social Media Reels/);
+    expect(err).toMatch(/delivered/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    // All of this client's cards Success → deleted.
+    responses.notion_find_couple_cards = () => [{ ...P, id: "pe", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" }];
+    expect(await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo", ["pe"], { silent: true, couple })).toBeNull();
+    expect(calls("delete_dir_permanently")).toHaveLength(1);
+  });
+
+  it("refuses when the live couple check can't reach Notion", async () => {
+    responses.notion_find_couple_cards = () => { throw new Error("rate limited"); };
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a/b", ["pe"], { silent: true, couple: { key: "emma+pablo", client: "B" } });
+    expect(err).toMatch(/Nothing was deleted/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
   it("refuses a delete with no card to re-check", async () => {
     const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/x/y", [], { silent: true });
     expect(err).toMatch(/Nothing was deleted/);

@@ -323,6 +323,12 @@ describe("classifyDriveFolders: couple groups", () => {
     expect(c.other[0].blockers.map((p) => p.id)).toEqual(["b"]);
     expect(c.other[0].group.cards.map((p) => p.id).sort()).toEqual(["a", "b"]);
   });
+  it("a same-couple card whose client couldn't be read still blocks the delete", () => {
+    const unknownClientReels = { ...reels, client: "" };
+    const c = classifyDriveFolders([f], [pe, unknownClientReels], {});
+    expect(c.safe).toHaveLength(0);
+    expect(c.other[0].blockers.map((p) => p.id)).toEqual(["b"]);
+  });
   it("is safe once every card of the couple is Success", () => {
     const c = classifyDriveFolders([f], [pe, { ...reels, progress: "Success" }], {});
     expect(c.safe).toHaveLength(1);

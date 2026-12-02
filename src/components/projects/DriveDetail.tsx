@@ -108,7 +108,10 @@ export function DriveDetail({
         err = `${item.folder.client}/${item.folder.couple} is no longer safe to delete (the project data changed). It was not deleted.`;
         break;
       }
-      err = await deleteFromDrive(drive, path, item.group.cards.map((p) => p.id), { silent: true });
+      err = await deleteFromDrive(drive, path, item.group.cards.map((p) => p.id), {
+        silent: true,
+        couple: { key: item.group.key, client: item.group.client },
+      });
       if (err) break;
       requested.current.delete(path);
       unconfirmMatch(path);

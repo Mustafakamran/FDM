@@ -41,7 +41,10 @@ export const notionListProjects = (dbId: string, scope?: ProjectScope) =>
 /** Every card edited at or after `since` (ISO), any status: the delta sync. */
 export const notionListChanged = (dbId: string, since: string) =>
   invoke<NotionProject[]>("notion_list_changed", { databaseId: dbId, since });
-export const notionCommentLinks = (pageId: string, authorIds: string[]) => invoke<CommentLink[]>("notion_comment_links", { pageId, authorIds });
+/** Every card (any status) whose name contains all of `words`, read live: a couple's film, teaser, reels… */
+export const notionFindCoupleCards = (dbId: string, words: string[]) =>
+  invoke<NotionProject[]>("notion_find_couple_cards", { databaseId: dbId, words });
+export const notionCommentLinks =(pageId: string, authorIds: string[]) => invoke<CommentLink[]>("notion_comment_links", { pageId, authorIds });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 /** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */
 export const notionGetProgress = (pageId: string) => invoke<string>("notion_get_progress", { pageId });

@@ -286,8 +286,14 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
   const groups = groupCouples(projects);
   const groupOf = (p: NotionProject) => groups.find((g) => g.cards.includes(p))!;
   const clients = [...new Set(projects.map((p) => p.client).filter((c) => c.trim()))];
+  // Cards whose client couldn't be read: a same-couple one might be this client's, so it counts against
+  // the delete (we can't prove it belongs to someone else).
+  const blankClient = projects.filter((p) => !p.client.trim());
   const item = (folder: F, group: CoupleGroup, match: "strong" | "partial", isConfirmed: boolean): ClassifiedFolder<F> => {
-    const blockers = group.cards.filter((p) => !isSuccess(p));
+    const unknownTwins = group.key
+      ? blankClient.filter((p) => !group.cards.includes(p) && coupleKey(p.name) === group.key && !isSuccess(p))
+      : [];
+    const blockers = [...group.cards.filter((p) => !isSuccess(p)), ...unknownTwins];
     return { folder, group, match, confirmed: isConfirmed, blockers, project: blockers[0] ?? group.cards[0] };
   };
   const hasExcluded = (g: CoupleGroup) => !!ex && g.cards.some((p) => p.id === ex);
