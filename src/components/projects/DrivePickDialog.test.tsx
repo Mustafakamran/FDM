@@ -125,6 +125,19 @@ describe("DrivePickDialog", () => {
       await waitFor(() => expect(calls("copy_project")).toHaveLength(1));
     });
 
+    it("never suggests a folder that also strongly matches the project being copied", async () => {
+      // A same-named Success project exists, so the folder may well hold THIS project's data.
+      useProjects.setState({ projects: [P, OLD, { ...OLD, id: "p3", name: "Ana & Ben", client: "Other" }] });
+      responses.drive_project_folders = () => [
+        { client: "Elsewhere", couple: "Ana and Ben Wedding", path: "/Volumes/Texas 2TB/Elsewhere/Ana and Ben Wedding" },
+      ];
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/Not enough space even after deleting Success projects/);
+      expect(screen.queryByRole("button", { name: /Delete these/ })).toBeNull();
+      expect(calls("local_folder_size")).toHaveLength(0);
+    });
+
     it("never suggests a project that is not Success", async () => {
       useProjects.setState({ projects: [P, { ...OLD, progress: "Editing" }] });
       render(<DrivePickDialog project={P} onClose={() => {}} />);

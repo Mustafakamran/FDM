@@ -359,6 +359,13 @@ describe("auto-copy", () => {
   const B: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 1e12, free: 5e11 };
   const flush = () => new Promise((r) => setTimeout(r, 20));
 
+  /** Seed a still-downloading project, then flip it to downloaded: the fresh transition auto-copy reacts to. */
+  async function freshDownload(over: Partial<LedgerEntry> = {}) {
+    seed({ sources: [{ ...done, status: "queued" }], notionDownloadedSent: true, ...over });
+    await flush();
+    seed({ sources: [done], notionDownloadedSent: true, ...over });
+  }
+
   beforeEach(() => {
     useSettings.setState({ autoCopy: true });
     responses.compare_project = () => ({ kind: "Missing" });
@@ -367,7 +374,7 @@ describe("auto-copy", () => {
   });
 
   it("copies without UI when exactly one target is connected and the decision is copy; only once", async () => {
-    seed({ sources: [done], notionDownloadedSent: true });
+    await freshDownload();
     await flush();
     expect(calls("copy_project")).toHaveLength(1);
     expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBe(true);
@@ -378,7 +385,7 @@ describe("auto-copy", () => {
 
   it("several connected targets: asks the user, copies nothing", async () => {
     useProjects.setState({ projects: [{ ...P, hardDrives: ["Texas 2TB", "Texas 2 2"] }], drives: [DRIVE, B] });
-    seed({ sources: [done], notionDownloadedSent: true });
+    await freshDownload();
     await flush();
     expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBe(true);
     expect(calls("compare_project")).toHaveLength(0);
@@ -387,7 +394,7 @@ describe("auto-copy", () => {
 
   it("conflict or need-space: asks the user and never deletes", async () => {
     responses.compare_project = () => ({ kind: "Subset", missingBytes: 9e12 });
-    seed({ sources: [done], notionDownloadedSent: true });
+    await freshDownload();
     await flush();
     expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBe(true);
     expect(calls("copy_project")).toHaveLength(0);
@@ -395,15 +402,40 @@ describe("auto-copy", () => {
     expect(calls("drive_project_folders")).toHaveLength(0);
   });
 
-  it("does nothing while the setting is off, and waits (unhandled) with no drive connected", async () => {
+  it("does nothing while the setting is off", async () => {
+    useSettings.setState({ autoCopy: false });
+    await freshDownload();
+    await flush();
+    expect(calls("compare_project")).toHaveLength(0);
+  });
+
+  it("waits (unhandled) when no target drive is connected", async () => {
+    useProjects.setState({ drives: [] });
+    await freshDownload();
+    await flush();
+    expect(calls("compare_project")).toHaveLength(0);
+    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBeFalsy();
+  });
+
+  it("turning Auto-copy on never copies old downloads; they are marked handled for one-click", async () => {
     useSettings.setState({ autoCopy: false });
     seed({ sources: [done], notionDownloadedSent: true });
     await flush();
-    expect(calls("compare_project")).toHaveLength(0);
     useSettings.setState({ autoCopy: true });
-    useProjects.setState({ drives: [] });
     await flush();
-    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBeFalsy();
+    expect(calls("compare_project")).toHaveLength(0);
+    expect(calls("copy_project")).toHaveLength(0);
+    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBe(true);
+    expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBeFalsy();
+  });
+
+  it("a project that finished downloading while Auto-copy was off is not swept up later", async () => {
+    useSettings.setState({ autoCopy: false });
+    await freshDownload();
+    await flush();
+    useSettings.setState({ autoCopy: true });
+    await flush();
+    expect(calls("copy_project")).toHaveLength(0);
   });
 
   it("does not auto-copy while a copy is already running", async () => {
@@ -460,6 +492,22 @@ describe("refresh: projects first, comments in the background", () => {
     releaseOld(["https://c/stale"]);
     await first;
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
+  });
+});
+
+describe("refresh keeps known comment links until the new fetch finishes", () => {
+  it("no flicker, then replaced by the fresh result", async () => {
+    let release!: (v: string[]) => void;
+    responses.notion_list_projects = () => [{ ...P, rawLinks: ["https://x/a"] }];
+    responses.notion_comment_links = () => new Promise<string[]>((r) => { release = r; });
+    useProjects.setState({ sources: { [P.id]: ["https://x/a", "https://c/old"] } });
+    const run = useProjects.getState().refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useProjects.getState().sources[P.id]).toEqual(["https://x/a", "https://c/old"]);
+    release([]);
+    await run;
+    expect(useProjects.getState().sources[P.id]).toEqual(["https://x/a"]);
   });
 });
 

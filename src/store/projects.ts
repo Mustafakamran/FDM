@@ -11,7 +11,7 @@ import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import {
   allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, projectStage, targetDrives,
-  type LedgerEntry, type SourceState,
+  type LedgerEntry, type Stage, type SourceState,
 } from "../lib/projects/pipeline";
 import { useSettings, effectiveStaging } from "./settings";
 import { useTransfers, classifyTransferUrl } from "./transfers";
@@ -277,7 +277,14 @@ export const useProjects = create<ProjectsState>((set, get) => {
         if (gen !== refreshGen) return;
         const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
         const sources: Record<string, string[]> = {};
-        for (const p of projects) sources[p.id] = dedupe([...p.rawLinks, ...p.briefLinks]);
+        const prevSources = get().sources;
+        const ledgerNow = get().ledger;
+        const relevant = (p: NotionProject) => ["not downloaded", "downloaded"].includes(norm(p.progress)) || !!ledgerNow[p.id];
+        for (const p of projects) {
+          const notion = [...p.rawLinks, ...p.briefLinks];
+          // Keep the comment links we already knew until this project's new comment fetch finishes (no flicker).
+          sources[p.id] = dedupe(relevant(p) ? [...notion, ...(prevSources[p.id] ?? [])] : notion);
+        }
         // Show the projects straight away; comment links (rate-limited by Notion) fill in afterwards.
         set({ projects, sources, loading: false });
         syncLedger();
@@ -294,7 +301,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
             try {
               const links = await notionCommentLinks(p.id, p.accountManagerIds);
               if (gen !== refreshGen) return;
-              set({ sources: { ...get().sources, [p.id]: dedupe([...(get().sources[p.id] ?? []), ...links]) } });
+              set({ sources: { ...get().sources, [p.id]: dedupe([...p.rawLinks, ...p.briefLinks, ...links]) } });
             } catch (err) {
               failures.push(`${p.name}: ${errMsg(err)}`);
             }
@@ -485,6 +492,25 @@ useTransfers.subscribe(() => useProjects.getState().syncLedger());
 
 // ------------------------------------------------------------------ auto-copy
 const autoCopyInFlight = new Set<string>();
+/** Last observed stage per project, so only a fresh transition INTO "downloaded" can auto-copy. */
+const lastStage = new Map<string, Stage>();
+/** Projects that became "downloaded" while Auto-copy was on. */
+const autoCopyFresh = new Set<string>();
+
+/** Mirrors ledger stages; flags a project as fresh only when it moves into "downloaded" with Auto-copy on. */
+function trackStages() {
+  const on = useSettings.getState().autoCopy;
+  const ledger = useProjects.getState().ledger;
+  for (const id of [...lastStage.keys()]) if (!ledger[id]) { lastStage.delete(id); autoCopyFresh.delete(id); }
+  for (const [id, e] of Object.entries(ledger)) {
+    const st = projectStage(e);
+    const prev = lastStage.get(id);
+    if (on && prev !== undefined && prev !== "downloaded" && st === "downloaded") autoCopyFresh.add(id);
+    if (st !== "downloaded") autoCopyFresh.delete(id);
+    lastStage.set(id, st);
+  }
+}
+
 
 /**
  * With Auto-copy on, a freshly downloaded project goes to its drive without UI only when that is
@@ -495,7 +521,7 @@ async function autoCopyOne(pageId: string) {
   const st = useProjects.getState();
   const entry = st.ledger[pageId];
   const p = st.projects.find((x) => x.id === pageId);
-  if (!entry || !p || entry.autoCopyHandled || autoCopyInFlight.has(pageId)) return;
+  if (!entry || !p || entry.autoCopyHandled || autoCopyInFlight.has(pageId) || !autoCopyFresh.has(pageId)) return;
   if (projectStage(entry) !== "downloaded") return; // also excludes "copying"
   const targets = targetDrives(p.hardDrives, st.drives);
   if (targets.connected.length === 0) return; // wait for a drive; not marked handled
@@ -526,7 +552,27 @@ async function autoCopyOne(pageId: string) {
 }
 
 function autoCopyScan() {
+  trackStages();
   if (!useSettings.getState().autoCopy) return;
-  for (const id of Object.keys(useProjects.getState().ledger)) void autoCopyOne(id);
+  for (const id of [...autoCopyFresh]) void autoCopyOne(id);
 }
+trackStages(); // baseline: whatever is already downloaded at startup is never auto-copied
 useProjects.subscribe(autoCopyScan);
+// Turning Auto-copy on never sweeps up old downloads: they are marked handled and stay one-click.
+useSettings.subscribe((s, prev) => {
+  if (!s.autoCopy || prev.autoCopy) return;
+  const ledger = useProjects.getState().ledger;
+  const next: Ledger = { ...ledger };
+  let changed = false;
+  for (const [id, e] of Object.entries(ledger)) {
+    if (projectStage(e) === "downloaded" && !e.autoCopyHandled) {
+      next[id] = { ...e, autoCopyHandled: true };
+      changed = true;
+    }
+  }
+  autoCopyFresh.clear();
+  if (changed) {
+    useProjects.setState({ ledger: next });
+    saveJson(LEDGER_KEY, next);
+  }
+});

@@ -39,9 +39,12 @@ async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, 
   for (const f of folders) {
     if (normPath(f.path) === normPath(dst)) continue;
     const confirmedBy = others.find((x) => Object.values(ledger).some((e) => e.confirmedMatches?.[f.path] === x.id));
-    const strong = others.filter((x) => matchStrength(x.name, f.couple) === "strong");
+    // Ambiguity is judged over ALL projects, the one being copied included: a folder that also
+    // strongly matches the current project may hold its own data, so it is never offered for deletion
+    // unless the user explicitly confirmed it belongs to another project.
+    const strong = projects.filter((x) => matchStrength(x.name, f.couple) === "strong");
     // Ambiguous names (two projects match strongly) are never auto-trusted.
-    const owner = confirmedBy ?? (strong.length === 1 ? strong[0] : undefined);
+    const owner = confirmedBy ?? (strong.length === 1 && strong[0].id !== project.id ? strong[0] : undefined);
     if (!owner) continue;
     const eligible = norm(owner.progress) === "success";
     let bytes = 0;
@@ -203,7 +206,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
                 </div>
                 {r.suggestion ? (
                   <>
-                    <div>Delivered projects that would free enough room:</div>
+                    <div>Success projects that would free enough room:</div>
                     <ul className="flex flex-col gap-1">
                       {r.suggestion.folders.map((f) => (
                         <li key={f.path} className="flex items-center justify-between gap-3 text-[12.5px]">
