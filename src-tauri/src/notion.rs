@@ -295,7 +295,13 @@ fn wanted_prop_ids(schema: &Value) -> Vec<String> {
     let Some(props) = schema["properties"].as_object() else { return Vec::new() };
     WANTED_PROPS
         .iter()
-        .filter_map(|w| props.get(*w).and_then(|p| p["id"].as_str()).map(String::from))
+        .filter_map(|w| {
+            props
+                .iter()
+                .find(|(k, _)| k.trim() == w.trim())
+                .and_then(|(_, p)| p["id"].as_str())
+                .map(String::from)
+        })
         .collect()
 }
 
@@ -582,6 +588,14 @@ mod tests {
     #[test]
     fn encodes_prop_ids() {
         assert_eq!(super::encode_component("a%3A;[b]~"), "a%253A%3B%5Bb%5D~");
+    }
+
+    #[test]
+    fn wanted_ids_ignore_whitespace_differences() {
+        let schema = serde_json::json!({"properties": {
+            "Brief": {"id": "b1"}, "Date": {"id": "d1"}, " Name ": {"id": "n1"}
+        }});
+        assert_eq!(super::wanted_prop_ids(&schema), vec!["n1", "b1", "d1"]);
     }
 
     #[test]
