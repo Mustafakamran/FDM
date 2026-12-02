@@ -265,16 +265,26 @@ fn query_page(c: &reqwest::blocking::Client, tok: &str, db: &str, cursor: Option
 }
 
 /// Title of a related page (a client). Auth failures (401/403) propagate; any
-/// other failure yields `Ok(None)` so one unreadable client doesn't sink the list.
-fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<Option<String>, String> {
+/// other failure yields `Ok((None, cacheable))` so one unreadable client doesn't
+/// sink the list; `cacheable` is false for transient failures.
+fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<(Option<String>, bool), String> {
     match send_raw(c.get(format!("{API}/pages/{id}")), tok) {
-        Ok(p) => Ok(p["properties"]
-            .as_object()
-            .and_then(|props| props.values().find(|v| v["type"] == "title").map(|v| plain(&v["title"])))
-            .filter(|n| !n.is_empty())),
+        Ok(p) => Ok((
+            p["properties"]
+                .as_object()
+                .and_then(|props| props.values().find(|v| v["type"] == "title").map(|v| plain(&v["title"])))
+                .filter(|n| !n.is_empty()),
+            true,
+        )),
         Err(e) if e.status == 401 || e.status == 403 => Err(e.msg),
-        Err(_) => Ok(None),
+        Err(e) => Ok((None, cache_negative(e.status))),
     }
+}
+
+/// Whether a failed lookup is a definitive "no" worth caching (404). Transport
+/// errors (0), rate limits (429) and 5xx are transient and must be retried later.
+fn cache_negative(status: u16) -> bool {
+    status == 404
 }
 
 /// Process-lifetime client-name cache. `None` = looked up, no access/no title.
@@ -321,11 +331,13 @@ fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
                     }
                     let Some(id) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
                     match client_name(&c, &tok, &id) {
-                        Ok(name) => {
-                            store.lock().unwrap_or_else(|e| e.into_inner()).insert(id, name);
+                        Ok((name, cacheable)) => {
+                            if cacheable {
+                                store.lock().unwrap_or_else(|e| e.into_inner()).insert(id, name);
+                            }
                         }
                         Err(e) => {
-                            *fatal.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
+                            fatal.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(e);
                             break;
                         }
                     }
@@ -431,6 +443,15 @@ pub async fn notion_test(database_id: String) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn negative_cache_only_for_definitive() {
+        use super::cache_negative;
+        assert!(cache_negative(404));
+        for st in [0, 429, 500, 502, 503, 504] {
+            assert!(!cache_negative(st), "{st}");
+        }
+    }
+
+    #[test]
     fn retry_delay_rules() {
         use super::retry_delay;
         use std::time::Duration;
@@ -438,6 +459,7 @@ mod tests {
         assert_eq!(retry_delay(429, None, 0), Some(Duration::from_secs(1)));
         assert_eq!(retry_delay(503, None, 2), Some(Duration::from_secs(4)));
         assert_eq!(retry_delay(502, Some("junk"), 3), Some(Duration::from_secs(8)));
+        assert_eq!(retry_delay(429, Some("999"), 0), Some(Duration::from_secs(60)));
         assert_eq!(retry_delay(400, None, 0), None);
         assert_eq!(retry_delay(429, Some("2"), 4), None);
     }
