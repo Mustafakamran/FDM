@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod archive;
 pub mod bdm;
+pub mod cloudcopy;
 pub mod health;
 pub mod extdrives;
 pub mod localfs;
@@ -287,6 +288,9 @@ pub fn run() {
             bdm::bdm_get_config,
             bdm::bdm_set_config,
             accounts::list_accounts,
+            cloudcopy::dropbox_link_meta,
+            cloudcopy::dropbox_find_saved,
+            cloudcopy::drive_find_reader,
             accounts::remove_account,
             accounts::add_account,
             accounts::set_secret,
