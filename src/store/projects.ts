@@ -3,8 +3,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
   notionListProjects, notionListChanged, notionCommentLinks, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
-  deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader,
+  deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader, driveProjectFolders,
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
+  type DriveProjectFolder,
 } from "../lib/tauri/projects";
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
@@ -159,8 +160,16 @@ export interface ProjectsState {
   refresh: () => Promise<void>;
   /** Re-read one card's comment links (opening its details: comments don't change last_edited). */
   refreshComments: (pageId: string) => Promise<void>;
-  /** Re-list external drives. `quiet` (the background poll) never sets `error` and skips no-op updates. */
+  /**
+   * Re-list external drives. `quiet` (the background poll) never sets `error` and skips no-op updates.
+   * The drives' folders are rescanned when a drive comes or goes (and on every non-quiet call).
+   */
   refreshDrives: (opts?: { quiet?: boolean }) => Promise<void>;
+  /** Project folders (`<Client>/<Couple>`) per connected drive path, for drive presence. */
+  scans: Record<string, DriveProjectFolder[]>;
+  rescanDrives: () => Promise<void>;
+  /** Every client name across active, success and hidden cards. */
+  knownClients: () => string[];
   /** Sources found in Notion that were never started, for a project that already has ledger sources. */
   newSources: (p: NotionProject) => string[];
   startSource: (p: NotionProject, url: string) => Promise<void>;
@@ -606,10 +615,33 @@ export const useProjects = create<ProjectsState>((set, get) => {
       try {
         const drives = (await listExternalDrives()) ?? [];
         if (opts?.quiet && JSON.stringify(drives) === JSON.stringify(get().drives)) return;
+        const paths = (ds: ExtDrive[]) => ds.map((d) => normPath(d.path)).sort().join("|");
+        const changedSet = paths(drives) !== paths(get().drives);
         set({ drives });
+        // Free space changes every poll during a copy; folder names only change when a drive comes or goes.
+        if (changedSet || !opts?.quiet) await get().rescanDrives();
       } catch (err) {
         if (!opts?.quiet) set({ error: errMsg(err) });
       }
+    },
+
+    scans: {},
+
+    rescanDrives: async () => {
+      const scans: Record<string, DriveProjectFolder[]> = {};
+      for (const d of get().drives) {
+        try {
+          scans[d.path] = (await driveProjectFolders(d.path)) ?? [];
+        } catch {
+          scans[d.path] = [];
+        }
+      }
+      set({ scans });
+    },
+
+    knownClients: () => {
+      const { projects, successProjects, hiddenProjects } = get();
+      return [...new Set([...projects, ...(successProjects ?? []), ...(hiddenProjects ?? [])].map((p) => p.client).filter((c) => c.trim()))];
     },
 
     newSources: (p) => {

@@ -71,6 +71,32 @@ beforeEach(() => {
 
 afterEach(() => cancelDropboxPolls());
 
+describe("drive scans", () => {
+  it("scans each connected drive's folders, and rescans only when the set of drives changes", async () => {
+    useProjects.setState({ drives: [], scans: {} });
+    responses.drive_project_folders = (a: { drivePath: string }) => [{ client: "Acme", couple: "Sam and Alex", path: `${a.drivePath}/Acme/Sam and Alex` }];
+    await useProjects.getState().refreshDrives();
+    expect(useProjects.getState().scans[DRIVE.path]).toHaveLength(1);
+    expect(calls("drive_project_folders")).toHaveLength(1);
+    // The quiet poll sees only free space change: no rescan.
+    responses.list_external_drives = () => [{ ...DRIVE, free: 1 }];
+    await useProjects.getState().refreshDrives({ quiet: true });
+    expect(calls("drive_project_folders")).toHaveLength(1);
+    // A drive unplugged: its scan is dropped.
+    responses.list_external_drives = () => [];
+    await useProjects.getState().refreshDrives({ quiet: true });
+    expect(useProjects.getState().scans[DRIVE.path]).toBeUndefined();
+  });
+
+  it("knownClients spans active, success and hidden cards", () => {
+    useProjects.setState({
+      projects: [{ ...P, client: "Acme" }], successProjects: [{ ...P, id: "s", client: "Aloha Media Production" }],
+      hiddenProjects: [{ ...P, id: "h", client: "Acme" }],
+    });
+    expect(useProjects.getState().knownClients().sort()).toEqual(["Acme", "Aloha Media Production"]);
+  });
+});
+
 describe("ledger snapshot", () => {
   it("keeps the card's name, client, drives and link when FDM starts on it", async () => {
     await useProjects.getState().startSource(P, P.rawLinks[0]);
