@@ -122,6 +122,14 @@ describe("Projects page", () => {
     expect(v.kind).toBe("drives");
   });
 
+  it("with nothing selected, the right sidebar shows an overview with the connected drives", () => {
+    seed([mk({ id: "a", rawLinks: [DBX] })]);
+    render(<ProjectsView />);
+    const overview = screen.getByRole("complementary", { name: "Overview" });
+    expect(within(overview).getByText("Ohio 8TB")).toBeTruthy();
+    expect(document.querySelector(".free-strip")).toBeNull();
+  });
+
   it("Full resync lists the whole database again", async () => {
     seed([mk({ id: "a" })]);
     const sync = vi.fn(async () => {});

@@ -87,7 +87,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   };
 
   return (
-    <aside className="proj-panel flex flex-col gap-4" aria-label="Project details">
+    <aside className="flex flex-col gap-4 p-[18px]" aria-label="Project details">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)]">{p.name}</h3>

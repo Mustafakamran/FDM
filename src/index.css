@@ -1704,16 +1704,6 @@ svg.lucide {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--edge-strong);
 }
-.free-strip {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 13px 16px;
-  border-radius: var(--r-win);
-  background: color-mix(in srgb, var(--ok) 10%, var(--panel));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 28%, transparent);
-}
 .proj-panel {
   border-radius: var(--r-win);
   background: var(--panel);

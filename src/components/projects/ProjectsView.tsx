@@ -7,7 +7,7 @@ import type { Step } from "../../lib/projects/flow";
 import { Button, EmptyState, PageHeader } from "../ui";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
-import { FreeUpStrip } from "./FreeUpStrip";
+import { ProjectsOverview } from "./ProjectsOverview";
 import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
@@ -37,7 +37,6 @@ export function ProjectsView() {
   const success = useProjects((s) => s.successProjects);
   const loading = useProjects((s) => s.loading);
   const listProgress = useProjects((s) => s.listProgress);
-  const commentsLoading = useProjects((s) => s.commentsLoading);
   const lastSync = useProjects((s) => s.lastSync);
   const error = useProjects((s) => s.error);
   const sync = useProjects((s) => s.sync);
@@ -104,27 +103,11 @@ export function ProjectsView() {
       : "Not synced yet";
 
   return (
-    <div className="scroll-fade flex h-full flex-col gap-4 overflow-y-auto pb-6 pl-1 pr-4 pt-3">
+    <div className="flex h-full min-h-0 gap-3.5">
+    <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 pl-1 pr-1 pt-3">
       <PageHeader
         title="Projects"
-        sub={
-          <>
-            {syncLine}
-            {commentsLoading && <span className="text-[var(--faint)]"> · checking comments…</span>}
-            {!loading && (
-              <>
-                <span className="text-[var(--faint)]"> · </span>
-                <button
-                  className="text-[var(--mut)] underline decoration-[var(--edge-strong)] underline-offset-2 hover:text-[var(--ink)]"
-                  title="Read every card again (slower). Normally FDM only asks Notion what changed."
-                  onClick={() => void sync({ full: true })}
-                >
-                  Full resync
-                </button>
-              </>
-            )}
-          </>
-        }
+        sub={syncLine}
         actions={
           <>
             <label className="mr-1 flex items-center gap-2 text-[13px] text-[var(--mut)]">
@@ -139,7 +122,6 @@ export function ProjectsView() {
       />
 
       <StepStrip counts={counts} active={activeStep} onPick={jump} />
-      <FreeUpStrip />
 
       <div className="flex items-center gap-3">
         <label className="relative flex min-w-[220px] max-w-[360px] flex-1 items-center">
@@ -156,7 +138,6 @@ export function ProjectsView() {
           body={loading ? syncLine : "No active projects in Notion."}
         />
       ) : (
-        <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
           <div className="flex min-w-0 flex-col gap-6">
             {STEPS.map((s) => {
               const list = byStep[s.id];
@@ -192,18 +173,24 @@ export function ProjectsView() {
               );
             })}
           </div>
-          {selected ? (
-            <div className="min-[1100px]:sticky min-[1100px]:top-0 max-[1099px]:fixed max-[1099px]:bottom-3 max-[1099px]:right-4 max-[1099px]:top-[64px] max-[1099px]:z-40 max-[1099px]:w-[330px] max-[1099px]:overflow-y-auto max-[1099px]:rounded-[var(--r-win)] max-[1099px]:shadow-[var(--shadow-pop)]">
-              <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
-            </div>
-          ) : (
-            <div className="proj-panel hidden text-[13px] text-[var(--faint)] min-[1100px]:sticky min-[1100px]:top-0 min-[1100px]:block">
-              Select a project to see its steps and links.
-            </div>
-          )}
-        </div>
       )}
       {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
+    </div>
+    {/* Right sidebar, docked like the Files details panel: the selected project, or the overview. On
+        narrow windows the overview hides and a selected project opens as a sheet over the list. */}
+    <div
+      className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
+        selected
+          ? "max-[899px]:fixed max-[899px]:bottom-3 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
+          : "max-[899px]:hidden"
+      }`}
+    >
+      {selected ? (
+        <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+      ) : (
+        <ProjectsOverview syncLine={syncLine} loading={loading} onSync={(full) => void sync(full ? { full: true } : undefined)} counts={counts} />
+      )}
+    </div>
     </div>
   );
 }
