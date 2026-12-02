@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 const API: &str = "https://api.notion.com/v1";
@@ -192,15 +193,48 @@ struct NotionErr {
     msg: String,
 }
 
+const MAX_RETRIES: u32 = 4;
+
+/// Delay before retrying a failed call, or `None` if it shouldn't be retried.
+/// Retries 429/502/503/504 up to `MAX_RETRIES` times; honours `Retry-After`
+/// (seconds) when present, else backs off 1s, 2s, 4s, 8s.
+fn retry_delay(status: u16, retry_after: Option<&str>, attempt: u32) -> Option<Duration> {
+    if attempt >= MAX_RETRIES || !matches!(status, 429 | 502 | 503 | 504) {
+        return None;
+    }
+    if let Some(secs) = retry_after.and_then(|v| v.trim().parse::<u64>().ok()) {
+        return Some(Duration::from_secs(secs.min(60)));
+    }
+    Some(Duration::from_secs(1u64 << attempt))
+}
+
 fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, NotionErr> {
-    let resp = req
-        .bearer_auth(tok)
-        .header("Notion-Version", NOTION_VERSION)
-        .send()
-        .map_err(|e| NotionErr { status: 0, msg: format!("Notion request failed: {e}") })?;
-    let status = resp.status();
-    if !status.is_success() {
+    let mut next = Some(req.bearer_auth(tok).header("Notion-Version", NOTION_VERSION));
+    let mut attempt: u32 = 0;
+    while let Some(req) = next.take() {
+        // Keep a clone for a possible retry; if the body can't be cloned, send once.
+        let spare = req.try_clone();
+        let resp = req
+            .send()
+            .map_err(|e| NotionErr { status: 0, msg: format!("Notion request failed: {e}") })?;
+        let status = resp.status();
+        if status.is_success() {
+            return resp
+                .json()
+                .map_err(|e| NotionErr { status: 0, msg: format!("Bad Notion response: {e}") });
+        }
         let code = status.as_u16();
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(String::from);
+        if let (Some(d), Some(again)) = (retry_delay(code, retry_after.as_deref(), attempt), spare) {
+            attempt += 1;
+            std::thread::sleep(d);
+            next = Some(again);
+            continue;
+        }
         let detail = resp
             .json::<Value>()
             .ok()
@@ -215,7 +249,7 @@ fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, 
         };
         return Err(NotionErr { status: code, msg });
     }
-    resp.json().map_err(|e| NotionErr { status: 0, msg: format!("Bad Notion response: {e}") })
+    unreachable!("send_raw loop always returns")
 }
 
 fn send(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, String> {
@@ -243,6 +277,12 @@ fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<Opt
     }
 }
 
+/// Process-lifetime client-name cache. `None` = looked up, no access/no title.
+fn client_cache() -> &'static Mutex<HashMap<String, Option<String>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
     let tok = token()?;
     let c = client();
@@ -258,16 +298,50 @@ fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
             _ => break,
         }
     }
-    let mut cache: HashMap<String, String> = HashMap::new();
-    for p in &pages {
-        for id in relation_ids(prop(p, "Clients")) {
-            if !cache.contains_key(&id) {
-                if let Some(name) = client_name(&c, &tok, &id)? {
-                    cache.insert(id, name);
+    let store = client_cache();
+    let mut todo: Vec<String> = Vec::new();
+    {
+        let g = store.lock().unwrap_or_else(|e| e.into_inner());
+        for p in &pages {
+            for id in relation_ids(prop(p, "Clients")) {
+                if !g.contains_key(&id) && !todo.contains(&id) {
+                    todo.push(id);
                 }
             }
         }
     }
+    if !todo.is_empty() {
+        let queue = Mutex::new(todo);
+        let fatal: Mutex<Option<String>> = Mutex::new(None);
+        std::thread::scope(|s| {
+            for _ in 0..3 {
+                s.spawn(|| loop {
+                    if fatal.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                        break;
+                    }
+                    let Some(id) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
+                    match client_name(&c, &tok, &id) {
+                        Ok(name) => {
+                            store.lock().unwrap_or_else(|e| e.into_inner()).insert(id, name);
+                        }
+                        Err(e) => {
+                            *fatal.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(e) = fatal.into_inner().unwrap_or_else(|e| e.into_inner()) {
+            return Err(e);
+        }
+    }
+    let cache: HashMap<String, String> = store
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter_map(|(k, v)| v.clone().map(|n| (k.clone(), n)))
+        .collect();
     Ok(pages.iter().map(|p| parse_project(p, &cache)).collect())
 }
 
@@ -356,6 +430,18 @@ pub async fn notion_test(database_id: String) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retry_delay_rules() {
+        use super::retry_delay;
+        use std::time::Duration;
+        assert_eq!(retry_delay(429, Some("2"), 0), Some(Duration::from_secs(2)));
+        assert_eq!(retry_delay(429, None, 0), Some(Duration::from_secs(1)));
+        assert_eq!(retry_delay(503, None, 2), Some(Duration::from_secs(4)));
+        assert_eq!(retry_delay(502, Some("junk"), 3), Some(Duration::from_secs(8)));
+        assert_eq!(retry_delay(400, None, 0), None);
+        assert_eq!(retry_delay(429, Some("2"), 4), None);
+    }
+
     use super::*;
 
     #[test]
