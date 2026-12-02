@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Clapperboard, MoreHorizontal, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, Clapperboard, RefreshCw, Search } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
 import type { Step } from "../../lib/projects/flow";
 import { Button, EmptyState, PageHeader } from "../ui";
-import { MorphPopover } from "../ui/MorphPopover";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
 import { FreeUpStrip } from "./FreeUpStrip";
@@ -52,8 +51,6 @@ export function ProjectsView() {
   const [picking, setPicking] = useState<Row | null>(null);
   const [expanded, setExpanded] = useState<Partial<Record<Step, boolean>>>({});
   const [activeStep, setActiveStep] = useState<Step | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const moreRef = useRef<HTMLButtonElement>(null);
   const sectionRefs = useRef<Partial<Record<Step, HTMLElement | null>>>({});
 
   useEffect(() => {
@@ -114,6 +111,18 @@ export function ProjectsView() {
           <>
             {syncLine}
             {commentsLoading && <span className="text-[var(--faint)]"> · checking comments…</span>}
+            {!loading && (
+              <>
+                <span className="text-[var(--faint)]"> · </span>
+                <button
+                  className="text-[var(--mut)] underline decoration-[var(--edge-strong)] underline-offset-2 hover:text-[var(--ink)]"
+                  title="Read every card again (slower). Normally FDM only asks Notion what changed."
+                  onClick={() => void sync({ full: true })}
+                >
+                  Full resync
+                </button>
+              </>
+            )}
           </>
         }
         actions={
@@ -125,19 +134,6 @@ export function ProjectsView() {
             <Button variant="secondary" onClick={() => void sync()} disabled={loading}>
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Sync now
             </Button>
-            <button ref={moreRef} className="icon-btn" aria-label="More sync options" aria-haspopup="menu" onClick={() => setMenuOpen((o) => !o)}>
-              <MoreHorizontal size={16} />
-            </button>
-            <MorphPopover anchorRef={moreRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={240}>
-              <div role="menu" className="flex flex-col p-1">
-                <button role="menuitem" aria-label="Full resync" className="menu-item" onClick={() => { setMenuOpen(false); void sync({ full: true }); }}>
-                  <span className="flex flex-col items-start">
-                    <span>Full resync</span>
-                    <span className="text-[11.5px] text-[var(--faint)]">Read every card again (slower)</span>
-                  </span>
-                </button>
-              </div>
-            </MorphPopover>
           </>
         }
       />

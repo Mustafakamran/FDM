@@ -127,8 +127,8 @@ describe("Projects page", () => {
     const sync = vi.fn(async () => {});
     useProjects.setState({ sync });
     render(<ProjectsView />);
-    fireEvent.click(screen.getByRole("button", { name: "More sync options" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Full resync" }));
+    expect(screen.queryByRole("button", { name: "More sync options" })).toBeNull(); // no dropdown
+    fireEvent.click(screen.getByRole("button", { name: "Full resync" }));
     await waitFor(() => expect(sync).toHaveBeenCalledWith({ full: true }));
   });
 
