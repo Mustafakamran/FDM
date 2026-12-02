@@ -35,6 +35,8 @@ export type View =
   // Drive can access, grouped per drive (see SharedDrivesView).
   | { kind: "shared" }
   | { kind: "links" }
+  // "Projects" - Notion projects with their sources, drives and next action.
+  | { kind: "projects" }
   | { kind: "review"; accountId: string; target: ReviewTarget }
   // Dashboard / landing: at-a-glance stats (accounts, storage, downloads, files).
   | { kind: "home" }
@@ -105,6 +107,7 @@ interface AppState {
   showNewFolders: () => void;
   showShared: () => void;
   showLinks: () => void;
+  showProjects: () => void;
   /** Open the GENERAL / WEB DOWNLOADS view (secondary-lane http/ytdlp jobs). */
   showWebDownloads: () => void;
   /** Pin (or, with undefined, clear) one web download in the detail panel. */
@@ -175,6 +178,7 @@ export const useApp = create<AppState>((set, get) => {
   showNewFolders: () => set((s) => navTo(s, { kind: "new-folders" })),
   showShared: () => set((s) => navTo(s, { kind: "shared" })),
   showLinks: () => set((s) => navTo(s, { kind: "links" })),
+  showProjects: () => set((s) => navTo(s, { kind: "projects" })),
 
   showWebDownloads: () => set((s) => navTo(s, { kind: "transfers", filter: "all" })),
 

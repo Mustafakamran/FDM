@@ -19,6 +19,7 @@ import {
   ArrowDown,
   Cloud,
   ChevronDown,
+  Clapperboard,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
@@ -56,7 +57,7 @@ function writeFlag(key: string, value: string) {
 }
 
 export function Sidebar() {
-  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, setView } = useApp(
+  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showProjects, setView } = useApp(
     useShallow((s) => ({
       view: s.view,
       accounts: s.accounts,
@@ -67,6 +68,7 @@ export function Sidebar() {
       showNewFolders: s.showNewFolders,
       showShared: s.showShared,
       showLinks: s.showLinks,
+      showProjects: s.showProjects,
       setView: s.setView,
     })),
   );
@@ -208,6 +210,7 @@ export function Sidebar() {
         <NavRow icon={<FolderPlus {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
         <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />
         <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />
+        <NavRow icon={<Clapperboard {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />
         <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />
 
         {/* Accounts: a fold-out group (TimerOS "Projects"). */}

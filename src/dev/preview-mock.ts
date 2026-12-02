@@ -98,6 +98,14 @@ function folderBytes(fs: unknown): number {
   return (FLAT[id] ?? []).filter((i) => !i.IsDir && (!dir || i.Path.startsWith(dir + "/"))).reduce((n, i) => n + i.Size, 0);
 }
 
+const PROJECT_BASE = { briefLinks: [] as string[], accountManagerIds: ["u1"], assigneeIds: [], date: null };
+const PROJECTS = [
+  { ...PROJECT_BASE, id: "pr1", name: "Mia & Leo", client: "Aloha Media", rawLinks: ["https://www.dropbox.com/scl/fo/demo1/abc?rlkey=x&dl=0"], accountManagerNames: ["Sam Rivera"], progress: "Not Downloaded", hardDrives: ["Texas 2TB"], sizeGb: 412, url: "https://www.notion.so/pr1" },
+  { ...PROJECT_BASE, id: "pr2", name: "Nora & Eli", client: "Goodlife Editors", rawLinks: ["https://wetransfer.com/downloads/demo2/hash", "https://drive.google.com/drive/folders/1DemoFolderId"], accountManagerNames: ["Jules Park"], progress: "Not Downloaded", hardDrives: ["Texas 2TB", "Texas 2 2"], sizeGb: 1280, url: "https://www.notion.so/pr2" },
+  { ...PROJECT_BASE, id: "pr3", name: "Ivy & Max", client: "Aloha Media", rawLinks: [], accountManagerNames: [], progress: "Not Downloaded", hardDrives: ["Texas 2 2"], sizeGb: null, url: "https://www.notion.so/pr3" },
+  { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "Iceland Workshop", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Sam Rivera"], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
+];
+
 let tick = 0;
 function jobs(): JobStatus[] {
   tick += 1;
@@ -223,6 +231,19 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return false;
     case "stream_base":
       return "http://127.0.0.1:0";
+    case "notion_list_projects":
+      return PROJECTS;
+    case "notion_comment_links":
+      return [];
+    case "list_external_drives":
+      return [
+        { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2 * TB, free: 1.3 * TB },
+        { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 2 * TB, free: 0.4 * TB },
+      ];
+    case "dropbox_link_meta":
+      return { name: "Raw Footage", id: "id:preview", sharedFolderId: null, isFolder: true };
+    case "dropbox_find_saved":
+      return null;
     case "get_secret":
       return null;
     default:

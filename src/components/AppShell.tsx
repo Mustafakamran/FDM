@@ -23,6 +23,7 @@ import { NewFoldersView } from "./NewFoldersView";
 import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
+import { ProjectsView } from "./projects/ProjectsView";
 import { TooltipLayer } from "./ui/Tooltip";
 
 export function AppShell() {
@@ -115,6 +116,7 @@ export function AppShell() {
               {view.kind === "new-folders" && <NewFoldersView />}
               {view.kind === "shared" && <SharedDrivesView />}
               {view.kind === "links" && <LinksView />}
+              {view.kind === "projects" && <ProjectsView />}
               {view.kind === "accounts" && <ConnectView />}
               {view.kind === "transfers" && <TransfersView filter={view.filter} />}
               {view.kind === "review" && <ReviewView accountId={view.accountId} target={view.target} />}
