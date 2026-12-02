@@ -340,9 +340,8 @@ export function SettingsView() {
         await setSecret(SECRET_KEYS.notion, tok);
         setLoadedToken(tok);
       }
-      const n = await notionTest(id);
-      // The test reads Notion's first page only (max 100 rows) - say "100+".
-      setNotionStatus({ ok: true, text: `Connected · ${n >= 100 ? "100+" : n} ${n === 1 ? "project" : "projects"}` });
+      await notionTest(id);
+      setNotionStatus({ ok: true, text: "Connected" });
     } catch (e) {
       setNotionStatus({ ok: false, text: String(e) });
       throw e;

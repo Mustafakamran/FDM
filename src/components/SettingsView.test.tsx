@@ -52,7 +52,7 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByText("Test connection"));
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("notion_test", { databaseId: "fe9df8c79660474bb91ea2b1c0d5a3f4" });
-      expect(screen.getByText("Connected · 100+ projects")).toBeTruthy();
+      expect(screen.getByText("Connected")).toBeTruthy();
     });
   });
 });
@@ -67,7 +67,7 @@ describe("Notion test connection", () => {
     fireEvent.change(screen.getByLabelText("Integration token"), { target: { value: "  secret_xyz " } });
     fireEvent.change(screen.getByLabelText("Database URL or ID"), { target: { value: "d693440de99a41d784e2116000d17efb" } });
     fireEvent.click(screen.getByText("Test connection"));
-    await waitFor(() => expect(screen.getByText("Connected · 1 project")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Connected")).toBeTruthy());
     const calls = invokeMock.mock.calls.map((c) => c[0]);
     expect(invokeMock).toHaveBeenCalledWith("set_secret", { key: "notion_token", value: "secret_xyz" });
     expect(calls.indexOf("set_secret")).toBeLessThan(calls.indexOf("notion_test"));
