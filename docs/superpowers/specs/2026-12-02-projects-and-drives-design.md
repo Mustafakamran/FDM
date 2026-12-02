@@ -46,9 +46,9 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
 
 ## Non-goals
 
-- Writing to Notion (status updates, comments). Notion access is **read-only**
-  in this version; the downloader keeps updating Notion by hand. (Write-back may
-  come later as a separate, opt-in change.)
+- Writing anything to Notion other than the two `progress` transitions in
+  *Notion status updates* below (no comments, no other properties, no new
+  pages).
 - Any dependency on the BDM portal. This feature reads Notion directly.
 - Calling a Dropbox API to "join" a shared link — none exists (see Approaches).
 - Editor hand-off tracking (who has which drive).
@@ -66,9 +66,9 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
 
 - **Notion token:** entered per machine in Settings, stored in the OS keychain
   via the existing secrets store (like the Google/Dropbox/BDM keys). The user
-  creates a Notion integration with **Read content only** (no update/insert, no
-  comments) and shares it with the **Projects** database *and* the **Clients**
-  database (Client name is a relation).
+  creates a Notion integration (capabilities in Settings below) and shares it
+  with the **Edit** database *and* the **Clients** database (client name is a
+  relation).
 - **Notion schema** — verified 2026-12-02 against the live database
   **"🧑🏻‍💻 Edit"** (Production - Wedits; data source
   `collection://fe9df8c7-9660-4245-a808-72b4e8a159d3`):
@@ -126,7 +126,7 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
   `Downloaded / In Progress / Delivered / Success` into one `completed` value, so
   "safe to delete" can't be derived; data is only as fresh as BDM's sync; ties
   FDM to the portal's release cycle.
-- **Notion directly (chosen)** — read-only token per machine; live status; no
+- **Notion directly (chosen)** — token per machine (read + the two status writes); live status; no
   BDM dependency.
 
 **Getting the Dropbox cloud copy** (verified against `dropbox/dropbox-api-spec`)
@@ -147,9 +147,12 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
 
 ### Settings → Connections → Notion
 - Fields: integration token (secret, keychain), Projects database URL or ID,
-  Integration capabilities: **Read content, Read comments, Read user
-  information without email** (to match comment authors to the card's Account
-  Manager). No update/insert capabilities.
+  Integration capabilities: **Read content, Update content, Read comments, Read
+  user information without email** (to match comment authors to the card's
+  Account Manager). No insert capability. Notion can't scope "Update content"
+  to one property, so the narrowing is enforced in FDM (below).
+- **Update Notion status** switch (default on): lets FDM write the two
+  `progress` transitions; off = FDM is read-only.
   (Clients DB is discovered from the relation property.) "Test connection"
   shows the number of projects read or a clear error (e.g. not shared with the
   integration).
@@ -178,7 +181,7 @@ FDM keeps its own record per Notion page id (app data, JSON): stage
 (`idle → cloud-copy-pending → downloading → downloaded → copying → on-drive ✓`,
 plus `failed` with reason), local path, drive name + drive path, verified-at,
 the Dropbox account/shared-folder used. Shown beside the Notion status so a
-project is never downloaded twice even though Notion stays read-only.
+project is never downloaded twice, including the stages Notion doesn't track (copying, partial, verified).
 
 ### Per link type
 - **Dropbox (B1):** `get_shared_link_metadata` on the link (borrowing any
@@ -200,6 +203,18 @@ project is never downloaded twice even though Notion stays read-only.
   with your Drive accounts yet" + Check again.
 - **WeTransfer / MEGA / other supported links:** existing native engines.
   Unsupported link → open in browser + manual.
+
+### Notion status updates (the only writes)
+FDM writes **only** the `progress` property, and only these transitions:
+- **Not Downloaded → Downloaded** — when every source of the project has
+  finished downloading to staging.
+- **Downloaded → Copied** — when the project has a verified copy on every drive
+  the user chose.
+
+Guard: before writing, FDM re-reads the page and writes only if `progress` is
+still exactly the expected "from" value; otherwise it leaves Notion alone and
+shows "Status changed in Notion (On Hold) — not updated" on the card. Writes
+are retried on network errors; a failed write never blocks the download/copy.
 
 ### Sources (several per project)
 - A project's **sources** are: every link in `Raw Data`, links in `Brief`, and
