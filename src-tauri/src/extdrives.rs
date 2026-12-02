@@ -59,7 +59,8 @@ fn is_external(mount: &Path, removable: bool) -> bool {
     }
     #[cfg(windows)]
     {
-        let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
+        let _ = removable;
+        let sys =std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
         let m = mount.to_string_lossy().to_uppercase();
         !m.starts_with(&sys)
     }
