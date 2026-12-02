@@ -764,6 +764,130 @@ pub async fn index_get(app: AppHandle, account_id: String) -> Result<Option<Acco
         .map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// Sliced reads. A large account's index is tens of MB; shipping it whole to the
+// webview (index_get) froze the window while it was parsed. The UI asks only
+// for what it renders: one folder's children + facts, specific folders' facts,
+// specific items, and totals.
+// ---------------------------------------------------------------------------
+
+/// A folder's recursive facts: size, newest file, file + sub-folder counts.
+#[derive(Clone, Serialize, Default, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInfo {
+    size: i64,
+    latest: String,
+    file_count: i64,
+    folder_count: i64,
+}
+
+/// One folder's slice: its direct children (None if the crawl didn't capture
+/// it) and the facts for the folder itself and each child folder.
+#[derive(Serialize)]
+pub struct FolderSlice {
+    children: Option<Vec<Entry>>,
+    info: HashMap<String, FolderInfo>,
+}
+
+#[derive(Serialize, PartialEq, Debug)]
+pub struct IndexSummary {
+    files: i64,
+    folders: i64,
+}
+
+fn folder_info(idx: &AccountIndex, path: &str) -> Option<FolderInfo> {
+    let a = idx.agg.get(path)?;
+    let pre = if path.is_empty() { String::new() } else { format!("{path}/") };
+    let folder_count = idx.agg.keys().filter(|k| k.as_str() != path && k.starts_with(&pre)).count() as i64;
+    Some(FolderInfo { size: a.size, latest: a.latest.clone(), file_count: a.file_count, folder_count })
+}
+
+fn slice_of(idx: &AccountIndex, path: &str) -> FolderSlice {
+    let children = idx.tree.get(path).cloned();
+    let mut info = HashMap::new();
+    if let Some(fi) = folder_info(idx, path) {
+        info.insert(path.to_string(), fi);
+    }
+    for c in children.iter().flatten().filter(|c| c.is_dir) {
+        if let Some(fi) = folder_info(idx, &c.path) {
+            info.insert(c.path.clone(), fi);
+        }
+    }
+    FolderSlice { children, info }
+}
+
+fn item_at(idx: &AccountIndex, path: &str) -> Option<Entry> {
+    let parent = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+    idx.tree.get(parent)?.iter().find(|e| e.path == path).cloned()
+}
+
+fn summary_of(idx: &AccountIndex) -> IndexSummary {
+    let files = idx.tree.values().flatten().filter(|e| !e.is_dir).count() as i64;
+    IndexSummary { files, folders: idx.agg.len() as i64 }
+}
+
+/// Drop `path` (and, for a folder, everything under it) from the in-memory index.
+fn drop_path(idx: &mut AccountIndex, path: &str) {
+    let parent = path.rfind('/').map(|i| path[..i].to_string()).unwrap_or_default();
+    if let Some(sibs) = idx.tree.get_mut(&parent) {
+        sibs.retain(|e| e.path != path);
+    }
+    let pre = format!("{path}/");
+    idx.tree.retain(|k, _| k != path && !k.starts_with(&pre));
+    idx.agg.retain(|k, _| k != path && !k.starts_with(&pre));
+}
+
+/// Run `f` on an account's loaded index off the main thread (None = not loaded).
+async fn with_index<T: Send + 'static>(
+    app: AppHandle,
+    account_id: String,
+    f: impl FnOnce(&AccountIndex) -> T + Send + 'static,
+) -> Result<Option<T>, String> {
+    tauri::async_runtime::spawn_blocking(move || lock(&app.state::<IndexState>().indexes).get(&account_id).map(f))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// One folder's children + facts (None until the account's index is loaded).
+#[tauri::command]
+pub async fn index_slice(app: AppHandle, account_id: String, path: String) -> Result<Option<FolderSlice>, String> {
+    with_index(app, account_id, move |idx| slice_of(idx, &path)).await
+}
+
+/// Facts for specific folders (missing paths are omitted).
+#[tauri::command]
+pub async fn index_infos(app: AppHandle, account_id: String, paths: Vec<String>) -> Result<HashMap<String, FolderInfo>, String> {
+    Ok(with_index(app, account_id, move |idx| {
+        paths.iter().filter_map(|p| folder_info(idx, p).map(|fi| (p.clone(), fi))).collect()
+    })
+    .await?
+    .unwrap_or_default())
+}
+
+/// Specific items by path (missing paths are omitted), e.g. Starred.
+#[tauri::command]
+pub async fn index_items(app: AppHandle, account_id: String, paths: Vec<String>) -> Result<Vec<Entry>, String> {
+    Ok(with_index(app, account_id, move |idx| paths.iter().filter_map(|p| item_at(idx, p)).collect()).await?.unwrap_or_default())
+}
+
+/// Totals for the "Index complete" toast.
+#[tauri::command]
+pub async fn index_summary(app: AppHandle, account_id: String) -> Result<Option<IndexSummary>, String> {
+    with_index(app, account_id, summary_of).await
+}
+
+/// Remove a deleted item from the in-memory index.
+#[tauri::command]
+pub async fn index_drop(app: AppHandle, account_id: String, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(idx) = lock(&app.state::<IndexState>().indexes).get_mut(&account_id) {
+            drop_path(idx, &path);
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Current crawl status/progress for an account.
 #[tauri::command]
 pub fn index_status(app: AppHandle, account_id: String) -> IndexStatus {
@@ -809,6 +933,52 @@ mod tests {
     }
     fn d_id(path: &str, id: &str) -> Entry {
         Entry { id: id.into(), ..d(path) }
+    }
+
+    fn sample() -> AccountIndex {
+        build_index(&[
+            d("A"),
+            d("A/B"),
+            d("A/B/C"),
+            f("A/x.mov", 100, "2026-01-01T00:00:00Z"),
+            f("A/B/y.mov", 50, "2026-02-01T00:00:00Z"),
+            f("A/B/C/z.mov", 25, "2026-03-01T00:00:00Z"),
+            d("D"),
+        ])
+    }
+
+    #[test]
+    fn slice_has_children_and_facts_for_folder_and_child_folders() {
+        let idx = sample();
+        let s = slice_of(&idx, "A");
+        let names: Vec<_> = s.children.as_ref().unwrap().iter().map(|e| e.name.clone()).collect();
+        assert_eq!(names.len(), 2);
+        let a = &s.info["A"];
+        assert_eq!((a.size, a.file_count, a.folder_count), (175, 3, 2));
+        assert_eq!(a.latest, "2026-03-01T00:00:00Z");
+        let b = &s.info["A/B"];
+        assert_eq!((b.size, b.file_count, b.folder_count), (75, 2, 1));
+        assert!(!s.info.contains_key("A/B/C"), "only the folder and its direct child folders");
+        assert!(slice_of(&idx, "nope").children.is_none());
+    }
+
+    #[test]
+    fn folder_count_does_not_match_name_prefixes() {
+        let idx = build_index(&[d("A"), d("A/B"), d("AB"), d("AB/C")]);
+        assert_eq!(folder_info(&idx, "A").unwrap().folder_count, 1);
+    }
+
+    #[test]
+    fn item_lookup_summary_and_drop() {
+        let mut idx = sample();
+        assert_eq!(item_at(&idx, "A/B/y.mov").unwrap().size, 50);
+        assert!(item_at(&idx, "A/missing").is_none());
+        assert_eq!(summary_of(&idx), IndexSummary { files: 3, folders: 4 });
+        drop_path(&mut idx, "A/B");
+        assert!(item_at(&idx, "A/B").is_none());
+        assert!(item_at(&idx, "A/B/y.mov").is_none());
+        assert!(!idx.agg.contains_key("A/B/C"));
+        assert!(item_at(&idx, "A/x.mov").is_some());
     }
 
     #[test]
