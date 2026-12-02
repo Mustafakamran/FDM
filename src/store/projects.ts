@@ -116,23 +116,26 @@ export const useProjects = create<ProjectsState>((set, get) => {
     if (!useSettings.getState().notionWriteBack) return;
     const e = get().ledger[pageId];
     if (!e) return;
-    let transition: ["Not Downloaded", "Downloaded"] | ["Downloaded", "Copied"] | null = null;
-    if (projectStage(e) === "on-drive" && !e.notionCopiedSent) {
-      patchEntry(pageId, (x) => ({ ...x, notionCopiedSent: true, notionDownloadedSent: true }));
-      transition = ["Downloaded", "Copied"];
-    } else if (allSourcesDone(e) && !e.notionDownloadedSent) {
-      patchEntry(pageId, (x) => ({ ...x, notionDownloadedSent: true }));
-      transition = ["Not Downloaded", "Downloaded"];
-    }
-    if (!transition) return;
-    try {
-      const r = await notionSetProgress(pageId, transition[0], transition[1]);
-      if (r.outcome === "Skipped") {
-        patchEntry(pageId, (x) => ({ ...x, notionNote: `Status is ${r.current} in Notion — not updated` }));
+    const send = async (from: "Not Downloaded" | "Downloaded", to: "Downloaded" | "Copied") => {
+      try {
+        const r = await notionSetProgress(pageId, from, to);
+        if (r.outcome === "Skipped") {
+          patchEntry(pageId, (x) => ({ ...x, notionNote: `Status is ${r.current} in Notion — not updated` }));
+        }
+      } catch (err) {
+        patchEntry(pageId, (x) => ({ ...x, notionNote: `Notion update failed: ${errMsg(err)}` }));
+        set({ error: errMsg(err) });
       }
-    } catch (err) {
-      patchEntry(pageId, (x) => ({ ...x, notionNote: `Notion update failed: ${errMsg(err)}` }));
-      set({ error: errMsg(err) });
+    };
+    // Flags are set before each await so a transition can never fire twice.
+    if ((allSourcesDone(e) || projectStage(e) === "on-drive") && !e.notionDownloadedSent) {
+      patchEntry(pageId, (x) => ({ ...x, notionDownloadedSent: true }));
+      await send("Not Downloaded", "Downloaded");
+    }
+    const cur = get().ledger[pageId];
+    if (cur && projectStage(cur) === "on-drive" && !cur.notionCopiedSent) {
+      patchEntry(pageId, (x) => ({ ...x, notionCopiedSent: true }));
+      await send("Downloaded", "Copied");
     }
   }
 
@@ -156,7 +159,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const hit = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
         if (hit) {
           stop();
-          patchSource(p.id, url, { dropbox: hit, status: "queued", error: undefined });
+          patchSource(p.id, url, { dropbox: hit, status: "queued", queuedAt: Date.now(), error: undefined });
           useTransfers.getState().enqueue(hit.accountId, [{ path: hit.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
         } else if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
           stop();
@@ -193,7 +196,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
           inflight.some((q) => isUnder(q.dest, s.dir)) ||
           jobs.some((j) => !j.finished && isUnder(j.dest, s.dir));
         if (pending) return s;
-        const mine = history.filter((h) => isUnder(h.dest, s.dir));
+        // History is append-only: ignore entries from before this (re)queue.
+        const mine = history.filter((h) => isUnder(h.dest, s.dir) && h.at >= (s.queuedAt ?? 0));
         if (mine.length === 0) return s;
         // Any failed/cancelled file means the source is incomplete: never report it as done.
         const bad = mine.find((h) => h.status !== "success");
@@ -288,7 +292,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           if (src.dropbox) {
             const meta = await dropboxLinkMeta(url);
             const dir = src.dir || sourceDir(p, url, meta.name);
-            patchSource(p.id, url, { dir, status: "queued", error: undefined });
+            patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined });
             useTransfers.getState().enqueue(src.dropbox.accountId, [{ path: src.dropbox.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
             return;
           }
@@ -307,12 +311,12 @@ export const useProjects = create<ProjectsState>((set, get) => {
             return;
           }
           const dir = sourceDir(p, url, reader.name);
-          patchSource(p.id, url, { dir, status: "queued", error: undefined });
+          patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined });
           await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
           return;
         }
         const dir = sourceDir(p, url, classifyTransferUrl(url).name);
-        patchSource(p.id, url, { dir, status: "queued", error: undefined });
+        patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined });
         useTransfers.getState().enqueueUrl(url, dir);
       } catch (err) {
         if (get().ledger[p.id]) patchSource(p.id, url, { status: "failed", error: errMsg(err) });
@@ -330,7 +334,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         // Already saved to one of the user's Dropbox accounts? Skip the browser round-trip.
         const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
         if (saved) {
-          patchSource(p.id, url, { dropbox: saved, status: "queued" });
+          patchSource(p.id, url, { dropbox: saved, status: "queued", queuedAt: Date.now() });
           useTransfers.getState().enqueue(saved.accountId, [{ path: saved.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
           return;
         }
@@ -349,7 +353,12 @@ export const useProjects = create<ProjectsState>((set, get) => {
         set({ error: "Download the project before copying it." });
         return;
       }
-      patchEntry(p.id, (e) => ({ ...e, chosenDrives: [...driveNames] }));
+      if (!allSourcesDone(entry)) {
+        set({ error: "Not copying yet: some sources are still downloading or failed." });
+        return;
+      }
+      // Sticky: every drive ever chosen for this project must verify before the local copy can go.
+      patchEntry(p.id, (e) => ({ ...e, chosenDrives: [...new Set([...(e.chosenDrives ?? []), ...driveNames])] }));
       for (const name of driveNames) {
         const drive = get().drives.find((d) => norm(d.name) === norm(name));
         if (!drive) {
@@ -392,7 +401,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     removeLocal: async (p) => {
       const e = get().ledger[p.id];
       if (!e) return;
-      if (!canRemoveLocal(e)) {
+      if (!allSourcesDone(e) || !canRemoveLocal(e)) {
         set({ error: "Not removing the local copy: it isn't verified on every chosen drive." });
         return;
       }

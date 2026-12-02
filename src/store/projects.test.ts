@@ -28,7 +28,7 @@ function calls(cmd: string) {
   return invokeMock.mock.calls.filter((c) => c[0] === cmd);
 }
 function hist(over: Partial<HistoryEntry>): HistoryEntry {
-  return { jobId: 1, name: "f", accountId: "wetransfer", dest: WT_DIR, size: 10, status: "success", at: 1, ...over };
+  return { jobId: 1, name: "f", accountId: "wetransfer", dest: WT_DIR, size: 10, status: "success", at: Date.now() + 1000, ...over };
 }
 function seed(over: Partial<LedgerEntry> = {}) {
   const e: LedgerEntry = { pageId: P.id, client: P.client, couple: P.name, projectDir: DIR, sources: [], drives: {}, ...over };
@@ -69,7 +69,6 @@ describe("refresh / newSources", () => {
   });
 
   it("records a refresh failure in `error`", async () => {
-    responses.notion_list_projects = () => { throw new Error("boom"); };
     invokeMock.mockImplementation((cmd: string) => (cmd === "notion_list_projects" ? Promise.reject(new Error("boom")) : Promise.resolve(undefined)));
     await useProjects.getState().refresh();
     expect(useProjects.getState().error).toBe("boom");
@@ -122,6 +121,20 @@ describe("startSource + history sync + Notion write-back", () => {
     const s = useProjects.getState().ledger[P.id].sources[0];
     expect(s).toMatchObject({ status: "failed", error: "disk full" });
     expect(calls("notion_set_progress")).toHaveLength(0);
+  });
+
+  it("a retried source ignores stale failed history and ends done", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1000);
+    await started();
+    const stale = hist({ status: "failed", error: "net", at: 1500 });
+    useHistory.setState({ items: [stale] });
+    expect(useProjects.getState().ledger[P.id].sources[0].status).toBe("failed");
+    vi.setSystemTime(3000);
+    await started(); // retry re-queues
+    expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "queued", queuedAt: 3000 });
+    useHistory.setState({ items: [hist({ jobId: 2, at: 3500 }), stale] });
+    expect(useProjects.getState().ledger[P.id].sources[0].status).toBe("done");
   });
 
   it("stores a note when Notion skips the update", async () => {
@@ -251,6 +264,62 @@ describe("copyTo / removeLocal", () => {
     seed({ sources: [done], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": { status: "verified", path: DST } } });
     await useProjects.getState().removeLocal(P);
     expect(calls("delete_dir_permanently")[0][1]).toEqual({ path: DIR, allowedRoot: "/stage" });
+  });
+});
+
+describe("fix round 1", () => {
+  const done = { url: "u", kind: "other" as const, dir: WT_DIR, status: "done" as const };
+
+  it("copyTo refuses while a source is not done and copies nothing", async () => {
+    seed({ sources: [{ ...done, status: "queued" }] });
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    expect(useProjects.getState().error).toMatch(/Not copying yet/);
+    expect(calls("compare_project")).toHaveLength(0);
+    expect(calls("copy_project")).toHaveLength(0);
+  });
+
+  it("removeLocal refuses while a source is not done even if drives verified", async () => {
+    seed({ sources: [{ ...done, status: "queued" }], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": { status: "verified", path: "/x" } } });
+    await useProjects.getState().removeLocal(P);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    expect(useProjects.getState().error).toBeTruthy();
+  });
+
+  it("chosenDrives is sticky: a failed drive A still blocks removal after copying only to B", async () => {
+    const B: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 1e12, free: 5e11 };
+    useProjects.setState({ drives: [DRIVE, B] });
+    responses.list_external_drives = () => [DRIVE, B];
+    useSettings.setState({ autoCopy: true });
+    seed({ sources: [done], notionDownloadedSent: true });
+    responses.compare_project = (a: any) => (a.dst.includes("Texas 2TB") ? { kind: "Missing" } : { kind: "Identical" });
+    responses.copy_project = () => ({ ok: false, missing: ["a"], sizeMismatch: [], skipped: [], error: "bad" });
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    await useProjects.getState().copyTo(P, ["Texas 2 2"]);
+    const e = useProjects.getState().ledger[P.id];
+    expect(e.chosenDrives).toEqual(["Texas 2TB", "Texas 2 2"]);
+    expect(e.drives["Texas 2 2"].status).toBe("verified");
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    expect(e.localRemoved).toBeFalsy();
+  });
+
+  it("reaching on-drive without a prior Downloaded sends Downloaded then Copied, once each", async () => {
+    seed({ sources: [done] });
+    responses.compare_project = () => ({ kind: "Identical" });
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    expect(calls("notion_set_progress").map((c) => [c[1].from, c[1].to])).toEqual([
+      ["Not Downloaded", "Downloaded"], ["Downloaded", "Copied"],
+    ]);
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    useProjects.getState().syncLedger();
+    expect(calls("notion_set_progress")).toHaveLength(2);
+  });
+
+  it("sends nothing when write-back is off", async () => {
+    useSettings.setState({ notionWriteBack: false });
+    seed({ sources: [done] });
+    responses.compare_project = () => ({ kind: "Identical" });
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    expect(calls("notion_set_progress")).toHaveLength(0);
   });
 });
 

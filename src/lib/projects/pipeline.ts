@@ -9,6 +9,8 @@ export interface SourceState {
   /** Local folder this source downloads into (under projectDir). */
   dir: string;
   status: "todo" | "cloud-pending" | "queued" | "done" | "failed";
+  /** ms epoch of the latest (re)queue; history older than this is ignored. */
+  queuedAt?: number;
   error?: string;
   dropbox?: { accountId: string; path: string };
 }
