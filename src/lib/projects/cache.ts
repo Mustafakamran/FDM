@@ -27,11 +27,13 @@ export interface ProjectsCache {
   fullAt: string;
   projects: NotionProject[];
   success: NotionProject[];
+  /** delivered / Archived / Lost / Transfered: only for delete safety (a couple's other cards). */
+  hidden: NotionProject[];
   comments: Record<string, CommentCache>;
 }
 
 export const emptyCache = (dbId: string): ProjectsCache => ({
-  dbId, syncedAt: "", fullAt: "", projects: [], success: [], comments: {},
+  dbId, syncedAt: "", fullAt: "", projects: [], success: [], hidden: [], comments: {},
 });
 
 const FULL_EVERY_MS = 24 * 3600_000;
@@ -43,6 +45,7 @@ export const DELTA_OVERLAP_MS = 120_000;
 export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { cache: ProjectsCache; changedCount: number } {
   const projects = [...cache.projects];
   const success = [...cache.success];
+  const hidden = [...(cache.hidden ?? [])];
   const comments = { ...cache.comments };
   const upsert = (list: NotionProject[], p: NotionProject) => {
     const i = list.findIndex((x) => x.id === p.id);
@@ -59,13 +62,15 @@ export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { ca
     else remove(projects, p.id);
     if (b === "success") upsert(success, p);
     else remove(success, p.id);
+    if (b === "drop") upsert(hidden, p);
+    else remove(hidden, p.id);
     if (comments[p.id]) comments[p.id] = { ...comments[p.id], fetchedAt: 0 };
   }
-  return { cache: { ...cache, projects, success, comments }, changedCount: changed.length };
+  return { cache: { ...cache, projects, success, hidden, comments }, changedCount: changed.length };
 }
 
 export function needsFull(cache: ProjectsCache | null, dbId: string, now: number): boolean {
-  if (!cache || cache.dbId !== dbId || !cache.fullAt) return true;
+  if (!cache || cache.dbId !== dbId || !cache.fullAt || !Array.isArray(cache.hidden)) return true;
   const t = Date.parse(cache.fullAt);
   return !Number.isFinite(t) || now - t > FULL_EVERY_MS;
 }

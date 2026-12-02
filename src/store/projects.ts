@@ -447,7 +447,12 @@ export const useProjects = create<ProjectsState>((set, get) => {
       commentAuthors[p.id] = names;
     }
     const commentsKnown = Object.fromEntries(projects.map((p) => [p.id, !!cache.comments[p.id]?.fetchedAt]));
-    set({ projects, sources, commentAuthors, commentsKnown, successProjects: cache.success, projectsLoaded: true });
+    set({
+      projects, sources, commentAuthors, commentsKnown, successProjects: cache.success,
+      // An older cache without the hidden list leaves it to the lazy loader (the next full listing fills it).
+      ...(Array.isArray(cache.hidden) ? { hiddenProjects: cache.hidden } : {}),
+      projectsLoaded: true,
+    });
   }
 
   /** Fetch comment links for `ids` (2 at a time), saving each into the cache as it arrives. */
@@ -540,30 +545,25 @@ export const useProjects = create<ProjectsState>((set, get) => {
             full = true;
             const active = (await notionListProjects(dbId, "active")) ?? [];
             const success = (await notionListProjects(dbId, "success")) ?? [];
+            const hidden = (await notionListProjects(dbId, "hidden")) ?? [];
             const comments = cache?.comments ?? {};
             cache = {
               ...emptyCache(dbId),
               comments,
               projects: active.filter((p) => bucketOf(p.progress) === "shown"),
               success: success.filter((p) => bucketOf(p.progress) === "success"),
+              hidden: hidden.filter((p) => bucketOf(p.progress) === "drop"),
               fullAt: new Date(startedAt).toISOString(),
               syncedAt: new Date(startedAt).toISOString(),
             };
-            set({ hiddenProjects: null });
           } else {
             const since = new Date(Date.parse(cache!.syncedAt) - DELTA_OVERLAP_MS).toISOString();
             const delta = (await notionListChanged(dbId, since)) ?? [];
             const applied = applyDelta(cache!, delta);
             cache = { ...applied.cache, syncedAt: new Date(startedAt).toISOString() };
             changed = applied.changedCount;
-            // Keep the hidden list (delivered, Archived, Lost, Transfered) current too: a twin card that
-            // just became delivered must still block its couple's folder from looking all-Success.
-            const hidden = get().hiddenProjects;
-            if (hidden && delta.length) {
-              const next = hidden.filter((h) => !delta.some((d) => d.id === h.id));
-              for (const d of delta) if (bucketOf(d.progress) === "drop") next.push(d);
-              set({ hiddenProjects: next });
-            }
+            // applyDelta keeps the hidden list (delivered, Archived, Lost, Transfered) current too: a twin
+            // card that just became delivered still blocks its couple's folder from looking all-Success.
           }
         } finally {
           unlisten?.();

@@ -29,11 +29,12 @@ describe("applyDelta", () => {
     expect(next.success.map((x) => x.id)).toEqual(["a"]);
     expect(changedCount).toBe(1);
   });
-  it("drops delivered cards from both lists and upserts shown ones in place", () => {
-    const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], success: [p("s", "success")] };
-    const { cache: next } = applyDelta(cache, [p("s", "delivered"), p("a", "In Revision"), p("n", "Not Downloaded")]);
+  it("moves delivered cards to the hidden list and upserts shown ones in place", () => {
+    const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], success: [p("s", "success")], hidden: [p("h", "Lost")] };
+    const { cache: next } = applyDelta(cache, [p("s", "delivered"), p("a", "In Revision"), p("n", "Not Downloaded"), p("h", "In Progress")]);
     expect(next.success).toEqual([]);
-    expect(next.projects.map((x) => [x.id, x.progress])).toEqual([["a", "In Revision"], ["n", "Not Downloaded"]]);
+    expect(next.hidden.map((x) => x.id)).toEqual(["s"]);
+    expect(next.projects.map((x) => [x.id, x.progress])).toEqual([["a", "In Revision"], ["n", "Not Downloaded"], ["h", "In Progress"]]);
   });
   it("marks changed cards' comments stale", () => {
     const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], comments: { a: { links: [], fetchedAt: 5, pageEdited: "x" } } };
@@ -49,6 +50,8 @@ describe("needsFull", () => {
     expect(needsFull(c, "db", now)).toBe(false);
     expect(needsFull(c, "other", now)).toBe(true);
     expect(needsFull({ ...c, fullAt: new Date(now - 25 * H).toISOString() }, "db", now)).toBe(true);
+    // A cache saved before the hidden list was cached gets one full listing.
+    expect(needsFull({ ...c, hidden: undefined } as unknown as ProjectsCache, "db", now)).toBe(true);
   });
 });
 

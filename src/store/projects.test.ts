@@ -111,7 +111,7 @@ describe("sync: cached delta", () => {
   const seedCache = (over: Record<string, unknown> = {}) =>
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
       dbId: "db", syncedAt: new Date(Date.now() - hour).toISOString(), fullAt: new Date(Date.now() - hour).toISOString(),
-      projects: [{ ...P, id: "a" }, { ...P, id: "b", progress: "In Progress" }], success: [],
+      projects: [{ ...P, id: "a" }, { ...P, id: "b", progress: "In Progress" }], success: [], hidden: [],
       comments: { a: { links: [], fetchedAt: Date.now(), pageEdited: "" } }, ...over,
     }));
 
@@ -181,18 +181,34 @@ describe("sync: cached delta", () => {
     expect(useProjects.getState().hiddenProjects).toEqual([]);
   });
 
-  it("lists everything (active, then success) without a cache or on Full resync", async () => {
+  it("lists everything (active, success, hidden) without a cache or on Full resync", async () => {
     responses.notion_list_projects = (a: { scope: string }) =>
-      a.scope === "success" ? [{ ...P, id: "s", progress: "success" }] : [{ ...P, id: "n" }, { ...P, id: "t", name: "Couple Name", rawLinks: [] }];
+      a.scope === "success" ? [{ ...P, id: "s", progress: "success" }]
+        : a.scope === "hidden" ? [{ ...P, id: "d", progress: "delivered" }]
+        : [{ ...P, id: "n" }, { ...P, id: "t", name: "Couple Name", rawLinks: [] }];
     responses.notion_comment_links = () => [];
     await useProjects.getState().sync();
-    expect(calls("notion_list_projects").map((c) => c[1].scope)).toEqual(["active", "success"]);
+    expect(calls("notion_list_projects").map((c) => c[1].scope)).toEqual(["active", "success", "hidden"]);
     expect(useProjects.getState().projects.map((p) => p.id)).toEqual(["n"]); // template card hidden
     expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["s"]);
+    expect(useProjects.getState().hiddenProjects?.map((p) => p.id)).toEqual(["d"]);
     invokeMock.mockClear();
     await useProjects.getState().sync({ full: true });
-    expect(calls("notion_list_projects")).toHaveLength(2);
+    expect(calls("notion_list_projects")).toHaveLength(3);
     expect(calls("notion_list_changed")).toHaveLength(0);
+  });
+
+  it("opening the app shows success and hidden lists from the cache, without asking Notion", async () => {
+    seedCache({ hidden: [{ ...P, id: "d", progress: "delivered" }], success: [{ ...P, id: "s", progress: "success" }] });
+    let release!: (v: NotionProject[]) => void;
+    responses.notion_list_changed = () => new Promise<NotionProject[]>((r) => { release = r; });
+    const run = useProjects.getState().sync();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useProjects.getState().hiddenProjects?.map((p) => p.id)).toEqual(["d"]);
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["s"]);
+    expect(calls("notion_list_projects")).toHaveLength(0);
+    release([]);
+    await run;
   });
 });
 
@@ -783,7 +799,7 @@ describe("refresh keeps known comment links until the new fetch finishes", () =>
     responses.notion_comment_links = () => new Promise<{ url: string; authorId: string }[]>((r) => { release = r; });
     // Cached comment links (stale) are shown until the fresh fetch lands.
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
-      dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), success: [],
+      dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), success: [], hidden: [],
       projects: [{ ...P, rawLinks: ["https://x/a"] }],
       comments: { [P.id]: { links: [{ url: "https://c/old", authorId: "am1" }], fetchedAt: 0, pageEdited: "" } },
     }));
@@ -836,12 +852,13 @@ describe("refresh list progress + success projects", () => {
     expect(calls("notion_list_projects")[0][1]).toEqual({ databaseId: "db", scope: "hidden" });
   });
 
-  it("a full listing replaces the success list and clears the hidden cache", async () => {
+  it("a full listing replaces the success and hidden lists", async () => {
     useProjects.setState({ successProjects: [{ ...P, id: "s1" }], hiddenProjects: [{ ...P, id: "h1" }] });
-    responses.notion_list_projects = (a: { scope: string }) => (a.scope === "success" ? [{ ...P, id: "s2", progress: "success" }] : []);
+    responses.notion_list_projects = (a: { scope: string }) =>
+      a.scope === "success" ? [{ ...P, id: "s2", progress: "success" }] : a.scope === "hidden" ? [{ ...P, id: "h2", progress: "Archived" }] : [];
     await useProjects.getState().sync({ full: true });
     expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["s2"]);
-    expect(useProjects.getState().hiddenProjects).toBeNull();
+    expect(useProjects.getState().hiddenProjects?.map((p) => p.id)).toEqual(["h2"]);
   });
 
   it("confirmMatch persists under its own key", () => {
