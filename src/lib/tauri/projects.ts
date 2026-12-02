@@ -34,14 +34,16 @@ export const notionListProjects = (dbId: string, scope?: ProjectScope) =>
   invoke<NotionProject[]>("notion_list_projects", { databaseId: dbId, scope: scope ?? null });
 export const notionCommentLinks = (pageId: string, authorIds: string[]) => invoke<string[]>("notion_comment_links", { pageId, authorIds });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
-export const notionTest = (dbId: string) => invoke<number>("notion_test", { databaseId: dbId });
+/** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */
+export const notionGetProgress = (pageId: string) => invoke<string>("notion_get_progress", { pageId });
+export const notionTest =(dbId: string) => invoke<number>("notion_test", { databaseId: dbId });
 
 // ---- External drives, copy + verify (src-tauri/src/extdrives.rs) ----
 
 /** Bytes. */
 export interface ExtDrive { name: string; path: string; total: number; free: number }
 export type DirCompare =
-  | { kind: "Missing" }
+  | { kind: "Missing"; srcBytes: number }
   | { kind: "Identical" }
   | { kind: "Subset"; missingBytes: number }
   | { kind: "Different"; conflicts: string[] };
@@ -71,8 +73,15 @@ export interface SavedCopy { accountId: string; path: string }
 export interface DriveReader { accountId: string; name: string }
 
 export const dropboxLinkMeta = (url: string) => invoke<DropboxLinkMeta>("dropbox_link_meta", { url });
-export const dropboxFindSaved = (name: string, sharedFolderId?: string | null, fileId?: string | null) =>
-  invoke<SavedCopy | null>("dropbox_find_saved", { name, sharedFolderId: sharedFolderId ?? null, fileId: fileId ?? null });
+/** Name-candidate paths that already existed per account before the browser opened. */
+export interface SavedSnapshot { accounts: string[]; existing: SavedCopy[] }
+/**
+ * The link's own file id / shared folder id are always trusted. A name-candidate hit only counts with a
+ * `snapshot`, and only for a path that wasn't in it. Without a snapshot only id matches are returned.
+ */
+export const dropboxFindSaved = (name: string, sharedFolderId?: string | null, fileId?: string | null, snapshot?: SavedSnapshot | null) =>
+  invoke<SavedCopy | null>("dropbox_find_saved", { name, sharedFolderId: sharedFolderId ?? null, fileId: fileId ?? null, snapshot: snapshot ?? null });
+export const dropboxSavedSnapshot = (name: string) => invoke<SavedSnapshot>("dropbox_saved_snapshot", { name });
 export const driveFindReader = (folderId: string) => invoke<DriveReader | null>("drive_find_reader", { folderId });
 
 /** Recursive size of a local/drive folder (src-tauri/src/localfs.rs). */

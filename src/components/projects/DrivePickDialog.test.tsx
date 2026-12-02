@@ -33,8 +33,9 @@ beforeEach(() => {
   invokeMock.mockReset();
   responses = {
     list_external_drives: () => [T1, T2],
-    compare_project: () => ({ kind: "Missing" }),
+    compare_project: () => ({ kind: "Missing", srcBytes: 10 }),
     copy_project: () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null }),
+    notion_get_progress: () => "success",
   };
   invokeMock.mockImplementation((cmd: string, args: unknown) => Promise.resolve(responses[cmd]?.(args)));
   useSettings.setState({ notionDbId: "db", projectStaging: "/stage", autoCopy: false, notionWriteBack: false });
@@ -135,6 +136,34 @@ describe("DrivePickDialog", () => {
         path: "/Volumes/Texas 2TB/Aloha/Cleo and Dan Wedding", allowedRoot: "/Volumes/Texas 2TB",
       });
       await waitFor(() => expect(calls("copy_project")).toHaveLength(1));
+    });
+
+    it("needs the shortfall incl. margin, shows the card's client, and refuses the delete when Notion is no longer success", async () => {
+      responses.notion_get_progress = () => "Editing";
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/41\.00 GB more needed/);
+      fireEvent.click(await screen.findByRole("button", { name: /Delete these and copy/ }));
+      const dlg = await screen.findByRole("dialog");
+      expect(dlg.textContent).toContain("Cleo & Dan (Aloha)");
+      fireEvent.click(screen.getByRole("button", { name: /Permanently delete/ }));
+      await screen.findByText(/"Editing" in Notion now/);
+      expect(calls("notion_get_progress")[0][1]).toEqual({ pageId: "p2" });
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+      expect(calls("copy_project")).toHaveLength(0);
+    });
+
+    it("re-checks each suggestion is still safe right before deleting it", async () => {
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Delete these and copy/ }));
+      await screen.findByText(/permanently deleted/i);
+      // Meanwhile an active project with the same couple appears: the folder is ambiguous now.
+      useProjects.setState({ projects: [P, { ...OLD, id: "p9", progress: "Editing" }] });
+      fireEvent.click(screen.getByRole("button", { name: /Permanently delete/ }));
+      await screen.findByText(/no longer safe to delete/);
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+      expect(calls("copy_project")).toHaveLength(0);
     });
 
     it("never suggests a folder that also strongly matches the project being copied", async () => {

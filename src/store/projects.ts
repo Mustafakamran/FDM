@@ -2,17 +2,18 @@ import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
-  notionListProjects, notionCommentLinks, notionSetProgress, listExternalDrives, compareProject, copyProject,
-  deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, driveFindReader,
-  type NotionProject, type ExtDrive, type DropboxLinkMeta, type ProjectCopyProgress, type NotionListProgress,
+  notionListProjects, notionCommentLinks, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
+  deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader,
+  type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
 } from "../lib/tauri/projects";
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import {
-  allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, projectStage, targetDrives,
-  type LedgerEntry, type Stage, type SourceState,
+  allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, planCopy, projectStage, targetDrives, topUpDrives,
+  type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
 } from "../lib/projects/pipeline";
+import { formatBytes } from "../lib/format";
 import { useSettings, effectiveStaging } from "./settings";
 import { useTransfers, classifyTransferUrl } from "./transfers";
 import { useHistory } from "./history";
@@ -24,11 +25,17 @@ export const CONFIRMED_KEY = "projects_confirmed_matches_v1";
 const POLL_MS = 4000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const COMMENT_CONCURRENCY = 2;
+export const DRIVE_POLL_MS = 10_000;
+export const CLIENT_MISSING = "Client is missing in Notion (or couldn't be read). Refresh, then try again.";
+export const COPY_INTERRUPTED = "Copy was interrupted — copy again to finish";
+export const DOWNLOAD_INTERRUPTED = "Download was interrupted — download again";
 /** Bumped by every refresh(); a superseded refresh stops merging its background comment results. */
 let refreshGen = 0;
 
 /** Active Dropbox "save it to your account" polls, keyed by `pageId|url`. */
 const dropboxPolls = new Map<string, ReturnType<typeof setInterval>>();
+/** Projects with a copyTo running: a second one into the same destination is refused. */
+const copyInFlight = new Set<string>();
 
 /** Stop every pending Dropbox poll (app teardown / tests). */
 export function cancelDropboxPolls() {
@@ -73,6 +80,33 @@ const isUnder = (path: string, dir: string) => {
   const d = normPath(dir);
   return !!d && (p === d || p.startsWith(d + "/"));
 };
+const trimEnd = (p: string) => p.replace(/[\\/]+$/, "");
+const driveDest = (drive: ExtDrive, e: Pick<LedgerEntry, "client" | "couple">) =>
+  `${trimEnd(drive.path)}/${safeFolderName(e.client)}/${safeFolderName(e.couple)}`;
+/** A source folder's path relative to the project folder (its basename if it somehow isn't under it). */
+const relToProject = (projectDir: string, dir: string) => {
+  const base = trimEnd(projectDir).replace(/\\/g, "/");
+  const d = trimEnd(dir).replace(/\\/g, "/");
+  return d.toLowerCase().startsWith(base.toLowerCase() + "/") ? d.slice(base.length + 1) : d.split("/").pop() || d;
+};
+
+/**
+ * Ledger as loaded at startup: a copy that was running when the app quit is reported as failed (the
+ * next copy resumes, copying only what is missing or short). Pure.
+ */
+export function recoverLedger(ledger: Ledger): Ledger {
+  const out: Ledger = {};
+  for (const [id, e] of Object.entries(ledger)) {
+    let drives = e.drives;
+    if (Object.values(e.drives).some((d) => d.status === "copying")) {
+      drives = Object.fromEntries(
+        Object.entries(e.drives).map(([n, d]) => [n, d.status === "copying" ? { ...d, status: "failed" as const, error: COPY_INTERRUPTED } : d]),
+      );
+    }
+    out[id] = drives === e.drives ? e : { ...e, drives };
+  }
+  return out;
+}
 
 /** Confirmed folder->project matches from the standalone map and any ledger entry (the map wins). */
 export function allConfirmedMatches(st: Pick<ProjectsState, "ledger" | "confirmedMatches">): Record<string, string> {
@@ -106,18 +140,28 @@ export interface ProjectsState {
   copyProgress: Record<string, CopyProgress>;
   syncLedger: () => void;
   refresh: () => Promise<void>;
-  refreshDrives: () => Promise<void>;
+  /** Re-list external drives. `quiet` (the background poll) never sets `error` and skips no-op updates. */
+  refreshDrives: (opts?: { quiet?: boolean }) => Promise<void>;
   /** Sources found in Notion that were never started, for a project that already has ledger sources. */
   newSources: (p: NotionProject) => string[];
   startSource: (p: NotionProject, url: string) => Promise<void>;
   addToDropbox: (p: NotionProject, url: string) => Promise<void>;
   copyTo: (p: NotionProject, driveNames: string[]) => Promise<void>;
+  /** Stop requiring `driveName` (e.g. it failed): local removal then depends only on the remaining chosen drives. */
+  dropDrive: (p: NotionProject, driveName: string) => void;
   removeLocal: (p: NotionProject) => Promise<void>;
-  /** Resolves to the error message, or null on success. `silent` skips the global `error` (the Drives panel shows it itself). */
-  deleteFromDrive: (drive: ExtDrive, folderPath: string, opts?: { silent?: boolean }) => Promise<string | null>;
+  /**
+   * Permanently delete a project folder from a drive. Re-reads the project's Notion progress right before
+   * and refuses unless it is still success. Resolves to the error message, or null on success. `silent`
+   * skips the global `error` (the caller shows it itself).
+   */
+  deleteFromDrive: (drive: ExtDrive, folderPath: string, pageId: string, opts?: { silent?: boolean }) => Promise<string | null>;
   /** Forget a user-confirmed folder match (after the folder is deleted). */
   unconfirmMatch: (folderPath: string) => void;
 }
+
+/** The store's Dropbox poll starter, for resumeAfterRestart (set while the store is created). */
+let resumePoll: ((pageId: string, url: string, poll: NonNullable<SourceState["dropboxPoll"]>, dir: string) => void) | null = null;
 
 export const useProjects = create<ProjectsState>((set, get) => {
   // ---------------------------------------------------------------- ledger
@@ -137,7 +181,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
   function projectDirFor(p: NotionProject): string {
     const root = effectiveStaging();
     if (!root) throw new Error("Choose a download folder first (Settings → Projects).");
-    return `${root.replace(/[\\/]+$/, "")}/${safeFolderName(p.client)}/${safeFolderName(p.name)}`;
+    return `${trimEnd(root)}/${safeFolderName(p.client)}/${safeFolderName(p.name)}`;
   }
 
   /** Ensure a ledger entry and a source row for `url`; returns the source. */
@@ -149,7 +193,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
     let src = entry.sources.find((s) => s.url === url);
     if (!src) {
       src = { url, kind: classifyLink(url), dir: "", status: "todo" };
-      entry = { ...entry, sources: [...entry.sources, src] };
+      // A source added after the local copy was removed downloads into a fresh (partial) local folder.
+      entry = { ...entry, sources: [...entry.sources, src], localRemoved: false };
     }
     set({ ledger: { ...get().ledger, [p.id]: entry } });
     persist();
@@ -177,6 +222,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const r = await notionSetProgress(pageId, from, to);
         if (r.outcome === "Skipped") {
           patchEntry(pageId, (x) => ({ ...x, notionNote: `Status is ${r.current} in Notion — not updated` }));
+        } else {
+          // Show the new Notion status straight away (the next refresh re-reads it anyway).
+          set({ projects: get().projects.map((p) => (p.id === pageId ? { ...p, progress: to } : p)) });
         }
       } catch (err) {
         patchEntry(pageId, (x) => ({ ...x, notionNote: `Notion update failed: ${errMsg(err)}` }));
@@ -198,8 +246,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
   // --------------------------------------------------------- dropbox poll
   const timers = dropboxPolls;
 
-  function startPoll(p: NotionProject, url: string, meta: DropboxLinkMeta, dir: string) {
-    const key = `${p.id}|${url}`;
+  /** Poll for the "Added to my Dropbox" copy. Name hits only count for paths that weren't in `snapshot`. */
+  function startPoll(pageId: string, url: string, poll: NonNullable<SourceState["dropboxPoll"]>, dir: string) {
+    const key = `${pageId}|${url}`;
     if (timers.has(key)) return;
     const startedAt = Date.now();
     let busy = false;
@@ -212,21 +261,21 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (busy) return;
       busy = true;
       try {
-        const hit = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
+        const hit = await dropboxFindSaved(poll.name, poll.sharedFolderId, poll.id, poll.snapshot);
         if (hit) {
           stop();
-          patchSource(p.id, url, { dropbox: hit, status: "queued", queuedAt: Date.now(), error: undefined });
-          useTransfers.getState().enqueue(hit.accountId, [{ path: hit.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
+          patchSource(pageId, url, { dropbox: hit, dropboxPoll: undefined, status: "queued", queuedAt: Date.now(), error: undefined });
+          useTransfers.getState().enqueue(hit.accountId, [{ path: hit.path, name: poll.name, isDir: true, size: 0, id: "" }], dir);
         } else if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
           stop();
-          patchSource(p.id, url, { status: "failed", error: "Not found in your connected Dropbox accounts" });
+          patchSource(pageId, url, { status: "failed", dropboxPoll: undefined, error: "Not found in your connected Dropbox accounts" });
         }
       } catch (err) {
         // Keep polling (transient), but surface the latest error on the source.
-        patchSource(p.id, url, { error: errMsg(err) });
+        patchSource(pageId, url, { error: errMsg(err) });
         if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
           stop();
-          patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+          patchSource(pageId, url, { status: "failed", dropboxPoll: undefined, error: errMsg(err) });
         }
       } finally {
         busy = false;
@@ -276,6 +325,72 @@ export const useProjects = create<ProjectsState>((set, get) => {
     }
   }
 
+  // ------------------------------------------------------------- copy one drive
+  /**
+   * Copy + verify the project to one drive. A drive that already holds a verified copy only gets the
+   * sources that finished after it (each `<projectDir>/<source>` -> `<drive>/<Client>/<Couple>/<source>`),
+   * never a whole-project compare against a drive that has more than local.
+   */
+  async function copyToDrive(p: NotionProject, name: string) {
+    const entry = get().ledger[p.id]!;
+    const prev: DriveCopyState | undefined = entry.drives[name];
+    const covered = prev?.covered;
+    const record = (patch: Partial<DriveCopyState> & { status: DriveCopyState["status"] }) =>
+      patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { path: e.drives[name]?.path ?? "", covered: e.drives[name]?.covered, ...patch } } }));
+    const drive = get().drives.find((d) => norm(d.name) === norm(name));
+    if (!drive) {
+      record({ status: "failed", error: "Drive isn't connected" });
+      return;
+    }
+    const dst = driveDest(drive, entry);
+    const done = entry.sources.filter((s) => s.status === "done");
+    // Top-up: the drive verified earlier and keeps that copy; only the later sources go.
+    const topUp = !!covered && covered.length > 0;
+    const units = topUp
+      ? done.filter((s) => !covered!.includes(s.url)).map((s) => ({ src: s.dir, dst: `${dst}/${relToProject(entry.projectDir, s.dir)}` }))
+      : [{ src: entry.projectDir, dst }];
+    const allUrls = [...new Set([...(covered ?? []), ...done.map((s) => s.url)])];
+    if (units.length === 0) {
+      record({ status: "verified", path: dst, error: undefined, covered: allUrls });
+      return;
+    }
+    if (!topUp && (entry.localRemoved || entry.localIncomplete)) {
+      record({ status: "failed", path: dst, error: "The local copy was removed, so the whole project can't be copied to this drive" });
+      return;
+    }
+    record({ status: "copying", path: dst, error: undefined });
+    try {
+      const cmps: DirCompare[] = [];
+      for (const u of units) cmps.push(await compareProject(u.src, u.dst));
+      const decision = planCopy(cmps, drive.free);
+      if (decision.action === "skip") {
+        record({ status: "verified", path: dst, covered: allUrls });
+      } else if (decision.action === "conflict") {
+        const files = cmps.flatMap((c) => (c.kind === "Different" ? c.conflicts : [])).slice(0, 3).join(", ");
+        record({ status: "failed", path: dst, error: `Different files already at the destination${files ? ` (${files})` : ""}` });
+      } else if (decision.action === "need-space") {
+        record({ status: "failed", path: dst, error: `Not enough free space on ${drive.name} (${formatBytes(decision.needBytes)} more needed)` });
+      } else {
+        let problem: string | null = null;
+        for (let i = 0; i < units.length && !problem; i++) {
+          if (cmps[i].kind === "Identical") continue;
+          const report = await copyProject(`${p.id}:${drive.name}:${Date.now()}`, units[i].src, units[i].dst);
+          if (!report.ok) {
+            problem = report.error
+              ?? `Verification failed: ${report.missing.length} missing, ${report.sizeMismatch.length} size mismatch`;
+          }
+        }
+        if (problem) record({ status: "failed", path: dst, error: problem });
+        else record({ status: "verified", path: dst, covered: allUrls });
+      }
+    } catch (err) {
+      record({ status: "failed", path: dst, error: errMsg(err) });
+      set({ error: errMsg(err) });
+    }
+  }
+
+  resumePoll = startPoll;
+
   // ------------------------------------------------------------- the store
   return {
     projects: [],
@@ -293,7 +408,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     },
     commentsLoading: false,
     error: null,
-    ledger: loadJson<Ledger>(LEDGER_KEY, {}),
+    ledger: recoverLedger(loadJson<Ledger>(LEDGER_KEY, {})),
     drives: [],
     copyProgress: {},
     syncLedger,
@@ -400,11 +515,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
     },
 
-    refreshDrives: async () => {
+    refreshDrives: async (opts) => {
       try {
-        set({ drives: (await listExternalDrives()) ?? [] });
+        const drives = (await listExternalDrives()) ?? [];
+        if (opts?.quiet && JSON.stringify(drives) === JSON.stringify(get().drives)) return;
+        set({ drives });
       } catch (err) {
-        set({ error: errMsg(err) });
+        if (!opts?.quiet) set({ error: errMsg(err) });
       }
     },
 
@@ -413,6 +530,10 @@ export const useProjects = create<ProjectsState>((set, get) => {
     },
 
     startSource: async (p, url) => {
+      if (!p.client.trim()) {
+        set({ error: CLIENT_MISSING });
+        return;
+      }
       try {
         const src = ensureSource(p, url);
         if (src.status === "queued" || src.status === "done") return;
@@ -441,7 +562,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
           }
           const dir = sourceDir(p, url, reader.name);
           patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined });
-          await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
+          const problem = await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
+          if (problem) patchSource(p.id, url, { status: "failed", error: problem });
           return;
         }
         const dir = sourceDir(p, url, classifyTransferUrl(url).name);
@@ -455,28 +577,45 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
     addToDropbox: async (p, url) => {
       if (timers.has(`${p.id}|${url}`)) return;
+      if (!p.client.trim()) {
+        set({ error: CLIENT_MISSING });
+        return;
+      }
       try {
         ensureSource(p, url);
         const meta = await dropboxLinkMeta(url);
         const dir = sourceDir(p, url, meta.name);
         patchSource(p.id, url, { dir, status: "cloud-pending", error: undefined });
-        // Already saved to one of the user's Dropbox accounts? Skip the browser round-trip.
-        const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
+        // Already saved to one of the user's Dropbox accounts? Only an id match (the link's own file /
+        // shared-folder id) skips the browser; a same-named folder may be another couple's footage.
+        const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
         if (saved) {
           patchSource(p.id, url, { dropbox: saved, status: "queued", queuedAt: Date.now() });
           useTransfers.getState().enqueue(saved.accountId, [{ path: saved.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
           return;
         }
+        // Which same-named folders exist BEFORE the browser opens: those are never taken as the new copy.
+        const snapshot: SavedSnapshot = await dropboxSavedSnapshot(meta.name);
+        const poll = { name: meta.name, id: meta.id ?? null, sharedFolderId: meta.sharedFolderId ?? null, snapshot };
+        patchSource(p.id, url, { dropboxPoll: poll });
         // The OS hands the URL to the default browser; its active profile decides the Dropbox account.
         await openInFileManager(url);
-        startPoll(p, url, meta, dir);
+        startPoll(p.id, url, poll, dir);
       } catch (err) {
-        patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+        patchSource(p.id, url, { status: "failed", dropboxPoll: undefined, error: errMsg(err) });
         set({ error: errMsg(err) });
       }
     },
 
     copyTo: async (p, driveNames) => {
+      if (copyInFlight.has(p.id)) {
+        set({ error: "Already copying" });
+        return;
+      }
+      if (!p.client.trim()) {
+        set({ error: CLIENT_MISSING });
+        return;
+      }
       const entry = get().ledger[p.id];
       if (!entry) {
         set({ error: "Download the project before copying it." });
@@ -486,55 +625,44 @@ export const useProjects = create<ProjectsState>((set, get) => {
         set({ error: "Not copying yet: some sources are still downloading or failed." });
         return;
       }
-      // Sticky: every drive ever chosen for this project must verify before the local copy can go.
-      patchEntry(p.id, (e) => ({ ...e, needsDriveChoice: false, chosenDrives: [...new Set([...(e.chosenDrives ?? []), ...driveNames])] }));
-      for (const name of driveNames) {
-        const drive = get().drives.find((d) => norm(d.name) === norm(name));
-        if (!drive) {
-          patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { status: "failed", path: "", error: "Drive isn't connected" } } }));
-          continue;
-        }
-        const dst = `${drive.path.replace(/[\\/]+$/, "")}/${safeFolderName(entry.client)}/${safeFolderName(entry.couple)}`;
-        const record = (status: "copying" | "verified" | "failed", error?: string) =>
-          patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { status, path: dst, error } } }));
-        record("copying");
-        try {
-          const cmp = await compareProject(entry.projectDir, dst);
-          const decision = copyDecision(cmp, drive.free);
-          if (decision.action === "skip") {
-            record("verified");
-          } else if (decision.action === "conflict") {
-            const files = cmp.kind === "Different" ? cmp.conflicts.slice(0, 3).join(", ") : "";
-            record("failed", `Different files already at the destination${files ? ` (${files})` : ""}`);
-          } else if (decision.action === "need-space") {
-            record("failed", `Not enough free space on ${drive.name} (need ${decision.needBytes} more bytes)`);
-          } else {
-            const report = await copyProject(`${p.id}:${drive.name}:${Date.now()}`, entry.projectDir, dst);
-            if (report.ok) record("verified");
-            else {
-              record("failed", report.error
-                ?? `Verification failed: ${report.missing.length} missing, ${report.sizeMismatch.length} size mismatch`);
-            }
-          }
-        } catch (err) {
-          record("failed", errMsg(err));
-          set({ error: errMsg(err) });
-        }
+      copyInFlight.add(p.id);
+      try {
+        // Sticky: every drive ever chosen for this project must verify before the local copy can go.
+        patchEntry(p.id, (e) => ({
+          ...e, needsDriveChoice: false, autoCopyEligible: false, chosenDrives: [...new Set([...(e.chosenDrives ?? []), ...driveNames])],
+        }));
+        for (const name of driveNames) await copyToDrive(p, name);
+      } finally {
+        copyInFlight.delete(p.id);
+        set((st) => {
+          const { [p.id]: _gone, ...rest } = st.copyProgress;
+          return { copyProgress: rest };
+        });
       }
-      set((st) => {
-        const { [p.id]: _gone, ...rest } = st.copyProgress;
-        return { copyProgress: rest };
-      });
       void get().refreshDrives();
       const after = get().ledger[p.id];
-      if (after && canRemoveLocal(after) && useSettings.getState().autoCopy) await get().removeLocal(p);
+      if (after && canRemoveLocal(after) && !after.localRemoved && useSettings.getState().autoCopy) await get().removeLocal(p);
       await writeBack(p.id);
+    },
+
+    dropDrive: (p, driveName) => {
+      const e = get().ledger[p.id];
+      if (!e) return;
+      if (e.drives[driveName]?.status === "copying" || copyInFlight.has(p.id)) {
+        set({ error: "Wait for the copy to finish first." });
+        return;
+      }
+      patchEntry(p.id, (x) => {
+        const { [driveName]: _gone, ...drives } = x.drives;
+        return { ...x, drives, chosenDrives: (x.chosenDrives ?? []).filter((n) => n !== driveName) };
+      });
+      void writeBack(p.id);
     },
 
     removeLocal: async (p) => {
       const e = get().ledger[p.id];
       if (!e) return;
-      if (!allSourcesDone(e) || !canRemoveLocal(e)) {
+      if (!canRemoveLocal(e)) {
         set({ error: "Not removing the local copy: it isn't verified on every chosen drive." });
         return;
       }
@@ -542,23 +670,35 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const root = effectiveStaging();
         if (!root) throw new Error("No download folder set");
         await deleteDirPermanently(e.projectDir, root);
-        patchEntry(p.id, (x) => ({ ...x, localRemoved: true }));
+        patchEntry(p.id, (x) => ({ ...x, localRemoved: true, localIncomplete: true }));
       } catch (err) {
         set({ error: errMsg(err) });
       }
     },
 
-    deleteFromDrive: async (drive, folderPath, opts) => {
+    deleteFromDrive: async (drive, folderPath, pageId, opts) => {
       // Only ever a drive we just listed; the backend guard is fail-closed on this root.
       const known = get().drives.find((d) => normPath(d.path) === normPath(drive.path));
       let problem: string | null = null;
       if (!known) {
         problem = "That drive isn't connected.";
       } else {
+        // The Success list is cached per session: re-read this project's status right now.
+        let progress: string | null = null;
         try {
-          await deleteDirPermanently(folderPath, known.path);
+          progress = await notionGetProgress(pageId);
         } catch (err) {
-          problem = errMsg(err);
+          problem = `Nothing was deleted: couldn't re-check the project in Notion (${errMsg(err)})`;
+        }
+        if (progress !== null && norm(progress) !== "success") {
+          problem = `Nothing was deleted: the project is "${progress || "no status"}" in Notion now, not success.`;
+        }
+        if (!problem) {
+          try {
+            await deleteDirPermanently(folderPath, known.path);
+          } catch (err) {
+            problem = errMsg(err);
+          }
         }
       }
       if (problem && !opts?.silent) set({ error: problem });
@@ -583,68 +723,164 @@ export const useProjects = create<ProjectsState>((set, get) => {
   };
 });
 
+/**
+ * After a restart: resume "Add to Dropbox" polls (with their pre-browser snapshot), reset ones that
+ * can't resume, and fail sources still "queued" with nothing for them in the queue, jobs or history.
+ * Runs once at startup; exported for tests.
+ */
+export function resumeAfterRestart() {
+  const st = useProjects.getState();
+  st.syncLedger();
+  const { queue, inflight, jobs } = useTransfers.getState();
+  const history = useHistory.getState().items;
+  const ledger: Ledger = { ...useProjects.getState().ledger };
+  let changed = false;
+  for (const [id, e] of Object.entries(ledger)) {
+    let touched = false;
+    const sources = e.sources.map((s): SourceState => {
+      if (s.status === "cloud-pending") {
+        if (s.dropboxPoll && s.dir) {
+          resumePoll?.(id, s.url, s.dropboxPoll, s.dir);
+          return s;
+        }
+        touched = true;
+        return { ...s, status: "todo", error: undefined };
+      }
+      if (s.status === "queued") {
+        const pending = !!s.dir && (
+          queue.some((q) => isUnder(q.dest, s.dir)) ||
+          inflight.some((q) => isUnder(q.dest, s.dir)) ||
+          jobs.some((j) => !j.finished && isUnder(j.dest, s.dir)));
+        const seen = !!s.dir && history.some((h) => isUnder(h.dest, s.dir) && h.at >= (s.queuedAt ?? 0));
+        if (!pending && !seen) {
+          touched = true;
+          return { ...s, status: "failed", error: DOWNLOAD_INTERRUPTED };
+        }
+      }
+      return s;
+    });
+    if (touched) {
+      ledger[id] = { ...e, sources };
+      changed = true;
+    }
+  }
+  if (changed) {
+    useProjects.setState({ ledger });
+    saveJson(LEDGER_KEY, ledger);
+  }
+}
 
 // Source status follows finished downloads; re-evaluate whenever history or the transfer queue moves.
 useHistory.subscribe(() => useProjects.getState().syncLedger());
 useTransfers.subscribe(() => useProjects.getState().syncLedger());
+resumeAfterRestart();
+
+
+// ------------------------------------------------------------- drive polling
+let drivePollTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Re-list external drives every 10 s while the app runs (only once Notion is set up), so plugging in a
+ * target drive can trigger auto-copy. Returns a stop function (safe for StrictMode's double effect).
+ */
+export function startDrivePolling(): () => void {
+  if (!drivePollTimer) {
+    drivePollTimer = setInterval(() => {
+      if (!useSettings.getState().notionDbId) return;
+      void useProjects.getState().refreshDrives({ quiet: true });
+    }, DRIVE_POLL_MS);
+  }
+  return () => {
+    if (drivePollTimer) clearInterval(drivePollTimer);
+    drivePollTimer = null;
+  };
+}
 
 
 // ------------------------------------------------------------------ auto-copy
 const autoCopyInFlight = new Set<string>();
 /** Last observed stage per project, so only a fresh transition INTO "downloaded" can auto-copy. */
 const lastStage = new Map<string, Stage>();
-/** Projects that became "downloaded" while Auto-copy was on. */
-const autoCopyFresh = new Set<string>();
 
-/** Mirrors ledger stages; flags a project as fresh only when it moves into "downloaded" with Auto-copy on. */
+/**
+ * Mirrors ledger stages. A project that moves into "downloaded" with Auto-copy on becomes
+ * `autoCopyEligible` (persisted, so a drive plugged in later or after a restart still triggers it);
+ * the flag goes once the project leaves downloaded/copying.
+ */
 function trackStages() {
   const on = useSettings.getState().autoCopy;
   const ledger = useProjects.getState().ledger;
-  for (const id of [...lastStage.keys()]) if (!ledger[id]) { lastStage.delete(id); autoCopyFresh.delete(id); }
+  for (const id of [...lastStage.keys()]) if (!ledger[id]) lastStage.delete(id);
+  let next: Ledger | null = null;
   for (const [id, e] of Object.entries(ledger)) {
     const st = projectStage(e);
     const prev = lastStage.get(id);
-    if (on && prev !== undefined && prev !== "downloaded" && st === "downloaded") autoCopyFresh.add(id);
-    if (st !== "downloaded") autoCopyFresh.delete(id);
     lastStage.set(id, st);
+    let eligible = e.autoCopyEligible;
+    if (on && prev !== undefined && prev !== "downloaded" && st === "downloaded") eligible = true;
+    if (st !== "downloaded" && st !== "copying") eligible = false;
+    if (!!eligible !== !!e.autoCopyEligible) {
+      next ??= { ...ledger };
+      next[id] = { ...e, autoCopyEligible: eligible };
+    }
+  }
+  if (next) {
+    useProjects.setState({ ledger: next });
+    saveJson(LEDGER_KEY, next);
   }
 }
 
+function patchLedger(pageId: string, patch: Partial<LedgerEntry>) {
+  const cur = useProjects.getState().ledger[pageId];
+  if (!cur) return;
+  useProjects.setState({ ledger: { ...useProjects.getState().ledger, [pageId]: { ...cur, ...patch } } });
+  saveJson(LEDGER_KEY, useProjects.getState().ledger);
+}
 
 /**
- * With Auto-copy on, a freshly downloaded project goes to its drive without UI only when that is
- * unambiguous: exactly one connected target and the compare says copy/finish. Anything else asks
- * the user via `needsDriveChoice`. This path never deletes anything from a drive.
+ * With Auto-copy on, an eligible (freshly downloaded) project goes to its drive without UI only when that
+ * is unambiguous: a top-up to the drives already chosen, or exactly one listed drive (connected) whose
+ * compare says copy / finish / already identical. Several listed drives, a conflict or too little space
+ * ask the user via `needsDriveChoice`. This path never deletes anything from a drive.
  */
 async function autoCopyOne(pageId: string) {
   const st = useProjects.getState();
   const entry = st.ledger[pageId];
   const p = st.projects.find((x) => x.id === pageId);
-  if (!entry || !p || entry.autoCopyHandled || autoCopyInFlight.has(pageId) || !autoCopyFresh.has(pageId)) return;
-  if (projectStage(entry) !== "downloaded") return; // also excludes "copying"
+  if (!entry || !p || !entry.autoCopyEligible || autoCopyInFlight.has(pageId)) return;
+  if (projectStage(entry) !== "downloaded" || !p.client.trim()) return;
+  const connected = (n: string) => st.drives.some((d) => norm(d.name) === norm(n));
+
+  // New sources after the drives verified: top up the same chosen drives.
+  if (topUpDrives(entry).length > 0) {
+    const chosen = entry.chosenDrives ?? [];
+    if (!chosen.every(connected)) return; // wait for every chosen drive
+    autoCopyInFlight.add(pageId);
+    try {
+      await useProjects.getState().copyTo(p, chosen);
+    } finally {
+      autoCopyInFlight.delete(pageId);
+    }
+    return;
+  }
+
+  const listed = [...new Set(p.hardDrives.map(norm).filter(Boolean))];
+  if (listed.length > 1) return patchLedger(pageId, { autoCopyEligible: false, needsDriveChoice: true });
   const targets = targetDrives(p.hardDrives, st.drives);
-  if (targets.connected.length === 0) return; // wait for a drive; not marked handled
+  if (targets.connected.length === 0) return; // wait for the drive; stays eligible
   autoCopyInFlight.add(pageId);
-  const mark = (needsDriveChoice: boolean) => {
-    const cur = useProjects.getState().ledger[pageId];
-    if (!cur) return;
-    useProjects.setState({ ledger: { ...useProjects.getState().ledger, [pageId]: { ...cur, autoCopyHandled: true, needsDriveChoice } } });
-    saveJson(LEDGER_KEY, useProjects.getState().ledger);
-  };
   try {
-    if (targets.connected.length > 1) return mark(true);
-    mark(false);
+    patchLedger(pageId, { autoCopyEligible: false });
     const drive = targets.connected[0];
-    const dst = `${drive.path.replace(/[\\/]+$/, "")}/${safeFolderName(entry.client)}/${safeFolderName(entry.couple)}`;
     let action: string;
     try {
-      action = copyDecision(await compareProject(entry.projectDir, dst), drive.free).action;
+      action = copyDecision(await compareProject(entry.projectDir, driveDest(drive, entry)), drive.free).action;
     } catch (err) {
       useProjects.setState({ error: errMsg(err) });
-      return mark(true);
+      return patchLedger(pageId, { needsDriveChoice: true });
     }
-    if (action === "copy" || action === "finish") await useProjects.getState().copyTo(p, [drive.name]);
-    else mark(true);
+    if (action === "copy" || action === "finish" || action === "skip") await useProjects.getState().copyTo(p, [drive.name]);
+    else patchLedger(pageId, { needsDriveChoice: true });
   } finally {
     autoCopyInFlight.delete(pageId);
   }
@@ -653,25 +889,16 @@ async function autoCopyOne(pageId: string) {
 function autoCopyScan() {
   trackStages();
   if (!useSettings.getState().autoCopy) return;
-  for (const id of [...autoCopyFresh]) void autoCopyOne(id);
+  for (const [id, e] of Object.entries(useProjects.getState().ledger)) if (e.autoCopyEligible) void autoCopyOne(id);
 }
-trackStages(); // baseline: whatever is already downloaded at startup is never auto-copied
+trackStages(); // baseline: whatever is already downloaded at startup is only auto-copied if it was eligible before
 useProjects.subscribe(autoCopyScan);
-// Turning Auto-copy on never sweeps up old downloads: they are marked handled and stay one-click.
+// Toggling Auto-copy never sweeps up old downloads: pending eligibility is dropped; they stay one-click.
 useSettings.subscribe((s, prev) => {
-  if (!s.autoCopy || prev.autoCopy) return;
+  if (s.autoCopy === prev.autoCopy) return;
   const ledger = useProjects.getState().ledger;
-  const next: Ledger = { ...ledger };
-  let changed = false;
-  for (const [id, e] of Object.entries(ledger)) {
-    if (projectStage(e) === "downloaded" && !e.autoCopyHandled) {
-      next[id] = { ...e, autoCopyHandled: true };
-      changed = true;
-    }
-  }
-  autoCopyFresh.clear();
-  if (changed) {
-    useProjects.setState({ ledger: next });
-    saveJson(LEDGER_KEY, next);
-  }
+  if (!Object.values(ledger).some((e) => e.autoCopyEligible)) return;
+  const next: Ledger = Object.fromEntries(Object.entries(ledger).map(([id, e]) => [id, e.autoCopyEligible ? { ...e, autoCopyEligible: false } : e]));
+  useProjects.setState({ ledger: next });
+  saveJson(LEDGER_KEY, next);
 });

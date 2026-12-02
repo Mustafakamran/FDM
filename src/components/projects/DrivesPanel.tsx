@@ -4,7 +4,7 @@ import { useProjects, allConfirmedMatches } from "../../store/projects";
 import { Dialog } from "../ui/Dialog";
 import { EmptyState } from "../ui";
 import { formatBytes } from "../../lib/format";
-import { classifyDriveFolders, mergeKnownProjects, type ClassifiedFolder } from "../../lib/projects/pipeline";
+import { classifyDriveFolders, mergeKnownProjects, projectLabel, type ClassifiedFolder } from "../../lib/projects/pipeline";
 import { driveProjectFolders, localFolderSize, type DriveProjectFolder, type ExtDrive, type NotionProject } from "../../lib/tauri/projects";
 
 const SIZE_CONCURRENCY = 3;
@@ -106,7 +106,7 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
       return;
     }
     setDeleting(true);
-    const err = await deleteFromDrive(drive, path, { silent: true });
+    const err = await deleteFromDrive(drive, path, pending.item.project.id, { silent: true });
     requested.current.delete(path);
     if (!err) unconfirmMatch(path);
     await load();
@@ -144,7 +144,7 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
       {cls.safe.length > 0 && (
         <Section title="Safe to delete" hint="Success projects with a confirmed or unambiguous name match.">
           {cls.safe.map((i) => (
-            <Row key={i.folder.path} folder={i.folder} sub={i.project.name} size={sizeText(i.folder.path)}>
+            <Row key={i.folder.path} folder={i.folder} sub={projectLabel(i.project)} size={sizeText(i.folder.path)}>
               <button
                 className="btn danger"
                 onClick={() => setPending({ drive, item: i, bytes: typeof sizes[i.folder.path] === "number" ? (sizes[i.folder.path] as number) : null })}
@@ -156,10 +156,10 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
         </Section>
       )}
       {cls.confirm.length > 0 && (
-        <Section title="Confirm match" hint="The name only partly matches a Success project. Confirm it to allow deleting.">
+        <Section title="Confirm match" hint="The name only partly matches a Success project, or it isn't in that project's client folder. Confirm it to allow deleting.">
           {cls.confirm.map((i) => (
             <Row key={i.folder.path} folder={i.folder} size={sizeText(i.folder.path)}>
-              <button className="btn" onClick={() => confirmMatch(i.folder.path, i.project.id)}>Is this {i.project.name}?</button>
+              <button className="btn" onClick={() => confirmMatch(i.folder.path, i.project.id)}>Is this {projectLabel(i.project)}?</button>
             </Row>
           ))}
         </Section>
@@ -195,7 +195,7 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
               {pending.item.folder.client}/{pending.item.folder.couple} will be permanently deleted from {pending.drive.name}.
             </p>
             <div className="flex items-center justify-between gap-3 rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2">
-              <span className="min-w-0 truncate text-[var(--ink)]">{pending.item.project.name}</span>
+              <span className="min-w-0 truncate text-[var(--ink)]">{projectLabel(pending.item.project)}</span>
               <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">{pending.bytes === null ? "size unknown" : formatBytes(pending.bytes)}</span>
             </div>
             <p>This cannot be undone and the folder does not go to the Trash.</p>

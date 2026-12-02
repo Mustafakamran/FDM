@@ -181,6 +181,69 @@ describe("ProjectsView", () => {
     expect(all.getAttribute("title")).toBe("Active projects only: Lost, Transfered, Archived, delivered and Success are hidden");
   });
 
+  it("a blank client blocks every action and says why", () => {
+    const p = mk({ client: " ", rawLinks: [DB_LINK], hardDrives: ["Texas 2TB"] });
+    seed([p]);
+    render(<ProjectsView />);
+    const card = screen.getByText("Ana & Ben").closest("[data-project]") as HTMLElement;
+    expect(within(card).getByText(/Client is missing in Notion \(or couldn't be read\) — Refresh/)).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /Add to Dropbox|Download|Copy/ })).toBeNull();
+    // ...also for a downloaded project
+    act(() => useProjects.setState({ ledger: { p1: dlEntry(p) } }));
+    expect(within(card).queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("Remove local copy: confirm lists the verified drives, then deletes the staging copy only", async () => {
+    const p = mk({ rawLinks: [DB_LINK], hardDrives: ["Texas 2TB"] });
+    seed([p], { ledger: { p1: dlEntry(p, { chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": { status: "verified", path: "/Volumes/Texas 2TB/Aloha Media/Ana & Ben" } } }) } });
+    render(<ProjectsView />);
+    fireEvent.click(screen.getByRole("tab", { name: "In FDM" }));
+    fireEvent.click(screen.getByRole("button", { name: /Remove local copy/ }));
+    const dlg = await screen.findByRole("dialog");
+    expect(dlg.textContent).toMatch(/permanently deleted/);
+    expect(dlg.textContent).toContain("Texas 2TB");
+    expect(dlg.textContent).toMatch(/cannot be undone/);
+    expect(invokeMock.mock.calls.filter((c) => c[0] === "delete_dir_permanently")).toHaveLength(0);
+    fireEvent.click(within(dlg).getByRole("button", { name: /Permanently delete local copy/ }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("delete_dir_permanently", { path: "/tmp/fdm-staging/Aloha Media/Ana & Ben", allowedRoot: "/tmp/fdm-staging" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Remove local copy/ })).toBeNull());
+  });
+
+  it("no Remove local copy while a chosen drive isn't verified; a failed drive can be dropped", () => {
+    const p = mk({ rawLinks: [DB_LINK], hardDrives: ["Texas 2TB", "Texas 2 2"] });
+    seed([p], {
+      ledger: {
+        p1: dlEntry(p, {
+          chosenDrives: ["Texas 2TB", "Texas 2 2"],
+          drives: { "Texas 2TB": { status: "verified", path: "/a" }, "Texas 2 2": { status: "failed", path: "/b", error: "disk full" } },
+        }),
+      },
+    });
+    render(<ProjectsView />);
+    expect(screen.queryByRole("button", { name: /Remove local copy/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Don't copy to Texas 2 2" }));
+    expect(useProjects.getState().ledger.p1.chosenDrives).toEqual(["Texas 2TB"]);
+    fireEvent.click(screen.getByRole("tab", { name: "In FDM" }));
+    expect(screen.getByRole("button", { name: /Remove local copy/ })).toBeTruthy();
+  });
+
+  it("a source that finished after the drive verified offers Copy new files to the same drive", () => {
+    const p = mk({ rawLinks: [DB_LINK], hardDrives: ["Texas 2TB"] });
+    const second = { url: "https://wetransfer.com/downloads/x", kind: "wetransfer" as const, dir: "/tmp/y", status: "done" as const };
+    seed([p], {
+      ledger: {
+        p1: dlEntry(p, {
+          sources: [{ url: DB_LINK, kind: "dropbox" as const, dir: "/tmp/x", status: "done" as const }, second],
+          chosenDrives: ["Texas 2TB"],
+          drives: { "Texas 2TB": { status: "verified", path: "/a", covered: [DB_LINK] } },
+        }),
+      },
+    });
+    render(<ProjectsView />);
+    expect(screen.getByRole("button", { name: "Copy new files to Texas 2TB" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Remove local copy/ })).toBeNull();
+  });
+
   it("the Drives tab shows the drives panel", async () => {
     seed([mk({})], { projectsLoaded: true, successProjects: [], hiddenProjects: [] });
     render(<ProjectsView />);

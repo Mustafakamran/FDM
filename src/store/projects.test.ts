@@ -17,7 +17,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}) }));
 
-import { useProjects, cancelDropboxPolls, listenCopyProgress, LEDGER_KEY } from "./projects";
+import {
+  useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY,
+  CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED,
+} from "./projects";
+import { downloadShortcutFolder } from "../lib/drive-link";
 import { useSettings } from "./settings";
 import { useTransfers } from "./transfers";
 import { useHistory, type HistoryEntry } from "./history";
@@ -188,13 +192,58 @@ describe("addToDropbox", () => {
     await useProjects.getState().addToDropbox(P, url);
     await useProjects.getState().addToDropbox(P, url);
     expect(calls("open_in_file_manager")).toHaveLength(1);
-    expect(calls("dropbox_find_saved")[0][1]).toEqual({ name: "Raw", sharedFolderId: null, fileId: "id:1" });
+    expect(calls("dropbox_find_saved")[0][1]).toEqual({ name: "Raw", sharedFolderId: null, fileId: "id:1", snapshot: null });
     expect(useProjects.getState().ledger[P.id].sources[0].status).toBe("cloud-pending");
     found = true;
     await vi.advanceTimersByTimeAsync(4100);
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue).toHaveBeenCalledWith("dbx_1", [{ path: "/Raw", name: "Raw", isDir: true, size: 0, id: "" }], `${DIR}/Raw`);
     expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "queued", dropbox: { accountId: "dbx_1", path: "/Raw" } });
+    expect(useProjects.getState().ledger[P.id].sources[0].dropboxPoll).toBeUndefined();
+  });
+
+  it("snapshots existing same-named folders before the browser opens and polls with that snapshot", async () => {
+    vi.useFakeTimers();
+    const snap = { accounts: ["dbx_1"], existing: [{ accountId: "dbx_1", path: "/RAW" }] };
+    responses.dropbox_link_meta = () => ({ name: "RAW", id: "id:9", sharedFolderId: null, isFolder: true });
+    responses.dropbox_find_saved = () => null;
+    responses.dropbox_saved_snapshot = () => snap;
+    await useProjects.getState().addToDropbox(P, url);
+    const order = invokeMock.mock.calls.map((c) => c[0]).filter((c) => ["dropbox_find_saved", "dropbox_saved_snapshot", "open_in_file_manager"].includes(c));
+    // pre-browser lookup is id-only (no snapshot = no name hits), then the snapshot, then the browser
+    expect(order).toEqual(["dropbox_find_saved", "dropbox_saved_snapshot", "open_in_file_manager"]);
+    expect(calls("dropbox_find_saved")[0][1].snapshot).toBeNull();
+    // persisted with the poll state so a resumed poll keeps it
+    expect(JSON.parse(localStorage.getItem(LEDGER_KEY)!)[P.id].sources[0].dropboxPoll).toEqual({ name: "RAW", id: "id:9", sharedFolderId: null, snapshot: snap });
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(calls("dropbox_find_saved")[1][1]).toEqual({ name: "RAW", sharedFolderId: null, fileId: "id:9", snapshot: snap });
+  });
+
+  it("a snapshot failure fails the source and never opens the browser", async () => {
+    responses.dropbox_link_meta = () => ({ name: "RAW", id: "id:9", sharedFolderId: null, isFolder: true });
+    responses.dropbox_find_saved = () => null;
+    responses.dropbox_saved_snapshot = () => { throw new Error("Dropbox check failed (429); try again"); };
+    await useProjects.getState().addToDropbox(P, url);
+    expect(calls("open_in_file_manager")).toHaveLength(0);
+    expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/429/) });
+  });
+
+  it("after a restart a cloud-pending source resumes polling with its snapshot; one without poll state goes back to todo", async () => {
+    vi.useFakeTimers();
+    const snap = { accounts: ["dbx_1"], existing: [] };
+    seed({
+      sources: [
+        { url, kind: "dropbox", dir: `${DIR}/Raw`, status: "cloud-pending", dropboxPoll: { name: "Raw", id: "id:1", sharedFolderId: null, snapshot: snap } },
+        { url: "https://www.dropbox.com/scl/fo/old", kind: "dropbox", dir: `${DIR}/Old`, status: "cloud-pending" },
+      ],
+    });
+    responses.dropbox_find_saved = () => ({ accountId: "dbx_1", path: "/Raw (1)" });
+    resumeAfterRestart();
+    expect(useProjects.getState().ledger[P.id].sources[1].status).toBe("todo");
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(calls("dropbox_find_saved")[0][1]).toEqual({ name: "Raw", sharedFolderId: null, fileId: "id:1", snapshot: snap });
+    expect(enqueue).toHaveBeenCalledWith("dbx_1", [{ path: "/Raw (1)", name: "Raw", isDir: true, size: 0, id: "" }], `${DIR}/Raw`);
+    expect(useProjects.getState().ledger[P.id].sources[0].status).toBe("queued");
   });
 
   it("fails after 10 minutes without a match", async () => {
@@ -213,7 +262,7 @@ describe("copyTo / removeLocal", () => {
 
   it("records verified, writes back Copied once (and nothing else)", async () => {
     seed({ sources: [done], notionDownloadedSent: true });
-    responses.compare_project = () => ({ kind: "Missing" });
+    responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
     responses.copy_project = () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null });
     await useProjects.getState().copyTo(P, ["Texas 2TB"]);
     const e = useProjects.getState().ledger[P.id];
@@ -228,7 +277,7 @@ describe("copyTo / removeLocal", () => {
 
   it("records failed with the report error", async () => {
     seed({ sources: [done] });
-    responses.compare_project = () => ({ kind: "Missing" });
+    responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
     responses.copy_project = () => ({ ok: false, missing: ["a"], sizeMismatch: [], skipped: [], error: null });
     await useProjects.getState().copyTo(P, ["Texas 2TB"]);
     const d = useProjects.getState().ledger[P.id].drives["Texas 2TB"];
@@ -239,7 +288,7 @@ describe("copyTo / removeLocal", () => {
 
   it("records a thrown copy as failed and surfaces the error", async () => {
     seed({ sources: [done], notionDownloadedSent: true });
-    invokeMock.mockImplementation((cmd: string) => (cmd === "copy_project" ? Promise.reject("disk gone") : Promise.resolve(cmd === "compare_project" ? { kind: "Missing" } : cmd === "list_external_drives" ? [DRIVE] : undefined)));
+    invokeMock.mockImplementation((cmd: string) => (cmd === "copy_project" ? Promise.reject("disk gone") : Promise.resolve(cmd === "compare_project" ? { kind: "Missing", srcBytes: 10 } : cmd === "list_external_drives" ? [DRIVE] : undefined)));
     await useProjects.getState().copyTo(P, ["Texas 2TB"]);
     expect(useProjects.getState().ledger[P.id].drives["Texas 2TB"]).toMatchObject({ status: "failed", error: "disk gone" });
     expect(useProjects.getState().error).toBe("disk gone");
@@ -304,7 +353,7 @@ describe("fix round 1", () => {
     responses.list_external_drives = () => [DRIVE, B];
     useSettings.setState({ autoCopy: true });
     seed({ sources: [done], notionDownloadedSent: true });
-    responses.compare_project = (a: any) => (a.dst.includes("Texas 2TB") ? { kind: "Missing" } : { kind: "Identical" });
+    responses.compare_project = (a: any) => (a.dst.includes("Texas 2TB") ? { kind: "Missing", srcBytes: 10 } : { kind: "Identical" });
     responses.copy_project = () => ({ ok: false, missing: ["a"], sizeMismatch: [], skipped: [], error: "bad" });
     await useProjects.getState().copyTo(P, ["Texas 2TB"]);
     await useProjects.getState().copyTo(P, ["Texas 2 2"]);
@@ -337,21 +386,46 @@ describe("fix round 1", () => {
 });
 
 describe("deleteFromDrive", () => {
+  beforeEach(() => {
+    responses.notion_get_progress = () => "success";
+  });
+
   it("passes the drive's own path as allowedRoot, and refuses unknown drives", async () => {
-    await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj");
+    await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj", "old1");
+    expect(calls("notion_get_progress")[0][1]).toEqual({ pageId: "old1" });
     expect(calls("delete_dir_permanently")[0][1]).toEqual({ path: "/Volumes/Texas 2TB/Old/Proj", allowedRoot: "/Volumes/Texas 2TB" });
     invokeMock.mockClear();
-    await useProjects.getState().deleteFromDrive({ ...DRIVE, path: "/Volumes/Other" }, "/Volumes/Other/x");
+    await useProjects.getState().deleteFromDrive({ ...DRIVE, path: "/Volumes/Other" }, "/Volumes/Other/x", "old1");
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
+  it("re-reads Notion right before deleting and refuses unless progress is still success", async () => {
+    responses.notion_get_progress = () => "Editing";
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj", "old1", { silent: true });
+    expect(err).toMatch(/Editing/);
+    expect(err).toMatch(/Nothing was deleted/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    // case-insensitive success is fine
+    responses.notion_get_progress = () => " Success ";
+    expect(await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj", "old1", { silent: true })).toBeNull();
+    expect(calls("delete_dir_permanently")).toHaveLength(1);
+  });
+
+  it("refuses when the Notion re-read fails (fail closed)", async () => {
+    responses.notion_get_progress = () => { throw new Error("offline"); };
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj", "old1");
+    expect(err).toMatch(/offline/);
+    expect(useProjects.getState().error).toMatch(/Nothing was deleted/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
 
   it("returns the error; silent keeps the global error untouched, non-silent sets it", async () => {
     responses.delete_dir_permanently = () => { throw new Error("read-only"); };
     useProjects.setState({ error: "earlier" });
-    const quiet = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a", { silent: true });
+    const quiet = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a", "old1", { silent: true });
     expect(quiet).toMatch(/read-only/);
     expect(useProjects.getState().error).toBe("earlier");
-    const loud = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a");
+    const loud = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a", "old1");
     expect(loud).toMatch(/read-only/);
     expect(useProjects.getState().error).toMatch(/read-only/);
   });
@@ -428,7 +502,7 @@ describe("auto-copy", () => {
 
   beforeEach(() => {
     useSettings.setState({ autoCopy: true });
-    responses.compare_project = () => ({ kind: "Missing" });
+    responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
     responses.copy_project = () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null });
     useProjects.setState({ projects: [P] });
   });
@@ -437,7 +511,7 @@ describe("auto-copy", () => {
     await freshDownload();
     await flush();
     expect(calls("copy_project")).toHaveLength(1);
-    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBe(true);
+    expect(useProjects.getState().ledger[P.id].autoCopyEligible).toBeFalsy();
     useProjects.setState({ error: null }); // another store change must not re-trigger
     await flush();
     expect(calls("copy_project")).toHaveLength(1);
@@ -474,7 +548,7 @@ describe("auto-copy", () => {
     await freshDownload();
     await flush();
     expect(calls("compare_project")).toHaveLength(0);
-    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBeFalsy();
+    expect(useProjects.getState().ledger[P.id].autoCopyEligible).toBe(true);
   });
 
   it("turning Auto-copy on never copies old downloads; they are marked handled for one-click", async () => {
@@ -485,7 +559,7 @@ describe("auto-copy", () => {
     await flush();
     expect(calls("compare_project")).toHaveLength(0);
     expect(calls("copy_project")).toHaveLength(0);
-    expect(useProjects.getState().ledger[P.id].autoCopyHandled).toBe(true);
+    expect(useProjects.getState().ledger[P.id].autoCopyEligible).toBeFalsy();
     expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBeFalsy();
   });
 
@@ -631,5 +705,256 @@ describe("newSources", () => {
     seed({ sources: [{ url: "a", kind: "other", dir: "/d", status: "done" }] });
     useProjects.setState({ sources: { [P.id]: ["a", "b"] } });
     expect(useProjects.getState().newSources(P)).toEqual(["b"]);
+  });
+});
+
+describe("final review fixes", () => {
+  const GB = 1024 ** 3;
+  const DST = "/Volumes/Texas 2TB/Acme/Sam and Alex";
+  const s1 = { url: "s1", kind: "other" as const, dir: `${DIR}/One`, status: "done" as const };
+  const s2 = { url: "s2", kind: "other" as const, dir: `${DIR}/Two`, status: "done" as const };
+  const okReport = () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null });
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+
+  describe("space check for a project not on the drive yet (1)", () => {
+    it("Missing + not enough free: need-space, nothing copied, nothing partial", async () => {
+      useProjects.setState({ drives: [{ ...DRIVE, free: 150 * GB }] });
+      responses.list_external_drives = () => [{ ...DRIVE, free: 150 * GB }];
+      seed({ sources: [s1] });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 400 * GB });
+      await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+      const d = useProjects.getState().ledger[P.id].drives["Texas 2TB"];
+      expect(d.status).toBe("failed");
+      expect(d.error).toMatch(/Not enough free space on Texas 2TB \(251\.00 GB more needed\)/);
+      expect(calls("copy_project")).toHaveLength(0);
+    });
+
+    it("auto-copy never starts a too-big Missing copy; it asks instead", async () => {
+      useSettings.setState({ autoCopy: true });
+      useProjects.setState({ projects: [P], drives: [{ ...DRIVE, free: 150 * GB }] });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 400 * GB });
+      seed({ sources: [{ ...s1, status: "queued" }], notionDownloadedSent: true });
+      await flush();
+      seed({ sources: [s1], notionDownloadedSent: true });
+      await flush();
+      expect(calls("copy_project")).toHaveLength(0);
+      expect(useProjects.getState().ledger[P.id].needsDriveChoice).toBe(true);
+    });
+  });
+
+  describe("sources added after the project is on the drive (2)", () => {
+    const covered = (urls: string[]) => ({ status: "verified" as const, path: DST, covered: urls });
+
+    it("a full copy records which sources the drive covers", async () => {
+      seed({ sources: [s1, s2], notionDownloadedSent: true });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      responses.copy_project = okReport;
+      await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+      expect(useProjects.getState().ledger[P.id].drives["Texas 2TB"]).toMatchObject({ status: "verified", covered: ["s1", "s2"] });
+    });
+
+    it("tops up only the new source folder, never the whole project", async () => {
+      seed({ sources: [s1, s2], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": covered(["s1"]) }, notionDownloadedSent: true, notionCopiedSent: true });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      responses.copy_project = okReport;
+      await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+      expect(calls("compare_project").map((c) => c[1])).toEqual([{ src: `${DIR}/Two`, dst: `${DST}/Two` }]);
+      expect(calls("copy_project").map((c) => [c[1].src, c[1].dst])).toEqual([[`${DIR}/Two`, `${DST}/Two`]]);
+      const e = useProjects.getState().ledger[P.id];
+      expect(e.drives["Texas 2TB"]).toMatchObject({ status: "verified", covered: ["s1", "s2"] });
+    });
+
+    it("works after the local copy was removed; a whole-project copy to a new drive is refused", async () => {
+      const B: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 1e12, free: 5e11 };
+      useProjects.setState({ drives: [DRIVE, B] });
+      seed({ sources: [s1, s2], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": covered(["s1"]) }, localRemoved: false, localIncomplete: true, notionDownloadedSent: true });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      responses.copy_project = okReport;
+      await useProjects.getState().copyTo(P, ["Texas 2TB", "Texas 2 2"]);
+      const e = useProjects.getState().ledger[P.id];
+      expect(e.drives["Texas 2TB"].status).toBe("verified");
+      expect(e.drives["Texas 2 2"]).toMatchObject({ status: "failed", error: expect.stringMatching(/local copy was removed/) });
+      expect(calls("copy_project")).toHaveLength(1);
+    });
+
+    it("the new source makes the card downloaded again and auto-copy tops up the same chosen drives", async () => {
+      useSettings.setState({ autoCopy: true });
+      useProjects.setState({ projects: [P] });
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      responses.copy_project = okReport;
+      seed({ sources: [s1, { ...s2, status: "queued" }], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": covered(["s1"]) }, notionDownloadedSent: true, notionCopiedSent: true });
+      await flush();
+      seed({ sources: [s1, s2], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": covered(["s1"]) }, notionDownloadedSent: true, notionCopiedSent: true });
+      await flush();
+      await flush();
+      expect(calls("copy_project").map((c) => c[1].src)).toEqual([`${DIR}/Two`]);
+      const e = useProjects.getState().ledger[P.id];
+      expect(e.drives["Texas 2TB"].covered).toEqual(["s1", "s2"]);
+      // local removal only after the top-up verified too (auto-copy on)
+      expect(calls("delete_dir_permanently")).toHaveLength(1);
+    });
+  });
+
+  describe("remove local / drop a failed drive (3)", () => {
+    it("dropDrive removes a failed chosen drive; removal then depends on the remaining verified drive", async () => {
+      seed({
+        sources: [s1], chosenDrives: ["Texas 2TB", "Texas 2 2"],
+        drives: { "Texas 2TB": { status: "verified", path: DST, covered: ["s1"] }, "Texas 2 2": { status: "failed", path: "/x", error: "bad" } },
+      });
+      await useProjects.getState().removeLocal(P);
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+      useProjects.getState().dropDrive(P, "Texas 2 2");
+      const e = useProjects.getState().ledger[P.id];
+      expect(e.chosenDrives).toEqual(["Texas 2TB"]);
+      expect(e.drives["Texas 2 2"]).toBeUndefined();
+      await useProjects.getState().removeLocal(P);
+      expect(calls("delete_dir_permanently")[0][1]).toEqual({ path: DIR, allowedRoot: "/stage" });
+      expect(useProjects.getState().ledger[P.id]).toMatchObject({ localRemoved: true, localIncomplete: true });
+    });
+
+    it("dropping the only chosen drive never allows removal", async () => {
+      seed({ sources: [s1], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": { status: "failed", path: DST, error: "x" } } });
+      useProjects.getState().dropDrive(P, "Texas 2TB");
+      await useProjects.getState().removeLocal(P);
+      expect(calls("delete_dir_permanently")).toHaveLength(0);
+    });
+
+    it("a drive that is still copying can't be dropped", () => {
+      seed({ sources: [s1], chosenDrives: ["Texas 2TB"], drives: { "Texas 2TB": { status: "copying", path: DST } } });
+      useProjects.getState().dropDrive(P, "Texas 2TB");
+      expect(useProjects.getState().ledger[P.id].chosenDrives).toEqual(["Texas 2TB"]);
+    });
+  });
+
+  describe("stuck states after a restart (4)", () => {
+    it("a copy running at quit comes back as failed with a retry message", () => {
+      const e: LedgerEntry = { pageId: "x", client: "c", couple: "n", projectDir: "/d", sources: [], drives: { A: { status: "copying", path: "/A/c/n", covered: ["u"] }, B: { status: "verified", path: "/B" } } };
+      const out = recoverLedger({ x: e });
+      expect(out.x.drives.A).toEqual({ status: "failed", path: "/A/c/n", covered: ["u"], error: COPY_INTERRUPTED });
+      expect(out.x.drives.B).toBe(e.drives.B);
+    });
+
+    it("a source still queued with nothing in the queue, jobs or history is marked failed (retryable)", () => {
+      seed({ sources: [{ ...s1, status: "queued", queuedAt: 1 }, { ...s2, status: "queued", queuedAt: 1 }] });
+      useTransfers.setState({ queue: [{ id: "q", accountId: "x", item: {}, dest: `${DIR}/Two`, lane: "primary" }] } as never);
+      resumeAfterRestart();
+      const [a, b] = useProjects.getState().ledger[P.id].sources;
+      expect(a).toMatchObject({ status: "failed", error: DOWNLOAD_INTERRUPTED });
+      expect(b.status).toBe("queued");
+    });
+
+    it("a Drive folder that fails to queue marks the source failed instead of queued forever", async () => {
+      responses.drive_find_reader = () => ({ accountId: "drive_a", name: "Rushes" });
+      vi.mocked(downloadShortcutFolder).mockResolvedValueOnce("Couldn't queue the Google Drive folder: nope");
+      await useProjects.getState().startSource(P, "https://drive.google.com/drive/folders/abc123");
+      expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/nope/) });
+    });
+  });
+
+  describe("blank client (8)", () => {
+    const NOCLIENT = { ...P, client: "  " };
+    it("Download, Add to Dropbox and Copy are refused; nothing goes under Untitled", async () => {
+      await useProjects.getState().startSource(NOCLIENT, "https://wetransfer.com/downloads/a");
+      await useProjects.getState().addToDropbox(NOCLIENT, "https://www.dropbox.com/scl/fo/a");
+      expect(useProjects.getState().ledger[P.id]).toBeUndefined();
+      expect(enqueueUrl).not.toHaveBeenCalled();
+      expect(useProjects.getState().error).toBe(CLIENT_MISSING);
+      seed({ sources: [s1] });
+      await useProjects.getState().copyTo(NOCLIENT, ["Texas 2TB"]);
+      expect(calls("compare_project")).toHaveLength(0);
+    });
+  });
+
+  describe("auto-copy with several listed drives / identical (11)", () => {
+    beforeEach(() => {
+      useSettings.setState({ autoCopy: true });
+      responses.copy_project = okReport;
+    });
+    async function fresh(p: NotionProject) {
+      useProjects.setState({ projects: [p] });
+      seed({ sources: [{ ...s1, status: "queued" }], notionDownloadedSent: true });
+      await flush();
+      seed({ sources: [s1], notionDownloadedSent: true });
+      await flush();
+    }
+
+    it("several listed drives, only one connected: never picks one, prompts", async () => {
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      await fresh({ ...P, hardDrives: ["Texas 2TB", "Texas 2 2"] });
+      expect(calls("compare_project")).toHaveLength(0);
+      expect(calls("copy_project")).toHaveLength(0);
+      expect(useProjects.getState().ledger[P.id]).toMatchObject({ needsDriveChoice: true, autoCopyEligible: false });
+    });
+
+    it("already identical on the one listed drive: marked verified (on-drive), no prompt", async () => {
+      responses.compare_project = () => ({ kind: "Identical" });
+      await fresh(P);
+      await flush();
+      const e = useProjects.getState().ledger[P.id];
+      expect(e.drives["Texas 2TB"].status).toBe("verified");
+      expect(e.needsDriveChoice).toBeFalsy();
+      expect(calls("copy_project")).toHaveLength(0);
+    });
+  });
+
+  it("a second copyTo while one runs is refused with 'Already copying' (12)", async () => {
+    seed({ sources: [s1], notionDownloadedSent: true });
+    let release!: (v: unknown) => void;
+    responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+    responses.copy_project = () => new Promise((r) => { release = r; });
+    const first = useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    await flush();
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    expect(useProjects.getState().error).toBe("Already copying");
+    release(okReport());
+    await first;
+    expect(calls("copy_project")).toHaveLength(1);
+  });
+
+  describe("drive presence polling (14)", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("plugging in the target drive later auto-copies a project that became eligible while Auto-copy was on", async () => {
+      useSettings.setState({ autoCopy: true });
+      useProjects.setState({ projects: [P], drives: [] });
+      responses.list_external_drives = () => [];
+      responses.compare_project = () => ({ kind: "Missing", srcBytes: 10 });
+      responses.copy_project = okReport;
+      seed({ sources: [{ ...s1, status: "queued" }], notionDownloadedSent: true });
+      await flush();
+      seed({ sources: [s1], notionDownloadedSent: true });
+      await flush();
+      expect(useProjects.getState().ledger[P.id].autoCopyEligible).toBe(true);
+      expect(JSON.parse(localStorage.getItem(LEDGER_KEY)!)[P.id].autoCopyEligible).toBe(true);
+      vi.useFakeTimers();
+      const stop = startDrivePolling();
+      responses.list_external_drives = () => [DRIVE];
+      await vi.advanceTimersByTimeAsync(10_100);
+      stop();
+      vi.useRealTimers();
+      await flush();
+      expect(useProjects.getState().drives).toEqual([DRIVE]);
+      expect(calls("copy_project")).toHaveLength(1);
+      expect(useProjects.getState().ledger[P.id].drives["Texas 2TB"].status).toBe("verified");
+    });
+
+    it("the poll is quiet: a failure never sets the error", async () => {
+      vi.useFakeTimers();
+      responses.list_external_drives = () => { throw new Error("sysinfo"); };
+      const stop = startDrivePolling();
+      await vi.advanceTimersByTimeAsync(10_100);
+      stop();
+      expect(useProjects.getState().error).toBeNull();
+    });
+  });
+
+  it("shows the new Notion status right after a successful write (nice-to-have)", async () => {
+    useProjects.setState({ projects: [P] });
+    seed({ sources: [s1] });
+    responses.compare_project = () => ({ kind: "Identical" });
+    await useProjects.getState().copyTo(P, ["Texas 2TB"]);
+    expect(useProjects.getState().projects[0].progress).toBe("Copied");
   });
 });

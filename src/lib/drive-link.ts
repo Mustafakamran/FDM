@@ -22,16 +22,22 @@ export async function openShortcutFolder(baseAccountId: string, label: string, f
   }
 }
 
-/** Queue a whole folder-shortcut target for download (its linked-folder root). */
-export async function downloadShortcutFolder(baseAccountId: string, label: string, folderId: string, dest: string): Promise<void> {
+/**
+ * Queue a whole folder-shortcut target for download (its linked-folder root). Toasts the outcome and
+ * resolves to the error message, or null once queued (callers that track the download use it).
+ */
+export async function downloadShortcutFolder(baseAccountId: string, label: string, folderId: string, dest: string): Promise<string | null> {
   try {
     const acct = await getOrCreateDriveLink(baseAccountId, label, folderId);
     await useApp.getState().loadAccounts();
     const item: DownloadItem = { path: "", name: label, isDir: true, size: 0, id: "" };
     useTransfers.getState().enqueue(acct.id, [item], dest);
     useToasts.getState().push(`Queued ${label}`, "success");
+    return null;
   } catch (e) {
-    useToasts.getState().push(`Couldn’t download “${label}”: ${e instanceof Error ? e.message : String(e)}`, "error");
+    const msg = e instanceof Error ? e.message : String(e);
+    useToasts.getState().push(`Couldn’t download “${label}”: ${msg}`, "error");
+    return `Couldn't queue the Google Drive folder: ${msg}`;
   }
 }
 

@@ -1,5 +1,5 @@
-import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject } from "../tauri/projects";
-import { matchStrength } from "./match";
+import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject, SavedSnapshot } from "../tauri/projects";
+import { matchStrength, sameClientFolder } from "./match";
 import type { LinkKind } from "./links";
 
 export type Stage = "idle" | "cloud-pending" | "downloading" | "downloaded" | "copying" | "on-drive" | "failed";
@@ -14,12 +14,22 @@ export interface SourceState {
   queuedAt?: number;
   error?: string;
   dropbox?: { accountId: string; path: string };
+  /**
+   * A running "Add to Dropbox" poll, persisted so it resumes after a restart. `snapshot` is which
+   * name-candidate paths already existed before the browser opened (those are never taken as the copy).
+   */
+  dropboxPoll?: { name: string; id?: string | null; sharedFolderId?: string | null; snapshot: SavedSnapshot };
 }
 
 export interface DriveCopyState {
   status: "copying" | "verified" | "failed";
   path: string;
   error?: string;
+  /**
+   * Source urls this drive holds a verified copy of. A source that finishes after the drive verified is
+   * not in here, so the drive needs a top-up. Absent (older ledgers) = covers every source.
+   */
+  covered?: string[];
 }
 
 export interface LedgerEntry {
@@ -30,14 +40,20 @@ export interface LedgerEntry {
   sources: SourceState[];
   drives: Record<string, DriveCopyState>;
   chosenDrives?: string[];
+  /** The local staging copy is gone (sources added later download into a fresh, partial folder). */
   localRemoved?: boolean;
+  /** The local copy was removed at least once: it never again holds the whole project. */
+  localIncomplete?: boolean;
   notionNote?: string;
   confirmedMatches?: Record<string, string>;
   /** Idempotence guards: the Notion write-back for each transition fires at most once. */
   notionDownloadedSent?: boolean;
   notionCopiedSent?: boolean;
-  /** Auto-copy looked at this project once (never twice). */
-  autoCopyHandled?: boolean;
+  /**
+   * Became "downloaded" while Auto-copy was on and auto-copy hasn't acted yet. Persisted so a drive that
+   * is plugged in later (or after a restart) still triggers the copy. Cleared once auto-copy acts.
+   */
+  autoCopyEligible?: boolean;
   /** Auto-copy could not decide alone (several drives, conflict, need-space): the card asks the user. */
   needsDriveChoice?: boolean;
 }
@@ -46,13 +62,33 @@ export function allSourcesDone(e: LedgerEntry): boolean {
   return e.sources.length > 0 && e.sources.every((s) => s.status === "done");
 }
 
-function chosenVerified(e: LedgerEntry): boolean {
-  const chosen = e.chosenDrives ?? [];
-  return chosen.length > 0 && chosen.every((n) => e.drives[n]?.status === "verified");
+/** Done sources that `driveName`'s verified copy doesn't include yet (a top-up is due). */
+export function uncoveredSources(e: LedgerEntry, driveName: string): SourceState[] {
+  const covered = e.drives[driveName]?.covered;
+  if (!covered) return [];
+  return e.sources.filter((s) => s.status === "done" && !covered.includes(s.url));
 }
 
+/** A chosen drive's copy is current: verified and holding every source of the project. */
+function driveCurrent(e: LedgerEntry, name: string): boolean {
+  const d = e.drives[name];
+  if (d?.status !== "verified") return false;
+  return !d.covered || e.sources.every((s) => d.covered!.includes(s.url));
+}
+
+function chosenVerified(e: LedgerEntry): boolean {
+  const chosen = e.chosenDrives ?? [];
+  return chosen.length > 0 && chosen.every((n) => driveCurrent(e, n));
+}
+
+/** Chosen drives whose verified copy is missing sources that finished later. */
+export function topUpDrives(e: LedgerEntry): string[] {
+  return (e.chosenDrives ?? []).filter((n) => e.drives[n]?.status === "verified" && uncoveredSources(e, n).length > 0);
+}
+
+/** The local staging copy may go only when every source is done and on every remaining chosen drive. */
 export function canRemoveLocal(e: LedgerEntry): boolean {
-  return chosenVerified(e);
+  return allSourcesDone(e) && chosenVerified(e);
 }
 
 export function projectStage(e: LedgerEntry | undefined): Stage {
@@ -94,20 +130,28 @@ export interface CopyDecision {
   needBytes: number;
 }
 
-export function copyDecision(cmp: DirCompare, freeBytes: number): CopyDecision {
-  switch (cmp.kind) {
-    case "Identical":
-      return { action: "skip", needBytes: 0 };
-    case "Different":
-      return { action: "conflict", needBytes: 0 };
-    case "Subset":
-      return cmp.missingBytes > freeBytes
-        ? { action: "need-space", needBytes: cmp.missingBytes }
-        : { action: "finish", needBytes: cmp.missingBytes };
-    case "Missing":
-      // Source size isn't part of the compare result; a too-full drive surfaces as a failed copy.
-      return { action: "copy", needBytes: 0 };
+/** Free space a copy must leave on the drive. */
+export const SPACE_MARGIN = 1024 ** 3;
+
+/**
+ * What to do with one or more source folders vs their destinations on one drive.
+ * `needBytes` is the bytes to copy, except for "need-space" where it is how much more room is needed
+ * (bytes to copy + SPACE_MARGIN - free).
+ */
+export function planCopy(cmps: DirCompare[], freeBytes: number): CopyDecision {
+  if (cmps.some((c) => c.kind === "Different")) return { action: "conflict", needBytes: 0 };
+  let need = 0;
+  for (const c of cmps) {
+    if (c.kind === "Missing") need += c.srcBytes;
+    else if (c.kind === "Subset") need += c.missingBytes;
   }
+  if (cmps.every((c) => c.kind === "Identical")) return { action: "skip", needBytes: 0 };
+  if (need + SPACE_MARGIN > freeBytes) return { action: "need-space", needBytes: need + SPACE_MARGIN - freeBytes };
+  return { action: cmps.some((c) => c.kind === "Subset") ? "finish" : "copy", needBytes: need };
+}
+
+export function copyDecision(cmp: DirCompare, freeBytes: number): CopyDecision {
+  return planCopy([cmp], freeBytes);
 }
 
 export interface OnDriveProject {
@@ -162,6 +206,9 @@ export interface FolderClasses<F extends DriveProjectFolder = DriveProjectFolder
   other: ClassifiedFolder<F>[];
 }
 
+/** "<Couple> (<Client>)": the Notion card's own client, so a same-named couple of another client stands out. */
+export const projectLabel = (p: Pick<NotionProject, "name" | "client">) => `${p.name} (${p.client.trim() || "no client"})`;
+
 const isSuccess = (p: NotionProject) => norm(p.progress) === "success";
 
 /**
@@ -187,6 +234,9 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
         out.other.push({ folder, project: owner, match: "strong", confirmed: false });
       } else if (projects.some((p) => p.id !== owner.id && !isSuccess(p) && matchStrength(p.name, folder.couple) !== "none")) {
         // Also (partly) matches a project that isn't Success (active, hidden or the one being copied): the user must confirm.
+        out.confirm.push({ folder, project: owner, match: "strong", confirmed: false });
+      } else if (!sameClientFolder(folder.client, owner.client)) {
+        // The couple matches but it sits under another (or no) client folder: the user must confirm.
         out.confirm.push({ folder, project: owner, match: "strong", confirmed: false });
       } else {
         out.safe.push({ folder, project: owner, match: "strong", confirmed: false });

@@ -260,11 +260,16 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       ];
     case "compare_project":
       // Twin-drive preview: Texas 2 2 is nearly full, so copying there needs space.
-      return (args as { dst: string }).dst.includes("Texas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing" };
+      return (args as { dst: string }).dst.includes("Texas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
+    case "notion_get_progress":
+      // Fresh re-read before a drive delete: the preview's delete suggestions are all delivered.
+      return "success";
     case "dropbox_link_meta":
       return { name: "Raw Footage", id: "id:preview", sharedFolderId: null, isFolder: true };
     case "dropbox_find_saved":
       return null;
+    case "dropbox_saved_snapshot":
+      return { accounts: ["dropbox_photographybyrafay"], existing: [] };
     case "get_secret":
       return null;
     default:

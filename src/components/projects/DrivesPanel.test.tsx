@@ -22,11 +22,13 @@ const KHORA = mk("k", "Khora & Mauricio", "success");
 
 let folders: Array<{ client: string; couple: string; path: string }>;
 let hidden: NotionProject[];
+let freshProgress = "success";
 const calls = (c: string) => invokeMock.mock.calls.filter((x) => x[0] === c);
 
 beforeEach(() => {
   localStorage.clear();
   hidden = [];
+  freshProgress = "success";
   folders = [
     { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen 10.03" },
     { client: "Sharp Films", couple: "Khora", path: "/Volumes/Texas 2TB/Sharp Films/Khora" },
@@ -38,6 +40,7 @@ beforeEach(() => {
       case "list_external_drives": return Promise.resolve([DRIVE]);
       case "drive_project_folders": return Promise.resolve(folders);
       case "local_folder_size": return Promise.resolve({ bytes: 3 * GB, files: 1, folders: 1 });
+      case "notion_get_progress": return Promise.resolve(freshProgress);
       case "notion_list_projects":
         return Promise.resolve(args.scope === "success" ? [MANNY, KHORA] : args.scope === "hidden" ? hidden : []);
       case "delete_dir_permanently":
@@ -67,7 +70,7 @@ describe("DrivesPanel", () => {
     expect(within(safe).getByText(/Manny and Gwen 10.03/)).toBeTruthy();
     expect(within(safe).queryByText(/Khora/)).toBeNull();
     const confirm = screen.getByRole("region", { name: /Confirm match/i });
-    expect(within(confirm).getByRole("button", { name: "Is this Khora & Mauricio?" })).toBeTruthy();
+    expect(within(confirm).getByRole("button", { name: "Is this Khora & Mauricio (Sharp Films)?" })).toBeTruthy();
     const unknown = screen.getByRole("region", { name: /Unknown/i });
     expect(within(unknown).getByText(/Old stuff/)).toBeTruthy();
     expect(within(unknown).queryByRole("button")).toBeNull();
@@ -93,7 +96,7 @@ describe("DrivesPanel", () => {
 
   it("confirming a partial match persists it and makes the folder deletable", async () => {
     render(<DrivesPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: "Is this Khora & Mauricio?" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Is this Khora & Mauricio (Sharp Films)?" }));
     const safe = screen.getByRole("region", { name: /Safe to delete/i });
     await waitFor(() => expect(within(safe).getAllByText(/Khora/).length).toBeGreaterThan(0));
     expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(2);
@@ -211,6 +214,33 @@ describe("DrivesPanel", () => {
     render(<StrictMode><DrivesPanel /></StrictMode>);
     const safe = await screen.findByRole("region", { name: /Safe to delete/i });
     await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
+  });
+
+  it("re-reads Notion right before deleting and refuses when the project is no longer success", async () => {
+    freshProgress = "Editing";
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Permanently delete/ }));
+    await screen.findByText(/"Editing" in Notion now/);
+    expect(calls("notion_get_progress")[0][1]).toEqual({ pageId: "m" });
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
+  it("shows the card's client in the delete dialog", async () => {
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    const dlg = await screen.findByRole("dialog");
+    expect(dlg.textContent).toContain("Wedding of Manny & Gwen RAW (Sharp Films)");
+  });
+
+  it("a strong couple match under another client's folder needs confirmation", async () => {
+    folders = [{ client: "Aloha", couple: "Manny and Gwen 10.03", path: "/Volumes/Texas 2TB/Aloha/Manny and Gwen 10.03" }];
+    render(<DrivesPanel />);
+    const confirm = await screen.findByRole("region", { name: /Confirm match/i });
+    expect(within(confirm).getByRole("button", { name: "Is this Wedding of Manny & Gwen RAW (Sharp Films)?" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
   });
 
   it("cancel in the confirm deletes nothing", async () => {

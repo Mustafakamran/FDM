@@ -24,6 +24,7 @@ import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
 import { ProjectsView } from "./projects/ProjectsView";
+import { startDrivePolling } from "../store/projects";
 import { TooltipLayer } from "./ui/Tooltip";
 
 export function AppShell() {
@@ -31,6 +32,9 @@ export function AppShell() {
   const browseAccount = view.kind === "browse" ? accounts.find((a) => a.id === view.accountId) : undefined;
   const goBack = useApp((s) => s.goBack);
   const goForward = useApp((s) => s.goForward);
+
+  // Projects: notice a target drive being plugged in (auto-copy) while the app runs.
+  useEffect(() => startDrivePolling(), []);
 
   // Global Back/Forward: Alt+←/→ and the mouse back/forward buttons (button 3/4),
   // so navigation history works everywhere - matching a native file browser.

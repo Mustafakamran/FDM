@@ -1,17 +1,16 @@
 import { useMemo, useState } from "react";
 import { HardDrive, Trash2 } from "lucide-react";
-import { useProjects, allConfirmedMatches } from "../../store/projects";
-import { Dialog } from "../ui/Dialog";
+import { useProjects, allConfirmedMatches } from "../../store/projects";import { Dialog } from "../ui/Dialog";
 import { FeedbackButton } from "../ui/FeedbackButton";
 import { formatBytes } from "../../lib/format";
 import { safeFolderName } from "../../lib/projects/match";
-import { classifyDriveFolders, copyDecision, mergeKnownProjects, suggestDeletions, targetDrives, type CopyDecision, type OnDriveProject } from "../../lib/projects/pipeline";
+import { classifyDriveFolders, copyDecision, mergeKnownProjects, projectLabel, suggestDeletions, targetDrives, type CopyDecision, type OnDriveProject } from "../../lib/projects/pipeline";
 import {
   compareProject, driveProjectFolders, localFolderSize,
   type DirCompare, type ExtDrive, type NotionProject,
 } from "../../lib/tauri/projects";
 
-interface Folder { path: string; name: string; bytes: number }
+interface Folder { path: string; name: string; bytes: number; pageId: string; project: string }
 /** `null` = nothing eligible frees enough space. */
 type Suggestion = { folders: Folder[]; frees: number } | null;
 interface Result {
@@ -29,7 +28,7 @@ const runnable = (r: Result) => ["copy", "finish", "skip"].includes(r.decision.a
  * Folders already on `drive` that FDM may offer to delete to make room: only another Notion project
  * whose progress is "success" and whose folder name is a strong (unambiguous) or user-confirmed match.
  */
-async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, shortfall: number): Promise<Suggestion> {
+async function safeFolders(drive: ExtDrive, project: NotionProject, dst: string) {
   const st = useProjects.getState();
   // Without the full active list a folder of an active project could look like a lone Success match.
   const notReady = () => !useProjects.getState().projectsLoaded || useProjects.getState().loading;
@@ -41,7 +40,11 @@ async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, 
   const known = mergeKnownProjects(useProjects.getState().projects, success, hidden, project);
   const confirmed = allConfirmedMatches(useProjects.getState());
   const folders = (await driveProjectFolders(drive.path)).filter((f) => normPath(f.path) !== normPath(dst));
-  const safe = classifyDriveFolders(folders, known, confirmed, { excludeProjectId: project.id }).safe;
+  return classifyDriveFolders(folders, known, confirmed, { excludeProjectId: project.id }).safe;
+}
+
+async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, shortfall: number): Promise<Suggestion> {
+  const safe = await safeFolders(drive, project, dst);
   const onDrive: OnDriveProject[] = [];
   const byPath = new Map<string, Folder>();
   for (const it of safe) {
@@ -52,7 +55,9 @@ async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, 
       continue;
     }
     onDrive.push({ pageId: it.folder.path, progress: it.project.progress, bytes, match: it.confirmed ? "partial" : "strong", confirmed: it.confirmed });
-    byPath.set(it.folder.path, { path: it.folder.path, name: `${it.folder.client}/${it.folder.couple}`, bytes });
+    byPath.set(it.folder.path, {
+      path: it.folder.path, name: `${it.folder.client}/${it.folder.couple}`, bytes, pageId: it.project.id, project: projectLabel(it.project),
+    });
   }
   const pick = suggestDeletions(shortfall, onDrive);
   if (!pick) return null;
@@ -100,7 +105,8 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
         const decision = copyDecision(cmp, drive.free);
         const r: Result = { drive, cmp, decision };
         if (decision.action === "need-space") {
-          r.suggestion = await suggestFor(drive, p, dst, Math.max(0, decision.needBytes - drive.free));
+          // needBytes is already the shortfall (incl. the free-space margin).
+          r.suggestion = await suggestFor(drive, p, dst, decision.needBytes);
         }
         out.push(r);
       }
@@ -127,16 +133,23 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
       return;
     }
     setPhase("deleting");
-    useProjects.setState({ error: null });
+    const stop = (msg: string) => {
+      setProblem(`Stopped: ${msg}`);
+      setConfirming(null);
+      setPhase("report");
+    };
     for (const f of confirming.suggestion.folders) {
-      await useProjects.getState().deleteFromDrive(drive, f.path);
-      const err = useProjects.getState().error;
-      if (err) {
-        setProblem(`Stopped: ${err}`);
-        setConfirming(null);
-        setPhase("report");
-        return;
+      // The dialog may have been open a while: delete only what is still classified safe right now
+      // (the store also re-reads the project's Notion status before deleting).
+      let stillSafe: boolean;
+      try {
+        stillSafe = (await safeFolders(drive, p, dstFor(drive))).some((i) => normPath(i.folder.path) === normPath(f.path) && i.project.id === f.pageId);
+      } catch (err) {
+        return stop(err instanceof Error ? err.message : String(err));
       }
+      if (!stillSafe) return stop(`${f.name} is no longer safe to delete (the project data changed). It was not deleted.`);
+      const err = await useProjects.getState().deleteFromDrive(drive, f.path, f.pageId, { silent: true });
+      if (err) return stop(err);
     }
     const names = new Set(results.filter(runnable).map((r) => r.drive.name));
     names.add(confirming.drive.name);
@@ -163,7 +176,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
         <ul className="flex flex-col gap-1.5">
           {confirming.suggestion.folders.map((f) => (
             <li key={f.path} className="flex items-center justify-between gap-3 rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2">
-              <span className="min-w-0 truncate text-[var(--ink)]">{f.name}</span>
+              <span className="min-w-0 truncate text-[var(--ink)]">{f.name}<span className="ml-2 text-[12px] text-[var(--mut)]">{f.project}</span></span>
               <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">{formatBytes(f.bytes)}</span>
             </li>
           ))}
@@ -198,7 +211,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
             {r.decision.action === "need-space" && (
               <>
                 <div className="text-[var(--warn)]">
-                  Not enough space: {formatBytes(r.decision.needBytes)} needed, {formatBytes(r.drive.free)} free.
+                  Not enough space: {formatBytes(r.decision.needBytes)} more needed ({formatBytes(r.drive.free)} free).
                 </div>
                 {r.suggestion ? (
                   <>
@@ -206,7 +219,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
                     <ul className="flex flex-col gap-1">
                       {r.suggestion.folders.map((f) => (
                         <li key={f.path} className="flex items-center justify-between gap-3 text-[12.5px]">
-                          <span className="min-w-0 truncate">{f.name}</span>
+                          <span className="min-w-0 truncate">{f.name} · {f.project}</span>
                           <span className="tnum shrink-0 text-[var(--mut)]">{formatBytes(f.bytes)}</span>
                         </li>
                       ))}

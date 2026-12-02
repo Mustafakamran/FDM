@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   classifyDriveFolders, mergeKnownProjects, projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
+  planCopy, SPACE_MARGIN, uncoveredSources, topUpDrives,
   type LedgerEntry, type SourceState,
 } from "./pipeline";
 import type { ExtDrive, NotionProject } from "../tauri/projects";
@@ -29,11 +30,13 @@ describe("targetDrives", () => {
 });
 
 describe("copyDecision", () => {
-  it("need-space when subset exceeds free", () => {
-    expect(copyDecision({ kind: "Subset", missingBytes: 50 }, 10)).toEqual({ action: "need-space", needBytes: 50 });
+  const GB = 1024 ** 3;
+  it("need-space when subset exceeds free: needBytes is the shortfall incl. the 1 GB margin", () => {
+    expect(copyDecision({ kind: "Subset", missingBytes: 50 * GB }, 10 * GB)).toEqual({ action: "need-space", needBytes: 41 * GB });
+    expect(SPACE_MARGIN).toBe(GB);
   });
   it("finish when subset fits", () => {
-    expect(copyDecision({ kind: "Subset", missingBytes: 5 }, 10).action).toBe("finish");
+    expect(copyDecision({ kind: "Subset", missingBytes: 5 * GB }, 10 * GB)).toEqual({ action: "finish", needBytes: 5 * GB });
   });
   it("skip when identical", () => {
     expect(copyDecision({ kind: "Identical" }, 0).action).toBe("skip");
@@ -41,8 +44,76 @@ describe("copyDecision", () => {
   it("conflict on different", () => {
     expect(copyDecision({ kind: "Different", conflicts: ["a.mov"] }, 1e12).action).toBe("conflict");
   });
-  it("missing: copy", () => {
-    expect(copyDecision({ kind: "Missing" }, 10).action).toBe("copy");
+  it("missing: copy when the source fits", () => {
+    expect(copyDecision({ kind: "Missing", srcBytes: 5 * GB }, 10 * GB)).toEqual({ action: "copy", needBytes: 5 * GB });
+  });
+  it("missing: a 400 GB project never starts on a drive with 150 GB free", () => {
+    expect(copyDecision({ kind: "Missing", srcBytes: 400 * GB }, 150 * GB)).toEqual({ action: "need-space", needBytes: 251 * GB });
+  });
+  it("missing: the margin counts (exactly-full is not enough)", () => {
+    expect(copyDecision({ kind: "Missing", srcBytes: 10 * GB }, 10 * GB).action).toBe("need-space");
+  });
+  it("planCopy sums several source folders; any conflict wins; all identical skips", () => {
+    expect(planCopy([{ kind: "Missing", srcBytes: 2 * GB }, { kind: "Subset", missingBytes: 3 * GB }], 10 * GB)).toEqual({ action: "finish", needBytes: 5 * GB });
+    expect(planCopy([{ kind: "Missing", srcBytes: 6 * GB }, { kind: "Missing", srcBytes: 6 * GB }], 10 * GB).action).toBe("need-space");
+    expect(planCopy([{ kind: "Identical" }, { kind: "Different", conflicts: ["x"] }], 1e15).action).toBe("conflict");
+    expect(planCopy([{ kind: "Identical" }, { kind: "Identical" }], 0).action).toBe("skip");
+  });
+});
+
+describe("top-up coverage (sources added after a drive verified)", () => {
+  const s1 = { ...src("done"), url: "s1" };
+  const s2 = { ...src("done"), url: "s2" };
+  const cov = (urls: string[]) => ({ status: "verified" as const, path: "/x", covered: urls });
+
+  it("a source that finished after the drive verified makes the project downloaded again", () => {
+    const e = entry({ sources: [s1, s2], chosenDrives: ["A"], drives: { A: cov(["s1"]) } });
+    expect(projectStage(e)).toBe("downloaded");
+    expect(uncoveredSources(e, "A").map((s) => s.url)).toEqual(["s2"]);
+    expect(topUpDrives(e)).toEqual(["A"]);
+    expect(canRemoveLocal(e)).toBe(false);
+  });
+  it("while the new source downloads the stage is downloading, not on-drive", () => {
+    const e = entry({ sources: [s1, { ...s2, status: "queued" }], chosenDrives: ["A"], drives: { A: cov(["s1"]) } });
+    expect(projectStage(e)).toBe("downloading");
+    expect(uncoveredSources(e, "A")).toEqual([]);
+  });
+  it("on-drive again once every chosen drive covers every source", () => {
+    const e = entry({ sources: [s1, s2], chosenDrives: ["A"], drives: { A: cov(["s1", "s2"]) } });
+    expect(projectStage(e)).toBe("on-drive");
+    expect(topUpDrives(e)).toEqual([]);
+    expect(canRemoveLocal(e)).toBe(true);
+  });
+  it("older ledgers without `covered` count as covering everything", () => {
+    const e = entry({ sources: [s1, s2], chosenDrives: ["A"], drives: { A: v() } });
+    expect(projectStage(e)).toBe("on-drive");
+    expect(uncoveredSources(e, "A")).toEqual([]);
+  });
+});
+
+describe("classifyDriveFolders: client folder", () => {
+  const np = (id: string, name: string, client: string): NotionProject => ({
+    id, name, client, rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    assigneeIds: [], progress: "success", hardDrives: [], sizeGb: null, date: null, url: "u",
+  });
+  const fo = (client: string, couple: string) => ({ client, couple, path: `/V/${client}/${couple}` });
+
+  it("a strong couple match counts as safe only under the project's own client folder", () => {
+    const p = [np("a", "Manny & Gwen", "Sharp Films")];
+    expect(classifyDriveFolders([fo("sharp films", "Manny and Gwen")], p, {}).safe).toHaveLength(1);
+    const other = classifyDriveFolders([fo("Aloha", "Manny and Gwen")], p, {});
+    expect(other.safe).toHaveLength(0);
+    expect(other.confirm.map((i) => i.project.id)).toEqual(["a"]);
+  });
+  it("a project with a blank client is never safe without confirmation", () => {
+    const p = [np("a", "Manny & Gwen", "")];
+    const r = classifyDriveFolders([fo("Untitled", "Manny and Gwen")], p, {});
+    expect(r.safe).toHaveLength(0);
+    expect(r.confirm).toHaveLength(1);
+  });
+  it("client comparison is NFC and uses the sanitized client name", () => {
+    const p = [np("a", "Manny & Gwen", "René: Films")];
+    expect(classifyDriveFolders([fo("René- Films", "Manny and Gwen")], p, {}).safe).toHaveLength(1);
   });
 });
 
@@ -75,7 +146,9 @@ describe("canRemoveLocal", () => {
     expect(canRemoveLocal(entry({ chosenDrives: ["Texas 2TB", "Texas 2 2"], drives: { "Texas 2TB": v(), "Texas 2 2": { status: "copying", path: "" } } }))).toBe(false);
   });
   it("true when all chosen verified", () => {
-    expect(canRemoveLocal(entry({ chosenDrives: ["A"], drives: { A: v() } }))).toBe(true);
+    expect(canRemoveLocal(entry({ sources: [src("done")], chosenDrives: ["A"], drives: { A: v() } }))).toBe(true);
+    // ...but never while a source is unfinished
+    expect(canRemoveLocal(entry({ sources: [src("done"), src("queued")], chosenDrives: ["A"], drives: { A: v() } }))).toBe(false);
   });
   it("false with no chosen drives", () => {
     expect(canRemoveLocal(entry({ drives: { A: v() } }))).toBe(false);
@@ -124,7 +197,7 @@ describe("newSourceUrls", () => {
 
 describe("classifyDriveFolders", () => {
   const np = (id: string, name: string, progress: string): NotionProject => ({
-    id, name, client: "c", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    id, name, client: "Sharp", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
     assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
   });
   const f = (couple: string) => ({ client: "Sharp", couple, path: `/V/Sharp/${couple}` });
@@ -173,7 +246,7 @@ describe("classifyDriveFolders", () => {
 
 describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
   const np = (id: string, name: string, progress: string): NotionProject => ({
-    id, name, client: "c", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    id, name, client: "S", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
     assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
   });
   const folder = (couple: string) => ({ client: "S", couple, path: `/V/S/${couple}` });
