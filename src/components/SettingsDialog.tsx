@@ -17,7 +17,7 @@ export function SettingsDialog() {
   if (!settingsOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center overflow-auto p-6"
+      className="settings-backdrop animate-fade fixed inset-0 z-[80] flex items-center justify-center overflow-auto p-6"
       onClick={closeSettings}
       role="dialog"
       aria-modal="true"

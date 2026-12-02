@@ -1592,3 +1592,10 @@ svg.lucide {
     0 0 0 1px var(--edge-strong),
     0 12px 32px -14px rgba(0, 0, 0, 0.45);
 }
+/* Settings is the one dialog that keeps a (light) dim - it's a big panel. */
+.settings-backdrop {
+  background: rgba(0, 0, 0, 0.12);
+}
+:root:not(.light) .settings-backdrop {
+  background: rgba(0, 0, 0, 0.28);
+}
