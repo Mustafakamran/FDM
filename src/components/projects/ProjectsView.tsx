@@ -114,13 +114,18 @@ export function ProjectsView() {
 
   // The panel is open when the user wants it, and always when a project is picked.
   const panelOpen = showPanel || !!selected;
-  // Keep the panel mounted through its closing slide, then drop it (same as the Files view).
+  // Mount the panel first, then start the slide two frames later (so WebKit always animates the
+  // opening); keep it mounted through the closing slide, then drop it.
   const [panelMounted, setPanelMounted] = useState(panelOpen);
+  const [entered, setEntered] = useState(panelOpen);
   useEffect(() => {
     if (panelOpen) {
       setPanelMounted(true);
-      return;
+      let f2 = 0;
+      const f1 = requestAnimationFrame(() => { f2 = requestAnimationFrame(() => setEntered(true)); });
+      return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
     }
+    setEntered(false);
     const t = window.setTimeout(() => setPanelMounted(false), 400);
     return () => window.clearTimeout(t);
   }, [panelOpen]);
@@ -222,15 +227,19 @@ export function ProjectsView() {
         aria-hidden={!panelOpen}
         className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ${selected ? "" : "max-[899px]:hidden"}`}
         style={{
-          width: panelOpen ? 300 : 0,
-          marginLeft: panelOpen ? 0 : -14,
-          opacity: panelOpen ? 1 : 0,
+          width: entered ? 300 : 0,
+          marginLeft: entered ? 0 : -14,
+          opacity: entered ? 1 : 0,
           transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
         }}
       >
         {panelMounted && (
           <div
-            className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
+            style={{
+              transform: entered ? "translateX(0)" : "translateX(24px)",
+              transition: "transform 0.38s var(--side-ease)",
+            }}
+            className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto motion-reduce:!transform-none ${
               selected
                 ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
                 : ""

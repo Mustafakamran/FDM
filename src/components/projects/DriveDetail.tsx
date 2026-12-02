@@ -8,9 +8,11 @@ import { localFolderSize, type ExtDrive, type NotionProject } from "../../lib/ta
 import { revealPath } from "../../lib/tauri/commands";
 import { displayDriveName } from "../../lib/projects/couples";
 import { DriveContents } from "./DriveContents";
+import { StorageBar } from "./StorageBar";
 
 const SIZE_CONCURRENCY = 3;
-const KEEP_SHOWN = 6;
+/** Up to this many unmatched folders show directly; more start collapsed. */
+const UNMATCHED_SHOWN = 5;
 
 /** Capacity, what can be freed, and the drive's contents, for one connected drive. */
 export function DriveDetail({
@@ -33,7 +35,7 @@ export function DriveDetail({
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<ClassifiedFolder[] | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [showAllKeep, setShowAllKeep] = useState(false);
+  const [showAllUnmatched, setShowAllUnmatched] = useState(false);
   const requested = useRef(new Set<string>());
 
   useEffect(() => {
@@ -87,7 +89,6 @@ export function DriveDetail({
   const checkBytes = cls.confirm.reduce((a, i) => a + bytes(i.folder.path), 0);
   const selectedBytes = selected.reduce((a, i) => a + bytes(i.folder.path), 0);
   const used = Math.max(0, drive.total - drive.free);
-  const pct = (b: number) => (drive.total > 0 ? Math.min(100, (b / drive.total) * 100) : 0);
   const restBytes = Math.max(0, used - safeBytes - checkBytes);
 
   const toggle = (path: string) =>
@@ -125,10 +126,7 @@ export function DriveDetail({
   };
 
   const byClient = groupByClient(cls.safe);
-  const keep = [
-    ...cls.other.map((i) => ({ path: i.folder.path, title: `${i.folder.client}/${i.folder.couple}`, note: keepNote(i) })),
-    ...cls.unknown.map((i) => ({ path: i.folder.path, title: `${i.folder.client}/${i.folder.couple}`, note: "No Notion card matches" })),
-  ];
+  const actionable = cls.safe.length + cls.confirm.length;
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -138,31 +136,30 @@ export function DriveDetail({
             <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={drive.name}>{displayDriveName(drive.name)}</h2>
             <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
           </div>
-          {cls.safe.length > 0 && (
+          {safeBytes > 0 && (
             <div className="text-right">
               <div className="tnum text-[20px] font-semibold text-[var(--ok)]">{formatBytes(safeBytes)}</div>
               <div className="text-[12px] text-[var(--faint)]">can be freed</div>
             </div>
           )}
         </div>
-        <div
-          className="flex h-[30px] gap-[2px] overflow-hidden rounded-[9px] bg-[var(--well)]"
-          role="progressbar" aria-label={`${drive.name} used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct(used))}
-        >
-          <div style={{ width: `${pct(restBytes)}%`, background: "color-mix(in srgb, var(--ink) 30%, var(--well))" }} title={`Everything else ${formatBytes(restBytes)}`} />
-          {safeBytes > 0 && <div style={{ width: `${pct(safeBytes)}%`, background: "var(--ok)" }} title={`Safe to delete ${formatBytes(safeBytes)}`} />}
-          {checkBytes > 0 && <div style={{ width: `${pct(checkBytes)}%`, background: "var(--warn)" }} title={`Needs your check ${formatBytes(checkBytes)}`} />}
-        </div>
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-[var(--mut)]">
-          <Legend color="color-mix(in srgb, var(--ink) 30%, var(--well))" label="Everything else" value={formatBytes(restBytes)} />
-          <Legend color="var(--ok)" label="Success, safe to delete" value={formatBytes(safeBytes)} />
-          <Legend color="var(--warn)" label="Needs your check" value={formatBytes(checkBytes)} />
-          <Legend color="var(--well)" ring label="Free" value={formatBytes(drive.free)} />
-        </ul>
+        <StorageBar
+          label={displayDriveName(drive.name)}
+          total={drive.total}
+          free={drive.free}
+          segments={[
+            { label: "Other files", bytes: restBytes, color: "color-mix(in srgb, var(--ink) 32%, var(--well))" },
+            { label: "Safe to delete", bytes: safeBytes, color: "var(--ok)" },
+            { label: "Needs your check", bytes: checkBytes, color: "var(--warn)" },
+          ]}
+        />
       </section>
 
       <div className="seg self-start" role="tablist" aria-label="Drive view">
-        <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>Free up space</button>
+        <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>
+          Free up space
+          {actionable > 0 && <span className="chip ml-1.5">{actionable}</span>}
+        </button>
         <button role="tab" aria-selected={view === "contents"} className={view === "contents" ? "on" : ""} onClick={() => setView("contents")}>On this drive</button>
       </div>
 
@@ -229,31 +226,37 @@ export function DriveDetail({
             </Group>
           )}
 
-          {keep.length > 0 && (
-            <Group title="Keep" hint="Not every card is Success yet, or no Notion card matches. Never offered for delete.">
+          {actionable === 0 && (
+            <p className="text-[13px] text-[var(--mut)]">
+              Nothing to free on {displayDriveName(drive.name)}. Every project here is still in use, or doesn&apos;t match a Notion card.
+            </p>
+          )}
+
+          {cls.other.length > 0 && (
+            <Group title="Still in use" hint="A card of the couple isn't Success yet. Never offered for delete.">
               <ul className="proj-list">
-                {(showAllKeep ? keep : keep.slice(0, KEEP_SHOWN)).map((k) => (
-                  <li key={k.path} data-folder={k.path} className="drive-row is-keep">
-                    <span />
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] text-[var(--ink)]">{k.title}</div>
-                      <div className="truncate text-[12px] text-[var(--faint)]">{k.note}</div>
-                    </div>
-                    <span />
-                    <RevealButton path={k.path} />
-                  </li>
+                {cls.other.map((i) => (
+                  <PlainRow key={i.folder.path} path={i.folder.path} title={i.folder.couple} sub={`${i.folder.client} · ${keepNote(i)}`} focus={focus} />
                 ))}
-                {!showAllKeep && keep.length > KEEP_SHOWN && (
-                  <li>
-                    <button className="proj-more" onClick={() => setShowAllKeep(true)}>Show {keep.length - KEEP_SHOWN} more</button>
-                  </li>
-                )}
               </ul>
             </Group>
           )}
 
-          {cls.safe.length + cls.confirm.length + keep.length === 0 && (
-            <p className="text-[13px] text-[var(--mut)]">No client/project folders on this drive.</p>
+          {cls.unknown.length > 0 && (
+            <Group title="Not matched" hint="No single Notion card matches these folders. Never offered for delete.">
+              <ul className="proj-list">
+                {(showAllUnmatched || cls.unknown.length <= UNMATCHED_SHOWN ? cls.unknown : []).map((i) => (
+                  <PlainRow key={i.folder.path} path={i.folder.path} title={i.folder.couple} sub={i.folder.client} focus={focus} />
+                ))}
+                {cls.unknown.length > UNMATCHED_SHOWN && (
+                  <li>
+                    <button className="proj-more" onClick={() => setShowAllUnmatched((v) => !v)}>
+                      {showAllUnmatched ? "Hide" : `Show ${cls.unknown.length} folders`}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </Group>
           )}
         </>
       )}
@@ -297,11 +300,21 @@ export function DriveDetail({
 }
 
 function keepNote(i: ClassifiedFolder): string {
-  if (i.blockers.length) {
-    const b = i.blockers.map((p) => `${p.name} · ${p.progress || "no status"}`).join(", ");
-    return `${b} — still needs this footage`;
-  }
-  return `${i.project.name} · ${i.project.progress || "no status"}`;
+  const cards = i.blockers.length ? i.blockers : [i.project];
+  return cards.map((p) => `${p.name} · ${p.progress || "no status"}`).join(", ");
+}
+
+/** A folder that can't be acted on: name, one muted line, Show in Finder. No checkbox gap. */
+function PlainRow({ path, title, sub, focus }: { path: string; title: string; sub: string; focus?: string }) {
+  return (
+    <li data-folder={path} className={`drive-row is-plain ${focus === path ? "is-focus" : ""}`}>
+      <div className="min-w-0">
+        <div className="truncate text-[13px] text-[var(--ink)]">{title}</div>
+        <div className="truncate text-[12px] text-[var(--faint)]" title={path}>{sub}</div>
+      </div>
+      <RevealButton path={path} />
+    </li>
+  );
 }
 
 function groupByClient(items: ClassifiedFolder[]): Array<[string, ClassifiedFolder[]]> {
@@ -343,14 +356,5 @@ function Group({ title, hint, children }: { title: string; hint: string; childre
       </div>
       {children}
     </section>
-  );
-}
-
-function Legend({ color, label, value, ring }: { color: string; label: string; value: string; ring?: boolean }) {
-  return (
-    <li className="inline-flex items-center gap-2">
-      <i aria-hidden className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: color, boxShadow: ring ? "inset 0 0 0 1px var(--edge-strong)" : undefined }} />
-      {label} <span className="tnum font-medium text-[var(--ink)]">{value}</span>
-    </li>
   );
 }

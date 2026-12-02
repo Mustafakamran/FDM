@@ -100,43 +100,50 @@ export function DrivesView() {
         <EmptyState icon={<HardDrive size={20} />} title="No external drive connected" body="Plug in a drive to see its project folders and what is safe to delete." />
       ) : (
         <div className="grid items-start gap-5 min-[900px]:grid-cols-[230px_minmax(0,1fr)]">
-          <nav aria-label="Drives" className="flex flex-col gap-1.5 min-[900px]:sticky min-[900px]:top-0">
+          <nav aria-label="Drives" className="ui-panel flex flex-col p-1.5 min-[900px]:sticky min-[900px]:top-0">
+            <div className="px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-[var(--mut)]">Connected</div>
             {drives.map((d) => {
               const pct = d.total > 0 ? Math.min(100, ((d.total - d.free) / d.total) * 100) : 0;
               const on = d.path === selected?.path;
+              const shown = displayDriveName(d.name);
               return (
-                <button key={d.path} className={`drive-tile ${on ? "is-on" : ""}`} aria-pressed={on} title={d.name} onClick={() => setPicked(d.path)}>
-                  <span className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{displayDriveName(d.name)}</span>
-                  <span className="tnum text-[12px] text-[var(--faint)]">{formatBytes(d.free)} free of {formatBytes(d.total)}</span>
-                  <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-[var(--well)]">
+                <button
+                  key={d.path}
+                  className={`drive-nav ${on ? "is-on" : ""}`}
+                  aria-pressed={on}
+                  title={shown !== d.name ? d.name : undefined}
+                  onClick={() => setPicked(d.path)}
+                >
+                  <span className="flex w-full items-baseline justify-between gap-2">
+                    <span className="truncate text-[13px] font-medium text-[var(--ink)]">{shown}</span>
+                    <span className="tnum shrink-0 text-[11.5px] text-[var(--faint)]">{formatBytes(d.free)} free</span>
+                  </span>
+                  <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-[var(--well)]">
                     <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "color-mix(in srgb, var(--ink) 45%, var(--well))" }} />
                   </span>
                 </button>
               );
             })}
             {offline.length > 0 && (
-              <section aria-label="Not connected" className="mt-3 flex flex-col">
-                <div className="flex items-baseline justify-between px-2 pb-1 text-[12px] text-[var(--faint)]">
+              <section aria-label="Not connected" className="mt-2 flex flex-col pt-2 shadow-[inset_0_1px_0_var(--line)]">
+                <div className="flex items-baseline justify-between px-2.5 pb-1 text-[12px] font-medium text-[var(--mut)]">
                   <span>Not connected</span>
-                  <span>projects</span>
+                  <span className="font-normal text-[var(--faint)]">projects</span>
                 </div>
                 <ul className="flex flex-col">
                   {(showAllOffline ? offline : offline.slice(0, OFFLINE_SHOWN)).map((o) => (
                     <li
                       key={o.name}
-                      title={`In Notion as: ${o.spellings.join(", ")}`}
-                      className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-2 py-[5px] text-[12.5px] hover:bg-[var(--hover)]"
+                      title={o.spellings.some((s) => s !== o.name) ? `In Notion as: ${o.spellings.join(", ")}` : undefined}
+                      className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-2.5 py-[5px] text-[12.5px]"
                     >
-                      <span className="flex min-w-0 items-center gap-2 text-[var(--mut)]">
-                        <span aria-hidden className="h-[6px] w-[6px] shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--faint)]" />
-                        <span className="truncate">{o.name}</span>
-                      </span>
+                      <span className="truncate text-[var(--mut)]">{o.name}</span>
                       <span className="tnum shrink-0 text-[var(--faint)]">{o.count}</span>
                     </li>
                   ))}
                 </ul>
                 {offline.length > OFFLINE_SHOWN && (
-                  <button className="px-2 pt-1 text-left text-[12px] text-[var(--mut)] hover:text-[var(--ink)]" onClick={() => setShowAllOffline((v) => !v)}>
+                  <button className="mx-1 mb-0.5 rounded-[var(--r-ctl)] px-1.5 py-1 text-left text-[12px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]" onClick={() => setShowAllOffline((v) => !v)}>
                     {showAllOffline ? "Show fewer" : `Show all ${offline.length}`}
                   </button>
                 )}

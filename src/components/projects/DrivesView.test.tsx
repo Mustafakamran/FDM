@@ -83,9 +83,11 @@ describe("Drives page", () => {
     expect(within(safe).queryByText(/Khora/)).toBeNull();
     const check = screen.getByRole("region", { name: "Needs your check" });
     expect(within(check).getByRole("button", { name: "Yes, it's Khora & Mauricio (Sharp Films)" })).toBeTruthy();
-    const keep = screen.getByRole("region", { name: "Keep" });
-    expect(within(keep).getByText(/Old stuff/)).toBeTruthy();
-    expect(within(keep).queryByRole("checkbox")).toBeNull();
+    const unmatched = screen.getByRole("region", { name: "Not matched" });
+    expect(within(unmatched).getByText(/Old stuff/)).toBeTruthy();
+    expect(within(unmatched).queryByRole("checkbox")).toBeNull();
+    // The Free up space tab says how many folders it can act on.
+    expect(screen.getByRole("tab", { name: /Free up space\s*2/ })).toBeTruthy();
     expect(deleteButton()?.textContent).toMatch(/Delete 1 folder…/);
     await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
     expect(calls("local_folder_size").map((c) => c[1].path)).not.toContain("/Volumes/Texas 2TB/Misc/Old stuff");
@@ -96,8 +98,9 @@ describe("Drives page", () => {
     hidden = [mk("r", "Emma & Pablo 2 Social Media Reels", "delivered", "Bryton Wilson")];
     folders[DRIVE.path] = [{ client: "Bryton Wilson", couple: "Emma & Pablo - June 26th 2026", path: "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo - June 26th 2026" }];
     render(<DrivesView />);
-    const keep = await screen.findByRole("region", { name: "Keep" });
-    expect(within(keep).getByText(/Emma & Pablo 2 Social Media Reels · delivered — still needs this footage/)).toBeTruthy();
+    const keep = await screen.findByRole("region", { name: "Still in use" });
+    expect(within(keep).getByText(/Emma & Pablo 2 Social Media Reels · delivered/)).toBeTruthy();
+    expect(screen.getByText(/Nothing to free on Texas 2TB/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
@@ -105,14 +108,14 @@ describe("Drives page", () => {
     hidden = [mk("h", "Manny & Gwendolyn", "Lost")];
     folders[DRIVE.path] = [{ client: "Sharp Films", couple: "Manny and Gwen and Gwendolyn", path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen and Gwendolyn" }];
     render(<DrivesView />);
-    await screen.findByRole("region", { name: "Keep" });
+    await screen.findByRole("region", { name: "Not matched" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
   it("a stale success cache entry never overrides a fresh active project", async () => {
     await act(async () => { useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] }); });
     render(<DrivesView />);
-    await screen.findByRole("region", { name: "Keep" });
+    await screen.findByRole("region", { name: "Still in use" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
@@ -176,8 +179,8 @@ describe("Drives page", () => {
     await waitFor(() => expect(calls("notion_list_projects").length).toBe(2));
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
     expect(deleteButton()).toBeNull();
-    useProjects.setState({ projects: [mk("act", "Manny & Gwen Reel", "Editing")], projectsLoaded: true });
-    await screen.findByRole("region", { name: "Keep" });
+    act(() => useProjects.setState({ projects: [mk("act", "Manny & Gwen Reel", "Editing")], projectsLoaded: true }));
+    await screen.findByRole("region", { name: "Still in use" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
@@ -272,6 +275,24 @@ describe("Drives page", () => {
     useProjects.setState({ projectsLoaded: false, lastSync: null, sync });
     render(<DrivesView />);
     await waitFor(() => expect(sync).toHaveBeenCalled());
+  });
+
+  it("long 'not matched' lists start collapsed", async () => {
+    folders[DRIVE.path] = Array.from({ length: 8 }, (_, i) => ({ client: "Assets", couple: `Folder ${i}`, path: `/Volumes/Texas 2TB/Assets/Folder ${i}` }));
+    render(<DrivesView />);
+    const region = await screen.findByRole("region", { name: "Not matched" });
+    expect(within(region).queryByText("Folder 7")).toBeNull();
+    fireEvent.click(within(region).getByRole("button", { name: /Show 8 folders/ }));
+    expect(within(region).getByText("Folder 7")).toBeTruthy();
+  });
+
+  it("only shows a drive's raw name on hover when it differs from the display name", async () => {
+    useProjects.setState({ drives: [DRIVE, OTHER] });
+    folders[OTHER.path] = [];
+    render(<DrivesView />);
+    const texas = await screen.findByRole("button", { name: /^Texas 2TB/ });
+    expect(texas.getAttribute("title")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Alabama 2TB/ }).getAttribute("title")).toBe("alabama 2tb");
   });
 
   it("a deep link selects the drive it names", async () => {
