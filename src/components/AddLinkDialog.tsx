@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState } from "react";
 import { Loader2, X, Link as LinkIcon } from "lucide-react";
 import { addDriveLink, addDropboxLink } from "../lib/tauri/commands";
@@ -5,7 +6,7 @@ import { useApp } from "../store/app";
 import { useAccountMeta } from "../store/account-meta";
 import { useToasts } from "../store/toast";
 import { ProviderIcon, providerName } from "./icons";
-import { Button, TextField, Card } from "./ui";
+import { Button, TextField } from "./ui";
 
 function driveFolderId(url: string): string | null {
   const m =
@@ -75,9 +76,9 @@ export function AddLinkDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20" role="dialog" aria-modal="true">
-      <Card className="animate-rise w-[460px] p-5 shadow-[var(--shadow-pop)]">
+  return createPortal(
+    <div className="fixed inset-0 z-[170] flex items-center justify-center p-6" role="dialog" aria-modal="true">
+      <div className="dlg-card animate-pop w-[460px] max-w-full p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
             <LinkIcon size={15} /> Add a shared link
@@ -141,7 +142,8 @@ export function AddLinkDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         )}
-      </Card>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

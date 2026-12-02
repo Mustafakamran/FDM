@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Folder, FolderInput, Home, Loader2 } from "lucide-react";
 import { useBrowse, browseKey } from "../store/browse";
@@ -118,9 +119,9 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
     );
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/25 p-6" onClick={() => !busy && onClose()}>
-      <div className="animate-pop flex max-h-[75vh] w-full max-w-md flex-col rounded-[var(--r-win)] bg-[var(--panel)] shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="fixed inset-0 z-[170] flex items-center justify-center p-6" onClick={() => !busy && onClose()}>
+      <div className="dlg-card animate-pop flex max-h-[75vh] w-full max-w-md flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-5 py-3.5">
           <FolderInput size={18} className="text-[var(--acc)]" />
           <h2 className="text-base font-semibold text-[var(--text)]">Move {items.length === 1 ? items[0].Name : `${items.length} items`}</h2>
@@ -138,6 +139,7 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

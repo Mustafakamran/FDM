@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { addAccount, getSecret, SECRET_KEYS, type Provider } from "../lib/tauri/commands";
 import { providerName } from "./icons";
@@ -6,7 +7,7 @@ import { useApp } from "../store/app";
 import { useToasts } from "../store/toast";
 import { useAccountMeta } from "../store/account-meta";
 import { useUI } from "../store/ui";
-import { Button, TextField, Card } from "./ui";
+import { Button, TextField } from "./ui";
 
 interface Props {
   provider: Provider;
@@ -49,13 +50,13 @@ export function AddAccountDialog({ provider, onClose }: Props) {
     }
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20"
+      className="fixed inset-0 z-[170] flex items-center justify-center p-6"
       role="dialog"
       aria-modal="true"
     >
-      <Card className="animate-rise w-[420px] p-5 shadow-[var(--shadow-pop)]">
+      <div className="dlg-card animate-pop w-[420px] max-w-full p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text)]">
             Connect {providerName(provider)}
@@ -112,7 +113,8 @@ export function AddAccountDialog({ provider, onClose }: Props) {
             </div>
           </div>
         )}
-      </Card>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

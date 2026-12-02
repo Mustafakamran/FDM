@@ -17,14 +17,14 @@ export function SettingsDialog() {
   if (!settingsOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center overflow-auto bg-black/20 p-6"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-auto p-6"
       onClick={closeSettings}
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
     >
       <div
-        className="animate-pop relative my-auto w-full max-w-[920px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] shadow-[var(--shadow-pop)]"
+        className="animate-pop relative my-auto w-full max-w-[920px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] dlg-shadow"
         onClick={(e) => e.stopPropagation()}
       >
         <button

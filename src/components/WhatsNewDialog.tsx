@@ -61,13 +61,13 @@ export function WhatsNewDialog() {
 
   return (
     <div
-      className={`fixed inset-0 z-[230] flex items-center justify-center bg-black/35 p-6 transition-opacity duration-200 ${leaving ? "opacity-0" : "animate-fade"}`}
+      className={`fixed inset-0 z-[230] flex items-center justify-center p-6 transition-opacity duration-200 ${leaving ? "opacity-0" : "animate-fade"}`}
       onMouseDown={close}
     >
       <div
         role="dialog"
         aria-label="Welcome to the new FDM"
-        className={`w-[460px] max-w-full overflow-hidden rounded-[var(--r-win)] bg-[var(--raised)] shadow-[var(--shadow-pop)] transition-transform duration-200 ${leaving ? "scale-95" : "animate-pop"}`}
+        className={`w-[460px] max-w-full dlg-card overflow-hidden transition-transform duration-200 ${leaving ? "scale-95" : "animate-pop"}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Hero: the new mark */}

@@ -572,7 +572,7 @@ export function FilePickerDialog({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[240] flex items-center justify-center bg-black/30 transition-opacity duration-150 ${leaving ? "opacity-0" : "animate-fade"}`}
+      className={`fixed inset-0 z-[240] flex items-center justify-center transition-opacity duration-150 ${leaving ? "opacity-0" : "animate-fade"}`}
       onMouseDown={() => close(null)}
       onKeyDown={(e) => {
         const typing = (e.target as HTMLElement).tagName === "INPUT";
@@ -593,7 +593,7 @@ export function FilePickerDialog({
         role="dialog"
         aria-label={title}
         style={{ width: size.w, height: size.h }}
-        className={`relative flex flex-col gap-3 rounded-[var(--r-win)] bg-[var(--outer-flat)] p-3 shadow-[var(--shadow-pop)] ${leaving ? "scale-[0.98] transition-transform duration-150" : "animate-pop"}`}
+        className={`relative flex flex-col gap-3 rounded-[var(--r-win)] bg-[var(--outer-flat)] p-3 dlg-shadow ${leaving ? "scale-[0.98] transition-transform duration-150" : "animate-pop"}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}

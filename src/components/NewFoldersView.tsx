@@ -1,3 +1,4 @@
+import { Dialog } from "./ui/Dialog";
 import { useMemo, useState } from "react";
 import { FolderPlus, Folder, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
 import { useApp } from "../store/app";
@@ -281,26 +282,20 @@ export function NewFoldersView() {
       {share && <SharePopover account={share.account} item={share.item} anchor={share.anchor} onClose={() => setShare(null)} />}
 
       {confirmClear && (
-        <div className="animate-fade fixed inset-0 z-[160] flex items-center justify-center bg-black/30 p-4" onMouseDown={() => setConfirmClear(false)}>
-          <div className="animate-pop w-[420px] max-w-full rounded-[var(--r-win)] bg-[var(--panel)] p-5 shadow-[var(--shadow-pop)]" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2">
-              <CheckCheck size={17} className="text-[var(--ink)]" />
-              <h2 className="text-[17px] font-medium tracking-[-0.01em] text-[var(--ink)]">Clear recents</h2>
-            </div>
-            <p className="mt-2 text-[13px] text-[var(--mut)]">
-              Remove all <span className="font-semibold text-[var(--ink)]">{listedCount}</span> folder{listedCount === 1 ? "" : "s"} from this list? They’ll no longer show as new. Folders added later will still appear. To just clear the badge, use “Mark all read” instead.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setConfirmClear(false)} className="btn ghost text-[var(--mut)]">Cancel</button>
-              <button
-                onClick={() => { doClearAll(); setConfirmClear(false); }}
-                className="btn primary"
-              >
-                Clear recents
-              </button>
-            </div>
-          </div>
-        </div>
+        <Dialog
+          onClose={() => setConfirmClear(false)}
+          icon={<CheckCheck size={17} />}
+          title="Clear recents"
+          subtitle={`${listedCount} folder${listedCount === 1 ? "" : "s"} in this list`}
+          footer={
+            <>
+              <button onClick={() => setConfirmClear(false)} className="btn">Cancel</button>
+              <button onClick={() => { doClearAll(); setConfirmClear(false); }} className="btn primary">Clear recents</button>
+            </>
+          }
+        >
+          They’ll no longer show as new. Folders added later will still appear. To just clear the badge, use “Mark all read” instead.
+        </Dialog>
       )}
     </div>
   );

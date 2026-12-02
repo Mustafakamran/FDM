@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
+import { Dialog } from "./ui/Dialog";
 import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
@@ -18,7 +19,7 @@ import { useSearch } from "../store/search";
 import { useSettings } from "../store/settings";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { providerName, ProviderIcon } from "./icons";
-import { Button, Skeleton, EmptyState } from "./ui";
+import { Skeleton, EmptyState } from "./ui";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FileIcon } from "./ui/FileIcon";
 import { MorphPopover } from "./ui/MorphPopover";
@@ -1722,41 +1723,46 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
       {/* Delete confirmation (cloud deletes go to the provider Trash - recoverable). */}
       {pendingDelete && pendingDelete.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-6" onClick={() => !deleting && setPendingDelete(null)}>
-          <div className="w-full max-w-md rounded-[var(--r-inner)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 text-[var(--text)]">
-              <Trash2 size={18} className="text-[var(--error)]" />
-              <h2 className="text-base font-semibold">
-                Delete {pendingDelete.length === 1 ? pendingDelete[0].Name : `${pendingDelete.length} items`}?
-              </h2>
-            </div>
-            <p className="mt-2 text-sm text-[var(--text-2)]">
-              {pendingDelete.some((i) => i.IsDir) ? "This includes folders and everything inside them. " : ""}
-              It's removed from <span className="text-[var(--text)]">{displayLabel}</span> and moved to the provider's Trash
-              (Google Drive Trash / Dropbox history), recoverable there for a limited time.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setPendingDelete(null)} disabled={deleting}>Cancel</Button>
-              <Button variant="danger" onClick={confirmDelete} disabled={deleting}>
-                {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Delete
-              </Button>
-            </div>
-          </div>
-        </div>
+        <Dialog
+          onClose={() => setPendingDelete(null)}
+          busy={deleting}
+          tone="danger"
+          icon={<Trash2 size={17} />}
+          title={`Delete ${pendingDelete.length === 1 ? pendingDelete[0].Name : `${pendingDelete.length} items`}?`}
+          subtitle={<>From <span className="text-[var(--ink)]">{displayLabel}</span></>}
+          footer={
+            <>
+              <button className="btn" onClick={() => setPendingDelete(null)} disabled={deleting}>Cancel</button>
+              <button className="btn danger-solid" onClick={confirmDelete} disabled={deleting}>
+                {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete
+              </button>
+            </>
+          }
+        >
+          {pendingDelete.some((i) => i.IsDir) ? "This includes folders and everything inside them. " : ""}
+          It moves to the provider's Trash (Google Drive Trash / Dropbox history) and can be restored there for a limited time.
+        </Dialog>
       )}
 
       {/* New-folder dialog - only for the Columns view (List / Grid name the
           new folder inline, in place, like Finder / Explorer). */}
       {newFolder !== null && (view === "columns" || (grid && grouped)) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-6" onClick={() => !creatingFolder && setNewFolder(null)}>
-          <div className="animate-pop w-full max-w-sm rounded-[var(--r-inner)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 text-[var(--text)]">
-              <FolderPlus size={18} className="text-[var(--acc)]" />
-              <h2 className="text-base font-semibold">New folder</h2>
-            </div>
-            <p className="mt-1.5 text-[12.5px] text-[var(--text-2)]">
-              In <span className=" text-[var(--text)]">{segments.length ? segments[segments.length - 1] : displayLabel}</span>
-            </p>
+        <Dialog
+          onClose={() => setNewFolder(null)}
+          busy={creatingFolder}
+          width={400}
+          icon={<FolderPlus size={17} />}
+          title="New folder"
+          subtitle={<>In <span className="text-[var(--ink)]">{segments.length ? segments[segments.length - 1] : displayLabel}</span></>}
+          footer={
+            <>
+              <button className="btn" onClick={() => setNewFolder(null)} disabled={creatingFolder}>Cancel</button>
+              <button className="btn primary" onClick={() => void submitNewFolder()} disabled={!newFolder.trim() || creatingFolder}>
+                {creatingFolder ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Create
+              </button>
+            </>
+          }
+        >
             <input
               autoFocus
               value={newFolder}
@@ -1766,16 +1772,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 if (e.key === "Enter") void submitNewFolder();
                 else if (e.key === "Escape") setNewFolder(null);
               }}
-              className="field mt-3 w-full outline-none placeholder:text-[var(--text-3)] focus:border-[var(--acc)]"
+              className="field w-full outline-none placeholder:text-[var(--text-3)]"
             />
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setNewFolder(null)} disabled={creatingFolder}>Cancel</Button>
-              <Button variant="download" onClick={() => void submitNewFolder()} disabled={!newFolder.trim() || creatingFolder}>
-                {creatingFolder ? <Loader2 size={16} className="animate-spin" /> : <FolderPlus size={16} />} Create
-              </Button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Right-click context menu (an item, or the empty background) */}

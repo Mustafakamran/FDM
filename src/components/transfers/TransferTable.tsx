@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Dialog } from "../ui/Dialog";
 import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { useRowHover } from "../../lib/use-row-hover";
@@ -434,61 +434,67 @@ function InfoPanel({
 }
 
 function DeleteDialog({ row, onClose, onConfirm }: { row: TransferRow; onClose: () => void; onConfirm: (withFiles: boolean) => void }) {
-  return createPortal(
-    <div className="animate-fade fixed inset-0 z-[160] flex items-center justify-center bg-black/30 p-4" onMouseDown={onClose}>
-      <div className="animate-pop w-[420px] max-w-full rounded-[var(--r-win)] bg-[var(--panel)] p-5 shadow-[var(--shadow-pop)]" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2">
-          <Trash2 size={16} className="text-[var(--err)]" />
-          <h2 className="text-[17px] font-medium tracking-[-0.01em] text-[var(--ink)]">Delete transfer</h2>
-        </div>
-        <p className="mt-2 truncate text-[13px] font-medium text-[var(--ink)]" data-tip={row.name}>{row.name}</p>
-        <p className="mt-1 text-[12.5px] text-[var(--faint)]">Remove it from the list only, or also delete the downloaded files from disk? Deleting files can’t be undone.</p>
-        <div className="mt-4 flex flex-col gap-2">
-          <button onClick={() => onConfirm(false)} className="w-full rounded-[var(--r-ctl)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-3 py-2 text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--soft)]">
-            Remove from list
-          </button>
-          {!row.upload && (
-            <button onClick={() => onConfirm(true)} className="w-full rounded-[var(--r-ctl)] border border-[var(--err)] bg-[var(--errw)] px-3 py-2 text-[13px] font-semibold text-[var(--err)] hover:opacity-90">
-              Delete from list and files
-            </button>
-          )}
-          <button onClick={onClose} className="w-full rounded-[var(--r-ctl)] px-3 py-2 text-[13px] font-medium text-[var(--faint)] hover:text-[var(--ink)]">
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <DeleteTransfersDialog
+      title="Delete transfer"
+      subtitle={row.name}
+      body="Remove it from the list only, or also delete the downloaded files from disk? Deleting files can’t be undone."
+      canDeleteFiles={!row.upload}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
   );
 }
 
 /** Confirm dialog for removing many transfers at once. */
 function BulkDeleteDialog({ rows, onClose, onConfirm }: { rows: TransferRow[]; onClose: () => void; onConfirm: (withFiles: boolean) => void }) {
-  const anyFiles = rows.some((r) => !r.upload);
-  return createPortal(
-    <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/30 p-4" onMouseDown={onClose}>
-      <div className="animate-pop w-[420px] max-w-full rounded-[var(--r-win)] bg-[var(--raised)] p-5 shadow-[var(--shadow-pop)]" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2">
-          <Trash2 size={16} className="text-[var(--err)]" />
-          <h2 className="text-[15px] font-semibold text-[var(--ink)]">Delete {rows.length} transfers</h2>
-        </div>
-        <p className="mt-1 text-[12.5px] text-[var(--faint)]">Remove them from the list only, or also delete the downloaded files from disk? Deleting files can’t be undone.</p>
-        <div className="mt-4 flex flex-col gap-2">
-          <button onClick={() => onConfirm(false)} className="w-full rounded-[var(--r-ctl)] shadow-[inset_0_0_0_1px_var(--edge-strong)] px-3 py-2 text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--soft)]">
-            Remove from list
-          </button>
-          {anyFiles && (
-            <button onClick={() => onConfirm(true)} className="w-full rounded-[var(--r-ctl)] border border-[var(--err)] bg-[var(--errw)] px-3 py-2 text-[13px] font-semibold text-[var(--err)] hover:opacity-90">
-              Delete from list and files
+  return (
+    <DeleteTransfersDialog
+      title={`Delete ${rows.length} transfers`}
+      body="Remove them from the list only, or also delete the downloaded files from disk? Deleting files can’t be undone."
+      canDeleteFiles={rows.some((r) => !r.upload)}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+function DeleteTransfersDialog({
+  title,
+  subtitle,
+  body,
+  canDeleteFiles,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  subtitle?: string;
+  body: string;
+  canDeleteFiles: boolean;
+  onClose: () => void;
+  onConfirm: (withFiles: boolean) => void;
+}) {
+  return (
+    <Dialog
+      onClose={onClose}
+      tone="danger"
+      icon={<Trash2 size={17} />}
+      title={title}
+      subtitle={subtitle && <span className="block truncate" data-tip={subtitle}>{subtitle}</span>}
+      footer={
+        <>
+          <button onClick={onClose} className="btn">Cancel</button>
+          <button onClick={() => onConfirm(false)} className="btn">Remove from list</button>
+          {canDeleteFiles && (
+            <button onClick={() => onConfirm(true)} className="btn danger-solid">
+              <Trash2 size={15} /> Delete files too
             </button>
           )}
-          <button onClick={onClose} className="w-full rounded-[var(--r-ctl)] px-3 py-2 text-[13px] font-medium text-[var(--faint)] hover:text-[var(--ink)]">
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </>
+      }
+    >
+      {body}
+    </Dialog>
   );
 }
 
