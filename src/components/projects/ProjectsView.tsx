@@ -7,12 +7,14 @@ import { newSourceUrls, projectStage } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
 import { Button, EmptyState, PageHeader } from "../ui";
 import { ProjectCard } from "./ProjectCard";
+import { DrivesPanel } from "./DrivesPanel";
 
-type Filter = "pending" | "in-fdm" | "all";
+type Filter = "pending" | "in-fdm" | "all" | "drives";
 const FILTERS: Array<[Filter, string]> = [
   ["pending", "Not downloaded"],
   ["in-fdm", "In FDM"],
   ["all", "All active"],
+  ["drives", "Drives"],
 ];
 
 const isFinished = (progress: string) => ["success", "archived"].includes(progress.trim().toLowerCase());
@@ -114,19 +116,23 @@ export function ProjectsView() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="seg" role="tablist">
               {FILTERS.map(([id, label]) => (
-                <button key={id} role="tab" aria-selected={filter === id} title={id === "all" ? "Active projects only: Lost, Transfered, Archived and Success are hidden" : undefined} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
+                <button key={id} role="tab" aria-selected={filter === id} title={id === "all" ? "Active projects only: Lost, Transfered, Archived, delivered and Success are hidden" : undefined} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
                   {label}
                 </button>
               ))}
             </div>
-            <label className="relative flex min-w-[200px] flex-1 items-center">
-              <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
-              <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
+            {filter !== "drives" && (
+              <label className="relative flex min-w-[200px] flex-1 items-center">
+                <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
+                <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+            )}
           </div>
           {error && <div className="text-[13px] text-[var(--err)]">{error}</div>}
           {commentsLoading && <div className="text-[12px] text-[var(--mut)]">Checking comments for new links…</div>}
-          {visible.length === 0 ? (
+          {filter === "drives" ? (
+            <DrivesPanel />
+          ) : visible.length === 0 ? (
             <EmptyState
               icon={<Clapperboard size={20} />}
               title={loading ? loadingTitle : "Nothing to download"}

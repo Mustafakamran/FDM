@@ -19,6 +19,8 @@ import { useHistory } from "./history";
 import { downloadShortcutFolder } from "../lib/drive-link";
 
 export const LEDGER_KEY = "projects_ledger_v1";
+/** Folder path -> Notion page id the user confirmed it belongs to (works for projects with no ledger entry). */
+export const CONFIRMED_KEY = "projects_confirmed_matches_v1";
 const POLL_MS = 4000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const COMMENT_CONCURRENCY = 2;
@@ -72,6 +74,13 @@ const isUnder = (path: string, dir: string) => {
   return !!d && (p === d || p.startsWith(d + "/"));
 };
 
+/** Confirmed folder->project matches from the standalone map and any ledger entry (the map wins). */
+export function allConfirmedMatches(st: Pick<ProjectsState, "ledger" | "confirmedMatches">): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of Object.values(st.ledger)) Object.assign(out, e.confirmedMatches ?? {});
+  return Object.assign(out, st.confirmedMatches ?? {});
+}
+
 export interface ProjectsState {
   projects: NotionProject[];
   sources: Record<string, string[]>;
@@ -81,6 +90,11 @@ export interface ProjectsState {
   /** Delivered ("success") projects, loaded on demand for delete suggestions and cached for the session. */
   successProjects: NotionProject[] | null;
   loadSuccessProjects: (force?: boolean) => Promise<NotionProject[]>;
+  /** Lost / Transfered / Archived / delivered projects: only ever used to widen the ambiguity guard. Cached per session. */
+  hiddenProjects: NotionProject[] | null;
+  loadHiddenProjects: (force?: boolean) => Promise<NotionProject[]>;
+  confirmedMatches: Record<string, string>;
+  confirmMatch: (folderPath: string, pageId: string) => void;
   /** True while comment links are still being fetched in the background after a refresh. */
   commentsLoading: boolean;
   error: string | null;
@@ -264,6 +278,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
     loading: false,
     listProgress: null,
     successProjects: null,
+    hiddenProjects: null,
+    confirmedMatches: loadJson<Record<string, string>>(CONFIRMED_KEY, {}),
+    confirmMatch: (folderPath, pageId) => {
+      const next = { ...get().confirmedMatches, [folderPath]: pageId };
+      set({ confirmedMatches: next });
+      saveJson(CONFIRMED_KEY, next);
+    },
     commentsLoading: false,
     error: null,
     ledger: loadJson<Ledger>(LEDGER_KEY, {}),
@@ -278,7 +299,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
         return;
       }
       const gen = ++refreshGen;
-      set({ loading: true, commentsLoading: false, listProgress: null, error: null });
+      // Cached success/hidden lists may be stale once the active list is re-read.
+      set({ loading: true, commentsLoading: false, listProgress: null, error: null, successProjects: null, hiddenProjects: null });
       let unlisten: UnlistenFn | null = null;
       try {
         try {
@@ -348,6 +370,16 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (!dbId) return [];
       const list = await notionListProjects(dbId, "success");
       set({ successProjects: list });
+      return list;
+    },
+
+    loadHiddenProjects: async (force = false) => {
+      const cached = get().hiddenProjects;
+      if (cached && !force) return cached;
+      const dbId = useSettings.getState().notionDbId;
+      if (!dbId) return [];
+      const list = await notionListProjects(dbId, "hidden");
+      set({ hiddenProjects: list });
       return list;
     },
 

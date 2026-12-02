@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { HardDrive, Trash2 } from "lucide-react";
-import { useProjects } from "../../store/projects";
+import { useProjects, allConfirmedMatches } from "../../store/projects";
 import { Dialog } from "../ui/Dialog";
 import { FeedbackButton } from "../ui/FeedbackButton";
 import { formatBytes } from "../../lib/format";
-import { matchStrength, safeFolderName } from "../../lib/projects/match";
-import { copyDecision, suggestDeletions, targetDrives, type CopyDecision, type OnDriveProject } from "../../lib/projects/pipeline";
+import { safeFolderName } from "../../lib/projects/match";
+import { classifyDriveFolders, copyDecision, mergeKnownProjects, suggestDeletions, targetDrives, type CopyDecision, type OnDriveProject } from "../../lib/projects/pipeline";
 import {
   compareProject, driveProjectFolders, localFolderSize,
   type DirCompare, type ExtDrive, type NotionProject,
@@ -22,7 +22,6 @@ interface Result {
 }
 type Phase = "pick" | "checking" | "report" | "confirm" | "deleting";
 
-const norm = (s: string) => s.trim().toLowerCase();
 const normPath = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 const runnable = (r: Result) => ["copy", "finish", "skip"].includes(r.decision.action);
 
@@ -31,36 +30,25 @@ const runnable = (r: Result) => ["copy", "finish", "skip"].includes(r.decision.a
  * whose progress is "success" and whose folder name is a strong (unambiguous) or user-confirmed match.
  */
 async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, shortfall: number): Promise<Suggestion> {
-  const { projects, ledger, loadSuccessProjects } = useProjects.getState();
-  // Delivered projects are not in the (active-only) list: load them on demand, once per session.
-  const success = await loadSuccessProjects();
-  const owners = success.filter((x) => x.id !== project.id);
-  // Ambiguity spans active + success + the project being copied.
-  const everyone = [...new Map([...projects, ...success, project].map((x) => [x.id, x])).values()];
-  const folders = await driveProjectFolders(drive.path);
+  const st = useProjects.getState();
+  // Delivered and hidden (Lost/Archived/...) projects are not in the active list: load them on demand, once per session.
+  const [success, hidden] = await Promise.all([st.loadSuccessProjects(), st.loadHiddenProjects()]);
+  // Ambiguity spans active + success + hidden + the project being copied; fresh active entries win over cached ones.
+  const known = mergeKnownProjects(useProjects.getState().projects, success, hidden, project);
+  const confirmed = allConfirmedMatches(useProjects.getState());
+  const folders = (await driveProjectFolders(drive.path)).filter((f) => normPath(f.path) !== normPath(dst));
+  const safe = classifyDriveFolders(folders, known, confirmed, { excludeProjectId: project.id }).safe;
   const onDrive: OnDriveProject[] = [];
   const byPath = new Map<string, Folder>();
-  for (const f of folders) {
-    if (normPath(f.path) === normPath(dst)) continue;
-    const confirmedBy = owners.find((x) => Object.values(ledger).some((e) => e.confirmedMatches?.[f.path] === x.id));
-    // Ambiguity is judged over every known project, the one being copied included: a folder that also
-    // strongly matches the current project may hold its own data, so it is never offered for deletion
-    // unless the user explicitly confirmed it belongs to another project.
-    const strong = everyone.filter((x) => matchStrength(x.name, f.couple) === "strong");
-    // Ambiguous names (two projects match strongly) are never auto-trusted.
-    const owner = confirmedBy ?? (strong.length === 1 && strong[0].id !== project.id ? strong[0] : undefined);
-    if (!owner) continue;
-    const eligible = norm(owner.progress) === "success";
-    let bytes = 0;
-    if (eligible) {
-      try {
-        bytes = (await localFolderSize(f.path)).bytes;
-      } catch {
-        continue;
-      }
+  for (const it of safe) {
+    let bytes: number;
+    try {
+      bytes = (await localFolderSize(it.folder.path)).bytes;
+    } catch {
+      continue;
     }
-    onDrive.push({ pageId: f.path, progress: owner.progress, bytes, match: confirmedBy ? "partial" : "strong", confirmed: !!confirmedBy });
-    byPath.set(f.path, { path: f.path, name: `${f.client}/${f.couple}`, bytes });
+    onDrive.push({ pageId: it.folder.path, progress: it.project.progress, bytes, match: it.confirmed ? "partial" : "strong", confirmed: it.confirmed });
+    byPath.set(it.folder.path, { path: it.folder.path, name: `${it.folder.client}/${it.folder.couple}`, bytes });
   }
   const pick = suggestDeletions(shortfall, onDrive);
   if (!pick) return null;

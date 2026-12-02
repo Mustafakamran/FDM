@@ -548,6 +548,31 @@ describe("refresh list progress + success projects", () => {
     await useProjects.getState().loadSuccessProjects(true);
     expect(calls("notion_list_projects")).toHaveLength(2);
   });
+
+  it("loadHiddenProjects asks scope hidden once and caches", async () => {
+    useProjects.setState({ hiddenProjects: null });
+    responses.notion_list_projects = () => [{ ...P, id: "h1", progress: "Lost" }];
+    const a = await useProjects.getState().loadHiddenProjects();
+    const b = await useProjects.getState().loadHiddenProjects();
+    expect(a).toBe(b);
+    expect(calls("notion_list_projects")).toHaveLength(1);
+    expect(calls("notion_list_projects")[0][1]).toEqual({ databaseId: "db", scope: "hidden" });
+  });
+
+  it("refresh() clears the success and hidden caches", async () => {
+    useProjects.setState({ successProjects: [{ ...P, id: "s1" }], hiddenProjects: [{ ...P, id: "h1" }] });
+    responses.notion_list_projects = () => [];
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().successProjects).toBeNull();
+    expect(useProjects.getState().hiddenProjects).toBeNull();
+  });
+
+  it("confirmMatch persists under its own key", () => {
+    useProjects.setState({ confirmedMatches: {} });
+    useProjects.getState().confirmMatch("/V/a", "p9");
+    expect(useProjects.getState().confirmedMatches).toEqual({ "/V/a": "p9" });
+    expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({ "/V/a": "p9" });
+  });
 });
 
 describe("newSources", () => {

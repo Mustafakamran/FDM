@@ -114,7 +114,7 @@ describe("DrivePickDialog", () => {
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
       await screen.findByText(/Cleo and Dan Wedding/);
-      expect(calls("notion_list_projects").map((c) => c[1].scope)).toEqual(["success"]);
+      expect(calls("notion_list_projects").map((c) => c[1].scope).sort()).toEqual(["hidden", "success"]);
       expect(screen.getByText(/60\.00 GB/)).toBeTruthy();
       expect(screen.queryByText(/Other Couple/)).toBeNull();
       expect(calls("delete_dir_permanently")).toHaveLength(0);

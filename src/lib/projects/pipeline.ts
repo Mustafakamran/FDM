@@ -1,4 +1,5 @@
-import type { DirCompare, ExtDrive } from "../tauri/projects";
+import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject } from "../tauri/projects";
+import { matchStrength } from "./match";
 import type { LinkKind } from "./links";
 
 export type Stage = "idle" | "cloud-pending" | "downloading" | "downloaded" | "copying" | "on-drive" | "failed";
@@ -130,4 +131,69 @@ export function suggestDeletions(needBytes: number, onDrive: OnDriveProject[]): 
     frees += p.bytes;
   }
   return frees >= needBytes && pageIds.length > 0 ? { pageIds, frees } : null;
+}
+
+/**
+ * Every project FDM knows, deduped by id with priority active > success > hidden > current.
+ * A (possibly stale) success/hidden cache entry never overrides a fresh active one.
+ */
+export function mergeKnownProjects(
+  active: NotionProject[], success: NotionProject[], hidden: NotionProject[], current?: NotionProject,
+): NotionProject[] {
+  const out = new Map<string, NotionProject>();
+  for (const p of [...active, ...success, ...hidden, ...(current ? [current] : [])]) if (!out.has(p.id)) out.set(p.id, p);
+  return [...out.values()];
+}
+
+export interface ClassifiedFolder<F extends DriveProjectFolder = DriveProjectFolder> {
+  folder: F;
+  project: NotionProject;
+  match: "strong" | "partial";
+  confirmed: boolean;
+}
+export interface FolderClasses<F extends DriveProjectFolder = DriveProjectFolder> {
+  /** Success project + (exactly one strong match or user-confirmed): deletable. */
+  safe: ClassifiedFolder<F>[];
+  /** Partial match with exactly one success project, unconfirmed: ask the user. */
+  confirm: ClassifiedFolder<F>[];
+  /** No (or an ambiguous) match: never deletable. */
+  unknown: Array<{ folder: F }>;
+  /** Matched to a project that is not Success: never deletable. */
+  other: ClassifiedFolder<F>[];
+}
+
+const isSuccess = (p: NotionProject) => norm(p.progress) === "success";
+
+/**
+ * Classify drive folders against Notion projects. `projects` must be every known project (active +
+ * success + hidden + the one being copied) so the ambiguity guard sees them all. A folder strongly
+ * matching 2+ projects, or only the excluded project, is never safe. Pure.
+ */
+export function classifyDriveFolders<F extends DriveProjectFolder>(
+  folders: F[], projects: NotionProject[], confirmed: Record<string, string>, opts: { excludeProjectId?: string } = {},
+): FolderClasses<F> {
+  const out: FolderClasses<F> = { safe: [], confirm: [], unknown: [], other: [] };
+  const ex = opts.excludeProjectId;
+  for (const folder of folders) {
+    const confirmedProject = confirmed[folder.path] ? projects.find((p) => p.id === confirmed[folder.path] && p.id !== ex) : undefined;
+    if (confirmedProject) {
+      (isSuccess(confirmedProject) ? out.safe : out.other).push({ folder, project: confirmedProject, match: "strong", confirmed: true });
+      continue;
+    }
+    const strong = projects.filter((p) => matchStrength(p.name, folder.couple) === "strong");
+    if (strong.length === 1 && strong[0].id !== ex) {
+      (isSuccess(strong[0]) ? out.safe : out.other).push({ folder, project: strong[0], match: "strong", confirmed: false });
+      continue;
+    }
+    if (strong.length > 0) {
+      out.unknown.push({ folder });
+      continue;
+    }
+    const partial = projects.filter((p) => p.id !== ex && matchStrength(p.name, folder.couple) === "partial");
+    const partialSuccess = partial.filter(isSuccess);
+    if (partialSuccess.length === 1) out.confirm.push({ folder, project: partialSuccess[0], match: "partial", confirmed: false });
+    else if (partialSuccess.length === 0 && partial.length > 0) out.other.push({ folder, project: partial[0], match: "partial", confirmed: false });
+    else out.unknown.push({ folder });
+  }
+  return out;
 }

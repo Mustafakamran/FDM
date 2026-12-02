@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
+  classifyDriveFolders, mergeKnownProjects, projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
   type LedgerEntry, type SourceState,
 } from "./pipeline";
-import type { ExtDrive } from "../tauri/projects";
+import type { ExtDrive, NotionProject } from "../tauri/projects";
 
 const d = (name: string): ExtDrive => ({ name, path: `/Volumes/${name}`, total: 100, free: 50 });
 const src = (status: SourceState["status"]): SourceState => ({ url: "u" + status, kind: "other", dir: "/d", status });
@@ -120,4 +120,100 @@ describe("newSourceUrls", () => {
     expect(newSourceUrls(["a"], entry())).toEqual([]);
   });
   it("tolerates undefined sources", () => expect(newSourceUrls(undefined, e)).toEqual([]));
+});
+
+describe("classifyDriveFolders", () => {
+  const np = (id: string, name: string, progress: string): NotionProject => ({
+    id, name, client: "c", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
+  });
+  const f = (couple: string) => ({ client: "Sharp", couple, path: `/V/Sharp/${couple}` });
+  const projects = [
+    np("a", "Wedding of Manny & Gwen RAW", "success"),
+    np("b", "Khora & Mauricio", "success"),
+    np("c", "Ivy & Max", "Not Downloaded"),
+  ];
+
+  it("splits safe / confirm / unknown / other", () => {
+    const r = classifyDriveFolders([f("Manny and Gwen 10.03"), f("Khora"), f("Old stuff"), f("Ivy and Max")], projects, {});
+    expect(r.safe.map((i) => i.project.id)).toEqual(["a"]);
+    expect(r.confirm.map((i) => i.project.id)).toEqual(["b"]);
+    expect(r.unknown.map((i) => i.folder.couple)).toEqual(["Old stuff"]);
+    expect(r.other.map((i) => i.project.id)).toEqual(["c"]);
+  });
+
+  it("a confirmed match makes a partial folder safe", () => {
+    const k = f("Khora");
+    const r = classifyDriveFolders([k], projects, { [k.path]: "b" });
+    expect(r.safe).toHaveLength(1);
+    expect(r.safe[0].confirmed).toBe(true);
+    expect(r.confirm).toHaveLength(0);
+  });
+
+  it("a confirmed match to a non-success project is never safe", () => {
+    const k = f("Khora");
+    const r = classifyDriveFolders([k], projects, { [k.path]: "c" });
+    expect(r.safe).toHaveLength(0);
+    expect(r.other.map((i) => i.project.id)).toEqual(["c"]);
+  });
+
+  it("a folder strongly matching two projects is never safe", () => {
+    const two = [...projects, np("d", "Manny & Gwen Final", "success")];
+    const r = classifyDriveFolders([f("Manny and Gwen 10.03")], two, {});
+    expect(r.safe).toHaveLength(0);
+    expect(r.unknown).toHaveLength(1);
+  });
+
+  it("never offers the excluded project's own folder, even when it is the only strong match", () => {
+    const r = classifyDriveFolders([f("Manny and Gwen 10.03")], projects, {}, { excludeProjectId: "a" });
+    expect(r.safe).toHaveLength(0);
+    expect(r.unknown).toHaveLength(1);
+  });
+});
+
+describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
+  const np = (id: string, name: string, progress: string): NotionProject => ({
+    id, name, client: "c", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
+  });
+  const folder = (couple: string) => ({ client: "S", couple, path: `/V/S/${couple}` });
+
+  it("mergeKnownProjects: fresh active wins over a stale success entry", () => {
+    const merged = mergeKnownProjects([np("a", "Manny & Gwen", "Editing")], [np("a", "Manny & Gwen", "success")], []);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].progress).toBe("Editing");
+    const r = classifyDriveFolders([folder("Manny and Gwen")], merged, {});
+    expect(r.safe).toHaveLength(0);
+    expect(r.other).toHaveLength(1);
+  });
+
+  it("mergeKnownProjects: keeps hidden and the current project, deduped by id", () => {
+    const merged = mergeKnownProjects([np("a", "A A", "x")], [np("b", "B B", "success")], [np("c", "C C", "Lost"), np("a", "A A", "Lost")], np("d", "D D", "x"));
+    expect(merged.map((p) => p.id).sort()).toEqual(["a", "b", "c", "d"]);
+    expect(merged.find((p) => p.id === "a")!.progress).toBe("x");
+  });
+
+  it("a user-confirmed match to an active project keeps the folder out of safe", () => {
+    const all = [np("a", "Manny & Gwen", "success"), np("b", "Manny & Gwen Reshoot", "Editing")];
+    const f = folder("Manny and Gwen");
+    const r = classifyDriveFolders([f], all, { [f.path]: "b" });
+    expect(r.safe).toHaveLength(0);
+    expect(r.other.map((i) => i.project.id)).toEqual(["b"]);
+  });
+
+  it("a hidden (Lost/Archived) project in the pool makes a strong match ambiguous and is never deletable", () => {
+    const f = folder("Manny and Gwen");
+    const withHidden = [np("a", "Manny & Gwen", "success"), np("h", "Manny & Gwen Footage", "Lost")];
+    expect(classifyDriveFolders([f], withHidden, {}).safe).toHaveLength(0);
+    const onlyHidden = classifyDriveFolders([f], [np("h", "Manny & Gwen", "Archived")], {});
+    expect(onlyHidden.safe).toHaveLength(0);
+    expect(onlyHidden.other).toHaveLength(1);
+    const delivered = classifyDriveFolders([f], [np("h", "Manny & Gwen", "delivered")], { [f.path]: "h" });
+    expect(delivered.safe).toHaveLength(0);
+  });
+
+  it("success eligibility is case-insensitive", () => {
+    const r = classifyDriveFolders([folder("Manny and Gwen")], [np("a", "Manny & Gwen", " Success ")], {});
+    expect(r.safe).toHaveLength(1);
+  });
 });

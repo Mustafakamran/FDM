@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
+
+import { DrivesPanel } from "./DrivesPanel";
+import { useProjects } from "../../store/projects";
+import { useSettings } from "../../store/settings";
+import type { NotionProject, ExtDrive } from "../../lib/tauri/projects";
+
+const GB = 1024 ** 3;
+const DRIVE: ExtDrive = { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2000 * GB, free: 500 * GB };
+const mk = (id: string, name: string, progress: string): NotionProject => ({
+  id, name, client: "Sharp Films", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+  assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
+});
+const MANNY = mk("m", "Wedding of Manny & Gwen RAW", "success");
+const KHORA = mk("k", "Khora & Mauricio", "success");
+
+let folders: Array<{ client: string; couple: string; path: string }>;
+let hidden: NotionProject[];
+const calls = (c: string) => invokeMock.mock.calls.filter((x) => x[0] === c);
+
+beforeEach(() => {
+  localStorage.clear();
+  hidden = [];
+  folders = [
+    { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen 10.03" },
+    { client: "Sharp Films", couple: "Khora", path: "/Volumes/Texas 2TB/Sharp Films/Khora" },
+    { client: "Misc", couple: "Old stuff", path: "/Volumes/Texas 2TB/Misc/Old stuff" },
+  ];
+  invokeMock.mockReset();
+  invokeMock.mockImplementation((cmd: string, args: any) => {
+    switch (cmd) {
+      case "list_external_drives": return Promise.resolve([DRIVE]);
+      case "drive_project_folders": return Promise.resolve(folders);
+      case "local_folder_size": return Promise.resolve({ bytes: 3 * GB, files: 1, folders: 1 });
+      case "notion_list_projects":
+        return Promise.resolve(args.scope === "success" ? [MANNY, KHORA] : args.scope === "hidden" ? hidden : []);
+      case "delete_dir_permanently":
+        folders = folders.filter((f) => f.path !== args.path);
+        return Promise.resolve(undefined);
+      default: return Promise.resolve(undefined);
+    }
+  });
+  useSettings.setState({ notionDbId: "db" });
+  useProjects.setState({
+    projects: [], successProjects: null, hiddenProjects: null, ledger: {}, drives: [DRIVE], error: null, confirmedMatches: {},
+  });
+});
+
+describe("DrivesPanel", () => {
+  it("empty state when no drive is connected", () => {
+    useProjects.setState({ drives: [] });
+    render(<DrivesPanel />);
+    expect(screen.getByText(/No external drive/i)).toBeTruthy();
+  });
+
+  it("shows drive usage, safe / confirm / unknown sections, with delete only on safe", async () => {
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    expect(screen.getByText("Texas 2TB")).toBeTruthy();
+    expect(screen.getByText(/500.00 GB free/)).toBeTruthy();
+    expect(within(safe).getByText(/Manny and Gwen 10.03/)).toBeTruthy();
+    expect(within(safe).queryByText(/Khora/)).toBeNull();
+    const confirm = screen.getByRole("region", { name: /Confirm match/i });
+    expect(within(confirm).getByRole("button", { name: "Is this Khora & Mauricio?" })).toBeTruthy();
+    const unknown = screen.getByRole("region", { name: /Unknown/i });
+    expect(within(unknown).getByText(/Old stuff/)).toBeTruthy();
+    expect(within(unknown).queryByRole("button")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(1);
+    await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
+    expect(calls("local_folder_size").map((c) => c[1].path)).not.toContain("/Volumes/Texas 2TB/Misc/Old stuff");
+  });
+
+  it("a hidden (Lost) project that also matches strongly makes the folder not safe", async () => {
+    hidden = [mk("h", "Manny & Gwen Footage", "Lost")];
+    render(<DrivesPanel />);
+    await screen.findByRole("region", { name: /Unknown/i });
+    expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Delete/ })).toHaveLength(0);
+  });
+
+  it("a stale success cache entry never overrides a fresh active project", async () => {
+    useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] });
+    render(<DrivesPanel />);
+    await screen.findByRole("region", { name: /Confirm match/i });
+    expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
+  });
+
+  it("confirming a partial match persists it and makes the folder deletable", async () => {
+    render(<DrivesPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Is this Khora & Mauricio?" }));
+    const safe = screen.getByRole("region", { name: /Safe to delete/i });
+    await waitFor(() => expect(within(safe).getAllByText(/Khora/).length).toBeGreaterThan(0));
+    expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({
+      "/Volumes/Texas 2TB/Sharp Films/Khora": "k",
+    });
+  });
+
+  it("delete asks for a permanent-delete confirm, then deletes and refreshes", async () => {
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+    const dlg = await screen.findByRole("dialog");
+    const text = dlg.textContent ?? "";
+    expect(text).toContain("Wedding of Manny & Gwen RAW");
+    expect(text).toContain("Texas 2TB");
+    expect(text).toContain("3.00 GB");
+    expect(text).toMatch(/permanently deleted/i);
+    expect(text).toMatch(/cannot be undone/i);
+    const drivesBefore = calls("list_external_drives").length;
+    fireEvent.click(within(dlg).getByRole("button", { name: /Permanently delete/ }));
+    await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
+    expect(calls("delete_dir_permanently")[0][1]).toEqual({
+      path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen 10.03",
+      allowedRoot: "/Volumes/Texas 2TB",
+    });
+    await waitFor(() => expect(screen.queryByText(/Manny and Gwen 10.03/)).toBeNull());
+    expect(calls("list_external_drives").length).toBeGreaterThan(drivesBefore);
+  });
+
+  it("cancel in the confirm deletes nothing", async () => {
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+});

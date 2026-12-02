@@ -26,8 +26,8 @@ export function parseNotionId(input: string): string | null {
   return m ? m[0].toLowerCase() : null;
 }
 
-/** "active" (default) hides Lost/Transfered/Archived/delivered/success; "success" lists only the delivered ones. */
-export type ProjectScope = "active" | "success";
+/** "active" (default) hides Lost/Transfered/Archived/delivered/success; "success" lists only the success ones; "hidden" lists Lost/Transfered/Archived/delivered. */
+export type ProjectScope = "active" | "success" | "hidden";
 /** Payload of the `notion-list-progress` event while a list call runs. */
 export interface NotionListProgress { pages: number; clientsDone: number; clientsTotal: number }
 export const notionListProjects = (dbId: string, scope?: ProjectScope) =>

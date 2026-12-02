@@ -178,6 +178,13 @@ describe("ProjectsView", () => {
     seed([]);
     render(<ProjectsView />);
     const all = screen.getByRole("tab", { name: "All active" });
-    expect(all.getAttribute("title")).toMatch(/Active projects only/);
+    expect(all.getAttribute("title")).toBe("Active projects only: Lost, Transfered, Archived, delivered and Success are hidden");
+  });
+
+  it("the Drives tab shows the drives panel", async () => {
+    seed([mk({})]);
+    render(<ProjectsView />);
+    fireEvent.click(screen.getByRole("tab", { name: "Drives" }));
+    await waitFor(() => expect(screen.getByText("Texas 2TB")).toBeTruthy());
   });
 });

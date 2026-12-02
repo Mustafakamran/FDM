@@ -231,8 +231,18 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return false;
     case "stream_base":
       return "http://127.0.0.1:0";
-    case "notion_list_projects":
-      return PROJECTS;
+    case "notion_list_projects": {
+      const scope = (args as { scope?: string } | undefined)?.scope;
+      if (scope === "hidden") return [];
+      if (scope === "success") {
+        return [
+          ...PROJECTS.filter((p) => p.progress === "success"),
+          { ...PROJECT_BASE, id: "pr5", name: "Wedding of Manny & Gwen RAW", client: "Sharp Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 180, url: "https://www.notion.so/pr5" },
+          { ...PROJECT_BASE, id: "pr6", name: "Khora & Mauricio", client: "Sharp Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 140, url: "https://www.notion.so/pr6" },
+        ];
+      }
+      return PROJECTS.filter((p) => p.progress !== "success");
+    }
     case "notion_comment_links":
       return [];
     case "list_external_drives":
@@ -244,6 +254,9 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       // Need-space preview: a delivered ("success") project on the drive that the picker may suggest deleting.
       return [
         { client: "Iceland Workshop", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/Iceland Workshop/Zoe and Kai Wedding` },
+        { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Manny and Gwen 10.03` },
+        { client: "Sharp Films", couple: "Khora", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Khora` },
+        { client: "Misc", couple: "Old stuff", path: `${(args as { drivePath: string }).drivePath}/Misc/Old stuff` },
       ];
     case "compare_project":
       // Twin-drive preview: Texas 2 2 is nearly full, so copying there needs space.
