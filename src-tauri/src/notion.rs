@@ -143,7 +143,7 @@ pub fn parse_project(page: &Value, clients: &HashMap<String, String>) -> NotionP
     let (assignee_ids, _) = people(prop(page, "assignee"));
     let client = relation_ids(prop(page, "Clients"))
         .iter()
-        .find_map(|id| clients.get(id).cloned())
+        .find_map(|id| clients.get(id).filter(|n| !n.is_empty()).cloned())
         .unwrap_or_default();
     NotionProject {
         id: page["id"].as_str().unwrap_or("").to_string(),
@@ -186,22 +186,40 @@ fn token() -> Result<String, String> {
         .ok_or_else(|| "Notion isn't connected".to_string())
 }
 
-fn send(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, String> {
+/// Error from a Notion call; `status` is the HTTP status (0 = transport/parse).
+struct NotionErr {
+    status: u16,
+    msg: String,
+}
+
+fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, NotionErr> {
     let resp = req
         .bearer_auth(tok)
         .header("Notion-Version", NOTION_VERSION)
         .send()
-        .map_err(|e| format!("Notion request failed: {e}"))?;
+        .map_err(|e| NotionErr { status: 0, msg: format!("Notion request failed: {e}") })?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(match status.as_u16() {
+        let code = status.as_u16();
+        let detail = resp
+            .json::<Value>()
+            .ok()
+            .and_then(|v| v["message"].as_str().map(String::from))
+            .unwrap_or_default();
+        let msg = match code {
             401 => "Token invalid".to_string(),
             403 | 404 => "Database not shared with the integration".to_string(),
             429 => "Notion rate limit hit, try again shortly".to_string(),
-            c => format!("Notion error (HTTP {c})"),
-        });
+            c if detail.is_empty() => format!("Notion error (HTTP {c})"),
+            c => format!("Notion error (HTTP {c}): {detail}"),
+        };
+        return Err(NotionErr { status: code, msg });
     }
-    resp.json().map_err(|e| format!("Bad Notion response: {e}"))
+    resp.json().map_err(|e| NotionErr { status: 0, msg: format!("Bad Notion response: {e}") })
+}
+
+fn send(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, String> {
+    send_raw(req, tok).map_err(|e| e.msg)
 }
 
 fn query_page(c: &reqwest::blocking::Client, tok: &str, db: &str, cursor: Option<&str>) -> Result<Value, String> {
@@ -212,17 +230,17 @@ fn query_page(c: &reqwest::blocking::Client, tok: &str, db: &str, cursor: Option
     send(c.post(format!("{API}/databases/{db}/query")).json(&body), tok)
 }
 
-/// Title of a related page (a client). Failures yield "" so one unreadable
-/// client doesn't sink the whole list.
-fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> String {
-    send(c.get(format!("{API}/pages/{id}")), tok)
-        .ok()
-        .and_then(|p| {
-            p["properties"]
-                .as_object()
-                .and_then(|props| props.values().find(|v| v["type"] == "title").map(|v| plain(&v["title"])))
-        })
-        .unwrap_or_default()
+/// Title of a related page (a client). Auth failures (401/403) propagate; any
+/// other failure yields `Ok(None)` so one unreadable client doesn't sink the list.
+fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<Option<String>, String> {
+    match send_raw(c.get(format!("{API}/pages/{id}")), tok) {
+        Ok(p) => Ok(p["properties"]
+            .as_object()
+            .and_then(|props| props.values().find(|v| v["type"] == "title").map(|v| plain(&v["title"])))
+            .filter(|n| !n.is_empty())),
+        Err(e) if e.status == 401 || e.status == 403 => Err(e.msg),
+        Err(_) => Ok(None),
+    }
 }
 
 fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
@@ -244,8 +262,9 @@ fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
     for p in &pages {
         for id in relation_ids(prop(p, "Clients")) {
             if !cache.contains_key(&id) {
-                let name = client_name(&c, &tok, &id);
-                cache.insert(id, name);
+                if let Some(name) = client_name(&c, &tok, &id)? {
+                    cache.insert(id, name);
+                }
             }
         }
     }
@@ -279,7 +298,16 @@ fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<St
     Ok(out)
 }
 
+/// The only progress transitions FDM may write (case-insensitive, trimmed).
+pub fn transition_allowed(from: &str, to: &str) -> bool {
+    let (f, t) = (from.trim().to_ascii_lowercase(), to.trim().to_ascii_lowercase());
+    matches!((f.as_str(), t.as_str()), ("not downloaded", "downloaded") | ("downloaded", "copied"))
+}
+
 fn set_progress_blocking(page_id: &str, from: &str, to: &str) -> Result<WriteOutcome, String> {
+    if !transition_allowed(from, to) {
+        return Err(format!("Progress change not allowed: {from} -> {to}"));
+    }
     let tok = token()?;
     let c = client();
     let page = send(c.get(format!("{API}/pages/{page_id}")), &tok)?;
@@ -359,6 +387,25 @@ mod tests {
         assert!(guard_progress(" Not Downloaded ", "not downloaded"));
         assert!(!guard_progress("On Hold", "Not Downloaded"));
         assert!(!guard_progress("Downloaded", "Not Downloaded"));
+    }
+
+    #[test]
+    fn transition_allowlist() {
+        assert!(transition_allowed("Not Downloaded", "Downloaded"));
+        assert!(transition_allowed(" downloaded ", "COPIED"));
+        assert!(!transition_allowed("Downloaded", "success"));
+        assert!(!transition_allowed("x", "delivered"));
+        assert!(!transition_allowed("Copied", "Downloaded"));
+        assert!(!transition_allowed("Not Downloaded", "Copied"));
+    }
+
+    #[test]
+    fn empty_client_name_does_not_shadow_later_relation() {
+        let page = json!({"id":"p","properties":{"Clients":{"type":"relation","relation":[{"id":"a"},{"id":"b"}]}}});
+        let mut clients = HashMap::new();
+        clients.insert("a".to_string(), String::new());
+        clients.insert("b".to_string(), "Sharp Films".to_string());
+        assert_eq!(parse_project(&page, &clients).client, "Sharp Films");
     }
 
     #[test]
