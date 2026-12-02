@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
-  notionListProjects, notionCommentLinks, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
+  notionListProjects, notionListChanged, notionCommentLinks, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader,
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
 } from "../lib/tauri/projects";
@@ -13,6 +13,9 @@ import {
   allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, planCopy, projectStage, targetDrives, topUpDrives,
   type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
 } from "../lib/projects/pipeline";
+import {
+  applyDelta, bucketOf, DELTA_OVERLAP_MS, emptyCache, isTemplateCard, needsFull, staleComments, type ProjectsCache,
+} from "../lib/projects/cache";
 import { formatBytes } from "../lib/format";
 import { useSettings, effectiveStaging } from "./settings";
 import { useTransfers, classifyTransferUrl } from "./transfers";
@@ -20,6 +23,8 @@ import { useHistory } from "./history";
 import { downloadShortcutFolder } from "../lib/drive-link";
 
 export const LEDGER_KEY = "projects_ledger_v1";
+/** The last Notion listing + comment links, so opening Projects never re-reads the whole database. */
+export const PROJECTS_CACHE_KEY = "projects_cache_v1";
 /** Folder path -> Notion page id the user confirmed it belongs to (works for projects with no ledger entry). */
 export const CONFIRMED_KEY = "projects_confirmed_matches_v1";
 const POLL_MS = 4000;
@@ -139,7 +144,21 @@ export interface ProjectsState {
   /** Live copy progress per project (page id), from `project-copy-progress` events. */
   copyProgress: Record<string, CopyProgress>;
   syncLedger: () => void;
+  /** Link url -> who posted it ("Shayan Ismail"), per page, for links that came from comments. */
+  commentAuthors: Record<string, Record<string, string>>;
+  /** Per page: comment links have been fetched at least once (so "no link" is final). */
+  commentsKnown: Record<string, boolean>;
+  /** The last successful sync: when, how many cards changed, and whether it was a full listing. */
+  lastSync: { at: string; changed: number; full: boolean } | null;
+  /**
+   * Show the cached projects at once, then ask Notion only for cards edited since the last sync. A full
+   * listing (active + success) runs without a cache, after 24 h, for another database, or with `full`.
+   */
+  sync: (opts?: { full?: boolean }) => Promise<void>;
+  /** Alias of `sync()`. */
   refresh: () => Promise<void>;
+  /** Re-read one card's comment links (opening its details: comments don't change last_edited). */
+  refreshComments: (pageId: string) => Promise<void>;
   /** Re-list external drives. `quiet` (the background poll) never sets `error` and skips no-op updates. */
   refreshDrives: (opts?: { quiet?: boolean }) => Promise<void>;
   /** Sources found in Notion that were never started, for a project that already has ledger sources. */
@@ -190,6 +209,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
     let entry = get().ledger[p.id];
     if (!entry) {
       entry = { pageId: p.id, client: p.client, couple: p.name, projectDir: projectDirFor(p), sources: [], drives: {} };
+    }
+    if (!entry.snapshot) {
+      entry = { ...entry, snapshot: { name: p.name, client: p.client, hardDrives: [...p.hardDrives], notionUrl: p.url } };
     }
     let src = entry.sources.find((s) => s.url === url);
     if (!src) {
@@ -392,11 +414,78 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
   resumePoll = startPoll;
 
+  // ------------------------------------------------------------- Notion cache
+  function loadCache(dbId: string): ProjectsCache | null {
+    const c = loadJson<ProjectsCache | null>(PROJECTS_CACHE_KEY, null);
+    return c && c.dbId === dbId && Array.isArray(c.projects) ? c : null;
+  }
+
+  const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
+
+  /** Put a cache on screen: projects (templates hidden), sources incl. comment links, who posted them. */
+  function showCache(cache: ProjectsCache) {
+    const projects = cache.projects.filter((p) => !isTemplateCard(p));
+    const sources: Record<string, string[]> = {};
+    const commentAuthors: Record<string, Record<string, string>> = {};
+    for (const p of projects) {
+      const links = cache.comments[p.id]?.links ?? [];
+      sources[p.id] = dedupe([...p.rawLinks, ...p.briefLinks, ...links.map((l) => l.url)]);
+      const names: Record<string, string> = {};
+      for (const l of links) {
+        const i = p.accountManagerIds.indexOf(l.authorId);
+        names[l.url.trim()] = (i >= 0 && p.accountManagerNames[i]) || "account manager";
+      }
+      commentAuthors[p.id] = names;
+    }
+    const commentsKnown = Object.fromEntries(projects.map((p) => [p.id, !!cache.comments[p.id]?.fetchedAt]));
+    set({ projects, sources, commentAuthors, commentsKnown, successProjects: cache.success, projectsLoaded: true });
+  }
+
+  /** Fetch comment links for `ids` (2 at a time), saving each into the cache as it arrives. */
+  async function fetchComments(gen: number, ids: string[]) {
+    if (ids.length === 0) return;
+    set({ commentsLoading: true });
+    const failures: string[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < ids.length && gen === refreshGen) {
+        const id = ids[next++];
+        const dbId = useSettings.getState().notionDbId;
+        const cache = loadCache(dbId);
+        const p = cache?.projects.find((x) => x.id === id);
+        if (!cache || !p) continue;
+        try {
+          const links = await notionCommentLinks(p.id, p.accountManagerIds);
+          if (gen !== refreshGen) return;
+          const fresh = loadCache(dbId) ?? cache;
+          const updated: ProjectsCache = {
+            ...fresh,
+            comments: { ...fresh.comments, [id]: { links, fetchedAt: Date.now(), pageEdited: p.lastEdited ?? "" } },
+          };
+          saveJson(PROJECTS_CACHE_KEY, updated);
+          showCache(updated);
+        } catch (err) {
+          failures.push(`${p.name}: ${errMsg(err)}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: COMMENT_CONCURRENCY }, worker));
+    if (gen !== refreshGen) return;
+    set({
+      commentsLoading: false,
+      ...(failures.length ? { error: `Couldn't read Notion comments for ${failures.length} project(s): ${failures[0]}` } : {}),
+    });
+    syncLedger();
+  }
+
   // ------------------------------------------------------------- the store
   return {
     projects: [],
     projectsLoaded: false,
     sources: {},
+    commentAuthors: {},
+    commentsKnown: {},
+    lastSync: null,
     loading: false,
     listProgress: null,
     successProjects: null,
@@ -414,15 +503,18 @@ export const useProjects = create<ProjectsState>((set, get) => {
     copyProgress: {},
     syncLedger,
 
-    refresh: async () => {
+    sync: async (opts = {}) => {
       const dbId = useSettings.getState().notionDbId;
       if (!dbId) {
         set({ error: "Set the Notion database in Settings first." });
         return;
       }
       const gen = ++refreshGen;
-      // Cached success/hidden lists may be stale once the active list is re-read.
-      set({ loading: true, commentsLoading: false, listProgress: null, error: null, successProjects: null, hiddenProjects: null, projectsLoaded: false });
+      const startedAt = Date.now();
+      let cache = loadCache(dbId);
+      // Show what we had straight away; Notion only has to tell us what changed.
+      if (cache) showCache(cache);
+      set({ loading: !cache, commentsLoading: false, listProgress: null, error: null });
       let unlisten: UnlistenFn | null = null;
       try {
         try {
@@ -432,57 +524,51 @@ export const useProjects = create<ProjectsState>((set, get) => {
         } catch {
           /* no Tauri runtime */
         }
-        let projects: NotionProject[];
+        let changed = 0;
+        let full = false;
         try {
-          projects = await notionListProjects(dbId, "active");
+          if (opts.full || needsFull(cache, dbId, startedAt)) {
+            full = true;
+            const active = (await notionListProjects(dbId, "active")) ?? [];
+            const success = (await notionListProjects(dbId, "success")) ?? [];
+            const comments = cache?.comments ?? {};
+            cache = {
+              ...emptyCache(dbId),
+              comments,
+              projects: active.filter((p) => bucketOf(p.progress) === "shown"),
+              success: success.filter((p) => bucketOf(p.progress) === "success"),
+              fullAt: new Date(startedAt).toISOString(),
+              syncedAt: new Date(startedAt).toISOString(),
+            };
+            set({ hiddenProjects: null });
+          } else {
+            const since = new Date(Date.parse(cache!.syncedAt) - DELTA_OVERLAP_MS).toISOString();
+            const delta = (await notionListChanged(dbId, since)) ?? [];
+            const applied = applyDelta(cache!, delta);
+            cache = { ...applied.cache, syncedAt: new Date(startedAt).toISOString() };
+            changed = applied.changedCount;
+          }
         } finally {
           unlisten?.();
           unlisten = null;
           if (gen === refreshGen) set({ listProgress: null });
         }
         if (gen !== refreshGen) return;
-        const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
-        const sources: Record<string, string[]> = {};
-        const prevSources = get().sources;
-        const ledgerNow = get().ledger;
-        const relevant = (p: NotionProject) => ["not downloaded", "downloaded"].includes(norm(p.progress)) || !!ledgerNow[p.id];
-        for (const p of projects) {
-          const notion = [...p.rawLinks, ...p.briefLinks];
-          // Keep the comment links we already knew until this project's new comment fetch finishes (no flicker).
-          sources[p.id] = dedupe(relevant(p) ? [...notion, ...(prevSources[p.id] ?? [])] : notion);
-        }
-        // Show the projects straight away; comment links (rate-limited by Notion) fill in afterwards.
-        set({ projects, sources, loading: false, projectsLoaded: true });
+        saveJson(PROJECTS_CACHE_KEY, cache);
+        showCache(cache);
+        set({ loading: false, lastSync: { at: cache.syncedAt, changed, full } });
         syncLedger();
-
-        const ledger = get().ledger;
-        const todo = projects.filter((p) => ["not downloaded", "downloaded"].includes(norm(p.progress)) || !!ledger[p.id]);
-        if (todo.length === 0) return;
-        set({ commentsLoading: true });
-        const failures: string[] = [];
-        let next = 0;
-        const worker = async () => {
-          while (next < todo.length && gen === refreshGen) {
-            const p = todo[next++];
-            try {
-              const links = (await notionCommentLinks(p.id, p.accountManagerIds)).map((l) => l.url);
-              if (gen !== refreshGen) return;
-              set({ sources: { ...get().sources, [p.id]: dedupe([...p.rawLinks, ...p.briefLinks, ...links]) } });
-            } catch (err) {
-              failures.push(`${p.name}: ${errMsg(err)}`);
-            }
-          }
-        };
-        await Promise.all(Array.from({ length: COMMENT_CONCURRENCY }, worker));
-        if (gen !== refreshGen) return;
-        set({
-          commentsLoading: false,
-          error: failures.length ? `Couldn't read Notion comments for ${failures.length} project(s): ${failures[0]}` : null,
-        });
-        syncLedger();
+        await fetchComments(gen, staleComments(cache, Date.now()));
       } catch (err) {
+        // The cache (and its sync time) stays as it was: the next sync asks for the same window again.
         if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });
       }
+    },
+
+    refresh: () => get().sync(),
+
+    refreshComments: async (pageId) => {
+      await fetchComments(refreshGen, [pageId]);
     },
 
     loadSuccessProjects: async (force = false) => {

@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}) }));
 
 import {
-  useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY,
+  useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY, PROJECTS_CACHE_KEY,
   CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED,
 } from "./projects";
 import { downloadShortcutFolder } from "../lib/drive-link";
@@ -71,8 +71,94 @@ beforeEach(() => {
 
 afterEach(() => cancelDropboxPolls());
 
+describe("ledger snapshot", () => {
+  it("keeps the card's name, client, drives and link when FDM starts on it", async () => {
+    await useProjects.getState().startSource(P, P.rawLinks[0]);
+    expect(useProjects.getState().ledger[P.id].snapshot).toEqual({
+      name: "Sam and Alex", client: "Acme", hardDrives: ["Texas 2TB"], notionUrl: "https://notion.so/page1",
+    });
+  });
+});
+
+describe("sync: cached delta", () => {
+  const hour = 3600_000;
+  const seedCache = (over: Record<string, unknown> = {}) =>
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
+      dbId: "db", syncedAt: new Date(Date.now() - hour).toISOString(), fullAt: new Date(Date.now() - hour).toISOString(),
+      projects: [{ ...P, id: "a" }, { ...P, id: "b", progress: "In Progress" }], success: [],
+      comments: { a: { links: [], fetchedAt: Date.now(), pageEdited: "" } }, ...over,
+    }));
+
+  it("shows the cached projects before Notion answers", async () => {
+    seedCache();
+    let release!: (v: NotionProject[]) => void;
+    responses.notion_list_changed = () => new Promise<NotionProject[]>((r) => { release = r; });
+    responses.notion_comment_links = () => [];
+    const run = useProjects.getState().sync();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useProjects.getState().projects.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(useProjects.getState().projectsLoaded).toBe(true);
+    release([]);
+    await run;
+  });
+
+  it("asks only for cards edited since the last sync (minus 2 min) and never relists", async () => {
+    const syncedAt = new Date(Date.now() - hour).toISOString();
+    seedCache({ syncedAt });
+    responses.notion_list_changed = () => [{ ...P, id: "a", progress: "success" }];
+    responses.notion_comment_links = () => [];
+    await useProjects.getState().sync();
+    expect(calls("notion_list_projects")).toHaveLength(0);
+    expect(calls("notion_list_changed")[0][1]).toEqual({ databaseId: "db", since: new Date(Date.parse(syncedAt) - 120_000).toISOString() });
+    expect(useProjects.getState().projects.map((p) => p.id)).toEqual(["b"]);
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["a"]);
+    expect(useProjects.getState().lastSync?.changed).toBe(1);
+  });
+
+  it("fetches comments only for cards whose comments are stale", async () => {
+    seedCache();
+    responses.notion_list_changed = () => [];
+    responses.notion_comment_links = () => [{ url: "https://mab.to/t/x", authorId: "am1" }];
+    await useProjects.getState().sync();
+    expect(calls("notion_comment_links").map((c) => c[1].pageId)).toEqual(["b"]);
+    expect(useProjects.getState().sources["b"]).toContain("https://mab.to/t/x");
+  });
+
+  it("names who posted a comment link", async () => {
+    seedCache({ projects: [{ ...P, id: "b", accountManagerIds: ["am1"], accountManagerNames: ["Shayan Ismail"] }], comments: {} });
+    responses.notion_list_changed = () => [];
+    responses.notion_comment_links = () => [{ url: "https://mab.to/t/x", authorId: "am1" }];
+    await useProjects.getState().sync();
+    expect(useProjects.getState().commentAuthors["b"]["https://mab.to/t/x"]).toBe("Shayan Ismail");
+  });
+
+  it("keeps the cache and its sync time when the delta fails", async () => {
+    const syncedAt = new Date(Date.now() - hour).toISOString();
+    seedCache({ syncedAt });
+    responses.notion_list_changed = () => { throw new Error("offline"); };
+    await useProjects.getState().sync();
+    expect(useProjects.getState().error).toMatch(/offline/);
+    expect(useProjects.getState().projects.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)!).syncedAt).toBe(syncedAt);
+  });
+
+  it("lists everything (active, then success) without a cache or on Full resync", async () => {
+    responses.notion_list_projects = (a: { scope: string }) =>
+      a.scope === "success" ? [{ ...P, id: "s", progress: "success" }] : [{ ...P, id: "n" }, { ...P, id: "t", name: "Couple Name", rawLinks: [] }];
+    responses.notion_comment_links = () => [];
+    await useProjects.getState().sync();
+    expect(calls("notion_list_projects").map((c) => c[1].scope)).toEqual(["active", "success"]);
+    expect(useProjects.getState().projects.map((p) => p.id)).toEqual(["n"]); // template card hidden
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["s"]);
+    invokeMock.mockClear();
+    await useProjects.getState().sync({ full: true });
+    expect(calls("notion_list_projects")).toHaveLength(2);
+    expect(calls("notion_list_changed")).toHaveLength(0);
+  });
+});
+
 describe("refresh / newSources", () => {
-  it("unions raw + brief + comment links; skips comments for finished projects", async () => {
+  it("unions raw + brief + comment links; Success cards go to the success list, not the page", async () => {
     const done: NotionProject = { ...P, id: "page2", progress: "Success", rawLinks: ["https://x/1"] };
     responses.notion_list_projects = () => [{ ...P, briefLinks: ["https://wetransfer.com/downloads/a", "https://mega.nz/folder/b"] }, done];
     responses.notion_comment_links = () => [
@@ -82,7 +168,8 @@ describe("refresh / newSources", () => {
     expect(useProjects.getState().sources[P.id]).toEqual([
       "https://wetransfer.com/downloads/a", "https://mega.nz/folder/b", "https://mega.nz/folder/c",
     ]);
-    expect(useProjects.getState().sources["page2"]).toEqual(["https://x/1"]);
+    expect(useProjects.getState().sources["page2"]).toBeUndefined();
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["page2"]);
     expect(calls("notion_comment_links")).toHaveLength(1);
     expect(calls("notion_comment_links")[0][1]).toEqual({ pageId: P.id, authorIds: ["am1"] });
   });
@@ -449,13 +536,18 @@ describe("deleteFromDrive", () => {
 });
 
 describe("projectsLoaded and stale loads", () => {
-  it("is false while refresh runs and true only after the active list loaded; stays false on failure", async () => {
-    responses.notion_list_projects = () => [];
-    await useProjects.getState().refresh();
-    expect(useProjects.getState().projectsLoaded).toBe(true);
+  it("stays false when the first listing fails (no cache); true once a list is loaded or cached", async () => {
+    useProjects.setState({ projectsLoaded: false });
     responses.notion_list_projects = () => { throw new Error("nope"); };
     await useProjects.getState().refresh();
     expect(useProjects.getState().projectsLoaded).toBe(false);
+    responses.notion_list_projects = () => [];
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().projectsLoaded).toBe(true);
+    // A later failing delta keeps showing the cached list (deletes re-read Notion anyway).
+    responses.notion_list_changed = () => { throw new Error("offline"); };
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().projectsLoaded).toBe(true);
   });
 
   it("a success load that straddles a refresh never caches its stale result", async () => {
@@ -642,9 +734,14 @@ describe("refresh: projects first, comments in the background", () => {
 describe("refresh keeps known comment links until the new fetch finishes", () => {
   it("no flicker, then replaced by the fresh result", async () => {
     let release!: (v: { url: string; authorId: string }[]) => void;
-    responses.notion_list_projects = () => [{ ...P, rawLinks: ["https://x/a"] }];
+    responses.notion_list_changed = () => [];
     responses.notion_comment_links = () => new Promise<{ url: string; authorId: string }[]>((r) => { release = r; });
-    useProjects.setState({ sources: { [P.id]: ["https://x/a", "https://c/old"] } });
+    // Cached comment links (stale) are shown until the fresh fetch lands.
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
+      dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), success: [],
+      projects: [{ ...P, rawLinks: ["https://x/a"] }],
+      comments: { [P.id]: { links: [{ url: "https://c/old", authorId: "am1" }], fetchedAt: 0, pageEdited: "" } },
+    }));
     const run = useProjects.getState().refresh();
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
@@ -694,11 +791,11 @@ describe("refresh list progress + success projects", () => {
     expect(calls("notion_list_projects")[0][1]).toEqual({ databaseId: "db", scope: "hidden" });
   });
 
-  it("refresh() clears the success and hidden caches", async () => {
+  it("a full listing replaces the success list and clears the hidden cache", async () => {
     useProjects.setState({ successProjects: [{ ...P, id: "s1" }], hiddenProjects: [{ ...P, id: "h1" }] });
-    responses.notion_list_projects = () => [];
-    await useProjects.getState().refresh();
-    expect(useProjects.getState().successProjects).toBeNull();
+    responses.notion_list_projects = (a: { scope: string }) => (a.scope === "success" ? [{ ...P, id: "s2", progress: "success" }] : []);
+    await useProjects.getState().sync({ full: true });
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["s2"]);
     expect(useProjects.getState().hiddenProjects).toBeNull();
   });
 

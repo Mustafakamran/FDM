@@ -1,0 +1,86 @@
+import type { CommentLink, NotionProject } from "../tauri/projects";
+
+/** Where a card lives in the cache: the Projects page list, the Success list, or nowhere. */
+export type Bucket = "shown" | "success" | "drop";
+
+const DROPPED = new Set(["delivered", "archived", "lost", "transfered"]);
+
+export function bucketOf(progress: string): Bucket {
+  const s = progress.trim().toLowerCase();
+  if (s === "success") return "success";
+  return DROPPED.has(s) ? "drop" : "shown";
+}
+
+export interface CommentCache {
+  links: CommentLink[];
+  /** ms epoch; 0 = stale (the card changed). */
+  fetchedAt: number;
+  /** The card's lastEdited when these were fetched. */
+  pageEdited: string;
+}
+
+export interface ProjectsCache {
+  dbId: string;
+  /** ISO of the last successful sync (full or delta). */
+  syncedAt: string;
+  /** ISO of the last full listing. */
+  fullAt: string;
+  projects: NotionProject[];
+  success: NotionProject[];
+  comments: Record<string, CommentCache>;
+}
+
+export const emptyCache = (dbId: string): ProjectsCache => ({
+  dbId, syncedAt: "", fullAt: "", projects: [], success: [], comments: {},
+});
+
+const FULL_EVERY_MS = 24 * 3600_000;
+export const COMMENT_TTL_MS = 30 * 60_000;
+/** A delta asks for cards edited since the last sync minus this overlap (clock skew, in-flight edits). */
+export const DELTA_OVERLAP_MS = 120_000;
+
+/** Route each changed card to its bucket; mark its comments stale. Pure. */
+export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { cache: ProjectsCache; changedCount: number } {
+  const projects = [...cache.projects];
+  const success = [...cache.success];
+  const comments = { ...cache.comments };
+  const upsert = (list: NotionProject[], p: NotionProject) => {
+    const i = list.findIndex((x) => x.id === p.id);
+    if (i === -1) list.push(p);
+    else list[i] = p;
+  };
+  const remove = (list: NotionProject[], id: string) => {
+    const i = list.findIndex((x) => x.id === id);
+    if (i !== -1) list.splice(i, 1);
+  };
+  for (const p of changed) {
+    const b = bucketOf(p.progress);
+    if (b === "shown") upsert(projects, p);
+    else remove(projects, p.id);
+    if (b === "success") upsert(success, p);
+    else remove(success, p.id);
+    if (comments[p.id]) comments[p.id] = { ...comments[p.id], fetchedAt: 0 };
+  }
+  return { cache: { ...cache, projects, success, comments }, changedCount: changed.length };
+}
+
+export function needsFull(cache: ProjectsCache | null, dbId: string, now: number): boolean {
+  if (!cache || cache.dbId !== dbId || !cache.fullAt) return true;
+  const t = Date.parse(cache.fullAt);
+  return !Number.isFinite(t) || now - t > FULL_EVERY_MS;
+}
+
+/** Shown cards whose comment links are missing, marked stale, or older than the TTL. */
+export function staleComments(cache: ProjectsCache, now: number): string[] {
+  return cache.projects
+    .filter((p) => {
+      const c = cache.comments[p.id];
+      return !c || c.fetchedAt === 0 || now - c.fetchedAt > COMMENT_TTL_MS;
+    })
+    .map((p) => p.id);
+}
+
+/** An untouched Notion template card ("Couple Name", no links). */
+export function isTemplateCard(p: NotionProject): boolean {
+  return p.name.trim().toLowerCase() === "couple name" && p.rawLinks.length === 0 && p.briefLinks.length === 0;
+}

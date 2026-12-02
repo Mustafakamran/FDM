@@ -1,0 +1,73 @@
+import { describe, it, expect } from "vitest";
+import { bucketOf, applyDelta, needsFull, staleComments, isTemplateCard, emptyCache, type ProjectsCache } from "./cache";
+import type { NotionProject } from "../tauri/projects";
+
+const p = (id: string, progress: string, over: Partial<NotionProject> = {}): NotionProject => ({
+  id, name: `Couple ${id}`, client: "C", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+  assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u", ...over,
+});
+const H = 3600_000;
+
+describe("bucketOf", () => {
+  it("routes statuses case-insensitively", () => {
+    expect(bucketOf(" Success ")).toBe("success");
+    expect(bucketOf("delivered")).toBe("drop");
+    expect(bucketOf("Archived")).toBe("drop");
+    expect(bucketOf("lost")).toBe("drop");
+    expect(bucketOf("Transfered")).toBe("drop");
+    expect(bucketOf("Unsatifactory")).toBe("shown");
+    expect(bucketOf("copying ")).toBe("shown");
+    expect(bucketOf("")).toBe("shown");
+  });
+});
+
+describe("applyDelta", () => {
+  it("moves a card that became Success out of the shown list", () => {
+    const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "Not Downloaded"), p("b", "In Progress")] };
+    const { cache: next, changedCount } = applyDelta(cache, [p("a", "success")]);
+    expect(next.projects.map((x) => x.id)).toEqual(["b"]);
+    expect(next.success.map((x) => x.id)).toEqual(["a"]);
+    expect(changedCount).toBe(1);
+  });
+  it("drops delivered cards from both lists and upserts shown ones in place", () => {
+    const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], success: [p("s", "success")] };
+    const { cache: next } = applyDelta(cache, [p("s", "delivered"), p("a", "In Revision"), p("n", "Not Downloaded")]);
+    expect(next.success).toEqual([]);
+    expect(next.projects.map((x) => [x.id, x.progress])).toEqual([["a", "In Revision"], ["n", "Not Downloaded"]]);
+  });
+  it("marks changed cards' comments stale", () => {
+    const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], comments: { a: { links: [], fetchedAt: 5, pageEdited: "x" } } };
+    expect(applyDelta(cache, [p("a", "In Progress")]).cache.comments.a.fetchedAt).toBe(0);
+  });
+});
+
+describe("needsFull", () => {
+  it("is true without a cache, for another db, or after 24 h", () => {
+    const now = 100 * H;
+    expect(needsFull(null, "db", now)).toBe(true);
+    const c = { ...emptyCache("db"), fullAt: new Date(now - H).toISOString() };
+    expect(needsFull(c, "db", now)).toBe(false);
+    expect(needsFull(c, "other", now)).toBe(true);
+    expect(needsFull({ ...c, fullAt: new Date(now - 25 * H).toISOString() }, "db", now)).toBe(true);
+  });
+});
+
+describe("staleComments", () => {
+  it("lists shown ids whose comments are missing or older than 30 minutes", () => {
+    const now = 10 * H;
+    const cache: ProjectsCache = {
+      ...emptyCache("db"),
+      projects: [p("a", "x"), p("b", "x"), p("c", "x")],
+      comments: { a: { links: [], fetchedAt: now - 60_000, pageEdited: "" }, b: { links: [], fetchedAt: now - 31 * 60_000, pageEdited: "" } },
+    };
+    expect(staleComments(cache, now)).toEqual(["b", "c"]);
+  });
+});
+
+describe("isTemplateCard", () => {
+  it("hides blank Couple Name templates", () => {
+    expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name" }))).toBe(true);
+    expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name", rawLinks: ["https://x"] }))).toBe(false);
+    expect(isTemplateCard(p("t", "Not Downloaded", { name: "Maggie & Tom" }))).toBe(false);
+  });
+});

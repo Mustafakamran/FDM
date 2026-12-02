@@ -57,6 +57,11 @@ export interface LedgerEntry {
   autoCopyEligible?: boolean;
   /** Auto-copy could not decide alone (several drives, conflict, need-space): the card asks the user. */
   needsDriveChoice?: boolean;
+  /**
+   * The Notion card as it was when FDM started on it, so the project stays visible (In FDM) even if the
+   * card later leaves the shown set (Success, delivered…) or is deleted.
+   */
+  snapshot?: { name: string; client: string; hardDrives: string[]; notionUrl: string };
 }
 
 export function allSourcesDone(e: LedgerEntry): boolean {
