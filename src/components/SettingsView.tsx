@@ -14,7 +14,7 @@ import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
 import { useTheme, ACCENTS, type Accent } from "../store/theme";
-import { useSettings } from "../store/settings";
+import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
 import { getAskWhereToSave, setAskWhereToSave } from "../lib/ask-where";
 import { FOLDER_KEY } from "../lib/ingest";
@@ -189,6 +189,7 @@ export function SettingsView() {
   const notionWriteBack = useSettings((s) => s.notionWriteBack);
   const setNotionWriteBack = useSettings((s) => s.setNotionWriteBack);
   const [notionToken, setNotionToken] = useState("");
+  const [loadedToken, setLoadedToken] = useState("");
   const [notionUrl, setNotionUrl] = useState(notionDbId);
   const [notionStatus, setNotionStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -283,7 +284,7 @@ export function SettingsView() {
       if (dk) setDropboxKey(dk);
       if (ds) setDropboxSecret(ds);
     })();
-    getSecret(SECRET_KEYS.notion).then((t) => t && setNotionToken(t)).catch(() => {});
+    getSecret(SECRET_KEYS.notion).then((t) => t && (setNotionToken(t), setLoadedToken(t))).catch(() => {});
   }, []);
 
   function markSaved(key: string, msg: string) {
@@ -306,7 +307,14 @@ export function SettingsView() {
       toast("Couldn't find a Notion database id in that URL", "error");
       return false;
     }
-    await setSecret(SECRET_KEYS.notion, notionToken);
+    const tok = notionToken.trim();
+    if (!tok) {
+      toast("Enter your Notion integration token", "error");
+      return false;
+    }
+    await setSecret(SECRET_KEYS.notion, tok);
+    setLoadedToken(tok);
+    setNotionToken(tok);
     setNotionDbId(id);
     setNotionUrl(id);
     markSaved("notion", "Notion connection saved");
@@ -318,8 +326,14 @@ export function SettingsView() {
       return false;
     }
     try {
+      // Test what is on screen: persist a newly typed token first (the backend reads the keychain).
+      const tok = notionToken.trim();
+      if (tok && tok !== loadedToken) {
+        await setSecret(SECRET_KEYS.notion, tok);
+        setLoadedToken(tok);
+      }
       const n = await notionTest(id);
-      setNotionStatus({ ok: true, text: `Connected · ${n} projects` });
+      setNotionStatus({ ok: true, text: `Connected · ${n} ${n === 1 ? "project" : "projects"}` });
     } catch (e) {
       setNotionStatus({ ok: false, text: String(e) });
       throw e;
@@ -515,7 +529,7 @@ export function SettingsView() {
             </Section>
             <Section title="Projects">
               <Row title="Project staging folder" wide hint="Project downloads land here before they are copied to drives.">
-                <PathBox>{projectStaging || "Not set"}</PathBox>
+                <PathBox>{projectStaging || (effectiveStaging() ? `Default download folder · ${effectiveStaging()}` : "Not set")}</PathBox>
                 <Button variant="primary" onClick={chooseStaging}>
                   <FolderOpen size={15} /> Choose…
                 </Button>

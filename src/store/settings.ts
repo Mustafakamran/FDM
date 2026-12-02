@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { loadJson, saveJson } from "../lib/persisted";
+import { loadJson, saveJson, loadRaw } from "../lib/persisted";
 
 const KEY = "app_settings_v1";
 
@@ -95,3 +95,11 @@ export const useSettings = create<SettingsState>((set, get) => {
     setNotionWriteBack: (notionWriteBack) => persist({ notionWriteBack }),
   };
 });
+
+/** Same key as FOLDER_KEY in lib/ingest (not imported: ingest pulls in stores that import this one). */
+const DEFAULT_FOLDER_KEY = "default_download_folder";
+
+/** The folder project downloads stage into: the chosen staging folder, else the default download folder. */
+export function effectiveStaging(): string {
+  return useSettings.getState().projectStaging || loadRaw(DEFAULT_FOLDER_KEY, "");
+}
