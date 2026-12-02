@@ -31,6 +31,10 @@ pub struct VerifyReport {
     pub ok: bool,
     pub missing: Vec<String>,
     pub size_mismatch: Vec<String>,
+    /// Source entries that were not copied (symlinks); never silently dropped.
+    pub skipped: Vec<String>,
+    /// Set when the source or destination could not be read.
+    pub error: Option<String>,
 }
 
 const CHUNK: usize = 8 * 1024 * 1024;
@@ -109,36 +113,43 @@ pub async fn list_external_drives() -> Vec<ExtDrive> {
 
 // ---------------------------------------------------------------- compare
 
-/// All regular files under `root` as (relative path with '/', size).
-/// Symlinks and OS litter are skipped.
-fn walk_files(root: &Path) -> Result<BTreeMap<String, u64>, String> {
+/// Regular files under `root` as (relative path with '/', size), plus the
+/// relative paths of symlinks (which are never followed or copied). OS litter
+/// is ignored.
+fn walk_files(root: &Path) -> Result<(BTreeMap<String, u64>, Vec<String>), String> {
     let mut out = BTreeMap::new();
+    let mut skipped = Vec::new();
     let mut stack = vec![root.to_path_buf()];
+    let rel_of = |path: &Path| -> Result<String, String> {
+        Ok(path
+            .strip_prefix(root)
+            .map_err(|e| e.to_string())?
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+            .join("/"))
+    };
     while let Some(dir) = stack.pop() {
         let rd = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for ent in rd {
             let ent = ent.map_err(|e| e.to_string())?;
             let ft = ent.file_type().map_err(|e| e.to_string())?;
             let path = ent.path();
-            if ft.is_dir() {
+            if ft.is_symlink() {
+                skipped.push(rel_of(&path)?);
+            } else if ft.is_dir() {
                 stack.push(path);
             } else if ft.is_file() {
                 if IGNORED.contains(&ent.file_name().to_string_lossy().as_ref()) {
                     continue;
                 }
                 let size = ent.metadata().map_err(|e| e.to_string())?.len();
-                let rel = path
-                    .strip_prefix(root)
-                    .map_err(|e| e.to_string())?
-                    .components()
-                    .map(|c| c.as_os_str().to_string_lossy().to_string())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                out.insert(rel, size);
+                out.insert(rel_of(&path)?, size);
             }
         }
     }
-    Ok(out)
+    skipped.sort();
+    Ok((out, skipped))
 }
 
 pub fn compare_dirs(src: &Path, dst: &Path) -> Result<DirCompare, String> {
@@ -148,8 +159,8 @@ pub fn compare_dirs(src: &Path, dst: &Path) -> Result<DirCompare, String> {
     if !dst.exists() {
         return Ok(DirCompare::Missing);
     }
-    let s = walk_files(src)?;
-    let d = walk_files(dst)?;
+    let s = walk_files(src)?.0;
+    let d = walk_files(dst)?.0;
     let mut conflicts = Vec::new();
     for (rel, dsize) in &d {
         match s.get(rel) {
@@ -172,8 +183,25 @@ pub fn compare_dirs(src: &Path, dst: &Path) -> Result<DirCompare, String> {
 }
 
 pub fn verify_copy(src: &Path, dst: &Path) -> VerifyReport {
-    let s = walk_files(src).unwrap_or_default();
-    let d = walk_files(dst).unwrap_or_default();
+    let fail = |error: String| VerifyReport { ok: false, missing: vec![], size_mismatch: vec![], skipped: vec![], error: Some(error) };
+    if !src.is_dir() {
+        return fail(format!("source folder not found: {}", src.display()));
+    }
+    let (s, skipped) = match walk_files(src) {
+        Ok(v) => v,
+        Err(e) => return fail(format!("cannot read source: {e}")),
+    };
+    if s.is_empty() && skipped.is_empty() {
+        return fail("source folder contains no files".into());
+    }
+    let d = if dst.exists() {
+        match walk_files(dst) {
+            Ok(v) => v.0,
+            Err(e) => return fail(format!("cannot read destination: {e}")),
+        }
+    } else {
+        BTreeMap::new()
+    };
     let mut missing = Vec::new();
     let mut size_mismatch = Vec::new();
     for (rel, ssize) in &s {
@@ -183,7 +211,9 @@ pub fn verify_copy(src: &Path, dst: &Path) -> VerifyReport {
             _ => {}
         }
     }
-    VerifyReport { ok: missing.is_empty() && size_mismatch.is_empty(), missing, size_mismatch }
+    let ok = missing.is_empty() && size_mismatch.is_empty() && skipped.is_empty();
+    let error = (!skipped.is_empty()).then(|| format!("{} symlink(s) in the source were not copied", skipped.len()));
+    VerifyReport { ok, missing, size_mismatch, skipped, error }
 }
 
 // ------------------------------------------------------------------- copy
@@ -196,8 +226,8 @@ pub fn copy_project_blocking(
     mut on_progress: impl FnMut(u64, u64, &str),
 ) -> Result<VerifyReport, String> {
     use std::io::{Read, Write};
-    let s = walk_files(src)?;
-    let d = if dst.exists() { walk_files(dst)? } else { BTreeMap::new() };
+    let s = walk_files(src)?.0;
+    let d = if dst.exists() { walk_files(dst)?.0 } else { BTreeMap::new() };
     let todo: Vec<(&String, u64)> = s
         .iter()
         .filter(|(rel, ssize)| d.get(*rel).map_or(true, |dsize| dsize < *ssize))
@@ -213,7 +243,7 @@ pub fn copy_project_blocking(
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        let mut r = std::fs::File::open(&from).map_err(|e| format!("{}: {e}", from.display()))?;
+        let mut r = std::io::Read::take(std::fs::File::open(&from).map_err(|e| format!("{}: {e}", from.display()))?, size);
         let mut w = std::fs::File::create(&to).map_err(|e| format!("{}: {e}", to.display()))?;
         let mut copied: u64 = 0;
         while copied < size {
@@ -235,7 +265,7 @@ pub fn copy_project_blocking(
 #[tauri::command]
 pub async fn copy_project(app: AppHandle, job_id: String, src: String, dst: String) -> Result<VerifyReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut last = Instant::now() - Duration::from_secs(1);
+        let mut last = Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now);
         copy_project_blocking(Path::new(&src), Path::new(&dst), |bytes, total, file| {
             // <= 4 events/s, but always deliver the final one.
             if bytes >= total || last.elapsed() >= Duration::from_millis(250) {
@@ -260,62 +290,60 @@ pub async fn compare_project(src: String, dst: String) -> Result<DirCompare, Str
 
 // ----------------------------------------------------------------- delete
 
-/// The drive root a path lives on: a known root if it contains the path, else
-/// `/Volumes/<x>` (mac), the Windows prefix root, or `/`.
-fn root_of(path: &Path, roots: &[PathBuf]) -> PathBuf {
-    if let Some(r) = roots.iter().filter(|r| path.starts_with(r)).max_by_key(|r| r.components().count()) {
-        return r.clone();
-    }
-    let mut comps = path.components();
-    let mut root = PathBuf::new();
-    for c in comps.by_ref() {
-        match c {
-            Component::Prefix(_) | Component::RootDir => root.push(c.as_os_str()),
-            _ => {
-                if root == Path::new("/Volumes") {
-                    root.push(c.as_os_str());
-                }
-                break;
-            }
-        }
-    }
-    root
+fn normal_depth(p: &Path) -> usize {
+    p.components().filter(|c| matches!(c, Component::Normal(_))).count()
 }
 
-/// Permanently delete a folder. Hard guards: absolute, no `..`, not a symlink,
-/// not a drive root, and at least two path components below its drive root
-/// (Client/Couple), never the user's home folder.
-pub fn delete_dir_guarded(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
-    if !path.is_absolute() {
-        return Err("refusing to delete a relative path".into());
+/// Permanently delete `<allowed_root>/<Client>/<Couple>`. Fails closed:
+/// - `allowed_root` must be a currently listed external drive root, or a real
+///   directory at least 3 folders deep that is not the home folder;
+/// - `path` must be strictly inside it, at least 2 folders below, contain no
+///   `..`, and no component of it below the root may be a symlink (the
+///   canonical path must equal the lexical join).
+pub fn delete_dir_guarded(path: &Path, allowed_root: &Path, listed_roots: &[PathBuf]) -> Result<(), String> {
+    if !path.is_absolute() || !allowed_root.is_absolute() {
+        return Err("refusing to delete: paths must be absolute".into());
     }
     if path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
         return Err("refusing to delete a path containing . or ..".into());
     }
-    let root = root_of(path, roots);
-    let below = path.strip_prefix(&root).map(|p| p.components().count()).unwrap_or(0);
-    if below < 2 {
-        return Err(format!("refusing to delete {} (not at least two folders below a drive root)", path.display()));
-    }
-    for var in ["HOME", "USERPROFILE"] {
-        if let Some(h) = std::env::var_os(var) {
-            if !h.is_empty() && Path::new(&h) == path {
-                return Err("refusing to delete the home folder".into());
+    let root = std::fs::canonicalize(allowed_root).map_err(|e| format!("{}: {e}", allowed_root.display()))?;
+    let is_listed = listed_roots.iter().any(|r| std::fs::canonicalize(r).map(|c| c == root).unwrap_or(false));
+    if !is_listed {
+        if normal_depth(&root) < 3 {
+            return Err(format!("refusing: {} is too shallow to be a project root", root.display()));
+        }
+        for var in ["HOME", "USERPROFILE"] {
+            if let Some(h) = std::env::var_os(var).filter(|h| !h.is_empty()) {
+                if std::fs::canonicalize(&h).map(|c| c == root).unwrap_or(false) {
+                    return Err("refusing: the home folder is not a project root".into());
+                }
             }
         }
     }
-    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err("refusing to delete: not a real folder".into());
+    let canon = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let rel = canon.strip_prefix(&root).map_err(|_| "refusing: path is outside the allowed root".to_string())?;
+    if rel.components().count() < 2 {
+        return Err("refusing: path must be at least two folders below the root (Client/Couple)".into());
     }
-    std::fs::remove_dir_all(path).map_err(|e| format!("{}: {e}", path.display()))
+    let lexical_rel = path
+        .strip_prefix(allowed_root)
+        .map_err(|_| "refusing: path is outside the allowed root".to_string())?;
+    if root.join(lexical_rel) != canon {
+        return Err("refusing: path goes through a symlink".into());
+    }
+    let meta = std::fs::symlink_metadata(&canon).map_err(|e| format!("{}: {e}", canon.display()))?;
+    if !meta.is_dir() {
+        return Err("refusing: not a folder".into());
+    }
+    std::fs::remove_dir_all(&canon).map_err(|e| format!("{}: {e}", canon.display()))
 }
 
 #[tauri::command]
-pub async fn delete_dir_permanently(path: String) -> Result<(), String> {
+pub async fn delete_dir_permanently(path: String, allowed_root: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let roots: Vec<PathBuf> = external_drives().into_iter().map(|d| PathBuf::from(d.path)).collect();
-        delete_dir_guarded(Path::new(&path), &roots)
+        delete_dir_guarded(Path::new(&path), Path::new(&allowed_root), &roots)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -423,8 +451,8 @@ mod tests {
         assert_eq!(v, serde_json::json!({"kind":"Subset","missingBytes":3}));
         let v = serde_json::to_value(DirCompare::Missing).unwrap();
         assert_eq!(v, serde_json::json!({"kind":"Missing"}));
-        let v = serde_json::to_value(VerifyReport { ok: false, missing: vec![], size_mismatch: vec!["b".into()] }).unwrap();
-        assert_eq!(v, serde_json::json!({"ok":false,"missing":[],"sizeMismatch":["b"]}));
+        let v = serde_json::to_value(VerifyReport { ok: false, missing: vec![], size_mismatch: vec!["b".into()], skipped: vec![], error: None }).unwrap();
+        assert_eq!(v, serde_json::json!({"ok":false,"missing":[],"sizeMismatch":["b"],"skipped":[],"error":null}));
     }
 
     #[test]
@@ -473,20 +501,102 @@ mod tests {
     }
 
     #[test]
-    fn delete_refuses_drive_root() {
+    fn verify_fails_on_unreadable_empty_or_symlinked_source() {
         let t = tempfile::tempdir().unwrap();
-        let root = t.path().to_path_buf();
+        let dst = t.path().join("dst");
+        write(&dst, "a", 1);
+
+        // missing source
+        let r = verify_copy(&t.path().join("nope"), &dst);
+        assert!(!r.ok && r.error.is_some());
+        // empty source
+        let empty = t.path().join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        let r = verify_copy(&empty, &dst);
+        assert!(!r.ok && r.error.is_some());
+
+        // symlink in source: reported, not ok, even though every real file matches
+        let src = t.path().join("src");
+        write(&src, "a", 1);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(src.join("a"), src.join("link")).unwrap();
+            let r = verify_copy(&src, &dst);
+            assert!(!r.ok);
+            assert_eq!(r.skipped, vec!["link".to_string()]);
+            assert!(r.missing.is_empty() && r.size_mismatch.is_empty());
+        }
+    }
+
+    /// <tmp>/a/b/drive is always >= 3 folders deep, on any OS temp layout.
+    fn deep_root(t: &Path) -> PathBuf {
+        let root = t.join("a").join("b").join("drive");
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn delete_guard_fails_closed() {
+        let t = tempfile::tempdir().unwrap();
+        let root = deep_root(t.path());
         let couple = root.join("Client").join("Couple");
         write(&couple, "x", 3);
         write(&root, "Client/keep", 3);
+        let no_roots: Vec<PathBuf> = vec![];
 
-        assert!(delete_dir_guarded(&root, &[root.clone()]).is_err());
-        assert!(delete_dir_guarded(&root.join("Client"), &[root.clone()]).is_err());
-        assert!(root.join("Client/keep").exists());
-        assert!(delete_dir_guarded(&couple.join("..").join(".."), &[root.clone()]).is_err());
+        // allowed_root too shallow / home
+        assert!(delete_dir_guarded(&couple, Path::new("/"), &no_roots).is_err());
+        if let Some(h) = std::env::var_os("HOME") {
+            let h = PathBuf::from(h);
+            assert!(delete_dir_guarded(&h.join("Documents").join("x"), &h, &no_roots).is_err());
+        }
+        // path == root, one level below
+        assert!(delete_dir_guarded(&root, &root, &no_roots).is_err());
+        assert!(delete_dir_guarded(&root.join("Client"), &root, &no_roots).is_err());
+        // .. escape
+        assert!(delete_dir_guarded(&couple.join("..").join(".."), &root, &no_roots).is_err());
+        assert!(delete_dir_guarded(&root.join("Client").join("..").join("..").join("..").join("x"), &root, &no_roots).is_err());
+        // outside allowed root
+        let other = t.path().join("other").join("Client").join("Couple");
+        write(&other, "x", 1);
+        assert!(delete_dir_guarded(&other, &root, &no_roots).is_err());
+        assert!(other.exists() && root.join("Client/keep").exists() && couple.exists());
 
-        delete_dir_guarded(&couple, &[root.clone()]).unwrap();
+        delete_dir_guarded(&couple, &root, &no_roots).unwrap();
         assert!(!couple.exists());
         assert!(root.join("Client/keep").exists(), "sibling untouched");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_guard_refuses_symlinked_intermediate() {
+        let t = tempfile::tempdir().unwrap();
+        let root = deep_root(t.path());
+        let real = t.path().join("elsewhere");
+        write(&real, "Couple/x", 1);
+        fs::create_dir_all(root.join("Client")).unwrap();
+        // Client -> elsewhere (intermediate), and Couple itself a symlink
+        std::os::unix::fs::symlink(&real, root.join("Client").join("Linked")).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("Via")).unwrap();
+        let no_roots: Vec<PathBuf> = vec![];
+        assert!(delete_dir_guarded(&root.join("Via").join("Couple"), &root, &no_roots).is_err());
+        assert!(delete_dir_guarded(&root.join("Client").join("Linked"), &root, &no_roots).is_err());
+        assert!(real.join("Couple/x").exists());
+        // symlink that stays inside the root: canonical is in-root but != lexical
+        write(&root, "Real/Couple/x", 1);
+        std::os::unix::fs::symlink(root.join("Real"), root.join("Via2")).unwrap();
+        assert!(delete_dir_guarded(&root.join("Via2").join("Couple"), &root, &no_roots).is_err());
+        assert!(root.join("Real/Couple/x").exists());
+    }
+
+    #[test]
+    fn delete_guard_accepts_listed_drive_root_even_if_shallow_rule_would_not() {
+        // a listed root is trusted regardless of depth; still needs Client/Couple below it
+        let t = tempfile::tempdir().unwrap();
+        let root = deep_root(t.path());
+        let couple = root.join("C").join("P");
+        write(&couple, "x", 1);
+        delete_dir_guarded(&couple, &root, &[root.clone()]).unwrap();
+        assert!(!couple.exists());
     }
 }
