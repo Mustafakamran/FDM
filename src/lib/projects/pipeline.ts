@@ -218,6 +218,35 @@ export function groupCouples(projects: NotionProject[]): CoupleGroup[] {
   return [...out.values()];
 }
 
+/**
+ * The Notion client a top-level drive folder belongs to. By name first ("Aloha media" = "Aloha Media
+ * Production"); otherwise tallied from the project folders inside it: when at least two match cards and
+ * every match points at the same client, the folder is that client's ("Jordan Drew" holding Northwind
+ * Weddings' couples). Any disagreement, or fewer than two matches, is null. Pure.
+ */
+export function resolveFolderClient(folderName: string, childNames: string[], groups: CoupleGroup[], clients: string[]): string | null {
+  const byName = matchClient(folderName, clients);
+  if (byName) return byName;
+  let voted: CoupleGroup | null = null;
+  let votes = 0;
+  for (const child of childNames) {
+    const key = coupleKey(child);
+    const hits = groups.filter(
+      (g) => !!g.client.trim() && ((!!key && g.key === key) || g.cards.some((p) => matchStrength(p.name, child) === "strong")),
+    );
+    const ids = new Set(hits.map((h) => clientId(h.client)));
+    if (ids.size > 1) return null;
+    if (ids.size === 1) {
+      if (voted && clientId(voted.client) !== clientId(hits[0].client)) return null;
+      voted = hits[0];
+      votes++;
+    }
+  }
+  // One matching couple could be a coincidence (another client's folder holding a same-named couple):
+  // it takes at least two agreeing projects to place a folder by its contents.
+  return voted && votes >= 2 ? voted.client : null;
+}
+
 export interface ClassifiedFolder<F extends DriveProjectFolder = DriveProjectFolder> {
   folder: F;
   /** The card shown for the row: the first blocker when there is one, else the group's first card. */
@@ -262,6 +291,15 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
     return { folder, group, match, confirmed: isConfirmed, blockers, project: blockers[0] ?? group.cards[0] };
   };
   const hasExcluded = (g: CoupleGroup) => !!ex && g.cards.some((p) => p.id === ex);
+  // Each top-level folder's client, by name or tallied from the projects inside it (computed once).
+  const resolved = new Map<string, string | null>();
+  const clientOf = (name: string) => {
+    if (!resolved.has(name)) {
+      const kids = folders.filter((f) => f.client === name).map((f) => f.couple);
+      resolved.set(name, resolveFolderClient(name, kids, groups, clients));
+    }
+    return resolved.get(name)!;
+  };
 
   for (const folder of folders) {
     // App bundles / installers / tooling at the drive root are never project folders.
@@ -275,7 +313,7 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
       continue;
     }
     const fKey = coupleKey(folder.couple);
-    const fClient = matchClient(folder.client, clients);
+    const fClient = clientOf(folder.client);
     // An empty couple key ("2023", "Raw Footage") identifies nobody: never match on it.
     const candidates = groups.filter(
       (g) => (!!fKey && g.key === fKey) || g.cards.some((p) => matchStrength(p.name, folder.couple) === "strong"),

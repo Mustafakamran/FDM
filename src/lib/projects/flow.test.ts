@@ -101,6 +101,38 @@ describe("groupDriveContents", () => {
   });
 });
 
+describe("groupDriveContents: tally client folders by their projects", () => {
+  const dir = (name: string, children: string[] = []) => ({
+    name, path: `/V/${name}`, isDir: true, children: children.map((c) => ({ name: c, path: `/V/${name}/${c}`, isDir: true })),
+  });
+  const cards = [
+    proj({ id: "a", name: "Hailey & Drew Reels", client: "Northwind Weddings", progress: "success" }),
+    proj({ id: "b", name: "Gemma & Drew", client: "Northwind Weddings", progress: "delivered" }),
+  ];
+
+  it("a folder named differently from its Notion client is placed by the projects inside it", () => {
+    const g = groupDriveContents([dir("Jordan Drew", ["Hailey and Drew", "Gemma & Drew raw", "renders"])], cards, ["Northwind Weddings"]);
+    expect(g).toHaveLength(1);
+    const c = g[0];
+    if (c.kind !== "client") throw new Error(`expected a client group, got ${c.kind}`);
+    expect(c.client).toBe("Northwind Weddings");
+    expect(c.folderName).toBe("Jordan Drew");
+    expect(c.projects.map((x) => x.child.name)).toEqual(["Hailey and Drew", "Gemma & Drew raw"]);
+    expect(c.other.map((x) => x.name)).toEqual(["renders"]);
+  });
+
+  it("an unknown folder with no sub-folders is 'Not a Notion client', never Misc", () => {
+    const g = groupDriveContents([dir("Jordan Drew")], cards, ["Northwind Weddings"]);
+    expect(g.map((x) => x.kind)).toEqual(["unmatched"]);
+  });
+
+  it("projects that point at different clients leave the folder unmatched", () => {
+    const mixed = [...cards, proj({ id: "c", name: "Priya & Dev", client: "Other Studio", progress: "success" })];
+    const g = groupDriveContents([dir("Jordan Drew", ["Hailey and Drew", "Priya and Dev"])], mixed, ["Northwind Weddings", "Other Studio"]);
+    expect(g[0].kind).toBe("unmatched");
+  });
+});
+
 describe("presenceOf", () => {
   const scans = {
     "/Volumes/Ohio 8TB": [{ client: "Sharp films", couple: "Maggie and Tom 30-9", path: "/Volumes/Ohio 8TB/Sharp films/Maggie and Tom 30-9" }],

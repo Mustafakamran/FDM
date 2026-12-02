@@ -3,7 +3,8 @@ import { classifyLink } from "./links";
 import { matchStrength } from "./match";
 import { clientTokens, coupleKey, isMiscEntry, isWorkingFolder, matchClient } from "./couples";
 import {
-  allSourcesDone, canRemoveLocal, groupCouples, projectStage, targetDrives, topUpDrives, type CoupleGroup, type LedgerEntry,
+  allSourcesDone, canRemoveLocal, groupCouples, projectStage, resolveFolderClient, targetDrives, topUpDrives,
+  type CoupleGroup, type LedgerEntry,
 } from "./pipeline";
 
 /** Where a project sits on the Projects page. */
@@ -185,10 +186,11 @@ export function groupDriveContents(tree: TopEntry[], projects: NotionProject[], 
       misc.push(top);
       continue;
     }
-    const client = matchClient(top.name, known);
+    // By name, else tallied from the projects inside it. An unknown folder is shown as "Not a Notion
+    // client" (never hidden in Misc: Misc is only apps, installers and loose files).
+    const client = resolveFolderClient(top.name, top.children.map((c) => c.name), groups, known);
     if (!client) {
-      if (top.children.length === 0) misc.push(top);
-      else unmatched.push({ kind: "unmatched", folderName: top.name, path: top.path, children: top.children });
+      unmatched.push({ kind: "unmatched", folderName: top.name, path: top.path, children: top.children });
       continue;
     }
     const mine = groups.filter((g) => sameTokens(g.client, client));

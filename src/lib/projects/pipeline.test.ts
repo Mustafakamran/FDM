@@ -343,6 +343,14 @@ describe("classifyDriveFolders: couple groups", () => {
     const c = classifyDriveFolders([fo("Adobe Premiere Pro 2026.app", "Contents")], [pe], {});
     expect(c.safe.length + c.confirm.length + c.other.length + c.unknown.length).toBe(0);
   });
+  it("a client folder named differently in Notion counts as that client when its projects agree", () => {
+    const hailey = np("h", "Hailey & Drew Reels", "Northwind Weddings", "success");
+    const gemma = np("g", "Gemma & Drew", "Northwind Weddings", "success");
+    const folders = [fo("Jordan Drew", "Hailey and Drew"), fo("Jordan Drew", "Gemma & Drew raw")];
+    expect(classifyDriveFolders(folders, [hailey, gemma], {}).safe).toHaveLength(2);
+    // A single matching couple is not enough to claim a folder for a client.
+    expect(classifyDriveFolders([fo("Jordan Drew", "Hailey and Drew")], [hailey, gemma], {}).safe).toHaveLength(0);
+  });
   it("groupCouples groups by client and couple key", () => {
     const g = groupCouples([pe, reels, np("z", "Pablo & Emma", "Other Client", "success")]);
     expect(g.map((x) => x.cards.length).sort()).toEqual([1, 2]);
