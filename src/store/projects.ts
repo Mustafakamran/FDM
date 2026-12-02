@@ -465,7 +465,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           while (next < todo.length && gen === refreshGen) {
             const p = todo[next++];
             try {
-              const links = await notionCommentLinks(p.id, p.accountManagerIds);
+              const links = (await notionCommentLinks(p.id, p.accountManagerIds)).map((l) => l.url);
               if (gen !== refreshGen) return;
               set({ sources: { ...get().sources, [p.id]: dedupe([...p.rawLinks, ...p.briefLinks, ...links]) } });
             } catch (err) {

@@ -32,6 +32,18 @@ pub struct NotionProject {
     pub size_gb: Option<f64>,
     pub date: Option<String>,
     pub url: String,
+    /// Page `last_edited_time` (ISO). Drives the delta sync.
+    pub last_edited: String,
+    /// Page `created_time` (ISO).
+    pub created: String,
+}
+
+/// A link found in a comment, with who posted it (an Account Manager id).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentLink {
+    pub url: String,
+    pub author_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -165,6 +177,8 @@ pub fn parse_project(page: &Value, clients: &HashMap<String, String>) -> NotionP
         size_gb: parse_size(&plain(&prop(page, "Size in Gbs")["rich_text"])),
         date: prop(page, "Date")["date"]["start"].as_str().map(String::from),
         url: page["url"].as_str().unwrap_or("").to_string(),
+        last_edited: page["last_edited_time"].as_str().unwrap_or("").to_string(),
+        created: page["created_time"].as_str().unwrap_or("").to_string(),
     }
 }
 
@@ -290,6 +304,20 @@ fn query_body(scope: &str, cursor: Option<&str>) -> Value {
     body
 }
 
+/// Cards edited at or after `since` (ISO), every status, oldest edit first. A card whose status moved
+/// out of a scope is still returned, so the caller can move or drop it.
+fn query_body_changed_since(since: &str, cursor: Option<&str>) -> Value {
+    let mut body = json!({
+        "page_size": 100,
+        "filter": { "timestamp": "last_edited_time", "last_edited_time": { "on_or_after": since } },
+        "sorts": [{ "timestamp": "last_edited_time", "direction": "ascending" }],
+    });
+    if let Some(cur) = cursor {
+        body["start_cursor"] = json!(cur);
+    }
+    body
+}
+
 /// Property names `parse_project` reads (exact, incl. trailing spaces).
 const WANTED_PROPS: [&str; 10] = [
     "Name", "Raw Data", "Brief ", "Clients", "Account Manager", "assignee", "progress", "Hard Drive",
@@ -402,7 +430,7 @@ struct ListProgress {
 
 fn list_projects_blocking(
     db: &str,
-    scope: &str,
+    body_for: &dyn Fn(Option<&str>) -> Value,
     on_progress: &(dyn Fn(ListProgress) + Sync),
 ) -> Result<Vec<NotionProject>, String> {
     let tok = token()?;
@@ -411,7 +439,7 @@ fn list_projects_blocking(
     let mut pages: Vec<Value> = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let r = query_page(&c, &tok, db, &query_body(scope, cursor.as_deref()), &prop_ids)?;
+        let r = query_page(&c, &tok, db, &body_for(cursor.as_deref()), &prop_ids)?;
         if let Some(a) = r["results"].as_array() {
             pages.extend(a.iter().cloned());
         }
@@ -477,7 +505,22 @@ fn list_projects_blocking(
     Ok(pages.iter().map(|p| parse_project(p, &cache)).collect())
 }
 
-fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<String>, String> {
+/// Links in one page of comments, from the given authors only, first poster wins on duplicates.
+fn collect_comment_links(resp: &Value, author_ids: &[String], out: &mut Vec<CommentLink>) {
+    for cm in resp["results"].as_array().into_iter().flatten() {
+        let by = cm["created_by"]["id"].as_str().unwrap_or("");
+        if !author_ids.iter().any(|a| a == by) {
+            continue;
+        }
+        for url in run_links(&cm["rich_text"]) {
+            if !out.iter().any(|l| l.url == url) {
+                out.push(CommentLink { url, author_id: by.to_string() });
+            }
+        }
+    }
+}
+
+fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<CommentLink>, String> {
     let tok = token()?;
     let c = client();
     let mut out = Vec::new();
@@ -488,14 +531,7 @@ fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<St
             url.push_str(&format!("&start_cursor={cur}"));
         }
         let r = send(c.get(url), &tok)?;
-        for cm in r["results"].as_array().into_iter().flatten() {
-            let by = cm["created_by"]["id"].as_str().unwrap_or("");
-            if author_ids.iter().any(|a| a == by) {
-                for l in run_links(&cm["rich_text"]) {
-                    push_unique(&mut out, l);
-                }
-            }
-        }
+        collect_comment_links(&r, author_ids, &mut out);
         match (r["has_more"].as_bool().unwrap_or(false), r["next_cursor"].as_str()) {
             (true, Some(n)) => cursor = Some(n.to_string()),
             _ => break,
@@ -553,7 +589,7 @@ pub async fn notion_list_projects(
 ) -> Result<Vec<NotionProject>, String> {
     let scope = scope.unwrap_or_else(|| "active".to_string());
     tauri::async_runtime::spawn_blocking(move || {
-        list_projects_blocking(&database_id, &scope, &|p| {
+        list_projects_blocking(&database_id, &|cur| query_body(&scope, cur), &|p| {
             let _ = app.emit("notion-list-progress", p);
         })
     })
@@ -561,8 +597,24 @@ pub async fn notion_list_projects(
         .map_err(|e| e.to_string())?
 }
 
+/// Every card edited at or after `since` (ISO), any status: the delta sync.
 #[tauri::command]
-pub async fn notion_comment_links(page_id: String, author_ids: Vec<String>) -> Result<Vec<String>, String> {
+pub async fn notion_list_changed(
+    app: AppHandle,
+    database_id: String,
+    since: String,
+) -> Result<Vec<NotionProject>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        list_projects_blocking(&database_id, &|cur| query_body_changed_since(&since, cur), &|p| {
+            let _ = app.emit("notion-list-progress", p);
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn notion_comment_links(page_id: String, author_ids: Vec<String>) -> Result<Vec<CommentLink>, String> {
     tauri::async_runtime::spawn_blocking(move || comment_links_blocking(&page_id, &author_ids))
         .await
         .map_err(|e| e.to_string())?
@@ -611,6 +663,46 @@ mod tests {
         assert_eq!(s["filter"]["status"]["equals"], "success");
         assert!(s.get("start_cursor").is_none());
         assert_eq!(query_body("weird", None)["filter"]["and"].as_array().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn changed_since_body_has_no_status_filter() {
+        let b = super::query_body_changed_since("2026-12-03T00:00:00Z", Some("c2"));
+        assert_eq!(b["filter"]["timestamp"], "last_edited_time");
+        assert_eq!(b["filter"]["last_edited_time"]["on_or_after"], "2026-12-03T00:00:00Z");
+        assert!(b["filter"].get("and").is_none() && b["filter"].get("property").is_none());
+        assert_eq!(b["sorts"][0]["timestamp"], "last_edited_time");
+        assert_eq!(b["sorts"][0]["direction"], "ascending");
+        assert_eq!(b["start_cursor"], "c2");
+        assert_eq!(b["page_size"], 100);
+    }
+
+    #[test]
+    fn parse_project_reads_timestamps() {
+        let page = serde_json::json!({
+            "id": "p1", "url": "u", "last_edited_time": "2026-12-03T10:00:00.000Z",
+            "created_time": "2026-11-01T09:00:00.000Z", "properties": {}
+        });
+        let p = super::parse_project(&page, &std::collections::HashMap::new());
+        assert_eq!(p.last_edited, "2026-12-03T10:00:00.000Z");
+        assert_eq!(p.created, "2026-11-01T09:00:00.000Z");
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["lastEdited"], "2026-12-03T10:00:00.000Z");
+    }
+
+    #[test]
+    fn comment_links_carry_their_author() {
+        let page = serde_json::json!({"results": [
+            {"created_by": {"id": "am1"}, "rich_text": [{"plain_text": "see https://mab.to/t/x", "href": null}]},
+            {"created_by": {"id": "editor"}, "rich_text": [{"plain_text": "https://we.tl/t-ignored", "href": null}]},
+            {"created_by": {"id": "am1"}, "rich_text": [{"plain_text": "again https://mab.to/t/x", "href": null}]}
+        ]});
+        let mut out = Vec::new();
+        super::collect_comment_links(&page, &["am1".to_string()], &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].url, "https://mab.to/t/x");
+        assert_eq!(out[0].author_id, "am1");
+        assert_eq!(serde_json::to_value(&out[0]).unwrap()["authorId"], "am1");
     }
 
     #[test]

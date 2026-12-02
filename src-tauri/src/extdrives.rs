@@ -398,6 +398,58 @@ pub async fn drive_project_folders(drive_path: String) -> Vec<DriveProjectFolder
     tauri::async_runtime::spawn_blocking(move || project_folders(Path::new(&drive_path))).await.unwrap_or_default()
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChildEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TopEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    /// Sub-directories only (one level); empty for files.
+    pub children: Vec<ChildEntry>,
+}
+
+/// A drive's top level (files and folders, hidden entries skipped, symlinks not followed) with one
+/// level of sub-folders: enough to group the drive by client and spot apps/installers. No sizes.
+pub fn drive_tree_of(drive: &Path) -> Vec<TopEntry> {
+    let Ok(rd) = std::fs::read_dir(drive) else { return Vec::new() };
+    let mut out: Vec<TopEntry> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let meta = e.metadata().ok()?;
+            let ft = e.file_type().ok()?;
+            if ft.is_symlink() || name.starts_with('$') || name == "System Volume Information" || crate::localfs::is_hidden(&name, &meta) {
+                return None;
+            }
+            let path = e.path();
+            let children = if ft.is_dir() {
+                visible_subdirs(&path)
+                    .into_iter()
+                    .map(|(n, p)| ChildEntry { name: n, path: p.to_string_lossy().to_string(), is_dir: true })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Some(TopEntry { name, path: path.to_string_lossy().to_string(), is_dir: ft.is_dir(), children })
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+#[tauri::command]
+pub async fn drive_tree(drive_path: String) -> Vec<TopEntry> {
+    tauri::async_runtime::spawn_blocking(move || drive_tree_of(Path::new(&drive_path))).await.unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,6 +566,29 @@ mod tests {
         assert!(dst2.join("a.mov").exists());
         assert!(!dst2.join("._a.mov").exists());
         assert!(!dst2.join("sub").join("._b").exists());
+    }
+
+    #[test]
+    fn drive_tree_top_level_with_one_level_of_dirs() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path();
+        write(r, "Aloha media/14. A/x", 1);
+        write(r, "Aloha media/Reference/x", 1);
+        write(r, "Aloha media/notes.txt", 1);
+        write(r, "Adobe.app/Contents/x", 1);
+        write(r, ".Trashes/old/x", 1);
+        write(r, "file.txt", 1);
+        let tree = drive_tree_of(r);
+        let names: Vec<&str> = tree.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["Adobe.app", "Aloha media", "file.txt"]);
+        let aloha = &tree[1];
+        assert!(aloha.is_dir);
+        let kids: Vec<&str> = aloha.children.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(kids, ["14. A", "Reference"]);
+        assert!(aloha.children[0].path.ends_with("Aloha media/14. A"));
+        assert!(!tree[2].is_dir && tree[2].children.is_empty());
+        let v = serde_json::to_value(&tree[1]).unwrap();
+        assert_eq!(v["isDir"], true);
     }
 
     #[test]

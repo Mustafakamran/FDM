@@ -75,7 +75,9 @@ describe("refresh / newSources", () => {
   it("unions raw + brief + comment links; skips comments for finished projects", async () => {
     const done: NotionProject = { ...P, id: "page2", progress: "Success", rawLinks: ["https://x/1"] };
     responses.notion_list_projects = () => [{ ...P, briefLinks: ["https://wetransfer.com/downloads/a", "https://mega.nz/folder/b"] }, done];
-    responses.notion_comment_links = () => ["https://mega.nz/folder/c", " https://wetransfer.com/downloads/a "];
+    responses.notion_comment_links = () => [
+      { url: "https://mega.nz/folder/c", authorId: "am1" }, { url: " https://wetransfer.com/downloads/a ", authorId: "am1" },
+    ];
     await useProjects.getState().refresh();
     expect(useProjects.getState().sources[P.id]).toEqual([
       "https://wetransfer.com/downloads/a", "https://mega.nz/folder/b", "https://mega.nz/folder/c",
@@ -592,8 +594,8 @@ describe("refresh: projects first, comments in the background", () => {
   const tick = () => new Promise((r) => setTimeout(r, 0));
 
   it("sets projects before comment fetches resolve and merges results as they arrive", async () => {
-    let release!: (v: string[]) => void;
-    const pending = new Promise<string[]>((r) => { release = r; });
+    let release!: (v: { url: string; authorId: string }[]) => void;
+    const pending = new Promise<{ url: string; authorId: string }[]>((r) => { release = r; });
     responses.notion_list_projects = () => [mkp("a", "Not Downloaded")];
     responses.notion_comment_links = () => pending;
     const run = useProjects.getState().refresh();
@@ -604,7 +606,7 @@ describe("refresh: projects first, comments in the background", () => {
     expect(mid.loading).toBe(false);
     expect(mid.commentsLoading).toBe(true);
     expect(mid.sources["a"]).toEqual(["https://x/a"]);
-    release(["https://c/1", "https://x/a"]);
+    release([{ url: "https://c/1", authorId: "am" }, { url: "https://x/a", authorId: "am" }]);
     await run;
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/1"]);
     expect(useProjects.getState().commentsLoading).toBe(false);
@@ -622,16 +624,16 @@ describe("refresh: projects first, comments in the background", () => {
   });
 
   it("a second refresh supersedes the first's background merges", async () => {
-    let releaseOld!: (v: string[]) => void;
+    let releaseOld!: (v: { url: string; authorId: string }[]) => void;
     let n = 0;
     responses.notion_list_projects = () => [mkp("a", "Not Downloaded")];
-    responses.notion_comment_links = () => (n++ === 0 ? new Promise<string[]>((r) => { releaseOld = r; }) : ["https://c/new"]);
+    responses.notion_comment_links = () => (n++ === 0 ? new Promise<{ url: string; authorId: string }[]>((r) => { releaseOld = r; }) : [{ url: "https://c/new", authorId: "am" }]);
     const first = useProjects.getState().refresh();
     await tick();
     await tick();
     await useProjects.getState().refresh();
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
-    releaseOld(["https://c/stale"]);
+    releaseOld([{ url: "https://c/stale", authorId: "am" }]);
     await first;
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
   });
@@ -639,9 +641,9 @@ describe("refresh: projects first, comments in the background", () => {
 
 describe("refresh keeps known comment links until the new fetch finishes", () => {
   it("no flicker, then replaced by the fresh result", async () => {
-    let release!: (v: string[]) => void;
+    let release!: (v: { url: string; authorId: string }[]) => void;
     responses.notion_list_projects = () => [{ ...P, rawLinks: ["https://x/a"] }];
-    responses.notion_comment_links = () => new Promise<string[]>((r) => { release = r; });
+    responses.notion_comment_links = () => new Promise<{ url: string; authorId: string }[]>((r) => { release = r; });
     useProjects.setState({ sources: { [P.id]: ["https://x/a", "https://c/old"] } });
     const run = useProjects.getState().refresh();
     await new Promise((r) => setTimeout(r, 0));
