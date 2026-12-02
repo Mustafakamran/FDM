@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { formatBytes } from "../../lib/format";
 
 export interface StorageSegment {
@@ -24,7 +25,13 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
   const [shown, setShown] = useState<number | null>(null);
   // Glide only from one part to the next; the first hover lands in place instead of sweeping in.
   const [glide, setGlide] = useState(false);
+  // The bar's place on screen: the popover is drawn over the whole window (a portal), so no scrolling
+  // or rounded parent can cut it off.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [rect, setRect] = useState<{ left: number; top: number; width: number }>({ left: 0, top: 0, width: 0 });
   const enter = (i: number) => {
+    const r = barRef.current?.getBoundingClientRect();
+    if (r) setRect({ left: r.left, top: r.top, width: r.width });
     setGlide(hover != null);
     setHover(i);
     setShown(i);
@@ -44,11 +51,26 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
   });
   const h = shown != null ? parts[shown] : null;
   const open = hover != null && h != null;
+  // A fixed position goes stale once the page scrolls: hide the popover then.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setHover(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+  const HALF = 85; // half the popover's min width: keep it from hanging past the bar's ends
+  const x = Math.min(Math.max((rect.width * anchor) / 100, HALF), Math.max(HALF, rect.width - HALF));
   const tipStyle = {
     "--x": `${Math.round(anchor * 100) / 100}%`,
-    left: "clamp(85px, var(--x), calc(100% - 85px))",
+    position: "fixed",
+    left: rect.left + x,
+    top: rect.top - 8,
     opacity: open ? 1 : 0,
-    transform: `translateX(-50%) translateY(${open ? 0 : 4}px)`,
+    transform: `translate(-50%, -100%) translateY(${open ? 0 : 4}px)`,
     transition: `${glide && open ? "left 0.28s var(--side-ease), " : ""}opacity 0.16s ease, transform 0.16s ease`,
   } as CSSProperties;
 
@@ -56,6 +78,7 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
     <div className="flex flex-col gap-3">
       <div className="relative">
         <div
+          ref={barRef}
           className="flex h-[22px] gap-px overflow-hidden rounded-[7px] bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"
           role="img"
           aria-label={`${label}: ${formatBytes(total - free)} used of ${formatBytes(total)}`}
@@ -76,11 +99,12 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
             />
           ))}
         </div>
-        {h && (
+        {h &&
+          createPortal(
           <div
             role="tooltip"
             aria-hidden={!open}
-            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 min-w-[170px] rounded-[var(--r-inner)] bg-[var(--raised)] px-3 py-2.5 shadow-[var(--shadow-pop)]"
+            className="pointer-events-none z-[60] min-w-[170px] rounded-[var(--r-inner)] bg-[var(--raised)] px-3 py-2.5 shadow-[var(--shadow-pop)]"
             style={tipStyle}
           >
             <div className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ink)]">
@@ -93,8 +117,9 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
             </div>
             <div className="tnum mt-1 text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink)]">{formatBytes(h.bytes)}</div>
             <div className="tnum text-[11.5px] text-[var(--faint)]">{pctText(h.bytes)} of {formatBytes(total)}</div>
-          </div>
-        )}
+          </div>,
+            document.body,
+          )}
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-[var(--mut)]">
         {parts.map((p) => (

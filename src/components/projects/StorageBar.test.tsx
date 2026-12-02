@@ -40,6 +40,14 @@ describe("StorageBar", () => {
     expect(gone.textContent).toContain("Free");
   });
 
+  it("renders the popover outside the page so a scrolling or rounded parent can't clip it", () => {
+    const { container } = render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    fireEvent.mouseEnter(screen.getByLabelText("Other files: 600.00 GB"));
+    const tip = screen.getByRole("tooltip");
+    expect(container.contains(tip)).toBe(false);
+    expect(tip.style.position).toBe("fixed");
+  });
+
   it("leaves empty parts out of the bar and the legend", () => {
     render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     expect(screen.queryByLabelText(/Needs your check/)).toBeNull();
