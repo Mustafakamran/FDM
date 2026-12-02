@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -47,7 +47,7 @@ beforeEach(() => {
   });
   useSettings.setState({ notionDbId: "db" });
   useProjects.setState({
-    projects: [], successProjects: null, hiddenProjects: null, ledger: {}, drives: [DRIVE], error: null, confirmedMatches: {},
+    projects: [], successProjects: null, hiddenProjects: null, projectsLoaded: true, loading: false, ledger: {}, drives: [DRIVE], error: null, confirmedMatches: {},
   });
 });
 
@@ -84,7 +84,7 @@ describe("DrivesPanel", () => {
   });
 
   it("a stale success cache entry never overrides a fresh active project", async () => {
-    useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] });
+    await act(async () => { useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] }); });
     render(<DrivesPanel />);
     await screen.findByRole("region", { name: /Confirm match/i });
     expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
@@ -123,6 +123,87 @@ describe("DrivesPanel", () => {
     });
     await waitFor(() => expect(screen.queryByText(/Manny and Gwen 10.03/)).toBeNull());
     expect(calls("list_external_drives").length).toBeGreaterThan(drivesBefore);
+  });
+
+  it("does not classify until the active list has loaded", async () => {
+    useProjects.setState({ projects: [], projectsLoaded: false });
+    render(<DrivesPanel />);
+    expect(await screen.findByText(/Reading Notion projects/)).toBeTruthy();
+    await waitFor(() => expect(calls("notion_list_projects").length).toBe(2));
+    expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Delete/ })).toHaveLength(0);
+    // once active has loaded, a second (active) strong match to the same folder still leaves nothing safe
+    useProjects.setState({ projects: [mk("act", "Manny & Gwen Reel", "Editing")], projectsLoaded: true });
+    await screen.findByRole("region", { name: /Unknown/i });
+    expect(screen.queryByRole("region", { name: /Safe to delete/i })).toBeNull();
+  });
+
+  it("shows the store error when the active list failed to load", async () => {
+    useProjects.setState({ projects: [], projectsLoaded: false, error: "boom" });
+    render(<DrivesPanel />);
+    expect(await screen.findByText(/Couldn't read Notion projects: boom/)).toBeTruthy();
+  });
+
+  it("after a Refresh clears the caches the panel reloads instead of sticking on Reading", async () => {
+    render(<DrivesPanel />);
+    await screen.findByRole("region", { name: /Safe to delete/i });
+    useProjects.setState({ successProjects: null, hiddenProjects: null, projectsLoaded: false, loading: true });
+    await screen.findByText(/Reading Notion projects/);
+    useProjects.setState({ projectsLoaded: true, loading: false });
+    await screen.findByRole("region", { name: /Safe to delete/i });
+  });
+
+  it("a size result that lands while the ledger changes is kept", async () => {
+    let release!: (v: unknown) => void;
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: any) =>
+      cmd === "local_folder_size" && args.path.includes("Manny")
+        ? new Promise((r) => { release = r; })
+        : base(cmd, args));
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    await waitFor(() => expect(release).toBeTruthy());
+    useProjects.setState({ ledger: { x: { pageId: "x", client: "c", couple: "n", projectDir: "/d", sources: [], drives: {} } } });
+    release({ bytes: 7 * GB, files: 1, folders: 1 });
+    await waitFor(() => expect(within(safe).getByText("7.00 GB")).toBeTruthy());
+    expect(calls("local_folder_size").filter((c) => c[1].path.includes("Manny"))).toHaveLength(1);
+  });
+
+  it("deleting forgets the confirmation for that folder", async () => {
+    localStorage.setItem("projects_confirmed_matches_v1", JSON.stringify({ "/Volumes/Texas 2TB/Sharp Films/Khora": "k" }));
+    useProjects.setState({ confirmedMatches: { "/Volumes/Texas 2TB/Sharp Films/Khora": "k" } });
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    const khoraRow = within(safe).getAllByText(/Khora/)[0].closest("li")!;
+    fireEvent.click(within(khoraRow as HTMLElement).getByRole("button", { name: /^Delete/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Permanently delete/ }));
+    await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({}));
+    expect(useProjects.getState().confirmedMatches).toEqual({});
+  });
+
+  it("aborts the delete when the folder stopped being safe while the dialog was open", async () => {
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    await screen.findByRole("dialog");
+    await act(async () => { useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] }); });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Permanently delete/ }));
+    await screen.findByText(/no longer safe to delete/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
+  it("a failed delete is shown in the panel and leaves the global error alone", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: any) =>
+      cmd === "delete_dir_permanently" ? Promise.reject(new Error("disk is read-only")) : base(cmd, args));
+    useProjects.setState({ error: "earlier problem" });
+    render(<DrivesPanel />);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    fireEvent.click(within(safe).getByRole("button", { name: /^Delete/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Permanently delete/ }));
+    await screen.findByText(/disk is read-only/);
+    expect(useProjects.getState().error).toBe("earlier problem");
   });
 
   it("cancel in the confirm deletes nothing", async () => {

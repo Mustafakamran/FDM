@@ -31,8 +31,12 @@ const runnable = (r: Result) => ["copy", "finish", "skip"].includes(r.decision.a
  */
 async function suggestFor(drive: ExtDrive, project: NotionProject, dst: string, shortfall: number): Promise<Suggestion> {
   const st = useProjects.getState();
+  // Without the full active list a folder of an active project could look like a lone Success match.
+  const notReady = () => !useProjects.getState().projectsLoaded || useProjects.getState().loading;
+  if (notReady()) throw new Error("Notion projects haven't finished loading. Try again in a moment.");
   // Delivered and hidden (Lost/Archived/...) projects are not in the active list: load them on demand, once per session.
   const [success, hidden] = await Promise.all([st.loadSuccessProjects(), st.loadHiddenProjects()]);
+  if (notReady()) throw new Error("Notion projects were refreshed while checking. Try again.");
   // Ambiguity spans active + success + hidden + the project being copied; fresh active entries win over cached ones.
   const known = mergeKnownProjects(useProjects.getState().projects, success, hidden, project);
   const confirmed = allConfirmedMatches(useProjects.getState());

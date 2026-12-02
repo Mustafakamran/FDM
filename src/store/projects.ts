@@ -83,6 +83,8 @@ export function allConfirmedMatches(st: Pick<ProjectsState, "ledger" | "confirme
 
 export interface ProjectsState {
   projects: NotionProject[];
+  /** True only after an active-list load succeeded since the last refresh began. Classification must wait for it. */
+  projectsLoaded: boolean;
   sources: Record<string, string[]>;
   loading: boolean;
   /** Live progress of the Notion list call (pages read, clients looked up); null when idle. */
@@ -111,7 +113,10 @@ export interface ProjectsState {
   addToDropbox: (p: NotionProject, url: string) => Promise<void>;
   copyTo: (p: NotionProject, driveNames: string[]) => Promise<void>;
   removeLocal: (p: NotionProject) => Promise<void>;
-  deleteFromDrive: (drive: ExtDrive, folderPath: string) => Promise<void>;
+  /** Resolves to the error message, or null on success. `silent` skips the global `error` (the Drives panel shows it itself). */
+  deleteFromDrive: (drive: ExtDrive, folderPath: string, opts?: { silent?: boolean }) => Promise<string | null>;
+  /** Forget a user-confirmed folder match (after the folder is deleted). */
+  unconfirmMatch: (folderPath: string) => void;
 }
 
 export const useProjects = create<ProjectsState>((set, get) => {
@@ -274,6 +279,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
   // ------------------------------------------------------------- the store
   return {
     projects: [],
+    projectsLoaded: false,
     sources: {},
     loading: false,
     listProgress: null,
@@ -300,7 +306,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
       const gen = ++refreshGen;
       // Cached success/hidden lists may be stale once the active list is re-read.
-      set({ loading: true, commentsLoading: false, listProgress: null, error: null, successProjects: null, hiddenProjects: null });
+      set({ loading: true, commentsLoading: false, listProgress: null, error: null, successProjects: null, hiddenProjects: null, projectsLoaded: false });
       let unlisten: UnlistenFn | null = null;
       try {
         try {
@@ -330,7 +336,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           sources[p.id] = dedupe(relevant(p) ? [...notion, ...(prevSources[p.id] ?? [])] : notion);
         }
         // Show the projects straight away; comment links (rate-limited by Notion) fill in afterwards.
-        set({ projects, sources, loading: false });
+        set({ projects, sources, loading: false, projectsLoaded: true });
         syncLedger();
 
         const ledger = get().ledger;
@@ -368,9 +374,15 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (cached && !force) return cached;
       const dbId = useSettings.getState().notionDbId;
       if (!dbId) return [];
-      const list = await notionListProjects(dbId, "success");
-      set({ successProjects: list });
-      return list;
+      // A refresh that began mid-flight cleared the cache: never let the stale result repopulate it.
+      for (;;) {
+        const gen = refreshGen;
+        const list = await notionListProjects(dbId, "success");
+        if (gen === refreshGen) {
+          set({ successProjects: list });
+          return list;
+        }
+      }
     },
 
     loadHiddenProjects: async (force = false) => {
@@ -378,9 +390,14 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (cached && !force) return cached;
       const dbId = useSettings.getState().notionDbId;
       if (!dbId) return [];
-      const list = await notionListProjects(dbId, "hidden");
-      set({ hiddenProjects: list });
-      return list;
+      for (;;) {
+        const gen = refreshGen;
+        const list = await notionListProjects(dbId, "hidden");
+        if (gen === refreshGen) {
+          set({ hiddenProjects: list });
+          return list;
+        }
+      }
     },
 
     refreshDrives: async () => {
@@ -531,19 +548,37 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
     },
 
-    deleteFromDrive: async (drive, folderPath) => {
+    deleteFromDrive: async (drive, folderPath, opts) => {
       // Only ever a drive we just listed; the backend guard is fail-closed on this root.
       const known = get().drives.find((d) => normPath(d.path) === normPath(drive.path));
+      let problem: string | null = null;
       if (!known) {
-        set({ error: "That drive isn't connected." });
-        return;
+        problem = "That drive isn't connected.";
+      } else {
+        try {
+          await deleteDirPermanently(folderPath, known.path);
+        } catch (err) {
+          problem = errMsg(err);
+        }
       }
-      try {
-        await deleteDirPermanently(folderPath, known.path);
-      } catch (err) {
-        set({ error: errMsg(err) });
-      }
-      await get().refreshDrives();
+      if (problem && !opts?.silent) set({ error: problem });
+      if (known) await get().refreshDrives();
+      return problem;
+    },
+
+    unconfirmMatch: (folderPath) => {
+      const { [folderPath]: _gone, ...rest } = get().confirmedMatches;
+      set({ confirmedMatches: rest });
+      saveJson(CONFIRMED_KEY, rest);
+      const ledger = Object.fromEntries(
+        Object.entries(get().ledger).map(([id, e]) => {
+          if (!e.confirmedMatches?.[folderPath]) return [id, e];
+          const { [folderPath]: _g, ...m } = e.confirmedMatches;
+          return [id, { ...e, confirmedMatches: m }];
+        }),
+      ) as Ledger;
+      set({ ledger });
+      persist();
     },
   };
 });

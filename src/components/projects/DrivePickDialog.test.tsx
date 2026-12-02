@@ -39,7 +39,7 @@ beforeEach(() => {
   invokeMock.mockImplementation((cmd: string, args: unknown) => Promise.resolve(responses[cmd]?.(args)));
   useSettings.setState({ notionDbId: "db", projectStaging: "/stage", autoCopy: false, notionWriteBack: false });
   responses.notion_list_projects = (a: { scope?: string }) => (a.scope === "success" ? successList : []);
-  useProjects.setState({ projects: [P], successProjects: null, sources: {}, ledger: { p1: ENTRY }, drives: [T1, T2], error: null, copyProgress: {} });
+  useProjects.setState({ projects: [P], successProjects: null, hiddenProjects: null, projectsLoaded: true, loading: false, sources: {}, ledger: { p1: ENTRY }, drives: [T1, T2], error: null, copyProgress: {} });
 });
 
 describe("DrivePickDialog", () => {
@@ -156,6 +156,15 @@ describe("DrivePickDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
       await screen.findByText(/Not enough space even after deleting Success projects/);
       expect(screen.queryByRole("button", { name: /Delete these/ })).toBeNull();
+    });
+
+    it("refuses to suggest deletions until the active list has loaded", async () => {
+      useProjects.setState({ projects: [], projectsLoaded: false });
+      render(<DrivePickDialog project={P} onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
+      await screen.findByText(/haven't finished loading/);
+      expect(screen.queryByRole("button", { name: /Delete these/ })).toBeNull();
+      expect(calls("local_folder_size")).toHaveLength(0);
     });
 
     it("never suggests a project that is not Success", async () => {

@@ -216,4 +216,13 @@ describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
     const r = classifyDriveFolders([folder("Manny and Gwen")], [np("a", "Manny & Gwen", " Success ")], {});
     expect(r.safe).toHaveLength(1);
   });
+
+  it("a strong Success match that a non-Success project also partly matches needs confirmation", () => {
+    const f = folder("Manny and Gwen");
+    const all = [np("a", "Manny & Gwen", "success"), np("h", "Gwen Hale", "Lost")];
+    const r = classifyDriveFolders([f], all, {});
+    expect(r.safe).toHaveLength(0);
+    expect(r.confirm.map((i) => i.project.id)).toEqual(["a"]);
+    expect(classifyDriveFolders([f], all, { [f.path]: "a" }).safe).toHaveLength(1);
+  });
 });

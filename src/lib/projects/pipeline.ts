@@ -182,7 +182,15 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
     }
     const strong = projects.filter((p) => matchStrength(p.name, folder.couple) === "strong");
     if (strong.length === 1 && strong[0].id !== ex) {
-      (isSuccess(strong[0]) ? out.safe : out.other).push({ folder, project: strong[0], match: "strong", confirmed: false });
+      const owner = strong[0];
+      if (!isSuccess(owner)) {
+        out.other.push({ folder, project: owner, match: "strong", confirmed: false });
+      } else if (projects.some((p) => p.id !== owner.id && !isSuccess(p) && matchStrength(p.name, folder.couple) !== "none")) {
+        // Also (partly) matches a project that isn't Success (active, hidden or the one being copied): the user must confirm.
+        out.confirm.push({ folder, project: owner, match: "strong", confirmed: false });
+      } else {
+        out.safe.push({ folder, project: owner, match: "strong", confirmed: false });
+      }
       continue;
     }
     if (strong.length > 0) {

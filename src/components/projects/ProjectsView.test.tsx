@@ -182,7 +182,7 @@ describe("ProjectsView", () => {
   });
 
   it("the Drives tab shows the drives panel", async () => {
-    seed([mk({})]);
+    seed([mk({})], { projectsLoaded: true, successProjects: [], hiddenProjects: [] });
     render(<ProjectsView />);
     fireEvent.click(screen.getByRole("tab", { name: "Drives" }));
     await waitFor(() => expect(screen.getByText("Texas 2TB")).toBeTruthy());

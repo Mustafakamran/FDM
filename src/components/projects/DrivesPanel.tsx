@@ -38,6 +38,7 @@ interface Pending { drive: ExtDrive; item: ClassifiedFolder; bytes: number | nul
 function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: NotionProject[]; confirmed: Record<string, string> }) {
   const confirmMatch = useProjects((s) => s.confirmMatch);
   const deleteFromDrive = useProjects((s) => s.deleteFromDrive);
+  const unconfirmMatch = useProjects((s) => s.unconfirmMatch);
   const [folders, setFolders] = useState<DriveProjectFolder[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [sizes, setSizes] = useState<Record<string, number | "err">>({});
@@ -58,12 +59,16 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
 
   const cls = useMemo(() => classifyDriveFolders(folders ?? [], known, confirmed), [folders, known, confirmed]);
 
-  // Sizes only for folders that can be acted on, a few at a time.
-  const wanted = useMemo(() => [...cls.safe, ...cls.confirm].map((i) => i.folder.path), [cls]);
+  // Sizes only for folders that can be acted on, a few at a time. Keyed on the joined paths so unrelated
+  // re-classifications (ledger changes) neither cancel nor repeat work; results survive in `sizes`.
+  const clsRef = useRef(cls);
+  clsRef.current = cls;
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const wantedKey = [...cls.safe, ...cls.confirm].map((i) => i.folder.path).join("\n");
   useEffect(() => {
-    const queue = wanted.filter((p) => !requested.current.has(p));
+    const queue = (wantedKey ? wantedKey.split("\n") : []).filter((p) => !requested.current.has(p));
     queue.forEach((p) => requested.current.add(p));
-    let alive = true;
     const worker = async () => {
       for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
         let v: number | "err";
@@ -72,12 +77,12 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
         } catch {
           v = "err";
         }
-        if (alive) setSizes((s) => ({ ...s, [p]: v }));
+        if (mounted.current) setSizes((s) => ({ ...s, [p]: v }));
+        else requested.current.delete(p);
       }
     };
     for (let i = 0; i < Math.min(SIZE_CONCURRENCY, queue.length); i++) void worker();
-    return () => { alive = false; };
-  }, [wanted]);
+  }, [wantedKey]);
 
   const sizeText = (path: string) => {
     const v = sizes[path];
@@ -89,15 +94,21 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
 
   const doDelete = async () => {
     if (!pending) return;
+    const path = pending.item.folder.path;
+    // The dialog may have been open a while: delete only what is still classified safe right now.
+    if (!clsRef.current.safe.some((i) => i.folder.path === path)) {
+      setPending(null);
+      setProblem("That folder is no longer safe to delete (the project data changed). Nothing was deleted.");
+      return;
+    }
     setDeleting(true);
-    useProjects.setState({ error: null });
-    await deleteFromDrive(drive, pending.item.folder.path);
-    const err = useProjects.getState().error;
-    requested.current.delete(pending.item.folder.path);
+    const err = await deleteFromDrive(drive, path, { silent: true });
+    requested.current.delete(path);
+    if (!err) unconfirmMatch(path);
     await load();
     setDeleting(false);
     setPending(null);
-    if (err) setProblem(err);
+    setProblem(err);
   };
 
   const hasAny = cls.safe.length + cls.confirm.length + cls.unknown.length + cls.other.length > 0;
@@ -131,7 +142,7 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
           {cls.safe.map((i) => (
             <Row key={i.folder.path} folder={i.folder} sub={i.project.name} size={sizeText(i.folder.path)}>
               <button
-                className="btn"
+                className="btn danger"
                 onClick={() => setPending({ drive, item: i, bytes: typeof sizes[i.folder.path] === "number" ? (sizes[i.folder.path] as number) : null })}
               >
                 <Trash2 size={14} /> Delete
@@ -199,28 +210,38 @@ export function DrivesPanel() {
   const hiddenProjects = useProjects((s) => s.hiddenProjects);
   const ledger = useProjects((s) => s.ledger);
   const confirmedMap = useProjects((s) => s.confirmedMatches);
+  const projectsLoaded = useProjects((s) => s.projectsLoaded);
+  const loading = useProjects((s) => s.loading);
+  const storeError = useProjects((s) => s.error);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Success and hidden (Lost/Archived/...) projects aren't in the active list; the ambiguity guard needs both.
+  // Re-runs whenever either cache is cleared (a Refresh), so the panel never sticks on "Reading...".
+  const needSuccess = successProjects === null;
+  const needHidden = hiddenProjects === null;
   useEffect(() => {
+    if (!needSuccess && !needHidden) return;
+    setLoadError(null);
     const st = useProjects.getState();
     Promise.all([st.loadSuccessProjects(), st.loadHiddenProjects()]).catch((e) => setLoadError(errText(e)));
-  }, []);
+  }, [needSuccess, needHidden]);
 
   const known = useMemo(
     () => mergeKnownProjects(projects, successProjects ?? [], hiddenProjects ?? [], undefined),
     [projects, successProjects, hiddenProjects],
   );
   const confirmed = useMemo(() => allConfirmedMatches({ ledger, confirmedMatches: confirmedMap }), [ledger, confirmedMap]);
-  const ready = successProjects !== null && hiddenProjects !== null;
+  // Never classify before active + success + hidden have all loaded: a missing list can make a folder look safe.
+  const ready = projectsLoaded && !loading && successProjects !== null && hiddenProjects !== null;
+  const failure = loadError ?? (!projectsLoaded && !loading ? storeError : null);
 
   if (drives.length === 0) {
     return <EmptyState icon={<HardDrive size={20} />} title="No external drive connected" body="Plug in a drive to see its project folders and what is safe to delete." />;
   }
   return (
     <div className="flex flex-col gap-3">
-      {loadError && <div className="text-[13px] text-[var(--err)]">Couldn&apos;t read Notion projects: {loadError}</div>}
-      {!ready && !loadError && <div className="text-[12.5px] text-[var(--mut)]">Reading Notion projects…</div>}
+      {!ready && failure && <div className="text-[13px] text-[var(--err)]">Couldn&apos;t read Notion projects: {failure}</div>}
+      {!ready && !failure && <div className="text-[12.5px] text-[var(--mut)]">Reading Notion projects…</div>}
       {ready && drives.map((d) => <DriveCard key={d.path} drive={d} known={known} confirmed={confirmed} />)}
     </div>
   );

@@ -344,6 +344,57 @@ describe("deleteFromDrive", () => {
     await useProjects.getState().deleteFromDrive({ ...DRIVE, path: "/Volumes/Other" }, "/Volumes/Other/x");
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
+
+  it("returns the error; silent keeps the global error untouched, non-silent sets it", async () => {
+    responses.delete_dir_permanently = () => { throw new Error("read-only"); };
+    useProjects.setState({ error: "earlier" });
+    const quiet = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a", { silent: true });
+    expect(quiet).toMatch(/read-only/);
+    expect(useProjects.getState().error).toBe("earlier");
+    const loud = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a");
+    expect(loud).toMatch(/read-only/);
+    expect(useProjects.getState().error).toMatch(/read-only/);
+  });
+
+  it("unconfirmMatch removes the path from the map, its storage and ledger entries", () => {
+    useProjects.setState({ confirmedMatches: { "/V/a": "p1", "/V/b": "p2" } });
+    useProjects.getState().unconfirmMatch("/V/a");
+    expect(useProjects.getState().confirmedMatches).toEqual({ "/V/b": "p2" });
+    expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({ "/V/b": "p2" });
+  });
+});
+
+describe("projectsLoaded and stale loads", () => {
+  it("is false while refresh runs and true only after the active list loaded; stays false on failure", async () => {
+    responses.notion_list_projects = () => [];
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().projectsLoaded).toBe(true);
+    responses.notion_list_projects = () => { throw new Error("nope"); };
+    await useProjects.getState().refresh();
+    expect(useProjects.getState().projectsLoaded).toBe(false);
+  });
+
+  it("a success load that straddles a refresh never caches its stale result", async () => {
+    let n = 0;
+    let release!: (v: unknown) => void;
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: any) => {
+      if (cmd === "notion_list_projects" && args.scope === "success") {
+        n++;
+        return n === 1 ? new Promise((r) => { release = r; }) : Promise.resolve([{ ...P, id: "fresh", progress: "success" }]);
+      }
+      return base(cmd, args);
+    });
+    useProjects.setState({ successProjects: null });
+    const pending = useProjects.getState().loadSuccessProjects();
+    await new Promise((r) => setTimeout(r, 0));
+    responses.notion_list_projects = () => [];
+    await useProjects.getState().refresh();
+    release([{ ...P, id: "stale", progress: "success" }]);
+    const list = await pending;
+    expect(list.map((p) => p.id)).toEqual(["fresh"]);
+    expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["fresh"]);
+  });
 });
 
 describe("copy progress listener", () => {
