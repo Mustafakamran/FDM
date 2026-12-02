@@ -161,6 +161,21 @@ Misc                      Adobe Premiere Pro 2026, Start_Here_Mac.app, …
   - Anything else is listed as **Not in Notion** under the client.
   - Neither kind is ever deletable.
 
+**One couple, many cards (user request, 2026-12-03).** A couple often has several cards that share one raw-footage folder. Example: "Pablo & Emma" (success) and "Emma & Pablo 2 Social Media Reels" (delivered), both under client Bryton Wilson.
+
+- **Couple key.**
+  - Take the card name, NFC and lowercased, and drop bracketed text and anything after `|`.
+  - Split it on the first connector, which is `&`, ` and ` or `+`.
+  - The key is the sorted pair of the first significant word on each side. Digits, dates and filler words don't count as significant: `wedding, film, teaser, reel(s), highlight, documentary, social, media, raw, super, premiere, pro, final, video, footage, trailer`.
+  - With no connector, use the sorted `normalizeName` tokens.
+  - The same key works for folder names: "Emma & Pablo - June 26th 2026" → `emma+pablo`.
+- **Couple group** = every card, across the active, Success and hidden lists, with the same client (by client tokens) and the same couple key.
+- **A folder maps to a couple group, not to a single card.** It maps when the couple key is equal, or when there is a strong `matchStrength` to any card in the group.
+- **Safe to delete** only when the folder is under the same client and **every card in its couple group is Success** (case-insensitive). If any card has another status, the folder goes under **Keep**, and the row names the card(s) holding it: "Emma & Pablo 2 Social Media Reels · delivered — still needs this footage".
+- The fresh Notion re-read before delete checks **every card in the group**, not just one.
+- The row shows the couple once, then lists each of its cards with its status.
+- `classifyDriveFolders` is rewritten around couple groups. Its existing tests are updated, and new tests cover the Emma & Pablo case and the Khora case.
+
 **Misc.** A top-level item goes to **Misc** when any of these is true:
 - it ends in `.app`, `.dmg`, `.pkg`, `.zip` or `.iso`;
 - it is a known tooling or system folder (`Start_Here*`, `Adobe*`, `DaVinci*`, `Applications`, `System Volume Information`, `$RECYCLE.BIN`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`);
