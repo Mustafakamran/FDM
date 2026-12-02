@@ -1,0 +1,429 @@
+import { create } from "zustand";
+import { loadJson, saveJson } from "../lib/persisted";
+import {
+  notionListProjects, notionCommentLinks, notionSetProgress, listExternalDrives, compareProject, copyProject,
+  deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, driveFindReader,
+  type NotionProject, type ExtDrive, type DropboxLinkMeta,
+} from "../lib/tauri/projects";
+import { openInFileManager } from "../lib/tauri/commands";
+import { classifyLink, driveFolderId } from "../lib/projects/links";
+import { safeFolderName } from "../lib/projects/match";
+import {
+  allSourcesDone, canRemoveLocal, copyDecision, projectStage,
+  type LedgerEntry, type SourceState,
+} from "../lib/projects/pipeline";
+import { useSettings, effectiveStaging } from "./settings";
+import { useTransfers, classifyTransferUrl } from "./transfers";
+import { useHistory } from "./history";
+import { downloadShortcutFolder } from "../lib/drive-link";
+
+export const LEDGER_KEY = "projects_ledger_v1";
+const POLL_MS = 4000;
+const POLL_TIMEOUT_MS = 10 * 60 * 1000;
+const COMMENT_CONCURRENCY = 4;
+
+/** Active Dropbox "save it to your account" polls, keyed by `pageId|url`. */
+const dropboxPolls = new Map<string, ReturnType<typeof setInterval>>();
+
+/** Stop every pending Dropbox poll (app teardown / tests). */
+export function cancelDropboxPolls() {
+  for (const t of dropboxPolls.values()) clearInterval(t);
+  dropboxPolls.clear();
+}
+
+type Ledger = Record<string, LedgerEntry>;
+
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const norm = (s: string) => s.trim().toLowerCase();
+/** Slash-normalised, trailing-slash-free path for prefix comparison. */
+const normPath = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+const isUnder = (path: string, dir: string) => {
+  const p = normPath(path);
+  const d = normPath(dir);
+  return !!d && (p === d || p.startsWith(d + "/"));
+};
+const isFinishedProgress = (progress: string) => ["success", "archived"].includes(norm(progress));
+
+export interface ProjectsState {
+  projects: NotionProject[];
+  sources: Record<string, string[]>;
+  loading: boolean;
+  error: string | null;
+  ledger: Ledger;
+  drives: ExtDrive[];
+  syncLedger: () => void;
+  refresh: () => Promise<void>;
+  refreshDrives: () => Promise<void>;
+  /** Sources found in Notion that were never started, for a project that already has ledger sources. */
+  newSources: (p: NotionProject) => string[];
+  startSource: (p: NotionProject, url: string) => Promise<void>;
+  addToDropbox: (p: NotionProject, url: string) => Promise<void>;
+  copyTo: (p: NotionProject, driveNames: string[]) => Promise<void>;
+  removeLocal: (p: NotionProject) => Promise<void>;
+  deleteFromDrive: (drive: ExtDrive, folderPath: string) => Promise<void>;
+}
+
+export const useProjects = create<ProjectsState>((set, get) => {
+  // ---------------------------------------------------------------- ledger
+  const persist = () => { saveJson(LEDGER_KEY, get().ledger); };
+
+  function patchEntry(pageId: string, fn: (e: LedgerEntry) => LedgerEntry) {
+    const cur = get().ledger[pageId];
+    if (!cur) return;
+    set({ ledger: { ...get().ledger, [pageId]: fn(cur) } });
+    persist();
+  }
+
+  function patchSource(pageId: string, url: string, patch: Partial<SourceState>) {
+    patchEntry(pageId, (e) => ({ ...e, sources: e.sources.map((s) => (s.url === url ? { ...s, ...patch } : s)) }));
+  }
+
+  function projectDirFor(p: NotionProject): string {
+    const root = effectiveStaging();
+    if (!root) throw new Error("Choose a download folder first (Settings → Projects).");
+    return `${root.replace(/[\\/]+$/, "")}/${safeFolderName(p.client)}/${safeFolderName(p.name)}`;
+  }
+
+  /** Ensure a ledger entry and a source row for `url`; returns the source. */
+  function ensureSource(p: NotionProject, url: string): SourceState {
+    let entry = get().ledger[p.id];
+    if (!entry) {
+      entry = { pageId: p.id, client: p.client, couple: p.name, projectDir: projectDirFor(p), sources: [], drives: {} };
+    }
+    let src = entry.sources.find((s) => s.url === url);
+    if (!src) {
+      src = { url, kind: classifyLink(url), dir: "", status: "todo" };
+      entry = { ...entry, sources: [...entry.sources, src] };
+    }
+    set({ ledger: { ...get().ledger, [p.id]: entry } });
+    persist();
+    return src;
+  }
+
+  /** Per-source folder under projectDir, made unique within the project. */
+  function sourceDir(p: NotionProject, url: string, name: string): string {
+    const entry = get().ledger[p.id]!;
+    const base = `${entry.projectDir}/${safeFolderName(name)}`;
+    const taken = new Set(entry.sources.filter((s) => s.url !== url && s.dir).map((s) => normPath(s.dir)));
+    let dir = base;
+    for (let i = 2; taken.has(normPath(dir)); i++) dir = `${base} (${i})`;
+    return dir;
+  }
+
+  // ----------------------------------------------------- Notion write-back
+  /** Each transition fires at most once per project (flag set before the await). */
+  async function writeBack(pageId: string) {
+    if (!useSettings.getState().notionWriteBack) return;
+    const e = get().ledger[pageId];
+    if (!e) return;
+    let transition: ["Not Downloaded", "Downloaded"] | ["Downloaded", "Copied"] | null = null;
+    if (projectStage(e) === "on-drive" && !e.notionCopiedSent) {
+      patchEntry(pageId, (x) => ({ ...x, notionCopiedSent: true, notionDownloadedSent: true }));
+      transition = ["Downloaded", "Copied"];
+    } else if (allSourcesDone(e) && !e.notionDownloadedSent) {
+      patchEntry(pageId, (x) => ({ ...x, notionDownloadedSent: true }));
+      transition = ["Not Downloaded", "Downloaded"];
+    }
+    if (!transition) return;
+    try {
+      const r = await notionSetProgress(pageId, transition[0], transition[1]);
+      if (r.outcome === "Skipped") {
+        patchEntry(pageId, (x) => ({ ...x, notionNote: `Status is ${r.current} in Notion — not updated` }));
+      }
+    } catch (err) {
+      patchEntry(pageId, (x) => ({ ...x, notionNote: `Notion update failed: ${errMsg(err)}` }));
+      set({ error: errMsg(err) });
+    }
+  }
+
+  // --------------------------------------------------------- dropbox poll
+  const timers = dropboxPolls;
+
+  function startPoll(p: NotionProject, url: string, meta: DropboxLinkMeta, dir: string) {
+    const key = `${p.id}|${url}`;
+    if (timers.has(key)) return;
+    const startedAt = Date.now();
+    let busy = false;
+    const stop = () => {
+      const t = timers.get(key);
+      if (t) clearInterval(t);
+      timers.delete(key);
+    };
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const hit = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
+        if (hit) {
+          stop();
+          patchSource(p.id, url, { dropbox: hit, status: "queued", error: undefined });
+          useTransfers.getState().enqueue(hit.accountId, [{ path: hit.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
+        } else if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
+          stop();
+          patchSource(p.id, url, { status: "failed", error: "Not found in your connected Dropbox accounts" });
+        }
+      } catch (err) {
+        // Keep polling (transient), but surface the latest error on the source.
+        patchSource(p.id, url, { error: errMsg(err) });
+        if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
+          stop();
+          patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    timers.set(key, setInterval(() => void tick(), POLL_MS));
+  }
+
+  // ----------------------------------------------------------- history sync
+  /** Re-derive source status from finished downloads, then fire due Notion write-backs. */
+  function syncLedger() {
+    const state = get();
+    const history = useHistory.getState().items;
+    const { queue, jobs, inflight } = useTransfers.getState();
+    let changed = false;
+    const ledger: Ledger = { ...state.ledger };
+    for (const [id, entry] of Object.entries(ledger)) {
+      let touched = false;
+      const sources = entry.sources.map((s) => {
+        if (s.status !== "queued" || !s.dir) return s;
+        const pending =
+          queue.some((q) => isUnder(q.dest, s.dir)) ||
+          inflight.some((q) => isUnder(q.dest, s.dir)) ||
+          jobs.some((j) => !j.finished && isUnder(j.dest, s.dir));
+        if (pending) return s;
+        const mine = history.filter((h) => isUnder(h.dest, s.dir));
+        if (mine.length === 0) return s;
+        // Any failed/cancelled file means the source is incomplete: never report it as done.
+        const bad = mine.find((h) => h.status !== "success");
+        touched = true;
+        if (!bad) return { ...s, status: "done" as const, error: undefined };
+        return { ...s, status: "failed" as const, error: bad?.error || (bad?.status === "cancelled" ? "Cancelled" : "Download failed") };
+      });
+      if (touched) {
+        ledger[id] = { ...entry, sources };
+        changed = true;
+      }
+    }
+    if (changed) {
+      set({ ledger });
+      persist();
+    }
+    for (const id of Object.keys(get().ledger)) {
+      const e = get().ledger[id];
+      if (allSourcesDone(e) && !e.notionDownloadedSent) void writeBack(id);
+    }
+  }
+
+  // ------------------------------------------------------------- the store
+  return {
+    projects: [],
+    sources: {},
+    loading: false,
+    error: null,
+    ledger: loadJson<Ledger>(LEDGER_KEY, {}),
+    drives: [],
+    syncLedger,
+
+    refresh: async () => {
+      const dbId = useSettings.getState().notionDbId;
+      if (!dbId) {
+        set({ error: "Set the Notion database in Settings first." });
+        return;
+      }
+      set({ loading: true, error: null });
+      try {
+        const projects = await notionListProjects(dbId);
+        const sources: Record<string, string[]> = {};
+        const failures: string[] = [];
+        for (const p of projects) sources[p.id] = [...p.rawLinks, ...p.briefLinks];
+        const todo = projects.filter((p) => !isFinishedProgress(p.progress));
+        let next = 0;
+        const worker = async () => {
+          while (next < todo.length) {
+            const p = todo[next++];
+            try {
+              sources[p.id].push(...(await notionCommentLinks(p.id, p.accountManagerIds)));
+            } catch (err) {
+              failures.push(`${p.name}: ${errMsg(err)}`);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: COMMENT_CONCURRENCY }, worker));
+        for (const id of Object.keys(sources)) {
+          sources[id] = [...new Set(sources[id].map((u) => u.trim()).filter(Boolean))];
+        }
+        set({
+          projects, sources, loading: false,
+          error: failures.length ? `Couldn't read Notion comments for ${failures.length} project(s): ${failures[0]}` : null,
+        });
+        syncLedger();
+      } catch (err) {
+        set({ loading: false, error: errMsg(err) });
+      }
+    },
+
+    refreshDrives: async () => {
+      try {
+        set({ drives: (await listExternalDrives()) ?? [] });
+      } catch (err) {
+        set({ error: errMsg(err) });
+      }
+    },
+
+    newSources: (p) => {
+      const entry = get().ledger[p.id];
+      if (!entry || entry.sources.length === 0) return [];
+      const have = new Set(entry.sources.map((s) => s.url));
+      return (get().sources[p.id] ?? []).filter((u) => !have.has(u));
+    },
+
+    startSource: async (p, url) => {
+      try {
+        const src = ensureSource(p, url);
+        if (src.status === "queued" || src.status === "done") return;
+        const kind = src.kind;
+        if (kind === "dropbox") {
+          if (src.dropbox) {
+            const meta = await dropboxLinkMeta(url);
+            const dir = src.dir || sourceDir(p, url, meta.name);
+            patchSource(p.id, url, { dir, status: "queued", error: undefined });
+            useTransfers.getState().enqueue(src.dropbox.accountId, [{ path: src.dropbox.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
+            return;
+          }
+          await get().addToDropbox(p, url);
+          return;
+        }
+        if (kind === "drive") {
+          const id = driveFolderId(url);
+          if (!id) {
+            patchSource(p.id, url, { status: "failed", error: "Only Google Drive folder links can be downloaded" });
+            return;
+          }
+          const reader = await driveFindReader(id);
+          if (!reader) {
+            patchSource(p.id, url, { status: "failed", error: "Not shared with your Drive accounts yet" });
+            return;
+          }
+          const dir = sourceDir(p, url, reader.name);
+          patchSource(p.id, url, { dir, status: "queued", error: undefined });
+          await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
+          return;
+        }
+        const dir = sourceDir(p, url, classifyTransferUrl(url).name);
+        patchSource(p.id, url, { dir, status: "queued", error: undefined });
+        useTransfers.getState().enqueueUrl(url, dir);
+      } catch (err) {
+        if (get().ledger[p.id]) patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+        set({ error: errMsg(err) });
+      }
+    },
+
+    addToDropbox: async (p, url) => {
+      if (timers.has(`${p.id}|${url}`)) return;
+      try {
+        ensureSource(p, url);
+        const meta = await dropboxLinkMeta(url);
+        const dir = sourceDir(p, url, meta.name);
+        patchSource(p.id, url, { dir, status: "cloud-pending", error: undefined });
+        // Already saved to one of the user's Dropbox accounts? Skip the browser round-trip.
+        const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id);
+        if (saved) {
+          patchSource(p.id, url, { dropbox: saved, status: "queued" });
+          useTransfers.getState().enqueue(saved.accountId, [{ path: saved.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);
+          return;
+        }
+        // The OS hands the URL to the default browser; its active profile decides the Dropbox account.
+        await openInFileManager(url);
+        startPoll(p, url, meta, dir);
+      } catch (err) {
+        patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+        set({ error: errMsg(err) });
+      }
+    },
+
+    copyTo: async (p, driveNames) => {
+      const entry = get().ledger[p.id];
+      if (!entry) {
+        set({ error: "Download the project before copying it." });
+        return;
+      }
+      patchEntry(p.id, (e) => ({ ...e, chosenDrives: [...driveNames] }));
+      for (const name of driveNames) {
+        const drive = get().drives.find((d) => norm(d.name) === norm(name));
+        if (!drive) {
+          patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { status: "failed", path: "", error: "Drive isn't connected" } } }));
+          continue;
+        }
+        const dst = `${drive.path.replace(/[\\/]+$/, "")}/${safeFolderName(entry.client)}/${safeFolderName(entry.couple)}`;
+        const record = (status: "copying" | "verified" | "failed", error?: string) =>
+          patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { status, path: dst, error } } }));
+        record("copying");
+        try {
+          const cmp = await compareProject(entry.projectDir, dst);
+          const decision = copyDecision(cmp, drive.free);
+          if (decision.action === "skip") {
+            record("verified");
+          } else if (decision.action === "conflict") {
+            const files = cmp.kind === "Different" ? cmp.conflicts.slice(0, 3).join(", ") : "";
+            record("failed", `Different files already at the destination${files ? ` (${files})` : ""}`);
+          } else if (decision.action === "need-space") {
+            record("failed", `Not enough free space on ${drive.name} (need ${decision.needBytes} more bytes)`);
+          } else {
+            const report = await copyProject(`${p.id}:${drive.name}:${Date.now()}`, entry.projectDir, dst);
+            if (report.ok) record("verified");
+            else {
+              record("failed", report.error
+                ?? `Verification failed: ${report.missing.length} missing, ${report.sizeMismatch.length} size mismatch`);
+            }
+          }
+        } catch (err) {
+          record("failed", errMsg(err));
+          set({ error: errMsg(err) });
+        }
+      }
+      void get().refreshDrives();
+      const after = get().ledger[p.id];
+      if (after && canRemoveLocal(after) && useSettings.getState().autoCopy) await get().removeLocal(p);
+      await writeBack(p.id);
+    },
+
+    removeLocal: async (p) => {
+      const e = get().ledger[p.id];
+      if (!e) return;
+      if (!canRemoveLocal(e)) {
+        set({ error: "Not removing the local copy: it isn't verified on every chosen drive." });
+        return;
+      }
+      try {
+        const root = effectiveStaging();
+        if (!root) throw new Error("No download folder set");
+        await deleteDirPermanently(e.projectDir, root);
+        patchEntry(p.id, (x) => ({ ...x, localRemoved: true }));
+      } catch (err) {
+        set({ error: errMsg(err) });
+      }
+    },
+
+    deleteFromDrive: async (drive, folderPath) => {
+      // Only ever a drive we just listed; the backend guard is fail-closed on this root.
+      const known = get().drives.find((d) => normPath(d.path) === normPath(drive.path));
+      if (!known) {
+        set({ error: "That drive isn't connected." });
+        return;
+      }
+      try {
+        await deleteDirPermanently(folderPath, known.path);
+      } catch (err) {
+        set({ error: errMsg(err) });
+      }
+      await get().refreshDrives();
+    },
+  };
+});
+
+
+// Source status follows finished downloads; re-evaluate whenever history or the transfer queue moves.
+useHistory.subscribe(() => useProjects.getState().syncLedger());
+useTransfers.subscribe(() => useProjects.getState().syncLedger());

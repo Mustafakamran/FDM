@@ -30,3 +30,42 @@ export const notionListProjects = (dbId: string) => invoke<NotionProject[]>("not
 export const notionCommentLinks = (pageId: string, authorIds: string[]) => invoke<string[]>("notion_comment_links", { pageId, authorIds });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 export const notionTest = (dbId: string) => invoke<number>("notion_test", { databaseId: dbId });
+
+// ---- External drives, copy + verify (src-tauri/src/extdrives.rs) ----
+
+/** Bytes. */
+export interface ExtDrive { name: string; path: string; total: number; free: number }
+export type DirCompare =
+  | { kind: "Missing" }
+  | { kind: "Identical" }
+  | { kind: "Subset"; missingBytes: number }
+  | { kind: "Different"; conflicts: string[] };
+export interface VerifyReport {
+  ok: boolean;
+  missing: string[];
+  sizeMismatch: string[];
+  /** Source entries that were not copied (symlinks). */
+  skipped: string[];
+  error: string | null;
+}
+export interface DriveProjectFolder { client: string; couple: string; path: string }
+/** Payload of the `project-copy-progress` event. */
+export interface ProjectCopyProgress { jobId: string; bytes: number; total: number; file: string }
+
+export const listExternalDrives = () => invoke<ExtDrive[]>("list_external_drives");
+export const compareProject = (src: string, dst: string) => invoke<DirCompare>("compare_project", { src, dst });
+export const copyProject = (jobId: string, src: string, dst: string) => invoke<VerifyReport>("copy_project", { jobId, src, dst });
+export const driveProjectFolders = (drivePath: string) => invoke<DriveProjectFolder[]>("drive_project_folders", { drivePath });
+/** Fail-closed: `allowedRoot` must be the staging dir (local delete) or the drive's own path (drive delete). */
+export const deleteDirPermanently = (path: string, allowedRoot: string) => invoke<void>("delete_dir_permanently", { path, allowedRoot });
+
+// ---- Cloud copy detection (src-tauri/src/cloudcopy.rs) ----
+
+export interface DropboxLinkMeta { name: string; id?: string | null; sharedFolderId?: string | null; isFolder: boolean }
+export interface SavedCopy { accountId: string; path: string }
+export interface DriveReader { accountId: string; name: string }
+
+export const dropboxLinkMeta = (url: string) => invoke<DropboxLinkMeta>("dropbox_link_meta", { url });
+export const dropboxFindSaved = (name: string, sharedFolderId?: string | null, fileId?: string | null) =>
+  invoke<SavedCopy | null>("dropbox_find_saved", { name, sharedFolderId: sharedFolderId ?? null, fileId: fileId ?? null });
+export const driveFindReader = (folderId: string) => invoke<DriveReader | null>("drive_find_reader", { folderId });
