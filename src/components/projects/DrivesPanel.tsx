@@ -64,7 +64,11 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
   const clsRef = useRef(cls);
   clsRef.current = cls;
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  // Set true in the body too: StrictMode runs the cleanup once in dev and would otherwise leave it false.
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const wantedKey = [...cls.safe, ...cls.confirm].map((i) => i.folder.path).join("\n");
   useEffect(() => {
     const queue = (wantedKey ? wantedKey.split("\n") : []).filter((p) => !requested.current.has(p));

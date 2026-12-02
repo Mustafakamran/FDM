@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
@@ -204,6 +205,12 @@ describe("DrivesPanel", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Permanently delete/ }));
     await screen.findByText(/disk is read-only/);
     expect(useProjects.getState().error).toBe("earlier problem");
+  });
+
+  it("sizes still appear under React.StrictMode", async () => {
+    render(<StrictMode><DrivesPanel /></StrictMode>);
+    const safe = await screen.findByRole("region", { name: /Safe to delete/i });
+    await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
   });
 
   it("cancel in the confirm deletes nothing", async () => {
