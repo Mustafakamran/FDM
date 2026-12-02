@@ -114,6 +114,16 @@ export function ProjectsView() {
 
   // The panel is open when the user wants it, and always when a project is picked.
   const panelOpen = showPanel || !!selected;
+  // Keep the panel mounted through its closing slide, then drop it (same as the Files view).
+  const [panelMounted, setPanelMounted] = useState(panelOpen);
+  useEffect(() => {
+    if (panelOpen) {
+      setPanelMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setPanelMounted(false), 400);
+    return () => window.clearTimeout(t);
+  }, [panelOpen]);
 
   return (
     // Same frame as the Files view: header across the top, then the content and a docked details panel.
@@ -207,21 +217,33 @@ export function ProjectsView() {
       </div>
       {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows
           the overview hides and a selected project opens as a sheet over the list. */}
-      {panelOpen && (
-        <div
-          className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
-            selected
-              ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
-              : "max-[899px]:hidden"
-          }`}
-        >
-          {selected ? (
-            <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
-          ) : (
-            <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
-          )}
-        </div>
-      )}
+      {/* Slides open/closed on the sidebar's curve (width + the gap), like the Files details panel. */}
+      <div
+        aria-hidden={!panelOpen}
+        className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ${selected ? "" : "max-[899px]:hidden"}`}
+        style={{
+          width: panelOpen ? 300 : 0,
+          marginLeft: panelOpen ? 0 : -14,
+          opacity: panelOpen ? 1 : 0,
+          transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
+        }}
+      >
+        {panelMounted && (
+          <div
+            className={`ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto ${
+              selected
+                ? "max-[899px]:fixed max-[899px]:bottom-4 max-[899px]:right-4 max-[899px]:top-[64px] max-[899px]:z-40 max-[899px]:w-[330px] max-[899px]:shadow-[var(--shadow-pop)]"
+                : ""
+            }`}
+          >
+            {selected ? (
+              <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+            ) : (
+              <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
+            )}
+          </div>
+        )}
+      </div>
       </div>
     </div>
   );

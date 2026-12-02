@@ -107,14 +107,18 @@ export function ProjectsOverview({ syncLine, loading, onFullSync }: { syncLine: 
         {drives.length === 0 ? (
           <p className="text-[12.5px] text-[var(--faint)]">No external drive connected.</p>
         ) : (
-          <ul className="flex flex-col gap-2.5">
+          <ul className="-mx-2 flex flex-col">
             {drives.map((d) => {
               const pct = d.total > 0 ? Math.min(100, ((d.total - d.free) / d.total) * 100) : 0;
               return (
                 <li key={d.path}>
-                  <button className="group flex w-full flex-col gap-1.5 text-left" title={d.name} onClick={() => showDrives(d.path)}>
+                  <button
+                    className="flex w-full flex-col gap-1.5 rounded-[var(--r-ctl)] px-2 py-1.5 text-left transition-colors hover:bg-[var(--hover)]"
+                    title={d.name}
+                    onClick={() => showDrives(d.path)}
+                  >
                     <span className="flex w-full items-baseline justify-between gap-2 text-[12.5px]">
-                      <span className="truncate text-[var(--ink)] group-hover:underline">{displayDriveName(d.name)}</span>
+                      <span className="truncate text-[var(--ink)]">{displayDriveName(d.name)}</span>
                       <span className="tnum shrink-0 text-[var(--faint)]">{formatBytes(d.free)} free</span>
                     </span>
                     <span className="block h-1 overflow-hidden rounded-full bg-[var(--well)]">
