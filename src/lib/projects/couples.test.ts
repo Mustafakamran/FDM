@@ -1,0 +1,62 @@
+import { describe, it, expect } from "vitest";
+import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder } from "./couples";
+
+describe("clientTokens", () => {
+  it("drops filler words, case and punctuation", () => {
+    expect(clientTokens("Aloha Media Production")).toEqual(["aloha"]);
+    expect(clientTokens("aloha media")).toEqual(["aloha"]);
+    expect(clientTokens("Mao Granada")).toEqual(["granada", "mao"]);
+    expect(clientTokens("Sharp Films, LLC")).toEqual(["sharp"]);
+  });
+});
+
+describe("matchClient", () => {
+  it("maps differently spelled client folders to the Notion client", () => {
+    expect(matchClient("Aloha media", ["Aloha Media Production", "Devin Larson"])).toBe("Aloha Media Production");
+    expect(matchClient("aloha MEDIA production", ["Aloha Media Production"])).toBe("Aloha Media Production");
+    expect(matchClient("Mao Granada", ["Mao Granada"])).toBe("Mao Granada");
+  });
+  it("refuses ambiguous or unknown folders", () => {
+    expect(matchClient("Texas", ["Texas Brains", "Texas Ranch"])).toBeNull();
+    expect(matchClient("Stefan & Heimpal", ["Mao Granada"])).toBeNull();
+    expect(matchClient("", ["Mao Granada"])).toBeNull();
+  });
+  it("prefers an exact token match over a subset", () => {
+    expect(matchClient("Texas Brains", ["Texas", "Texas Brains"])).toBe("Texas Brains");
+  });
+});
+
+describe("coupleKey", () => {
+  it("ignores order and deliverable words", () => {
+    expect(coupleKey("Pablo & Emma")).toBe("emma+pablo");
+    expect(coupleKey("Emma & Pablo 2 Social Media Reels")).toBe("emma+pablo");
+    expect(coupleKey("Emma & Pablo - June 26th 2026")).toBe("emma+pablo");
+    expect(coupleKey("10.03 Khora and Mauricio wedding raw")).toBe("khora+mauricio");
+    expect(coupleKey("Gabby & Leo | premiere pro")).toBe("gabby+leo");
+    expect(coupleKey("TY + JESS SUPER 8 REEL")).toBe("jess+ty");
+    expect(coupleKey("Sharin and Ahmed (Pakistani wedding)")).toBe("ahmed+sharin");
+  });
+  it("falls back to name tokens without a connector", () => {
+    expect(coupleKey("Szurek Wedding'26")).toBe("szurek");
+  });
+});
+
+describe("isMiscEntry", () => {
+  it("flags apps, installers and tooling", () => {
+    expect(isMiscEntry("Adobe Premiere Pro 2026.app")).toBe(true);
+    expect(isMiscEntry("Start_Here_Mac.app")).toBe(true);
+    expect(isMiscEntry("Adobe Premiere Pro 2026")).toBe(true);
+    expect(isMiscEntry("Install.dmg")).toBe(true);
+    expect(isMiscEntry("$RECYCLE.BIN")).toBe(true);
+    expect(isMiscEntry("Aloha media")).toBe(false);
+  });
+});
+
+describe("isWorkingFolder", () => {
+  it("matches working-folder words", () => {
+    expect(isWorkingFolder("renders shawyz")).toBe(true);
+    expect(isWorkingFolder("Reference")).toBe(true);
+    expect(isWorkingFolder("srt")).toBe(true);
+    expect(isWorkingFolder("Nicole + Michael")).toBe(false);
+  });
+});

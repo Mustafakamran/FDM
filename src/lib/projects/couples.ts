@@ -1,0 +1,87 @@
+import { normalizeName } from "./match";
+
+/** Lowercase, NFC, accents folded: one spelling for names typed on any machine. */
+const fold = (s: string) => s.normalize("NFC").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+
+const CLIENT_FILLER = new Set([
+  "media", "production", "productions", "films", "film", "studio", "studios",
+  "photography", "photo", "video", "videos", "llc", "inc", "co", "the", "and",
+]);
+
+/** Significant tokens of a client name: sorted, unique, filler words dropped. */
+export function clientTokens(s: string): string[] {
+  const out = new Set<string>();
+  for (const t of fold(s).split(/[^\p{L}\p{N}]+/u)) {
+    if (t.length >= 2 && !CLIENT_FILLER.has(t)) out.add(t);
+  }
+  return [...out].sort();
+}
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
+const subset = (a: string[], b: string[]) => a.length > 0 && a.every((t) => b.includes(t));
+
+/**
+ * The Notion client a top-level drive folder belongs to: equal token sets win, otherwise a
+ * unique subset match ("Aloha media" → "Aloha Media Production"). Ambiguous or none → null.
+ */
+export function matchClient(folderName: string, clients: string[]): string | null {
+  const f = clientTokens(folderName);
+  if (f.length === 0) return null;
+  const known = [...new Set(clients.filter((c) => c.trim()))];
+  const exact = known.filter((c) => sameSet(clientTokens(c), f));
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const loose = known.filter((c) => {
+    const t = clientTokens(c);
+    return subset(f, t) || subset(t, f);
+  });
+  return loose.length === 1 ? loose[0] : null;
+}
+
+const COUPLE_FILLER = new Set([
+  "wedding", "film", "teaser", "reel", "reels", "highlight", "highlights", "documentary", "social", "media",
+  "raw", "super", "premiere", "pro", "final", "video", "footage", "trailer", "of", "the", "and",
+]);
+
+const words = (s: string) =>
+  s.split(/[^\p{L}]+/u).filter((w) => w.length >= 2 && !COUPLE_FILLER.has(w));
+
+/**
+ * The couple a card or folder is about, independent of word order and deliverable:
+ * "Pablo & Emma", "Emma & Pablo 2 Social Media Reels" and "Emma & Pablo - June 26th" → "emma+pablo".
+ */
+export function coupleKey(name: string): string {
+  const s = fold(name)
+    .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ")
+    .split("|")[0];
+  const m = s.match(/^(.*?)(?:\s*[&+]\s*|\s+and\s+)(.*)$/);
+  if (m) {
+    const left = words(m[1]);
+    const right = words(m[2]);
+    if (left.length && right.length) return [left[left.length - 1], right[0]].sort().join("+");
+  }
+  return [...normalizeName(name)].sort().join("+");
+}
+
+const MISC_EXACT = new Set([
+  "applications", "system volume information", "$recycle.bin", ".trashes", ".spotlight-v100", ".fseventsd",
+]);
+
+/** Apps, installers and tooling folders that live on a drive but are not client work. */
+export function isMiscEntry(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  if (/\.(app|dmg|pkg|zip|iso)$/.test(n)) return true;
+  if (MISC_EXACT.has(n)) return true;
+  return n.startsWith("start_here") || n.startsWith("adobe") || n.startsWith("davinci");
+}
+
+const WORKING = [
+  "project files", "render", "renders", "reference", "references", "song", "songs", "music", "srt",
+  "subtitles", "export", "exports", "proxy", "proxies", "luts", "assets", "backup",
+];
+
+/** A working folder inside a client (renders, songs, references…) rather than a couple's project. */
+export function isWorkingFolder(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return WORKING.some((w) => n === w || (n.startsWith(w) && /[^\p{L}]/u.test(n.charAt(w.length))));
+}
