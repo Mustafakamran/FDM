@@ -37,6 +37,11 @@ export function DrivesView() {
   useEffect(() => {
     void refreshDrives();
   }, [refreshDrives]);
+  // Opened before the Projects page this session: read Notion (cached list first) so the page can classify.
+  const sync = useProjects((s) => s.sync);
+  useEffect(() => {
+    if (dbId && !useProjects.getState().lastSync) void sync();
+  }, [dbId, sync]);
 
   // Projects not shown in the active list still decide what is safe: Success and the hidden statuses.
   // Re-runs whenever a cache is cleared (a Full resync), so the page never sticks on "Reading…".

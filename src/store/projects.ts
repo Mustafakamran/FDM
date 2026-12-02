@@ -556,6 +556,14 @@ export const useProjects = create<ProjectsState>((set, get) => {
             const applied = applyDelta(cache!, delta);
             cache = { ...applied.cache, syncedAt: new Date(startedAt).toISOString() };
             changed = applied.changedCount;
+            // Keep the hidden list (delivered, Archived, Lost, Transfered) current too: a twin card that
+            // just became delivered must still block its couple's folder from looking all-Success.
+            const hidden = get().hiddenProjects;
+            if (hidden && delta.length) {
+              const next = hidden.filter((h) => !delta.some((d) => d.id === h.id));
+              for (const d of delta) if (bucketOf(d.progress) === "drop") next.push(d);
+              set({ hiddenProjects: next });
+            }
           }
         } finally {
           unlisten?.();
@@ -804,7 +812,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } else {
         // The Success list is cached: re-read every card of the couple right now. One raw folder serves
         // the film, teaser and reels, so all of them must still be success.
-        for (const id of Array.isArray(pageId) ? pageId : [pageId]) {
+        const ids = Array.isArray(pageId) ? pageId : [pageId];
+        if (ids.length === 0) problem = "Nothing was deleted: no Notion card to re-check for this folder.";
+        for (const id of problem ? [] : ids) {
           let progress: string | null = null;
           try {
             progress = await notionGetProgress(id);

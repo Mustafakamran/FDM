@@ -267,6 +267,13 @@ describe("Drives page", () => {
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
 
+  it("opened before the Projects page, it syncs Notion instead of waiting forever", async () => {
+    const sync = vi.fn(async () => { useProjects.setState({ projectsLoaded: true }); });
+    useProjects.setState({ projectsLoaded: false, lastSync: null, sync });
+    render(<DrivesView />);
+    await waitFor(() => expect(sync).toHaveBeenCalled());
+  });
+
   it("a deep link selects the drive it names", async () => {
     useProjects.setState({ drives: [DRIVE, OTHER] });
     folders[OTHER.path] = [];

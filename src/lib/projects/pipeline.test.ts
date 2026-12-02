@@ -335,6 +335,14 @@ describe("classifyDriveFolders: couple groups", () => {
   it("the same couple under another client needs confirmation", () => {
     expect(classifyDriveFolders([fo("Mao Granada", "Pablo and Emma")], [pe, np("m", "X & Y", "Mao Granada", "success")], {}).confirm).toHaveLength(1);
   });
+  it("a folder with no couple in its name never matches a card with no couple either", () => {
+    const blank = np("x", "Raw Footage", "Aloha Media Production", "success");
+    expect(classifyDriveFolders([fo("Aloha media", "2023")], [blank], {}).safe).toHaveLength(0);
+  });
+  it("app bundles and installers are never classified", () => {
+    const c = classifyDriveFolders([fo("Adobe Premiere Pro 2026.app", "Contents")], [pe], {});
+    expect(c.safe.length + c.confirm.length + c.other.length + c.unknown.length).toBe(0);
+  });
   it("groupCouples groups by client and couple key", () => {
     const g = groupCouples([pe, reels, np("z", "Pablo & Emma", "Other Client", "success")]);
     expect(g.map((x) => x.cards.length).sort()).toEqual([1, 2]);

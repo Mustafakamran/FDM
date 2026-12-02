@@ -134,11 +134,12 @@ export function presenceOf(
       const c = matchClient(f.client, known);
       return !!c && !!p.client.trim() && sameTokens(c, p.client);
     });
-    const hit = underClient.find((f) => coupleKey(f.couple) === key || matchStrength(p.name, f.couple) === "strong");
+    const sameKey = (f: DriveProjectFolder) => !!key && coupleKey(f.couple) === key;
+    const hit = underClient.find((f) => sameKey(f) || matchStrength(p.name, f.couple) === "strong");
     if (hit) return { drive: d.name, state: "on", path: hit.path };
     const maybe =
       underClient.find((f) => matchStrength(p.name, f.couple) === "partial") ??
-      folders.find((f) => coupleKey(f.couple) === key || matchStrength(p.name, f.couple) === "strong");
+      folders.find((f) => sameKey(f) || matchStrength(p.name, f.couple) === "strong");
     if (maybe) return { drive: d.name, state: "maybe", path: maybe.path };
     return { drive: d.name, state: "missing" };
   });
@@ -196,7 +197,7 @@ export function groupDriveContents(tree: TopEntry[], projects: NotionProject[], 
     };
     for (const child of top.children) {
       const key = coupleKey(child.name);
-      const strong = mine.filter((g) => g.key === key || g.cards.some((p) => matchStrength(p.name, child.name) === "strong"));
+      const strong = mine.filter((g) => (!!key && g.key === key) || g.cards.some((p) => matchStrength(p.name, child.name) === "strong"));
       if (strong.length === 1) {
         out.projects.push({ child, group: strong[0], match: "strong" });
         continue;

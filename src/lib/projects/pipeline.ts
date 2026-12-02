@@ -1,6 +1,6 @@
 import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject, SavedSnapshot } from "../tauri/projects";
 import { matchStrength } from "./match";
-import { clientTokens, coupleKey, matchClient } from "./couples";
+import { clientTokens, coupleKey, isMiscEntry, matchClient } from "./couples";
 import type { LinkKind } from "./links";
 
 export type Stage = "idle" | "cloud-pending" | "downloading" | "downloaded" | "copying" | "on-drive" | "failed";
@@ -264,6 +264,8 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
   const hasExcluded = (g: CoupleGroup) => !!ex && g.cards.some((p) => p.id === ex);
 
   for (const folder of folders) {
+    // App bundles / installers / tooling at the drive root are never project folders.
+    if (isMiscEntry(folder.client)) continue;
     // A user confirmation picks the card's whole couple group, judged by the same all-Success rule.
     const confirmedCard = confirmed[folder.path] ? projects.find((p) => p.id === confirmed[folder.path] && p.id !== ex) : undefined;
     if (confirmedCard) {
@@ -274,8 +276,9 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
     }
     const fKey = coupleKey(folder.couple);
     const fClient = matchClient(folder.client, clients);
+    // An empty couple key ("2023", "Raw Footage") identifies nobody: never match on it.
     const candidates = groups.filter(
-      (g) => g.key === fKey || g.cards.some((p) => matchStrength(p.name, folder.couple) === "strong"),
+      (g) => (!!fKey && g.key === fKey) || g.cards.some((p) => matchStrength(p.name, folder.couple) === "strong"),
     );
     if (candidates.some(hasExcluded)) {
       out.unknown.push({ folder });

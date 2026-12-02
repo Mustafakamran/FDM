@@ -168,6 +168,19 @@ describe("sync: cached delta", () => {
     expect(JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)!).syncedAt).toBe(syncedAt);
   });
 
+  it("a card the delta moves to delivered lands in the hidden list, so its twin can't look all-Success", async () => {
+    seedCache({ projects: [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "approved" }], success: [{ ...P, id: "pe", name: "Pablo & Emma", progress: "success" }] });
+    useProjects.setState({ hiddenProjects: [] });
+    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "delivered" }];
+    responses.notion_comment_links = () => [];
+    await useProjects.getState().sync();
+    expect(useProjects.getState().hiddenProjects?.map((p) => [p.id, p.progress])).toEqual([["reels", "delivered"]]);
+    // A card that comes back from delivered leaves the hidden list.
+    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "In Revision" }];
+    await useProjects.getState().sync();
+    expect(useProjects.getState().hiddenProjects).toEqual([]);
+  });
+
   it("lists everything (active, then success) without a cache or on Full resync", async () => {
     responses.notion_list_projects = (a: { scope: string }) =>
       a.scope === "success" ? [{ ...P, id: "s", progress: "success" }] : [{ ...P, id: "n" }, { ...P, id: "t", name: "Couple Name", rawLinks: [] }];
@@ -531,6 +544,12 @@ describe("deleteFromDrive", () => {
     const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma", ["film", "reels"], { silent: true });
     expect(calls("notion_get_progress").map((c) => (c[1] as { pageId: string }).pageId)).toEqual(["film", "reels"]);
     expect(err).toMatch(/delivered/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
+  it("refuses a delete with no card to re-check", async () => {
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/x/y", [], { silent: true });
+    expect(err).toMatch(/Nothing was deleted/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
 
