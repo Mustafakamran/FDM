@@ -34,6 +34,8 @@ export interface AppSettings {
   autoCopy: boolean;
   /** Projects: write Downloaded / Copied progress back to Notion. */
   notionWriteBack: boolean;
+  /** A Notion token has been saved to the keychain (the token itself never lives here). */
+  notionTokenSet: boolean;
 }
 
 const DEFAULTS: AppSettings = {
@@ -46,6 +48,7 @@ const DEFAULTS: AppSettings = {
   projectStaging: "",
   autoCopy: false,
   notionWriteBack: true,
+  notionTokenSet: false,
 };
 
 function load(): AppSettings {
@@ -62,6 +65,7 @@ interface SettingsState extends AppSettings {
   setProjectStaging: (v: string) => void;
   setAutoCopy: (v: boolean) => void;
   setNotionWriteBack: (v: boolean) => void;
+  setNotionTokenSet: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -75,6 +79,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     projectStaging: s.projectStaging,
     autoCopy: s.autoCopy,
     notionWriteBack: s.notionWriteBack,
+    notionTokenSet: s.notionTokenSet,
   });
   // Persist the WHOLE settings object on any change (so one setter never drops
   // the others' values).
@@ -93,8 +98,12 @@ export const useSettings = create<SettingsState>((set, get) => {
     setProjectStaging: (projectStaging) => persist({ projectStaging }),
     setAutoCopy: (autoCopy) => persist({ autoCopy }),
     setNotionWriteBack: (notionWriteBack) => persist({ notionWriteBack }),
+    setNotionTokenSet: (notionTokenSet) => persist({ notionTokenSet }),
   };
 });
+
+/** Notion is set up: a database id and a saved token. Projects and Drives only appear then. */
+export const notionReady = (s: Pick<AppSettings, "notionDbId" | "notionTokenSet">) => !!s.notionDbId && s.notionTokenSet;
 
 /** Same key as FOLDER_KEY in lib/ingest (not imported: ingest pulls in stores that import this one). */
 const DEFAULT_FOLDER_KEY = "default_download_folder";

@@ -47,6 +47,7 @@ describe("SettingsView", () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("set_secret", { key: "notion_token", value: "secret_abc" });
       expect(useSettings.getState().notionDbId).toBe("fe9df8c79660474bb91ea2b1c0d5a3f4");
+      expect(useSettings.getState().notionTokenSet).toBe(true);
     });
 
     fireEvent.click(screen.getByText("Test connection"));

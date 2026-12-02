@@ -19,7 +19,6 @@ import {
   ArrowDown,
   Cloud,
   ChevronDown,
-  Clapperboard,
   Usb,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -31,7 +30,9 @@ import { useIndex, type IndexEntry } from "../store/index-store";
 import { useAccountOrder, orderAccounts } from "../store/account-order";
 import { MorphPopover } from "./ui/MorphPopover";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
-import { ProviderIcon, providerName } from "./icons";
+import { NotionIcon, ProviderIcon, providerName } from "./icons";
+import { useSettings, notionReady } from "../store/settings";
+import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
 import { Skeleton } from "./ui";
 import { AddAccountDialog } from "./AddAccountDialog";
 import { formatBytes } from "../lib/format";
@@ -74,6 +75,19 @@ export function Sidebar() {
       setView: s.setView,
     })),
   );
+  // Projects and Drives only make sense once Notion is connected (database + saved token).
+  const showNotion = useSettings(notionReady);
+  const notionDbId = useSettings((s) => s.notionDbId);
+  const notionTokenSet = useSettings((s) => s.notionTokenSet);
+  useEffect(() => {
+    // A token saved before this flag existed: look for it once in the keychain.
+    if (!notionDbId || notionTokenSet) return;
+    let alive = true;
+    getSecret(SECRET_KEYS.notion)
+      .then((t) => { if (alive && t?.trim()) useSettings.getState().setNotionTokenSet(true); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [notionDbId, notionTokenSet]);
   const linkCount = accounts.filter((a) => a.id.startsWith("drivelink_") || a.id.startsWith("dropboxlink_")).length;
   const newFolderCount = useNewFolders().count;
   const jobs = useTransfers((s) => s.jobs);
@@ -212,8 +226,12 @@ export function Sidebar() {
         <NavRow icon={<FolderPlus {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
         <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />
         <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />
-        <NavRow icon={<Clapperboard {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />
-        <NavRow icon={<Usb {...ICON} />} label="Drives" active={view.kind === "drives"} collapsed={collapsed} onClick={() => showDrives()} />
+        {showNotion && (
+          <>
+            <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />
+            <NavRow icon={<Usb {...ICON} />} label="Drives" active={view.kind === "drives"} collapsed={collapsed} onClick={() => showDrives()} />
+          </>
+        )}
         <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />
 
         {/* Accounts: a fold-out group (TimerOS "Projects"). */}
