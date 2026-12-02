@@ -8,7 +8,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter};
 use std::time::Duration;
 
 const API: &str = "https://api.notion.com/v1";
@@ -256,12 +258,97 @@ fn send(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, Stri
     send_raw(req, tok).map_err(|e| e.msg)
 }
 
-fn query_page(c: &reqwest::blocking::Client, tok: &str, db: &str, cursor: Option<&str>) -> Result<Value, String> {
-    let mut body = json!({ "page_size": 100 });
+/// Statuses hidden from the default "active" list.
+const INACTIVE: [&str; 5] = ["Lost", "Transfered", "Archived", "delivered", "success"];
+
+/// Query body for a scope: "success" = progress equals success; anything else
+/// = "active" (progress is none of `INACTIVE`). Newest first.
+fn query_body(scope: &str, cursor: Option<&str>) -> Value {
+    let filter = if scope.trim().eq_ignore_ascii_case("success") {
+        json!({ "property": "progress", "status": { "equals": "success" } })
+    } else {
+        let conds: Vec<Value> = INACTIVE
+            .iter()
+            .map(|s| json!({ "property": "progress", "status": { "does_not_equal": s } }))
+            .collect();
+        json!({ "and": conds })
+    };
+    let mut body = json!({
+        "page_size": 100,
+        "filter": filter,
+        "sorts": [{ "timestamp": "created_time", "direction": "descending" }],
+    });
     if let Some(cur) = cursor {
         body["start_cursor"] = json!(cur);
     }
-    send(c.post(format!("{API}/databases/{db}/query")).json(&body), tok)
+    body
+}
+
+/// Property names `parse_project` reads (exact, incl. trailing spaces).
+const WANTED_PROPS: [&str; 10] = [
+    "Name", "Raw Data", "Brief ", "Clients", "Account Manager", "assignee", "progress", "Hard Drive",
+    "Size in Gbs", "Date ",
+];
+
+/// Property ids for `WANTED_PROPS` found in a database schema; missing names are skipped.
+fn wanted_prop_ids(schema: &Value) -> Vec<String> {
+    let Some(props) = schema["properties"].as_object() else { return Vec::new() };
+    WANTED_PROPS
+        .iter()
+        .filter_map(|w| props.get(*w).and_then(|p| p["id"].as_str()).map(String::from))
+        .collect()
+}
+
+fn prop_ids_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Ids of the properties to fetch (cached per db). Empty on schema failure
+/// (not cached), meaning "fetch everything".
+fn needed_prop_ids(c: &reqwest::blocking::Client, tok: &str, db: &str) -> Vec<String> {
+    if let Some(v) = prop_ids_cache().lock().unwrap_or_else(|e| e.into_inner()).get(db) {
+        return v.clone();
+    }
+    match send(c.get(format!("{API}/databases/{db}")), tok) {
+        Ok(schema) => {
+            let ids = wanted_prop_ids(&schema);
+            if !ids.is_empty() {
+                prop_ids_cache().lock().unwrap_or_else(|e| e.into_inner()).insert(db.to_string(), ids.clone());
+            }
+            ids
+        }
+        Err(_) => Vec::new(),
+    }
+}
+
+fn query_page(
+    c: &reqwest::blocking::Client,
+    tok: &str,
+    db: &str,
+    body: &Value,
+    prop_ids: &[String],
+) -> Result<Value, String> {
+    let mut url = format!("{API}/databases/{db}/query");
+    for (i, id) in prop_ids.iter().enumerate() {
+        url.push(if i == 0 { '?' } else { '&' });
+        url.push_str("filter_properties=");
+        url.push_str(&encode_component(id));
+    }
+    send(c.post(url).json(body), tok)
+}
+
+/// Percent-encode everything except RFC 3986 unreserved characters.
+fn encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// Title of a related page (a client). Auth failures (401/403) propagate; any
@@ -293,16 +380,30 @@ fn client_cache() -> &'static Mutex<HashMap<String, Option<String>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
+#[derive(Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+struct ListProgress {
+    pages: usize,
+    clients_done: usize,
+    clients_total: usize,
+}
+
+fn list_projects_blocking(
+    db: &str,
+    scope: &str,
+    on_progress: &(dyn Fn(ListProgress) + Sync),
+) -> Result<Vec<NotionProject>, String> {
     let tok = token()?;
     let c = client();
+    let prop_ids = needed_prop_ids(&c, &tok, db);
     let mut pages: Vec<Value> = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let r = query_page(&c, &tok, db, cursor.as_deref())?;
+        let r = query_page(&c, &tok, db, &query_body(scope, cursor.as_deref()), &prop_ids)?;
         if let Some(a) = r["results"].as_array() {
             pages.extend(a.iter().cloned());
         }
+        on_progress(ListProgress { pages: pages.len(), clients_done: 0, clients_total: 0 });
         match (r["has_more"].as_bool().unwrap_or(false), r["next_cursor"].as_str()) {
             (true, Some(n)) => cursor = Some(n.to_string()),
             _ => break,
@@ -321,6 +422,10 @@ fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
         }
     }
     if !todo.is_empty() {
+        let total = todo.len();
+        let done = AtomicUsize::new(0);
+        let n_pages = pages.len();
+        on_progress(ListProgress { pages: n_pages, clients_done: 0, clients_total: total });
         let queue = Mutex::new(todo);
         let fatal: Mutex<Option<String>> = Mutex::new(None);
         std::thread::scope(|s| {
@@ -330,7 +435,10 @@ fn list_projects_blocking(db: &str) -> Result<Vec<NotionProject>, String> {
                         break;
                     }
                     let Some(id) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
-                    match client_name(&c, &tok, &id) {
+                    let res = client_name(&c, &tok, &id);
+                    let d = done.fetch_add(1, Ordering::SeqCst) + 1;
+                    on_progress(ListProgress { pages: n_pages, clients_done: d, clients_total: total });
+                    match res {
                         Ok((name, cacheable)) => {
                             if cacheable {
                                 store.lock().unwrap_or_else(|e| e.into_inner()).insert(id, name);
@@ -408,13 +516,24 @@ fn set_progress_blocking(page_id: &str, from: &str, to: &str) -> Result<WriteOut
 
 fn test_blocking(db: &str) -> Result<usize, String> {
     let tok = token()?;
-    let r = query_page(&client(), &tok, db, None)?;
+    let mut body = query_body("active", None);
+    body["page_size"] = json!(1);
+    let r = query_page(&client(), &tok, db, &body, &[])?;
     Ok(r["results"].as_array().map(|a| a.len()).unwrap_or(0))
 }
 
 #[tauri::command]
-pub async fn notion_list_projects(database_id: String) -> Result<Vec<NotionProject>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_projects_blocking(&database_id))
+pub async fn notion_list_projects(
+    app: AppHandle,
+    database_id: String,
+    scope: Option<String>,
+) -> Result<Vec<NotionProject>, String> {
+    let scope = scope.unwrap_or_else(|| "active".to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        list_projects_blocking(&database_id, &scope, &|p| {
+            let _ = app.emit("notion-list-progress", p);
+        })
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -442,6 +561,39 @@ pub async fn notion_test(database_id: String) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn query_body_scopes() {
+        use super::query_body;
+        let b = query_body("active", Some("cur"));
+        let conds = b["filter"]["and"].as_array().unwrap();
+        assert_eq!(conds.len(), 5);
+        assert_eq!(conds[0]["property"], "progress");
+        assert_eq!(conds[0]["status"]["does_not_equal"], "Lost");
+        assert_eq!(conds[4]["status"]["does_not_equal"], "success");
+        assert_eq!(b["sorts"][0]["timestamp"], "created_time");
+        assert_eq!(b["sorts"][0]["direction"], "descending");
+        assert_eq!(b["start_cursor"], "cur");
+        let s = query_body("success", None);
+        assert_eq!(s["filter"]["status"]["equals"], "success");
+        assert!(s.get("start_cursor").is_none());
+        assert_eq!(query_body("weird", None)["filter"]["and"].as_array().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn encodes_prop_ids() {
+        assert_eq!(super::encode_component("a%3A;[b]~"), "a%253A%3B%5Bb%5D~");
+    }
+
+    #[test]
+    fn wanted_ids_skip_missing() {
+        use super::wanted_prop_ids;
+        let schema = serde_json::json!({"properties": {
+            "Name": {"id": "title"}, "Brief ": {"id": "a%3Ab"}, "Other": {"id": "zz"}, "progress": {"id": "p;[1]"}
+        }});
+        assert_eq!(wanted_prop_ids(&schema), vec!["title", "a%3Ab", "p;[1]"]);
+        assert!(wanted_prop_ids(&serde_json::json!({})).is_empty());
+    }
+
     #[test]
     fn negative_cache_only_for_definitive() {
         use super::cache_negative;
