@@ -290,6 +290,7 @@ pub fn run() {
             accounts::list_accounts,
             cloudcopy::dropbox_link_meta,
             cloudcopy::dropbox_find_saved,
+            cloudcopy::dropbox_saved_snapshot,
             cloudcopy::drive_find_reader,
             accounts::remove_account,
             accounts::add_account,
@@ -351,6 +352,7 @@ pub fn run() {
             notion::notion_list_projects,
             notion::notion_comment_links,
             notion::notion_set_progress,
+            notion::notion_get_progress,
             notion::notion_test,
         ])
         .setup(|app| {

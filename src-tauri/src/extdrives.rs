@@ -19,7 +19,8 @@ pub struct ExtDrive {
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum DirCompare {
-    Missing,
+    /// Nothing at the destination yet; `src_bytes` is what a copy would need.
+    Missing { src_bytes: u64 },
     Identical,
     Subset { missing_bytes: u64 },
     Different { conflicts: Vec<String> },
@@ -40,6 +41,11 @@ pub struct VerifyReport {
 const CHUNK: usize = 8 * 1024 * 1024;
 /// Files that are OS litter, not project content.
 const IGNORED: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
+
+/// OS litter: Finder/Explorer metadata and macOS AppleDouble (`._*`) files.
+fn is_ignored(name: &str) -> bool {
+    IGNORED.contains(&name) || name.starts_with("._")
+}
 
 /// Volume-label match: trim + case-insensitive equality, nothing fuzzier, so
 /// twin drives ("Texas 2TB" vs "Texas 2") can never be confused.
@@ -141,7 +147,7 @@ fn walk_files(root: &Path) -> Result<(BTreeMap<String, u64>, Vec<String>), Strin
             } else if ft.is_dir() {
                 stack.push(path);
             } else if ft.is_file() {
-                if IGNORED.contains(&ent.file_name().to_string_lossy().as_ref()) {
+                if is_ignored(ent.file_name().to_string_lossy().as_ref()) {
                     continue;
                 }
                 let size = ent.metadata().map_err(|e| e.to_string())?.len();
@@ -157,10 +163,10 @@ pub fn compare_dirs(src: &Path, dst: &Path) -> Result<DirCompare, String> {
     if !src.is_dir() {
         return Err(format!("source folder not found: {}", src.display()));
     }
-    if !dst.exists() {
-        return Ok(DirCompare::Missing);
-    }
     let s = walk_files(src)?.0;
+    if !dst.exists() {
+        return Ok(DirCompare::Missing { src_bytes: s.values().sum() });
+    }
     let d = walk_files(dst)?.0;
     let mut conflicts = Vec::new();
     for (rel, dsize) in &d {
@@ -418,7 +424,7 @@ mod tests {
         write(&src, "sub/b", 20);
 
         let dst = t.path().join("dst");
-        assert_eq!(compare_dirs(&src, &dst).unwrap(), DirCompare::Missing);
+        assert_eq!(compare_dirs(&src, &dst).unwrap(), DirCompare::Missing { src_bytes: 30 });
 
         write(&dst, "a", 10);
         write(&dst, "sub/b", 20);
@@ -450,8 +456,8 @@ mod tests {
     fn compare_serializes_to_expected_json() {
         let v = serde_json::to_value(DirCompare::Subset { missing_bytes: 3 }).unwrap();
         assert_eq!(v, serde_json::json!({"kind":"Subset","missingBytes":3}));
-        let v = serde_json::to_value(DirCompare::Missing).unwrap();
-        assert_eq!(v, serde_json::json!({"kind":"Missing"}));
+        let v = serde_json::to_value(DirCompare::Missing { src_bytes: 9 }).unwrap();
+        assert_eq!(v, serde_json::json!({"kind":"Missing","srcBytes":9}));
         let v = serde_json::to_value(VerifyReport { ok: false, missing: vec![], size_mismatch: vec!["b".into()], skipped: vec![], error: None }).unwrap();
         assert_eq!(v, serde_json::json!({"ok":false,"missing":[],"sizeMismatch":["b"],"skipped":[],"error":null}));
     }
@@ -485,6 +491,29 @@ mod tests {
         assert_eq!(last, (1 << 20, 1 << 20));
         assert_eq!(fs::metadata(dst.join("b")).unwrap().len(), 1 << 20);
         assert_eq!(fs::metadata(dst.join("a")).unwrap().modified().unwrap(), a_before);
+    }
+
+    #[test]
+    fn appledouble_files_are_ignored_in_compare_copy_and_verify() {
+        let t = tempfile::tempdir().unwrap();
+        let src = t.path().join("src");
+        let dst = t.path().join("dst");
+        write(&src, "a.mov", 10);
+        write(&src, "._a.mov", 4);
+        write(&src, "sub/._b", 4);
+        assert_eq!(compare_dirs(&src, &dst).unwrap(), DirCompare::Missing { src_bytes: 10 });
+        // AppleDouble litter at the destination is not a conflict.
+        write(&dst, "a.mov", 10);
+        write(&dst, "._a.mov", 99);
+        write(&dst, "._extra", 1);
+        assert_eq!(compare_dirs(&src, &dst).unwrap(), DirCompare::Identical);
+        assert!(verify_copy(&src, &dst).ok);
+        let dst2 = t.path().join("dst2");
+        let r = copy_project_blocking(&src, &dst2, |_, _, _| {}).unwrap();
+        assert!(r.ok, "{r:?}");
+        assert!(dst2.join("a.mov").exists());
+        assert!(!dst2.join("._a.mov").exists());
+        assert!(!dst2.join("sub").join("._b").exists());
     }
 
     #[test]

@@ -510,14 +510,25 @@ pub fn transition_allowed(from: &str, to: &str) -> bool {
     matches!((f.as_str(), t.as_str()), ("not downloaded", "downloaded") | ("downloaded", "copied"))
 }
 
+/// A page's `progress` status name ("" when unset).
+fn progress_of(page: &Value) -> String {
+    prop(page, "progress")["status"]["name"].as_str().unwrap_or("").to_string()
+}
+
+/// Re-read one page's current `progress` from Notion. The write guard and the
+/// pre-delete check share this.
+fn read_progress(c: &reqwest::blocking::Client, tok: &str, page_id: &str) -> Result<String, String> {
+    let page = send(c.get(format!("{API}/pages/{page_id}")), tok)?;
+    Ok(progress_of(&page))
+}
+
 fn set_progress_blocking(page_id: &str, from: &str, to: &str) -> Result<WriteOutcome, String> {
     if !transition_allowed(from, to) {
         return Err(format!("Progress change not allowed: {from} -> {to}"));
     }
     let tok = token()?;
     let c = client();
-    let page = send(c.get(format!("{API}/pages/{page_id}")), &tok)?;
-    let current = prop(&page, "progress")["status"]["name"].as_str().unwrap_or("").to_string();
+    let current = read_progress(&c, &tok, page_id)?;
     if !guard_progress(&current, from) {
         return Ok(WriteOutcome::Skipped { current });
     }
@@ -562,6 +573,17 @@ pub async fn notion_set_progress(page_id: String, from: String, to: String) -> R
     tauri::async_runtime::spawn_blocking(move || set_progress_blocking(&page_id, &from, &to))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Read-only: one page's current `progress`, re-read right before a drive delete.
+#[tauri::command]
+pub async fn notion_get_progress(page_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let tok = token()?;
+        read_progress(&client(), &tok, &page_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -671,6 +693,13 @@ mod tests {
         assert_eq!(p.hard_drives, vec!["Illinois 2"]);
         assert_eq!(p.progress, "delivered");
         assert_eq!(p.account_manager_ids, vec!["189d872b-594c-8128-a153-00027f1d6c7e"]);
+    }
+
+    #[test]
+    fn progress_of_reads_status_name_or_empty() {
+        let page: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/notion_page.json")).unwrap();
+        assert_eq!(progress_of(&page), "delivered");
+        assert_eq!(progress_of(&json!({"properties": {}})), "");
     }
 
     #[test]

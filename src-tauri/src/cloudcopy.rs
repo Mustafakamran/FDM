@@ -167,11 +167,75 @@ fn link_meta_blocking(conn: &RcConnection, url: &str) -> Result<LinkMeta, String
     Err(last)
 }
 
+/// Which name-candidate paths already existed in each account before the
+/// browser opened. A name hit is only trusted if it is NOT in here.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedSnapshot {
+    /// Accounts that were fully checked. Name hits in any other account are never trusted.
+    pub accounts: Vec<String>,
+    pub existing: Vec<SavedCopy>,
+}
+
+/// A name-candidate hit at `path` in `acct` is trusted only when that account
+/// was snapshotted and the path did not exist then (Dropbox paths are
+/// case-insensitive).
+pub fn name_hit_allowed(acct: &str, path: &str, snapshot: &SavedSnapshot) -> bool {
+    snapshot.accounts.iter().any(|a| a == acct)
+        && !snapshot
+            .existing
+            .iter()
+            .any(|e| e.account_id == acct && e.path.to_lowercase() == path.to_lowercase())
+}
+
+/// POST a Dropbox API call returning the HTTP status and the JSON body on 200.
+fn dropbox_post_status(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    endpoint: &str,
+    body: &Value,
+) -> Result<(u16, Option<Value>), String> {
+    let resp = client
+        .post(format!("https://api.dropboxapi.com/2/{endpoint}"))
+        .bearer_auth(token)
+        .json(body)
+        .send()
+        .map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    if status != 200 {
+        return Ok((status, None));
+    }
+    resp.json::<Value>().map(|v| (status, Some(v))).map_err(|e| e.to_string())
+}
+
+/// Fail-closed snapshot: any account that can't be checked definitively
+/// (token, transport, or a status other than 200 / 409 not-found) is an error.
+fn saved_snapshot_blocking(conn: &RcConnection, name: &str) -> Result<SavedSnapshot, String> {
+    let client = http()?;
+    let mut snap = SavedSnapshot::default();
+    for acct in accounts_with_prefix(conn, "dropbox")? {
+        let token = fetch_token(conn, Kind::Dropbox, &acct)?;
+        for path in dropbox_candidates(name) {
+            match dropbox_post_status(&client, &token, "files/get_metadata", &json!({ "path": path }))? {
+                (200, _) => snap.existing.push(SavedCopy { account_id: acct.clone(), path }),
+                (409, _) => {}
+                (status, _) => return Err(format!("Dropbox check failed ({status}); try again")),
+            }
+        }
+        snap.accounts.push(acct);
+    }
+    Ok(snap)
+}
+
+/// Find the "Added to my Dropbox" copy. The link's own file id and shared
+/// folder id are trusted; a name-candidate hit only counts when `snapshot` is
+/// given and says the path is new (never when `ids_only`).
 fn find_saved_blocking(
     conn: &RcConnection,
     name: &str,
     shared_folder_id: Option<&str>,
     file_id: Option<&str>,
+    snapshot: Option<&SavedSnapshot>,
 ) -> Result<Option<SavedCopy>, String> {
     let client = http()?;
     let candidates = dropbox_candidates(name);
@@ -197,8 +261,12 @@ fn find_saved_blocking(
                 }
             }
         }
-        // c. Name candidates.
+        // c. Name candidates: only paths that did not exist before the browser opened.
+        let Some(snap) = snapshot else { continue };
         for path in &candidates {
+            if !name_hit_allowed(&acct, path, snap) {
+                continue;
+            }
             if let Ok(Some(_)) = dropbox_post(&client, &token, "files/get_metadata", &json!({ "path": path })) {
                 return Ok(Some(SavedCopy { account_id: acct, path: path.clone() }));
             }
@@ -247,11 +315,21 @@ pub async fn dropbox_find_saved(
     name: String,
     shared_folder_id: Option<String>,
     file_id: Option<String>,
+    snapshot: Option<SavedSnapshot>,
 ) -> Result<Option<SavedCopy>, String> {
     let conn = connection(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        find_saved_blocking(&conn, &name, shared_folder_id.as_deref(), file_id.as_deref())
+        find_saved_blocking(&conn, &name, shared_folder_id.as_deref(), file_id.as_deref(), snapshot.as_ref())
     })
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Which name-candidate paths already exist, per account (taken before the browser opens).
+#[tauri::command]
+pub async fn dropbox_saved_snapshot(state: tauri::State<'_, RcloneState>, name: String) -> Result<SavedSnapshot, String> {
+    let conn = connection(&state)?;
+    tauri::async_runtime::spawn_blocking(move || saved_snapshot_blocking(&conn, &name))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -284,6 +362,24 @@ mod tests {
                 "/Manny & Gwen (5)",
             ]
         );
+    }
+
+    #[test]
+    fn name_hits_only_for_new_paths_in_snapshotted_accounts() {
+        let snap = SavedSnapshot {
+            accounts: vec!["dropbox_a".into(), "dropbox_b".into()],
+            existing: vec![SavedCopy { account_id: "dropbox_a".into(), path: "/RAW".into() }],
+        };
+        // An old /RAW folder (another couple's footage) is never grabbed.
+        assert!(!name_hit_allowed("dropbox_a", "/RAW", &snap));
+        assert!(!name_hit_allowed("dropbox_a", "/raw", &snap));
+        // A new auto-renamed copy, or the same name in another snapshotted account, is.
+        assert!(name_hit_allowed("dropbox_a", "/RAW (1)", &snap));
+        assert!(name_hit_allowed("dropbox_b", "/RAW", &snap));
+        // An account that wasn't snapshotted is never trusted by name.
+        assert!(!name_hit_allowed("dropbox_c", "/RAW", &snap));
+        let v = serde_json::to_value(&snap).unwrap();
+        assert_eq!(v["existing"][0], json!({"accountId":"dropbox_a","path":"/RAW"}));
     }
 
     #[test]
