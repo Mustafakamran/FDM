@@ -126,7 +126,61 @@ Further rules:
   - **Safe to delete:** checkbox rows, all selected by default, with Show in Finder. A footer selection bar reads "N selected · frees X" with a **Delete N folders…** button (`danger-solid`). That opens the existing permanent-delete confirm dialog listing each folder, project, client and size. Each folder goes through the existing fresh-Notion-recheck delete path.
   - **Needs your check:** "Yes, it's this project" uses the existing `confirmMatch`, so the confirmed folder moves to Safe.
   - **Keep:** active, other and unknown folders, with no delete control.
-- The existing classification (`classifyDriveFolders`), load gating, size loading, and confirmations carry over unchanged.
+- The existing classification (`classifyDriveFolders`), load gating, size loading, and confirmations carry over. The only change is client matching, below.
+
+### Drive contents, structured by client (user request, 2026-12-03)
+
+Below the capacity bar, a second view, **"On this drive"**, lists the whole drive grouped by client. The view uses a `.seg` switch: **Free up space** (the three groups above) | **On this drive** (full structure). The **On this drive** view is structured like this:
+
+```
+Aloha Media Production    folder "Aloha media" · 6 projects · 1.2 TB
+  Shalisa & Ryan          delivered     /Volumes/Texas 2TB/Aloha media/14. Shalisa and Ryan Documentary / Highlight
+  Alexandra & Gerry       approved      /Volumes/Texas 2TB/Aloha media/alexendra & Gerry
+  Other folders           Reference
+Devin Larson              …
+Misc                      Adobe Premiere Pro 2026, Start_Here_Mac.app, …
+```
+
+**Client recognition.**
+- Known clients are the union of `client` across the cached active, Success and hidden lists, i.e. the Notion Clients relation names.
+- A top-level folder maps to a client by **client tokens**, computed as follows:
+  - lowercase and NFC, then strip punctuation;
+  - drop the filler words `media, production, productions, films, film, studio, studios, photography, photo, video, videos, llc, inc, co, the, and`;
+  - drop tokens shorter than 2 characters.
+- The folder maps to a client when the folder's token set equals the client's token set, or when one set is a non-empty subset of the other and that match is unique among the known clients.
+  - So "Aloha media", "Aloha Media" and "Aloha Media Production" all map to "Aloha Media Production".
+  - Ambiguous or no match: the group is labelled with the folder name and an "Not a Notion client" note.
+- **Safe-to-delete client check changes.** "Same client folder" now means this token match, replacing exact `safeFolderName` equality. Every other delete rule is unchanged.
+
+**Couple folders inside a client.**
+- Matched against that client's cards first, then all cards, with `matchStrength`.
+- A strong match becomes a project row showing its Notion status.
+- Partial: a project row with "Maybe <Couple>?" and the confirm-match action.
+- **No match:**
+  - Folders whose names are common working-folder words (`render, renders, reference, references, song, songs, music, srt, subtitles, export, exports, proxy, proxies, luts, assets, project files, backup`, or names that start with one of these) are listed under that client's **Other folders**.
+  - Anything else is listed as **Not in Notion** under the client.
+  - Neither kind is ever deletable.
+
+**Misc.** A top-level item goes to **Misc** when any of these is true:
+- it ends in `.app`, `.dmg`, `.pkg`, `.zip` or `.iso`;
+- it is a known tooling or system folder (`Start_Here*`, `Adobe*`, `DaVinci*`, `Applications`, `System Volume Information`, `$RECYCLE.BIN`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`);
+- it matches no client and contains no couple-like subfolders.
+
+Misc folders are never deletable from FDM. Hidden dot-folders are not listed at all.
+
+**Paths.**
+- Every row shows its **full absolute path**. Use a muted, middle-truncated single line, with the full path in a tooltip.
+- Every row has **Show in Finder** (Explorer on Windows), using the existing `open_in_file_manager`.
+
+**Backend.**
+- `drive_project_folders(drive_path)` stays two-level.
+- A new `drive_tree(drive_path) -> Vec<TopEntry{ name, path, is_dir, children: Vec<{name, path, is_dir}> }>` returns the top level plus one level of children.
+  - Directories only at the second level.
+  - Dot-entries skipped. No sizes.
+  - Symlinks are not followed.
+- Sizes load lazily per row, like today.
+
+**Free up space view.** The Free up space groups use the same client grouping. Under Safe to delete, rows are grouped by client heading, each with its full path.
 - **Deep link:** `showDrives(drivePath?, focusFolder?)` selects that drive and scrolls to and highlights that folder.
 
 ## Data and cache
