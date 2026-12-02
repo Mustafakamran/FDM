@@ -266,6 +266,12 @@ const INACTIVE: [&str; 5] = ["Lost", "Transfered", "Archived", "delivered", "suc
 fn query_body(scope: &str, cursor: Option<&str>) -> Value {
     let filter = if scope.trim().eq_ignore_ascii_case("success") {
         json!({ "property": "progress", "status": { "equals": "success" } })
+    } else if scope.trim().eq_ignore_ascii_case("hidden") {
+        let conds: Vec<Value> = ["Lost", "Transfered", "Archived", "delivered"]
+            .iter()
+            .map(|s| json!({ "property": "progress", "status": { "equals": s } }))
+            .collect();
+        json!({ "or": conds })
     } else {
         let conds: Vec<Value> = INACTIVE
             .iter()
@@ -588,6 +594,17 @@ mod tests {
     #[test]
     fn encodes_prop_ids() {
         assert_eq!(super::encode_component("a%3A;[b]~"), "a%253A%3B%5Bb%5D~");
+    }
+
+    #[test]
+    fn query_body_hidden_scope() {
+        let b = super::query_body("hidden", None);
+        let conds = b["filter"]["or"].as_array().unwrap();
+        let names: Vec<&str> = conds.iter().map(|c| c["status"]["equals"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Lost", "Transfered", "Archived", "delivered"]);
+        assert!(conds.iter().all(|c| c["property"] == "progress"));
+        assert_eq!(b["sorts"][0]["timestamp"], "created_time");
+        assert_eq!(b["sorts"][0]["direction"], "descending");
     }
 
     #[test]
