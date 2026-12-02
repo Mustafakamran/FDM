@@ -37,6 +37,9 @@ export type View =
   | { kind: "links" }
   // "Projects" - Notion projects with their sources, drives and next action.
   | { kind: "projects" }
+  // "Drives" - external drives grouped by client, and what can be freed. `drivePath` selects a drive,
+  // `focus` scrolls to and highlights one folder.
+  | { kind: "drives"; drivePath?: string; focus?: string }
   | { kind: "review"; accountId: string; target: ReviewTarget }
   // Dashboard / landing: at-a-glance stats (accounts, storage, downloads, files).
   | { kind: "home" }
@@ -108,6 +111,7 @@ interface AppState {
   showShared: () => void;
   showLinks: () => void;
   showProjects: () => void;
+  showDrives: (drivePath?: string, focus?: string) => void;
   /** Open the GENERAL / WEB DOWNLOADS view (secondary-lane http/ytdlp jobs). */
   showWebDownloads: () => void;
   /** Pin (or, with undefined, clear) one web download in the detail panel. */
@@ -179,6 +183,7 @@ export const useApp = create<AppState>((set, get) => {
   showShared: () => set((s) => navTo(s, { kind: "shared" })),
   showLinks: () => set((s) => navTo(s, { kind: "links" })),
   showProjects: () => set((s) => navTo(s, { kind: "projects" })),
+  showDrives: (drivePath, focus) => set((s) => navTo(s, { kind: "drives", drivePath, focus })),
 
   showWebDownloads: () => set((s) => navTo(s, { kind: "transfers", filter: "all" })),
 

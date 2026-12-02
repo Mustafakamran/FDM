@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { Clapperboard, RefreshCw, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Clapperboard, MoreHorizontal, RefreshCw, Search } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
-import { newSourceUrls, projectStage } from "../../lib/projects/pipeline";
-import type { NotionProject } from "../../lib/tauri/projects";
+import type { Step } from "../../lib/projects/flow";
 import { Button, EmptyState, PageHeader } from "../ui";
-import { ProjectCard } from "./ProjectCard";
-import { DrivesPanel } from "./DrivesPanel";
+import { MorphPopover } from "../ui/MorphPopover";
+import { DrivePickDialog } from "./DrivePickDialog";
+import { StepStrip } from "./StepStrip";
+import { FreeUpStrip } from "./FreeUpStrip";
+import { ProjectRow } from "./ProjectRow";
+import { ProjectDetail } from "./ProjectDetail";
+import { STEPS, ago, buildRows, type Row } from "./model";
 
-type Filter = "pending" | "in-fdm" | "all" | "drives";
-const FILTERS: Array<[Filter, string]> = [
-  ["pending", "Not downloaded"],
-  ["in-fdm", "In FDM"],
-  ["all", "All active"],
-  ["drives", "Drives"],
-];
-
-const isFinished = (progress: string) => ["success", "archived"].includes(progress.trim().toLowerCase());
+const COLLAPSE_AT = 5;
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -35,118 +31,190 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-/** "Projects": Notion projects with their sources, target drives, stage and next action. */
+/** Projects: a mirror of Notion, with where each project's footage is and the one next step. */
 export function ProjectsView() {
   const projects = useProjects((s) => s.projects);
   const ledger = useProjects((s) => s.ledger);
-  const sources = useProjects((s) => s.sources);
+  const success = useProjects((s) => s.successProjects);
   const loading = useProjects((s) => s.loading);
   const listProgress = useProjects((s) => s.listProgress);
   const commentsLoading = useProjects((s) => s.commentsLoading);
+  const lastSync = useProjects((s) => s.lastSync);
   const error = useProjects((s) => s.error);
-  const refresh = useProjects((s) => s.refresh);
+  const sync = useProjects((s) => s.sync);
   const refreshDrives = useProjects((s) => s.refreshDrives);
   const dbId = useSettings((s) => s.notionDbId);
   const autoCopy = useSettings((s) => s.autoCopy);
   const setAutoCopy = useSettings((s) => s.setAutoCopy);
   const openSettings = useUI((s) => s.openSettings);
-  const [filter, setFilter] = useState<Filter>("pending");
   const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Row | null>(null);
+  const [expanded, setExpanded] = useState<Partial<Record<Step, boolean>>>({});
+  const [activeStep, setActiveStep] = useState<Step | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const sectionRefs = useRef<Partial<Record<Step, HTMLElement | null>>>({});
 
   useEffect(() => {
     if (!dbId) return;
     void refreshDrives();
-    if (useProjects.getState().projects.length === 0) void refresh();
-  }, [dbId, refresh, refreshDrives]);
+    // Opening the page shows the cached list at once; a sync only asks Notion what changed.
+    if (!useProjects.getState().lastSync) void sync();
+  }, [dbId, sync, refreshDrives]);
 
   useEffect(() => listenCopyProgress(), []);
 
-  const visible = useMemo(() => {
+  const rows = useMemo(() => buildRows(projects, ledger, success ?? []), [projects, ledger, success]);
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const hasNew = (p: NotionProject) => newSourceUrls(sources[p.id], ledger[p.id]).length > 0;
-    return projects.filter((p) => {
-      const stage = projectStage(ledger[p.id]);
-      const inFdm = stage !== "idle";
-      // Downloaded-but-not-on-a-drive projects stay visible: their Copy action must not be hidden.
-      const needsAction = stage === "downloaded" || stage === "copying" || stage === "failed";
-      if (filter === "pending" && (isFinished(p.progress) || (inFdm && !needsAction && !hasNew(p)))) return false;
-      if (filter === "in-fdm" && !inFdm) return false;
-      if (!q) return true;
-      return `${p.name} ${p.client}`.toLowerCase().includes(q);
-    });
-  }, [projects, ledger, sources, filter, query]);
+    return q ? rows.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : rows;
+  }, [rows, query]);
+  const byStep = useMemo(() => {
+    const out: Record<Step, Row[]> = { download: [], fdm: [], check: [], editor: [] };
+    for (const r of filtered) out[r.step].push(r);
+    return out;
+  }, [filtered]);
+  const counts = { download: byStep.download.length, fdm: byStep.fdm.length, check: byStep.check.length, editor: byStep.editor.length };
+  const selected = filtered.find((r) => r.p.id === selectedId) ?? null;
 
-  const connected = !!dbId;
-  const loadingTitle =
-    listProgress && listProgress.clientsTotal > 0
+  const jump = (s: Step) => {
+    setActiveStep(s);
+    setExpanded((e) => ({ ...e, [s]: true }));
+    sectionRefs.current[s]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  if (!dbId) {
+    return (
+      <div className="flex h-full flex-col gap-4 overflow-y-auto pb-4 pl-1 pr-4 pt-3">
+        <PageHeader title="Projects" sub="Notion projects and where their footage is." />
+        <div className="flex flex-col items-center gap-3">
+          <EmptyState icon={<Clapperboard size={20} />} title="Connect Notion" body="Add your Notion token and projects database in Settings to see your projects here." />
+          <Button variant="primary" onClick={openSettings}>Open Settings</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const syncLine = loading
+    ? listProgress && listProgress.clientsTotal > 0
       ? `Looking up clients ${listProgress.clientsDone}/${listProgress.clientsTotal}…`
       : listProgress
         ? `Read ${listProgress.pages} projects…`
-        : "Loading projects…";
+        : "Reading your Notion database…"
+    : lastSync
+      ? `Synced with Notion ${ago(lastSync.at)}${lastSync.full ? " · full listing" : ` · ${lastSync.changed} card${lastSync.changed === 1 ? "" : "s"} changed`}`
+      : "Not synced yet";
 
   return (
-    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-4 pl-1 pr-4 pt-3">
+    <div className="scroll-fade flex h-full flex-col gap-4 overflow-y-auto pb-6 pl-1 pr-4 pt-3">
       <PageHeader
         title="Projects"
-        sub={connected ? `${visible.length} of ${projects.length} project${projects.length === 1 ? "" : "s"}` : "Notion projects and where their footage is."}
+        sub={
+          <>
+            {syncLine}
+            {commentsLoading && <span className="text-[var(--faint)]"> · checking comments…</span>}
+          </>
+        }
         actions={
-          connected ? (
-            <>
-              <label className="flex items-center gap-2 text-[13px] text-[var(--mut)]">
-                Auto-copy
-                <Switch on={autoCopy} onChange={setAutoCopy} label="Auto-copy to drives" />
-              </label>
-              <Button variant="secondary" onClick={() => void refresh()} disabled={loading} aria-label="Refresh">
-                <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-              </Button>
-            </>
-          ) : undefined
+          <>
+            <label className="mr-1 flex items-center gap-2 text-[13px] text-[var(--mut)]">
+              Copy to drive automatically
+              <Switch on={autoCopy} onChange={setAutoCopy} label="Copy to drive automatically" />
+            </label>
+            <Button variant="secondary" onClick={() => void sync()} disabled={loading}>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Sync now
+            </Button>
+            <button ref={moreRef} className="icon-btn" aria-label="More sync options" aria-haspopup="menu" onClick={() => setMenuOpen((o) => !o)}>
+              <MoreHorizontal size={16} />
+            </button>
+            <MorphPopover anchorRef={moreRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={240}>
+              <div role="menu" className="flex flex-col p-1">
+                <button role="menuitem" aria-label="Full resync" className="menu-item" onClick={() => { setMenuOpen(false); void sync({ full: true }); }}>
+                  <span className="flex flex-col items-start">
+                    <span>Full resync</span>
+                    <span className="text-[11.5px] text-[var(--faint)]">Read every card again (slower)</span>
+                  </span>
+                </button>
+              </div>
+            </MorphPopover>
+          </>
         }
       />
 
-      {!connected ? (
-        <div className="flex flex-col items-center gap-3">
-          <EmptyState icon={<Clapperboard size={20} />} title="Connect Notion" body="Add your Notion token and projects database in Settings to see your projects here." />
-          <Button variant="primary" onClick={openSettings}>
-            Open Settings
-          </Button>
-        </div>
+      <StepStrip counts={counts} active={activeStep} onPick={jump} />
+      <FreeUpStrip />
+
+      <div className="flex items-center gap-3">
+        <label className="relative flex min-w-[220px] max-w-[360px] flex-1 items-center">
+          <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
+          <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
+      </div>
+
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={<Clapperboard size={20} />}
+          title={loading ? "Reading your Notion database…" : "Nothing here yet"}
+          body={loading ? syncLine : "No active projects in Notion."}
+        />
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="seg" role="tablist">
-              {FILTERS.map(([id, label]) => (
-                <button key={id} role="tab" aria-selected={filter === id} title={id === "all" ? "Active projects only: Lost, Transfered, Archived, delivered and Success are hidden" : undefined} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {filter !== "drives" && (
-              <label className="relative flex min-w-[200px] flex-1 items-center">
-                <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
-                <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
-              </label>
-            )}
+        <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="flex min-w-0 flex-col gap-6">
+            {STEPS.map((s) => {
+              const list = byStep[s.id];
+              if (list.length === 0) return null;
+              // Busy sections show everything; quiet ones start at five rows.
+              const open = expanded[s.id] ?? !s.quiet;
+              const shown = open ? list : list.slice(0, COLLAPSE_AT);
+              const rest = list.length - shown.length;
+              return (
+                <section key={s.id} ref={(el) => { sectionRefs.current[s.id] = el; }} aria-labelledby={`sec-${s.id}`} className="flex scroll-mt-3 flex-col gap-2">
+                  <div className="flex items-baseline gap-2.5 px-1">
+                    <h2 id={`sec-${s.id}`} className="text-[15px] font-semibold text-[var(--ink)]">{s.title}</h2>
+                    <span className="text-[12.5px] text-[var(--faint)]">{SECTION_NOTE[s.id]}</span>
+                  </div>
+                  <div className="proj-list">
+                    {shown.map((r) => (
+                      <ProjectRow
+                        key={r.p.id}
+                        row={r}
+                        quiet={!!s.quiet}
+                        selected={selectedId === r.p.id}
+                        onSelect={() => setSelectedId(r.p.id)}
+                        onChooseDrive={() => setPicking(r)}
+                      />
+                    ))}
+                    {rest > 0 && (
+                      <button className="proj-more" onClick={() => setExpanded((e) => ({ ...e, [s.id]: true }))}>
+                        Show {rest} more <ChevronDown size={14} />
+                      </button>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </div>
-          {error && <div className="text-[13px] text-[var(--err)]">{error}</div>}
-          {commentsLoading && <div className="text-[12px] text-[var(--mut)]">Checking comments for new links…</div>}
-          {filter === "drives" ? (
-            <DrivesPanel />
-          ) : visible.length === 0 ? (
-            <EmptyState
-              icon={<Clapperboard size={20} />}
-              title={loading ? loadingTitle : "Nothing to download"}
-              body={loading ? "Reading your Notion database." : "No projects match this filter."}
-            />
+          {selected ? (
+            <div className="min-[1100px]:sticky min-[1100px]:top-0 max-[1099px]:fixed max-[1099px]:inset-y-3 max-[1099px]:right-3 max-[1099px]:z-40 max-[1099px]:w-[320px] max-[1099px]:overflow-y-auto">
+              <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+            </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              {visible.map((p) => (
-                <ProjectCard key={p.id} project={p} entry={ledger[p.id]} />
-              ))}
+            <div className="proj-panel hidden text-[13px] text-[var(--faint)] min-[1100px]:sticky min-[1100px]:top-0 min-[1100px]:block">
+              Select a project to see its steps and links.
             </div>
           )}
-        </>
+        </div>
       )}
+      {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
     </div>
   );
 }
+
+const SECTION_NOTE: Record<Step, string> = {
+  download: "Links come from Raw Data, Brief and the account manager's comments",
+  fdm: "Working now, or waiting for you",
+  check: "Notion says downloaded. FDM checks the drive on the card.",
+  editor: "Read-only. Shown so you know where the footage is.",
+};

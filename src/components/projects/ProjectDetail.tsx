@@ -1,0 +1,257 @@
+import { useEffect, useMemo, useState } from "react";
+import { Check, ExternalLink, Trash2, X } from "lucide-react";
+import { useProjects } from "../../store/projects";
+import { effectiveStaging } from "../../store/settings";
+import { safeFolderName } from "../../lib/projects/match";
+import { allSourcesDone, newSourceUrls, projectStage } from "../../lib/projects/pipeline";
+import { nextAction, presenceOf } from "../../lib/projects/flow";
+import { FeedbackButton } from "../ui/FeedbackButton";
+import { Dialog } from "../ui/Dialog";
+import type { Row } from "./model";
+import { ActionButton } from "./ActionButton";
+import { PresenceList } from "./PresenceList";
+import { linkLabel } from "./ProjectRow";
+
+/** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
+const panelFetchedAt = new Map<string, number>();
+const COMMENT_REFRESH_MS = 5 * 60_000;
+
+const norm = (s: string) => s.trim().toLowerCase();
+const trimEnd = (p: string) => p.replace(/[\\/]+$/, "");
+
+/** The selected project: its steps, every link and who posted it, where the files go, drive copies. */
+export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClose?: () => void; onChooseDrive: () => void }) {
+  const { p, entry } = row;
+  const stored = useProjects((s) => s.sources[p.id]);
+  const sources = useMemo(() => stored ?? [...p.rawLinks, ...p.briefLinks], [stored, p.rawLinks, p.briefLinks]);
+  const authors = useProjects((s) => s.commentAuthors[p.id]);
+  const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
+  const drives = useProjects((s) => s.drives);
+  const scans = useProjects((s) => s.scans);
+  const clients = useProjects((s) => s.knownClients);
+  const dropDrive = useProjects((s) => s.dropDrive);
+  const startSource = useProjects((s) => s.startSource);
+  const removeLocal = useProjects((s) => s.removeLocal);
+  const refreshComments = useProjects((s) => s.refreshComments);
+  const [removing, setRemoving] = useState(false);
+  const [removeBusy, setRemoveBusy] = useState(false);
+
+  useEffect(() => {
+    const last = panelFetchedAt.get(p.id) ?? 0;
+    if (Date.now() - last < COMMENT_REFRESH_MS || !p.accountManagerIds.length) return;
+    panelFetchedAt.set(p.id, Date.now());
+    void refreshComments(p.id);
+  }, [p.id, p.accountManagerIds.length, refreshComments]);
+
+  const action = nextAction(p, entry, sources, drives, { commentsKnown });
+  const presence = presenceOf(p, drives, scans, clients());
+  const newUrls = newSourceUrls(stored, entry);
+  const stage = projectStage(entry);
+  const status = norm(p.progress);
+  const downloaded = (entry && allSourcesDone(entry)) || ["downloaded", "copied", "copying"].includes(status) || row.step === "editor";
+  const onDrive = stage === "on-drive" || presence.some((x) => x.state === "on");
+  const notionDone = !!entry?.notionCopiedSent || status === "copied";
+  const targets = p.hardDrives.length ? p.hardDrives.join(" and ") : "the drive on the card";
+  const steps = [
+    { label: "Download", done: downloaded, detail: downloadDetail(action.kind, sources.length) },
+    { label: `Copy to ${targets}`, done: onDrive, detail: onDrive ? "Verified copy on the drive" : drivesDetail(presence.map((x) => x.state)) },
+    { label: "Notion: Copied", done: notionDone, detail: notionDone ? "Card updated" : "FDM updates the card for you" },
+  ];
+  const nowIndex = steps.findIndex((s) => !s.done);
+
+  const origin = (u: string) => {
+    if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";
+    if (p.briefLinks.some((r) => r.trim() === u.trim())) return "Brief";
+    const who = authors?.[u.trim()];
+    return who ? `comment · ${who}` : "comment";
+  };
+
+  const staging = entry?.projectDir ?? `${trimEnd(effectiveStaging() || "Downloads")}/${safeFolderName(p.client || "No client")}/${safeFolderName(p.name)}`;
+  const driveDest = (name: string) => `${name}/${safeFolderName(p.client || "No client")}/${safeFolderName(p.name)}`;
+  const chosen = entry?.chosenDrives ?? [];
+  const verifiedOn = chosen.filter((n) => entry?.drives[n]?.status === "verified");
+  const failedSource = entry?.sources.find((s) => s.status === "failed" && s.error);
+
+  const confirmRemove = async () => {
+    setRemoveBusy(true);
+    try {
+      await removeLocal(p);
+    } finally {
+      setRemoveBusy(false);
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <aside className="proj-panel flex flex-col gap-4" aria-label="Project details">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)]">{p.name}</h3>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12.5px] text-[var(--faint)]">
+            <span>{p.client || "No client"}</span>
+            <span aria-hidden>·</span>
+            <span>{row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status"}</span>
+            {p.url && (
+              <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--mut)] hover:text-[var(--ink)]">
+                Open in Notion <ExternalLink size={12} />
+              </a>
+            )}
+          </div>
+        </div>
+        {onClose && (
+          <button className="icon-btn" aria-label="Close details" onClick={onClose}>
+            <X size={15} />
+          </button>
+        )}
+      </div>
+
+      <ol className="proj-timeline">
+        {steps.map((s, i) => (
+          <li key={s.label} className={s.done ? "done" : i === nowIndex ? "now" : ""}>
+            <span className="mark" aria-hidden />
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-[var(--ink)]">{s.label}</div>
+              <div className="text-[12px] text-[var(--faint)]">{s.detail}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      {action.kind !== "none" && (
+        <div className="flex justify-start">
+          <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
+        </div>
+      )}
+
+      <Section title="Drives">
+        <PresenceList presence={presence} />
+      </Section>
+
+      <Section title="Links">
+        {sources.length === 0 ? (
+          <p className="text-[12.5px] text-[var(--faint)]">{commentsKnown ? "No download link in Notion yet" : "Checking comments…"}</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {sources.map((u) => (
+              <li key={u} className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium text-[var(--ink)]">{linkLabel(u)}</span>
+                  <span className="truncate text-[11.5px] text-[var(--faint)]">{origin(u)}</span>
+                </div>
+                <a href={u} target="_blank" rel="noreferrer" className="block truncate text-[12px] text-[var(--mut)] hover:text-[var(--ink)]" title={u}>
+                  {u.replace(/^https?:\/\//, "")}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {newUrls.length > 0 && (
+        <Section title="New files">
+          {newUrls.map((u) => (
+            <div key={u} className="flex items-center justify-between gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
+              <span className="min-w-0 truncate text-[12.5px] text-[var(--ink)]">
+                {linkLabel(u)} <span className="text-[var(--faint)]">· {origin(u)}</span>
+              </span>
+              <FeedbackButton variant="secondary" onAction={() => startSource(p, u)}>Download</FeedbackButton>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      <Section title="Where the files go">
+        <div className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2 text-[12px] leading-relaxed text-[var(--mut)]">
+          <div className="break-words">{staging}</div>
+          {p.hardDrives.map((d) => (
+            <div key={d} className="break-words">→ {driveDest(d)}</div>
+          ))}
+        </div>
+      </Section>
+
+      {entry && Object.keys(entry.drives).length > 0 && (
+        <Section title="Drive copies">
+          <ul className="flex flex-col gap-1.5">
+            {Object.entries(entry.drives).map(([name, d]) => (
+              <li key={name} className="flex flex-col gap-1 text-[12.5px]">
+                <span className={d.status === "verified" ? "text-[var(--ok)]" : d.status === "failed" ? "text-[var(--err)]" : "text-[var(--mut)]"}>
+                  {name}: {d.status === "verified" ? "verified" : d.status === "failed" ? d.error || "failed" : "copying…"}
+                </span>
+                {d.status === "failed" && chosen.includes(name) && (
+                  <button className="btn self-start" onClick={() => dropDrive(p, name)}>Don&apos;t copy to {name}</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {entry?.notionNote && <p className="text-[12.5px] text-[var(--mut)]">{entry.notionNote}</p>}
+      {failedSource && <p className="text-[12.5px] text-[var(--err)]">{failedSource.error}</p>}
+
+      {action.kind === "on-drive" && action.canRemoveLocal && (
+        <button className="btn danger self-start" onClick={() => setRemoving(true)}>
+          <Trash2 size={14} /> Remove local copy
+        </button>
+      )}
+
+      {removing && entry && (
+        <Dialog
+          onClose={() => setRemoving(false)}
+          title="Remove the local copy?"
+          icon={<Trash2 size={18} />}
+          tone="danger"
+          width={480}
+          busy={removeBusy}
+          footer={
+            <>
+              <button className="btn" onClick={() => setRemoving(false)} disabled={removeBusy}>Cancel</button>
+              <button className="btn danger-solid" onClick={() => void confirmRemove()} disabled={removeBusy}>Permanently delete local copy</button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <p className="font-medium text-[var(--ink)]">
+              The local staging copy of {p.name} ({p.client}) will be permanently deleted from this computer.
+            </p>
+            <p className="break-all text-[12.5px] text-[var(--mut)]">{entry.projectDir}</p>
+            <div>A verified copy stays on:</div>
+            <ul className="flex flex-col gap-1">
+              {verifiedOn.map((n) => (
+                <li key={n} className="flex items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[var(--ink)]">
+                  <Check size={14} className="text-[var(--ok)]" /> {n}
+                </li>
+              ))}
+            </ul>
+            <p>This cannot be undone and it does not go to the Trash.</p>
+          </div>
+        </Dialog>
+      )}
+    </aside>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h4 className="text-[12px] font-medium text-[var(--mut)]">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+function downloadDetail(kind: string, links: number): string {
+  if (kind === "open-link") return "FDM can't download this host yet — open the link in your browser";
+  if (kind === "busy") return "In progress";
+  if (kind === "checking") return "Checking the account manager's comments for a link";
+  if (kind === "no-link") return "No link in Raw Data, Brief or comments yet";
+  if (kind === "client-missing") return "Add the client in Notion first";
+  return links ? `${links} link${links === 1 ? "" : "s"}` : "Downloaded outside FDM";
+}
+
+function drivesDetail(states: string[]): string {
+  if (states.length === 0) return "Add a Hard Drive on the Notion card";
+  if (states.includes("missing")) return "Drive connected, folder not found";
+  if (states.every((s) => s === "offline")) return "Drive not connected";
+  return "Waiting for the download";
+}

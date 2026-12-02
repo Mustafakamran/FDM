@@ -1,0 +1,98 @@
+import { useMemo } from "react";
+import { useProjects } from "../../store/projects";
+import { classifyLink, type LinkKind } from "../../lib/projects/links";
+import { nextAction, presenceOf } from "../../lib/projects/flow";
+import type { Row } from "./model";
+import { ActionButton } from "./ActionButton";
+import { PresenceList } from "./PresenceList";
+
+export const KIND_LABEL: Record<LinkKind, string> = {
+  dropbox: "Dropbox",
+  drive: "Google Drive",
+  wetransfer: "WeTransfer",
+  mega: "MEGA",
+  frameio: "Frame.io",
+  filemail: "Filemail",
+  other: "Link",
+};
+
+/** A link-type label for an unsupported host: its domain ("mab.to") reads better than "Link". */
+export function linkLabel(url: string): string {
+  const k = classifyLink(url);
+  if (k !== "other") return KIND_LABEL[k];
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, "");
+    return h === "mab.to" || h.endsWith("myairbridge.com") ? "MyAirBridge" : h;
+  } catch {
+    return "Link";
+  }
+}
+
+/** One project on the Projects page: who, links, where the footage is, and at most one action. */
+export function ProjectRow({
+  row, selected, quiet, onSelect, onChooseDrive,
+}: {
+  row: Row;
+  selected: boolean;
+  quiet: boolean;
+  onSelect: () => void;
+  onChooseDrive: () => void;
+}) {
+  const { p, entry } = row;
+  const stored = useProjects((s) => s.sources[p.id]);
+  const sources = useMemo(() => stored ?? [...p.rawLinks, ...p.briefLinks], [stored, p.rawLinks, p.briefLinks]);
+  const authors = useProjects((s) => s.commentAuthors[p.id]);
+  const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
+  const drives = useProjects((s) => s.drives);
+  const scans = useProjects((s) => s.scans);
+  const clients = useProjects((s) => s.knownClients);
+  const presence = useMemo(() => presenceOf(p, drives, scans, clients()), [p, drives, scans, clients]);
+  const action = nextAction(p, entry, sources, drives, { commentsKnown });
+  const fromComment = (u: string) => !!authors?.[u.trim()];
+  const manager = p.accountManagerNames[0];
+  const statusLine = row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${p.name}, ${p.client || "no client"}`}
+      aria-pressed={selected}
+      data-project={p.id}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className={`proj-row focus-accent ${selected ? "is-selected" : ""} ${quiet ? "is-quiet" : ""}`}
+    >
+      <div className="min-w-0">
+        <div className={`truncate text-[13.5px] text-[var(--ink)] ${quiet ? "font-normal" : "font-medium"}`}>{p.name}</div>
+        <div className="truncate text-[12px] text-[var(--faint)]">
+          {p.client || "No client"}
+          {manager ? ` · ${manager}` : ""}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {quiet || step(row) === "check" ? (
+          <span className="text-[12.5px] text-[var(--mut)]">{statusLine}</span>
+        ) : sources.length === 0 ? null : (
+          sources.slice(0, 3).map((u) => (
+            <span key={u} className={`chip ${fromComment(u) ? "chip-from" : ""}`} title={fromComment(u) ? `From a comment by ${authors![u.trim()]}` : u}>
+              {linkLabel(u)}
+            </span>
+          ))
+        )}
+        {!quiet && step(row) !== "check" && sources.length > 3 && <span className="text-[12px] text-[var(--faint)]">+{sources.length - 3}</span>}
+      </div>
+      <PresenceList presence={presence} compact />
+      <div className="flex min-w-0 justify-end">
+        <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
+      </div>
+    </div>
+  );
+}
+
+const step = (r: Row) => r.step;
