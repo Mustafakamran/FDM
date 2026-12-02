@@ -4,14 +4,19 @@ import {
   indexStart,
   indexLoad,
   indexRecrawl,
-  indexGet,
   indexRemove,
   indexFolder,
   indexCancel,
-  removeFromIndex,
-  type AccountIndex,
+  indexSlice,
+  indexInfos,
+  indexItems,
+  indexSummary,
+  indexDrop,
+  type FolderInfo,
+  type FolderSlice,
 } from "../lib/account-index";
 import type { Account } from "../lib/tauri/commands";
+import type { RcItem } from "../lib/rc/browse";
 import { useToasts } from "./toast";
 
 export type IndexStatus = "idle" | "loading" | "crawling" | "ready" | "error";
@@ -33,20 +38,32 @@ export interface IndexProgressData {
 export interface IndexEntry {
   status: IndexStatus;
   progress: IndexProgressData;
-  index: AccountIndex | null;
+  /** The account's index is loaded in the backend and can be queried. The
+   *  index itself stays in Rust; screens read slices of it (see loadSlice). */
+  ready: boolean;
+  /** Bumped every time the backend index changes (load, crawl, delete) so
+   *  screens re-read their slices. */
+  rev: number;
   error?: string;
   /** What's currently being indexed: a single folder's name (per-folder index),
    *  or undefined for a whole-account crawl. Drives the indexing banner label. */
   target?: string;
 }
 
+/** Key of a folder slice in `slices`. */
+export const sliceKey = (accountId: string, path: string) => `${accountId}\u0000${path}`;
+
 interface IndexState {
   byAccount: Record<string, IndexEntry>;
+  /** Loaded folder slices, by sliceKey(account, path). */
+  slices: Record<string, FolderSlice>;
+  /** Every folder fact seen so far, per account (merged from slices / infos). */
+  infos: Record<string, Record<string, FolderInfo>>;
   /** Epoch-ms of the user's last Stop per account - lets a queued multi-folder
    *  index (selection bar) halt instead of starting the next folder. */
   cancelledAt: Record<string, number>;
   ensure: (account: Account) => Promise<void>;
-  /** Restore a saved index from disk into memory (no crawl) - call on open so
+  /** Restore a saved index from disk into the backend (no crawl) - call on open so
    *  persisted folder sizes/counts come back instantly, even with auto-index off. */
   ensureLoaded: (account: Account) => Promise<void>;
   /** Like ensure(), but a no-op once the user has cancelled this account's
@@ -56,8 +73,14 @@ interface IndexState {
   indexFolder: (account: Account, folderPath: string) => Promise<void>;
   cancel: (accountId: string) => Promise<void>;
   remove: (accountId: string) => Promise<void>;
-  /** Optimistically drop a deleted file/folder from the cached index. */
+  /** Drop a deleted file/folder from the backend index. */
   dropPath: (accountId: string, path: string) => void;
+  /** Fetch one folder's slice (children + facts) from the backend. */
+  loadSlice: (accountId: string, path: string) => Promise<void>;
+  /** Fetch facts for specific folders (e.g. Recent Folders sizes). */
+  loadInfos: (accountId: string, paths: string[]) => Promise<void>;
+  /** Look up specific items by path (e.g. Starred). */
+  loadItems: (accountId: string, paths: string[]) => Promise<RcItem[]>;
 }
 
 // Accounts whose background auto-index the user explicitly cancelled this
@@ -69,13 +92,27 @@ const autoIndexCancelled = new Set<string>();
 
 const blankProgress = (): IndexProgressData => ({ done: 0, total: 0, files: 0, bytes: 0, dateMin: "", dateMax: "" });
 
-const blank = (): IndexEntry => ({ status: "idle", progress: blankProgress(), index: null });
+const blank = (): IndexEntry => ({ status: "idle", progress: blankProgress(), ready: false, rev: 0 });
 
 export const useIndex = create<IndexState>((set, get) => {
   // Register the Rust → JS index events exactly once.
   let listeners: Promise<void> | null = null;
   const patch = (id: string, e: Partial<IndexEntry>) =>
     set((s) => ({ byAccount: { ...s.byAccount, [id]: { ...(s.byAccount[id] ?? blank()), ...e } } }));
+
+  /** The backend index changed: bump rev and forget this account's slices so
+   *  screens re-read (facts in `infos` stay as a fallback until replaced). */
+  const changed = (id: string, e: Partial<IndexEntry> = {}) =>
+    set((s) => {
+      const slices: Record<string, FolderSlice> = {};
+      const pre = `${id}\u0000`;
+      for (const k in s.slices) if (!k.startsWith(pre)) slices[k] = s.slices[k];
+      const cur = s.byAccount[id] ?? blank();
+      return { slices, byAccount: { ...s.byAccount, [id]: { ...cur, ...e, rev: cur.rev + 1 } } };
+    });
+
+  const mergeInfos = (id: string, add: Record<string, FolderInfo>) =>
+    set((s) => ({ infos: { ...s.infos, [id]: { ...(s.infos[id] ?? {}), ...add } } }));
 
   function ensureListeners(): Promise<void> {
     if (listeners) return listeners;
@@ -106,17 +143,15 @@ export const useIndex = create<IndexState>((set, get) => {
         await listen<{ accountId: string }>("index-ready", async (ev) => {
           // Only toast when a crawl was actually in progress - not on the silent
           // cached-index load that happens on every account open.
-          const prev = get().byAccount[ev.payload.accountId];
+          const id = ev.payload.accountId;
+          const prev = get().byAccount[id];
           const wasCrawling = prev?.status === "crawling";
           const target = prev?.target;
-          const idx = await indexGet(ev.payload.accountId);
-          patch(ev.payload.accountId, { status: "ready", progress: blankProgress(), index: idx, error: undefined, target: undefined });
+          changed(id, { status: "ready", progress: blankProgress(), ready: true, error: undefined, target: undefined });
           if (wasCrawling) {
             // Per-folder index → name that folder; whole-drive → total file count.
-            const msg = target
-              ? `Indexed ${target}`
-              : `Index complete · ${(idx?.tree ? Object.values(idx.tree).reduce((n, arr) => n + arr.filter((i) => !i.IsDir).length, 0) : 0).toLocaleString()} files`;
-            useToasts.getState().push(msg, "success");
+            const files = target ? 0 : (await indexSummary(id).catch(() => null))?.files ?? 0;
+            useToasts.getState().push(target ? `Indexed ${target}` : `Index complete · ${files.toLocaleString()} files`, "success");
           }
         });
         await listen<{ accountId: string; error: string }>("index-error", (ev) => {
@@ -131,6 +166,8 @@ export const useIndex = create<IndexState>((set, get) => {
 
   return {
     byAccount: {},
+    slices: {},
+    infos: {},
     cancelledAt: {},
 
     ensure: async (account) => {
@@ -148,9 +185,9 @@ export const useIndex = create<IndexState>((set, get) => {
     },
 
     ensureLoaded: async (account) => {
-      // Already have it in memory (or a crawl is running) → nothing to restore.
+      // Already loaded (or a crawl is running) → nothing to restore.
       const cur = get().byAccount[account.id];
-      if (cur?.index || cur?.status === "loading" || cur?.status === "crawling") return;
+      if (cur?.ready || cur?.status === "loading" || cur?.status === "crawling") return;
       await ensureListeners();
       await indexLoad(account.id).catch(() => {});
     },
@@ -158,18 +195,17 @@ export const useIndex = create<IndexState>((set, get) => {
     recrawl: async (account) => {
       autoIndexCancelled.delete(account.id);
       await ensureListeners();
-      patch(account.id, { status: "loading", index: get().byAccount[account.id]?.index ?? null, target: undefined });
+      patch(account.id, { status: "loading", target: undefined });
       await indexRecrawl(account.id).catch((e) => patch(account.id, { status: "error", error: String(e) }));
     },
 
     indexFolder: async (account, folderPath) => {
       autoIndexCancelled.delete(account.id);
       await ensureListeners();
-      // Keep the current index visible - the backend merges this subtree in.
+      // Keep the current index readable - the backend merges this subtree in.
       patch(account.id, {
         status: "crawling",
         progress: blankProgress(),
-        index: get().byAccount[account.id]?.index ?? null,
         error: undefined,
         target: folderPath.split("/").pop() || folderPath,
       });
@@ -182,7 +218,7 @@ export const useIndex = create<IndexState>((set, get) => {
       autoIndexCancelled.add(accountId);
       // Optimistically settle the UI; a final index-ready/index-error still lands if the crawl flushes.
       const cur = get().byAccount[accountId];
-      patch(accountId, { status: cur?.index ? "ready" : "idle", progress: blankProgress() });
+      patch(accountId, { status: cur?.ready ? "ready" : "idle", progress: blankProgress() });
       await indexCancel(accountId).catch(() => {});
     },
 
@@ -192,15 +228,45 @@ export const useIndex = create<IndexState>((set, get) => {
       set((s) => {
         const b = { ...s.byAccount };
         delete b[accountId];
-        return { byAccount: b };
+        const infos = { ...s.infos };
+        delete infos[accountId];
+        return { byAccount: b, infos };
       });
     },
 
-    dropPath: (accountId, path) =>
-      set((s) => {
-        const e = s.byAccount[accountId];
-        if (!e?.index) return s;
-        return { byAccount: { ...s.byAccount, [accountId]: { ...e, index: removeFromIndex(e.index, path) } } };
-      }),
+    dropPath: (accountId, path) => {
+      if (!get().byAccount[accountId]?.ready) return;
+      void indexDrop(accountId, path)
+        .then(() => {
+          set((s) => {
+            const cur = { ...(s.infos[accountId] ?? {}) };
+            for (const k of Object.keys(cur)) if (k === path || k.startsWith(`${path}/`)) delete cur[k];
+            return { infos: { ...s.infos, [accountId]: cur } };
+          });
+          changed(accountId);
+        })
+        .catch(() => {});
+    },
+
+    loadSlice: async (accountId, path) => {
+      if (!get().byAccount[accountId]?.ready) return;
+      const rev = get().byAccount[accountId]?.rev;
+      const slice = await indexSlice(accountId, path).catch(() => null);
+      // Drop a stale answer if the index changed while this was in flight.
+      if (!slice || get().byAccount[accountId]?.rev !== rev) return;
+      set((s) => ({ slices: { ...s.slices, [sliceKey(accountId, path)]: slice } }));
+      mergeInfos(accountId, slice.info);
+    },
+
+    loadInfos: async (accountId, paths) => {
+      if (!paths.length || !get().byAccount[accountId]?.ready) return;
+      const got = await indexInfos(accountId, paths).catch(() => null);
+      if (got && Object.keys(got).length) mergeInfos(accountId, got);
+    },
+
+    loadItems: async (accountId, paths) => {
+      if (!paths.length || !get().byAccount[accountId]?.ready) return [];
+      return indexItems(accountId, paths).catch(() => []);
+    },
   };
 });

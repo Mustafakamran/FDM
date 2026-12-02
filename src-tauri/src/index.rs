@@ -876,6 +876,29 @@ pub async fn index_summary(app: AppHandle, account_id: String) -> Result<Option<
     with_index(app, account_id, summary_of).await
 }
 
+/// Items anywhere under `folder` whose name contains `query` (case-insensitive),
+/// at most `limit` - the "This folder" search scope.
+fn search_under(idx: &AccountIndex, folder: &str, query: &str, limit: usize) -> Vec<Entry> {
+    let q = query.to_lowercase();
+    let pre = format!("{folder}/");
+    let mut out: Vec<Entry> = idx
+        .tree
+        .iter()
+        .filter(|(parent, _)| parent.as_str() == folder || parent.starts_with(&pre))
+        .flat_map(|(_, kids)| kids.iter())
+        .filter(|e| e.name.to_lowercase().contains(&q))
+        .take(limit)
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+#[tauri::command]
+pub async fn index_search(app: AppHandle, account_id: String, folder: String, query: String, limit: usize) -> Result<Option<Vec<Entry>>, String> {
+    with_index(app, account_id, move |idx| search_under(idx, &folder, &query, limit)).await
+}
+
 /// Remove a deleted item from the in-memory index.
 #[tauri::command]
 pub async fn index_drop(app: AppHandle, account_id: String, path: String) -> Result<(), String> {
@@ -960,6 +983,15 @@ mod tests {
         assert_eq!((b.size, b.file_count, b.folder_count), (75, 2, 1));
         assert!(!s.info.contains_key("A/B/C"), "only the folder and its direct child folders");
         assert!(slice_of(&idx, "nope").children.is_none());
+    }
+
+    #[test]
+    fn search_under_matches_names_in_subtree_only() {
+        let idx = sample();
+        let hits: Vec<_> = search_under(&idx, "A/B", "MOV", 10).into_iter().map(|e| e.path).collect();
+        assert_eq!(hits, vec!["A/B/C/z.mov", "A/B/y.mov"]);
+        assert_eq!(search_under(&idx, "A", "mov", 1).len(), 1);
+        assert!(search_under(&idx, "D", "mov", 10).is_empty());
     }
 
     #[test]

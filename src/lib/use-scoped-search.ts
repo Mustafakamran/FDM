@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { indexSearch } from "./account-index";
 import { useApp } from "../store/app";
 import { useSearch, type SearchScope } from "../store/search";
 import { useBrowse, browseKey, browseSearchKey } from "../store/browse";
@@ -91,24 +92,29 @@ export function useScopedSearch(): ScopedSearch {
   const indexEntry = useIndex((s) => (account ? s.byAccount[account.id] : undefined));
   const folderListing = useBrowse((s) => (account && folderPath ? s.listings[browseKey(account.id, folderPath)] : undefined));
 
-  // Folder scope: subtree from the index if present, else the folder's direct
-  // contents (already loaded by the browse view).
+  // Folder scope: the whole subtree, searched in the backend index when it's
+  // loaded (the index stays in Rust - shipping it here froze the window), else
+  // the folder's direct contents (already loaded by the browse view).
+  const indexReady = !!indexEntry?.ready;
+  const indexRev = indexEntry?.rev ?? 0;
+  const [subtree, setSubtree] = useState<RcItem[] | null>(null);
+  useEffect(() => {
+    setSubtree(null);
+    if (scope !== "folder" || !account || !folderPath || !q || !indexReady) return;
+    let alive = true;
+    void indexSearch(account.id, folderPath, q)
+      .then((r) => alive && setSubtree(r))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [scope, account, folderPath, q, indexReady, indexRev]);
   const folder = useMemo<{ hits: GlobalHit[]; recursive: boolean }>(() => {
     if (scope !== "folder" || !account || !folderPath || !q) return { hits: EMPTY, recursive: false };
-    const idx = indexEntry?.index;
-    if (idx) {
-      const prefix = `${folderPath}/`;
-      const out: RcItem[] = [];
-      for (const children of Object.values(idx.tree)) {
-        for (const e of children) {
-          if (e.Path.startsWith(prefix) && nameMatches(e.Name, q)) out.push(e);
-        }
-      }
-      return { hits: tag(out, account), recursive: true };
-    }
+    if (subtree) return { hits: tag(subtree, account), recursive: true };
     const direct = (folderListing ?? []).filter((it) => nameMatches(it.Name, q));
     return { hits: tag(direct, account), recursive: false };
-  }, [scope, account, folderPath, q, indexEntry, folderListing]);
+  }, [scope, account, folderPath, q, subtree, folderListing]);
 
   if (!q) return { scope, available, account, folderPath, hits: EMPTY, loading: false, folderRecursive: false };
 

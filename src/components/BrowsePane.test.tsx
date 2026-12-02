@@ -34,7 +34,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   localStorage.clear();
   useApp.setState({ accounts: [account], view: { kind: "browse", accountId: "dropbox_y", section: "all", path: "" } });
-  useIndex.setState({ byAccount: { dropbox_y: { status: "ready", progress: { done: 0, total: 0, files: 0 }, index: buildIndex(flat) } } });
+  useIndex.setState({ byAccount: { dropbox_y: { status: "ready", progress: { done: 0, total: 0, files: 0 }, ready: true, rev: 1 } }, slices: {}, infos: {} });
   useBrowse.setState({ listings: {}, loading: {}, errors: {}, sizes: {} });
   useTransfers.setState({ jobs: [], queue: [], concurrency: 1, dockOpen: true });
   useStarred.setState({ byAccount: {} });
@@ -43,6 +43,15 @@ beforeEach(() => {
   invokeMock.mockImplementation((cmd: string, args?: { endpoint?: string; params?: { remote?: string } }) => {
     if (cmd === "start_download") return Promise.resolve([]);
     if (cmd === "list_jobs") return Promise.resolve([]);
+    // The index lives in the backend; the pane reads one folder slice at a time.
+    if (cmd === "index_slice") {
+      const idx = buildIndex(flat);
+      const p = (args as { path?: string })?.path ?? "";
+      const info: Record<string, { size: number; latest: string; fileCount: number; folderCount: number }> = {};
+      for (const k of [p, ...(idx.tree[p] ?? []).filter((i) => i.IsDir).map((i) => i.Path)])
+        if (idx.agg[k]) info[k] = { ...idx.agg[k], folderCount: 0 };
+      return Promise.resolve({ children: idx.tree[p] ?? null, info });
+    }
     // Live browse: the folder listing comes from rc_call/operations/list.
     if (cmd === "rc_call" && args?.endpoint === "operations/list") {
       const remote = args.params?.remote ?? "";

@@ -104,9 +104,42 @@ export function indexCancel(accountId: string): Promise<void> {
   return invoke("index_cancel", { accountId });
 }
 
-/** Fetch the built index ({tree, agg}) once ready. */
-export function indexGet(accountId: string): Promise<AccountIndex | null> {
-  return invoke<AccountIndex | null>("index_get", { accountId });
+/** A folder's recursive facts from the index. */
+export interface FolderInfo {
+  size: number;
+  latest: string;
+  fileCount: number;
+  folderCount: number;
+}
+
+/** One folder's slice: direct children (null if the crawl didn't capture it)
+ *  plus facts for the folder and each child folder. */
+export interface FolderSlice {
+  children: RcItem[] | null;
+  info: Record<string, FolderInfo>;
+}
+
+// Sliced reads - the full index stays in Rust (it can be tens of MB; shipping
+// it whole to the window froze the UI while it parsed). Each returns null /
+// empty until the account's index is loaded.
+export function indexSlice(accountId: string, path: string): Promise<FolderSlice | null> {
+  return invoke<FolderSlice | null>("index_slice", { accountId, path });
+}
+export function indexInfos(accountId: string, paths: string[]): Promise<Record<string, FolderInfo>> {
+  return invoke<Record<string, FolderInfo>>("index_infos", { accountId, paths });
+}
+export function indexItems(accountId: string, paths: string[]): Promise<RcItem[]> {
+  return invoke<RcItem[]>("index_items", { accountId, paths });
+}
+export function indexSummary(accountId: string): Promise<{ files: number; folders: number } | null> {
+  return invoke<{ files: number; folders: number } | null>("index_summary", { accountId });
+}
+/** Items under `folder` (recursive) whose name contains `query`; null = no index loaded. */
+export function indexSearch(accountId: string, folder: string, query: string, limit = 500): Promise<RcItem[] | null> {
+  return invoke<RcItem[] | null>("index_search", { accountId, folder, query, limit });
+}
+export function indexDrop(accountId: string, path: string): Promise<void> {
+  return invoke("index_drop", { accountId, path });
 }
 
 /** Drop an account's index. */

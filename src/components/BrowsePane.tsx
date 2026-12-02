@@ -5,7 +5,7 @@ import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, C
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
-import { useIndex } from "../store/index-store";
+import { useIndex, sliceKey } from "../store/index-store";
 import { useBrowse, browseKey, browseSearchKey, browseRecentKey } from "../store/browse";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
@@ -33,7 +33,6 @@ import { useDownloadStatusMap, type DlStatus } from "../lib/download-status";
 import { SharePopover } from "./SharePopover";
 import { MoveDialog } from "./MoveDialog";
 import { typeText, fileType } from "../lib/file-types";
-import { itemAt } from "../lib/account-index";
 import { formatBytes, formatDate } from "../lib/format";
 import { sortItems, groupItems, DEFAULT_SORT, type SortField, type SortState, type GroupBy } from "../lib/sort";
 import { computeVirtualRange } from "../lib/virtual-rows";
@@ -434,13 +433,25 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     else if (showingRecent) useBrowse.getState().recent(account);
   }, [q, searching, showingRecent, dropboxRecent, account]);
 
-  const index = entry?.index ?? null;
+  // The index stays in Rust (a big account's is tens of MB - shipping it here
+  // froze the window). This screen reads the slice for the folder it shows,
+  // plus facts merged from every slice loaded so far (`infos`).
+  const indexReady = !!entry?.ready;
+  const indexRev = entry?.rev ?? 0;
+  const slice = useIndex((s) => s.slices[sliceKey(account.id, path)]);
+  const infos = useIndex((s) => s.infos[account.id]);
   const status = entry?.status ?? "idle";
+  useEffect(() => {
+    if (!indexReady) return;
+    // The open folder, plus its ancestors for the Columns view's earlier columns.
+    const parts = path ? path.split("/") : [];
+    for (let i = 0; i <= parts.length; i++) void useIndex.getState().loadSlice(account.id, parts.slice(0, i).join("/"));
+  }, [account.id, path, indexReady, indexRev]);
 
   const browseSizes = useBrowse((s) => s.sizes);
-  const aggOf = (p: string) => index?.agg[p];
-  // A folder is "indexed" once the crawl captured its subtree (children or aggregate present).
-  const folderIndexed = (p: string) => !!(index && (index.agg[p] || index.tree[p]));
+  const aggOf = (p: string) => infos?.[p];
+  // A folder is "indexed" once the crawl captured its subtree (facts or children present).
+  const folderIndexed = (p: string) => !!(infos?.[p] || (p === path && slice?.children));
 
   // Folder-size resolution. Owned accounts are crawled once at link time, so the
   // index aggregate gives an instant size. Shared ("Shared with me") folders are
@@ -474,11 +485,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // false until the subtree has been captured (then the panel offers to index).
   const folderStats = (p: string): { files: number; folders: number; indexed: boolean } => {
     if (!folderIndexed(p)) return { files: 0, folders: 0, indexed: false };
-    const files = aggOf(p)?.fileCount ?? 0;
-    const pre = p ? `${p}/` : "";
-    let folders = 0;
-    if (index) for (const k in index.agg) if (k.startsWith(pre) && k !== p) folders++;
-    return { files, folders, indexed: true };
+    const info = aggOf(p);
+    return { files: info?.fileCount ?? 0, folders: info?.folderCount ?? 0, indexed: true };
   };
   const indexFolder = (folderPath: string) => void useIndex.getState().indexFolder(account, folderPath);
   // Index several folders: the backend runs one crawl per account at a time, so
@@ -700,7 +708,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // background index (which now only powers Recent + Search). Index entries are a
   // fallback shown until the live listing arrives.
   const folderView = section === "all" || section === "shared";
-  const indexItems = folderView ? index?.tree[path] : undefined;
+  const indexItems = folderView ? (slice?.children ?? undefined) : undefined;
   const liveItems = useBrowse((s) => (folderView ? s.listings[browseKey(account.id, path)] : undefined));
   const liveLoading = useBrowse((s) => (folderView ? s.loading[browseKey(account.id, path)] : false)) ?? false;
   const liveError = useBrowse((s) => (folderView ? s.errors[browseKey(account.id, path)] : undefined));
@@ -784,13 +792,30 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // you can see exactly which file the search meant.
   const [blinkPath, setBlinkPath] = useState<string | null>(null);
 
+  // Starred items come from the backend index by path (no index → none).
+  const [starredItems, setStarredItems] = useState<RcItem[]>(EMPTY);
+  useEffect(() => {
+    if (section !== "starred" || !indexReady) {
+      setStarredItems(EMPTY);
+      return;
+    }
+    let alive = true;
+    void useIndex
+      .getState()
+      .loadItems(account.id, starred)
+      .then((r) => alive && setStarredItems(r));
+    return () => {
+      alive = false;
+    };
+  }, [section, starred, account.id, indexReady, indexRev]);
+
   const base: RcItem[] = useMemo(() => {
     // Search + Recent are LIVE server-side queries (no crawl). Starred reads from
     // an index ONLY if one was already built on demand (never auto-crawled).
     const pick = () => {
       if (q.trim()) return serverItems;
       if (section === "recent") return serverItems;
-      if (section === "starred") return index ? (starred.map((p) => itemAt(index, p)).filter(Boolean) as RcItem[]) : EMPTY;
+      if (section === "starred") return starredItems;
       // all / shared: the LIVE listing is the source of truth (instant). If it's
       // empty or failed, fall back to an already-built index so folders still show.
       if (liveItems && liveItems.length) return liveItems;
@@ -807,12 +832,12 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       seen.add(k);
       return true;
     });
-  }, [index, q, section, starred, indexItems, liveItems, serverItems]);
+  }, [q, section, starredItems, indexItems, liveItems, serverItems]);
 
   const items = useMemo(() => {
     return sortItems(base, sort, { sizeOf, dateOf, sizeKnown: sizeKnownOf });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, sort, index, browseSizes]);
+  }, [base, sort, infos, browseSizes]);
 
   // Optional grouping (Type / Date / Size) over the sorted list - opt-in; "none"
   // yields a single unlabeled group so the render path is uniform.
@@ -820,19 +845,19 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const groups = useMemo(
     () => groupItems(items, groupBy, { sizeOf, dateOf, sizeKnown: sizeKnownOf }, Date.now()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, groupBy, index, browseSizes],
+    [items, groupBy, infos, browseSizes],
   );
   // Apply the current sort to any listing (used by the Columns view's columns).
   const sortList = useCallback(
     (list: RcItem[]) => sortItems(list, sort, { sizeOf, dateOf, sizeKnown: sizeKnownOf }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sort, index, browseSizes],
+    [sort, infos, browseSizes],
   );
   // Sort + group any listing into sections (Columns view; macOS groups every view).
   const arrange = useCallback(
     (list: RcItem[]) => groupItems(sortList(list), groupBy, { sizeOf, dateOf, sizeKnown: sizeKnownOf }, Date.now()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sortList, groupBy, index, browseSizes],
+    [sortList, groupBy, infos, browseSizes],
   );
 
   // Row / card renderers shared by the flat and grouped paths (so grouping never

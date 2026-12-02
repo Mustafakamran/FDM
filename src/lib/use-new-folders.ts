@@ -120,23 +120,35 @@ export function useNewFolders(): NewFoldersResult {
 
   // Kick off (lazy, concurrency-limited) size computation for each new folder
   // that isn't already sized by the index.
+  const indexInfos = useIndex((s) => s.infos);
   const sizeOf = (accountId: string, path: string): SizeValue | undefined => {
-    const agg = indexEntries[accountId]?.index?.agg[path];
-    if (agg) return agg.size;
+    const info = indexInfos[accountId]?.[path];
+    if (info) return info.size;
     return sizes[browseKey(accountId, path)];
   };
-  // Trigger (lazy, concurrency-limited) size computation for any new folder not
-  // already sized by the index. computeSize is a no-op when already known or
+  // Size each new folder: first ask the backend index (instant, for indexed
+  // accounts), then compute on demand (lazy, concurrency-limited) whatever the
+  // index doesn't cover. computeSize is a no-op when already known or
   // in-flight, so calling it broadly is safe.
   useEffect(() => {
-    for (const g of groups) {
-      for (const f of g.folders) {
-        if (indexEntries[g.account.id]?.index?.agg[f.Path]) continue; // instant from index
-        if (sizes[browseKey(g.account.id, f.Path)] !== undefined) continue;
-        void useBrowse.getState().computeSize(g.account, f.Path);
+    let alive = true;
+    void (async () => {
+      for (const g of groups) {
+        const paths = g.folders.map((f) => f.Path);
+        if (indexEntries[g.account.id]?.ready) await useIndex.getState().loadInfos(g.account.id, paths);
+        if (!alive) return;
+        const known = useIndex.getState().infos[g.account.id] ?? {};
+        for (const p of paths) {
+          if (known[p]) continue; // instant from index
+          if (useBrowse.getState().sizes[browseKey(g.account.id, p)] !== undefined) continue;
+          void useBrowse.getState().computeSize(g.account, p);
+        }
       }
-    }
-  }, [groups, indexEntries, sizes]);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [groups, indexEntries]);
 
   // Stamp a first-seen time for each newly-identified folder (once), so the screen
   // can show WHEN it was detected and order by it. markSeen no-ops known paths.
