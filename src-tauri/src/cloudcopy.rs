@@ -16,6 +16,8 @@ use std::time::Duration;
 pub struct LinkMeta {
     pub name: String,
     pub shared_folder_id: Option<String>,
+    /// Top-level `id` of the link target (e.g. "id:abc123"); a mounted copy keeps it.
+    pub id: Option<String>,
     pub is_folder: bool,
 }
 
@@ -53,7 +55,17 @@ fn parse_link_meta(v: &Value) -> Option<LinkMeta> {
     } else {
         None
     };
-    Some(LinkMeta { name, shared_folder_id, is_folder })
+    let id = v.get("id").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(String::from);
+    Some(LinkMeta { name, shared_folder_id, id, is_folder })
+}
+
+/// Pick the saved path from a `files/get_metadata` response: `path_display`
+/// preferred, then `path_lower`; None when both are missing.
+fn metadata_path(v: &Value) -> Option<String> {
+    ["path_display", "path_lower"]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|p| p.as_str()).filter(|p| !p.is_empty()))
+        .map(String::from)
 }
 
 /// A `sharing/get_folder_metadata` response means "found" when `path_lower` is set.
@@ -159,11 +171,23 @@ fn find_saved_blocking(
     conn: &RcConnection,
     name: &str,
     shared_folder_id: Option<&str>,
+    file_id: Option<&str>,
 ) -> Result<Option<SavedCopy>, String> {
     let client = http()?;
     let candidates = dropbox_candidates(name);
     for acct in accounts_with_prefix(conn, "dropbox")? {
         let Ok(token) = fetch_token(conn, Kind::Dropbox, &acct) else { continue };
+        // a. The link's file id: a mounted copy keeps the same id.
+        if let Some(fid) = file_id {
+            if let Ok(Some(v)) = dropbox_post(&client, &token, "files/get_metadata", &json!({ "path": fid })) {
+                if v.get("path_lower").is_some() {
+                    if let Some(path) = metadata_path(&v) {
+                        return Ok(Some(SavedCopy { account_id: acct, path }));
+                    }
+                }
+            }
+        }
+        // b. Shared folder id.
         if let Some(sfid) = shared_folder_id {
             if let Ok(Some(v)) =
                 dropbox_post(&client, &token, "sharing/get_folder_metadata", &json!({ "shared_folder_id": sfid }))
@@ -172,11 +196,11 @@ fn find_saved_blocking(
                     return Ok(Some(SavedCopy { account_id: acct, path }));
                 }
             }
-        } else {
-            for path in &candidates {
-                if let Ok(Some(_)) = dropbox_post(&client, &token, "files/get_metadata", &json!({ "path": path })) {
-                    return Ok(Some(SavedCopy { account_id: acct, path: path.clone() }));
-                }
+        }
+        // c. Name candidates.
+        for path in &candidates {
+            if let Ok(Some(_)) = dropbox_post(&client, &token, "files/get_metadata", &json!({ "path": path })) {
+                return Ok(Some(SavedCopy { account_id: acct, path: path.clone() }));
             }
         }
     }
@@ -222,9 +246,12 @@ pub async fn dropbox_find_saved(
     state: tauri::State<'_, RcloneState>,
     name: String,
     shared_folder_id: Option<String>,
+    file_id: Option<String>,
 ) -> Result<Option<SavedCopy>, String> {
     let conn = connection(&state)?;
-    tauri::async_runtime::spawn_blocking(move || find_saved_blocking(&conn, &name, shared_folder_id.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || {
+        find_saved_blocking(&conn, &name, shared_folder_id.as_deref(), file_id.as_deref())
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -264,14 +291,30 @@ mod tests {
         let f = json!({".tag":"folder","name":"Shoot","shared_folder_id":"123"});
         assert_eq!(
             parse_link_meta(&f),
-            Some(LinkMeta { name: "Shoot".into(), shared_folder_id: Some("123".into()), is_folder: true })
+            Some(LinkMeta { name: "Shoot".into(), shared_folder_id: Some("123".into()), id: None, is_folder: true })
         );
         let file = json!({".tag":"file","name":"a.mov","id":"id:x"});
         assert_eq!(
             parse_link_meta(&file),
-            Some(LinkMeta { name: "a.mov".into(), shared_folder_id: None, is_folder: false })
+            Some(LinkMeta { name: "a.mov".into(), shared_folder_id: None, id: Some("id:x".into()), is_folder: false })
         );
         assert_eq!(parse_link_meta(&json!({})), None);
+    }
+
+    #[test]
+    fn parse_link_meta_extracts_id() {
+        let v = json!({".tag":"folder","name":"Shoot","id":"id:abc123"});
+        assert_eq!(parse_link_meta(&v).unwrap().id, Some("id:abc123".into()));
+    }
+
+    #[test]
+    fn metadata_path_prefers_display_then_lower() {
+        assert_eq!(
+            metadata_path(&json!({"path_display":"/Shoot","path_lower":"/shoot"})),
+            Some("/Shoot".into())
+        );
+        assert_eq!(metadata_path(&json!({"path_lower":"/shoot"})), Some("/shoot".into()));
+        assert_eq!(metadata_path(&json!({"name":"x"})), None);
     }
 
     #[test]
