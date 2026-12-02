@@ -155,7 +155,8 @@ export interface ProjectsState {
    * and refuses unless it is still success. Resolves to the error message, or null on success. `silent`
    * skips the global `error` (the caller shows it itself).
    */
-  deleteFromDrive: (drive: ExtDrive, folderPath: string, pageId: string, opts?: { silent?: boolean }) => Promise<string | null>;
+  /** `pageId` may be every card of the folder's couple group; each is re-read and must still be success. */
+  deleteFromDrive: (drive: ExtDrive, folderPath: string, pageId: string | string[], opts?: { silent?: boolean }) => Promise<string | null>;
   /** Forget a user-confirmed folder match (after the folder is deleted). */
   unconfirmMatch: (folderPath: string) => void;
 }
@@ -683,15 +684,20 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (!known) {
         problem = "That drive isn't connected.";
       } else {
-        // The Success list is cached per session: re-read this project's status right now.
-        let progress: string | null = null;
-        try {
-          progress = await notionGetProgress(pageId);
-        } catch (err) {
-          problem = `Nothing was deleted: couldn't re-check the project in Notion (${errMsg(err)})`;
-        }
-        if (progress !== null && norm(progress) !== "success") {
-          problem = `Nothing was deleted: the project is "${progress || "no status"}" in Notion now, not success.`;
+        // The Success list is cached: re-read every card of the couple right now. One raw folder serves
+        // the film, teaser and reels, so all of them must still be success.
+        for (const id of Array.isArray(pageId) ? pageId : [pageId]) {
+          let progress: string | null = null;
+          try {
+            progress = await notionGetProgress(id);
+          } catch (err) {
+            problem = `Nothing was deleted: couldn't re-check the project in Notion (${errMsg(err)})`;
+            break;
+          }
+          if (norm(progress) !== "success") {
+            problem = `Nothing was deleted: a project of this couple is "${progress || "no status"}" in Notion now, not success.`;
+            break;
+          }
         }
         if (!problem) {
           try {

@@ -106,7 +106,7 @@ function DriveCard({ drive, known, confirmed }: { drive: ExtDrive; known: Notion
       return;
     }
     setDeleting(true);
-    const err = await deleteFromDrive(drive, path, pending.item.project.id, { silent: true });
+    const err = await deleteFromDrive(drive, path, pending.item.group.cards.map((p) => p.id), { silent: true });
     requested.current.delete(path);
     if (!err) unconfirmMatch(path);
     await load();

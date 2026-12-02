@@ -1,5 +1,6 @@
 import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject, SavedSnapshot } from "../tauri/projects";
-import { matchStrength, sameClientFolder } from "./match";
+import { matchStrength } from "./match";
+import { clientTokens, coupleKey, matchClient } from "./couples";
 import type { LinkKind } from "./links";
 
 export type Stage = "idle" | "cloud-pending" | "downloading" | "downloaded" | "copying" | "on-drive" | "failed";
@@ -189,11 +190,38 @@ export function mergeKnownProjects(
   return [...out.values()];
 }
 
+/** Every card of one couple under one client: film, teaser, reels… share one raw-footage folder. */
+export interface CoupleGroup {
+  /** The cards' own client name (blank when the card has none). */
+  client: string;
+  key: string;
+  cards: NotionProject[];
+}
+
+const clientId = (client: string) => clientTokens(client).join(" ");
+
+/** Group cards by client (token-equal) + couple key. Pure. */
+export function groupCouples(projects: NotionProject[]): CoupleGroup[] {
+  const out = new Map<string, CoupleGroup>();
+  for (const p of projects) {
+    const key = coupleKey(p.name);
+    const id = `${clientId(p.client)}|${key}`;
+    const g = out.get(id);
+    if (g) g.cards.push(p);
+    else out.set(id, { client: p.client, key, cards: [p] });
+  }
+  return [...out.values()];
+}
+
 export interface ClassifiedFolder<F extends DriveProjectFolder = DriveProjectFolder> {
   folder: F;
+  /** The card shown for the row: the first blocker when there is one, else the group's first card. */
   project: NotionProject;
+  group: CoupleGroup;
   match: "strong" | "partial";
   confirmed: boolean;
+  /** Cards of the group that are not Success: they still need this footage. */
+  blockers: NotionProject[];
 }
 export interface FolderClasses<F extends DriveProjectFolder = DriveProjectFolder> {
   /** Success project + (exactly one strong match or user-confirmed): deletable. */
@@ -221,36 +249,58 @@ export function classifyDriveFolders<F extends DriveProjectFolder>(
 ): FolderClasses<F> {
   const out: FolderClasses<F> = { safe: [], confirm: [], unknown: [], other: [] };
   const ex = opts.excludeProjectId;
+  const groups = groupCouples(projects);
+  const groupOf = (p: NotionProject) => groups.find((g) => g.cards.includes(p))!;
+  const clients = [...new Set(projects.map((p) => p.client).filter((c) => c.trim()))];
+  const item = (folder: F, group: CoupleGroup, match: "strong" | "partial", isConfirmed: boolean): ClassifiedFolder<F> => {
+    const blockers = group.cards.filter((p) => !isSuccess(p));
+    return { folder, group, match, confirmed: isConfirmed, blockers, project: blockers[0] ?? group.cards[0] };
+  };
+  const hasExcluded = (g: CoupleGroup) => !!ex && g.cards.some((p) => p.id === ex);
+
   for (const folder of folders) {
-    const confirmedProject = confirmed[folder.path] ? projects.find((p) => p.id === confirmed[folder.path] && p.id !== ex) : undefined;
-    if (confirmedProject) {
-      (isSuccess(confirmedProject) ? out.safe : out.other).push({ folder, project: confirmedProject, match: "strong", confirmed: true });
+    // A user confirmation picks the card's whole couple group, judged by the same all-Success rule.
+    const confirmedCard = confirmed[folder.path] ? projects.find((p) => p.id === confirmed[folder.path] && p.id !== ex) : undefined;
+    if (confirmedCard) {
+      const g = groupOf(confirmedCard);
+      const it = item(folder, g, "strong", true);
+      (it.blockers.length === 0 && !hasExcluded(g) ? out.safe : out.other).push(it);
       continue;
     }
-    const strong = projects.filter((p) => matchStrength(p.name, folder.couple) === "strong");
-    if (strong.length === 1 && strong[0].id !== ex) {
-      const owner = strong[0];
-      if (!isSuccess(owner)) {
-        out.other.push({ folder, project: owner, match: "strong", confirmed: false });
-      } else if (projects.some((p) => p.id !== owner.id && !isSuccess(p) && matchStrength(p.name, folder.couple) !== "none")) {
-        // Also (partly) matches a project that isn't Success (active, hidden or the one being copied): the user must confirm.
-        out.confirm.push({ folder, project: owner, match: "strong", confirmed: false });
-      } else if (!sameClientFolder(folder.client, owner.client)) {
-        // The couple matches but it sits under another (or no) client folder: the user must confirm.
-        out.confirm.push({ folder, project: owner, match: "strong", confirmed: false });
-      } else {
-        out.safe.push({ folder, project: owner, match: "strong", confirmed: false });
-      }
-      continue;
-    }
-    if (strong.length > 0) {
+    const fKey = coupleKey(folder.couple);
+    const fClient = matchClient(folder.client, clients);
+    const candidates = groups.filter(
+      (g) => g.key === fKey || g.cards.some((p) => matchStrength(p.name, folder.couple) === "strong"),
+    );
+    if (candidates.some(hasExcluded)) {
       out.unknown.push({ folder });
       continue;
     }
+    const sameClient = fClient ? candidates.filter((g) => clientId(g.client) === clientId(fClient)) : [];
+    if (sameClient.length > 1 || (sameClient.length === 0 && candidates.length > 1)) {
+      out.unknown.push({ folder });
+      continue;
+    }
+    if (sameClient.length === 1) {
+      const g = sameClient[0];
+      const it = item(folder, g, "strong", false);
+      if (it.blockers.length) out.other.push(it);
+      else if (projects.some((p) => !g.cards.includes(p) && !isSuccess(p) && matchStrength(p.name, folder.couple) !== "none"))
+        out.confirm.push(it); // also (partly) matches another couple that isn't Success: the user decides
+      else out.safe.push(it);
+      continue;
+    }
+    if (candidates.length === 1) {
+      // The couple matches but under another (or no) client folder: never safe without a confirmation.
+      const it = item(folder, candidates[0], "strong", false);
+      (it.blockers.length ? out.other : out.confirm).push(it);
+      continue;
+    }
     const partial = projects.filter((p) => p.id !== ex && matchStrength(p.name, folder.couple) === "partial");
-    const partialSuccess = partial.filter(isSuccess);
-    if (partialSuccess.length === 1) out.confirm.push({ folder, project: partialSuccess[0], match: "partial", confirmed: false });
-    else if (partialSuccess.length === 0 && partial.length > 0) out.other.push({ folder, project: partial[0], match: "partial", confirmed: false });
+    const partialGroups = [...new Set(partial.map(groupOf))];
+    const successGroups = partialGroups.filter((g) => g.cards.every(isSuccess));
+    if (successGroups.length === 1 && partialGroups.length === 1) out.confirm.push(item(folder, successGroups[0], "partial", false));
+    else if (successGroups.length === 0 && partialGroups.length > 0) out.other.push(item(folder, partialGroups[0], "partial", false));
     else out.unknown.push({ folder });
   }
   return out;

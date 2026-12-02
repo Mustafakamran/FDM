@@ -14,6 +14,11 @@ export function clientTokens(s: string): string[] {
   for (const t of fold(s).split(/[^\p{L}\p{N}]+/u)) {
     if (t.length >= 2 && !CLIENT_FILLER.has(t)) out.add(t);
   }
+  // A name made only of short/filler words ("Films Co", "S") still identifies itself.
+  if (out.size === 0) {
+    const whole = fold(s).trim().replace(/\s+/g, " ");
+    return whole ? [whole] : [];
+  }
   return [...out].sort();
 }
 

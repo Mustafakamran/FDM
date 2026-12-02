@@ -411,6 +411,14 @@ describe("deleteFromDrive", () => {
     expect(calls("delete_dir_permanently")).toHaveLength(1);
   });
 
+  it("re-reads every card of the couple group and refuses if any is not success", async () => {
+    responses.notion_get_progress = (a?: unknown) => ((a as { pageId: string }).pageId === "reels" ? "delivered" : "success");
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma", ["film", "reels"], { silent: true });
+    expect(calls("notion_get_progress").map((c) => (c[1] as { pageId: string }).pageId)).toEqual(["film", "reels"]);
+    expect(err).toMatch(/delivered/);
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
   it("refuses when the Notion re-read fails (fail closed)", async () => {
     responses.notion_get_progress = () => { throw new Error("offline"); };
     const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Old/Proj", "old1");

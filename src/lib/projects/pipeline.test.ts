@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  classifyDriveFolders, mergeKnownProjects, projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
+  classifyDriveFolders, groupCouples, mergeKnownProjects, projectStage, allSourcesDone, targetDrives, copyDecision, suggestDeletions, canRemoveLocal, newSourceUrls,
   planCopy, SPACE_MARGIN, uncoveredSources, topUpDrives,
   type LedgerEntry, type SourceState,
 } from "./pipeline";
@@ -230,9 +230,16 @@ describe("classifyDriveFolders", () => {
     expect(r.other.map((i) => i.project.id)).toEqual(["c"]);
   });
 
-  it("a folder strongly matching two projects is never safe", () => {
+  it("two Success cards of the same couple form one group: the folder is safe for both", () => {
     const two = [...projects, np("d", "Manny & Gwen Final", "success")];
     const r = classifyDriveFolders([f("Manny and Gwen 10.03")], two, {});
+    expect(r.safe).toHaveLength(1);
+    expect(r.safe[0].group.cards.map((p) => p.id).sort()).toEqual(["a", "d"]);
+  });
+
+  it("a folder matching two different couples of the same client is never safe", () => {
+    const diff = [np("a", "Manny & Gwen", "success"), np("e", "Manny & Gwendolyn", "success")];
+    const r = classifyDriveFolders([f("Manny and Gwen and Gwendolyn")], diff, {});
     expect(r.safe).toHaveLength(0);
     expect(r.unknown).toHaveLength(1);
   });
@@ -290,12 +297,46 @@ describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
     expect(r.safe).toHaveLength(1);
   });
 
-  it("a strong Success match that a non-Success project also partly matches needs confirmation", () => {
+  it("a strong Success match that a non-Success project of another couple also partly matches needs confirmation", () => {
     const f = folder("Manny and Gwen");
     const all = [np("a", "Manny & Gwen", "success"), np("h", "Gwen Hale", "Lost")];
     const r = classifyDriveFolders([f], all, {});
     expect(r.safe).toHaveLength(0);
     expect(r.confirm.map((i) => i.project.id)).toEqual(["a"]);
     expect(classifyDriveFolders([f], all, { [f.path]: "a" }).safe).toHaveLength(1);
+  });
+});
+
+describe("classifyDriveFolders: couple groups", () => {
+  const np = (id: string, name: string, client: string, progress: string): NotionProject => ({
+    id, name, client, rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
+  });
+  const fo = (client: string, couple: string) => ({ client, couple, path: `/V/${client}/${couple}` });
+  const pe = np("a", "Pablo & Emma", "Bryton Wilson", "success");
+  const reels = np("b", "Emma & Pablo 2 Social Media Reels", "Bryton Wilson", "delivered");
+  const f = fo("Bryton Wilson", "Emma & Pablo - June 26th 2026");
+
+  it("a folder whose couple still has a non-Success card is kept, naming the card", () => {
+    const c = classifyDriveFolders([f], [pe, reels], {});
+    expect(c.safe).toHaveLength(0);
+    expect(c.other[0].blockers.map((p) => p.id)).toEqual(["b"]);
+    expect(c.other[0].group.cards.map((p) => p.id).sort()).toEqual(["a", "b"]);
+  });
+  it("is safe once every card of the couple is Success", () => {
+    const c = classifyDriveFolders([f], [pe, { ...reels, progress: "Success" }], {});
+    expect(c.safe).toHaveLength(1);
+    expect(c.safe[0].group.cards).toHaveLength(2);
+  });
+  it("matches a differently spelled client folder", () => {
+    const al = np("c", "Shalisa & Ryan", "Aloha Media Production", "success");
+    expect(classifyDriveFolders([fo("Aloha media", "14. Shalisa and Ryan Documentary - Highlight")], [al], {}).safe).toHaveLength(1);
+  });
+  it("the same couple under another client needs confirmation", () => {
+    expect(classifyDriveFolders([fo("Mao Granada", "Pablo and Emma")], [pe, np("m", "X & Y", "Mao Granada", "success")], {}).confirm).toHaveLength(1);
+  });
+  it("groupCouples groups by client and couple key", () => {
+    const g = groupCouples([pe, reels, np("z", "Pablo & Emma", "Other Client", "success")]);
+    expect(g.map((x) => x.cards.length).sort()).toEqual([1, 2]);
   });
 });
