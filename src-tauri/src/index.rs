@@ -907,6 +907,34 @@ fn find_folder_by_id(idx: &AccountIndex, id: &str) -> Option<Entry> {
         .cloned()
 }
 
+/// Folders anywhere in the account whose name contains every term (case-insensitive), at most
+/// `limit`, by path. Only folders are considered, so files sharing a name never crowd them out.
+fn folders_named(idx: &AccountIndex, terms: &[String], limit: usize) -> Vec<Entry> {
+    let terms: Vec<String> = terms.iter().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<Entry> = idx
+        .tree
+        .values()
+        .flat_map(|kids| kids.iter())
+        .filter(|e| e.is_dir && {
+            let n = e.name.to_lowercase();
+            terms.iter().all(|t| n.contains(t.as_str()))
+        })
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out.truncate(limit);
+    out
+}
+
+/// Folders whose name contains every term, from an account's index (None when it isn't loaded).
+#[tauri::command]
+pub async fn index_find_folders(app: AppHandle, account_id: String, terms: Vec<String>, limit: usize) -> Result<Option<Vec<Entry>>, String> {
+    with_index(app, account_id, move |idx| folders_named(idx, &terms, limit)).await
+}
+
 /// Find a Drive folder by id in an account's index (None when the index isn't loaded or has no such folder).
 #[tauri::command]
 pub async fn index_find_folder(app: AppHandle, account_id: String, id: String) -> Result<Option<Entry>, String> {
@@ -1028,6 +1056,19 @@ mod tests {
         assert!(find_folder_by_id(&idx, "FILEID").is_none(), "folders only");
         assert!(find_folder_by_id(&idx, "").is_none());
         assert!(find_folder_by_id(&idx, "nope").is_none());
+    }
+
+    #[test]
+    fn finds_folders_whose_name_has_every_term_anywhere_in_the_account() {
+        let mut items = vec![d("Clients"), d("Clients/Alex + Daniel"), d("Drums"), d("Drums/2025.10.25 Alex & Daniel"), d("Alex Smith")];
+        // Hundreds of files named Alex must not crowd the folders out.
+        for i in 0..600 {
+            items.push(f(&format!("Clients/Alex clip {i}.mov"), 1, ""));
+        }
+        let idx = build_index(&items);
+        let hits: Vec<_> = folders_named(&idx, &["alex".into(), "DANIEL".into()], 10).into_iter().map(|e| e.path).collect();
+        assert_eq!(hits, vec!["Clients/Alex + Daniel", "Drums/2025.10.25 Alex & Daniel"]);
+        assert!(folders_named(&idx, &[], 10).is_empty());
     }
 
     #[test]

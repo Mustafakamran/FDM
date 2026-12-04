@@ -49,7 +49,7 @@ export interface LinkPresence {
   byName: DriveHit[];
 }
 /** Dropbox presence answers, per link, so opening a project doesn't ask Dropbox again each time. */
-const presenceCache = new Map<string, { at: number; value: LinkPresence }>();
+const presenceCache = new Map<string, { at: number; name: string; saved: { accountId: string; path: string } | null }>();
 const PRESENCE_TTL_MS = 5 * 60_000;
 export const NO_ACCESS =
   "None of your Google accounts can open this link. Ask for the folder to be shared with one of your accounts (or set to Anyone with the link), then try again.";
@@ -820,25 +820,26 @@ export const useProjects = create<ProjectsState>((set, get) => {
         return r ? { provider: "drive", ...r } : null;
       }
       if (kind !== "dropbox") return null;
-      const hit = presenceCache.get(url);
-      if (hit && Date.now() - hit.at < PRESENCE_TTL_MS) return hit.value;
-      const meta = await dropboxLinkMeta(url);
-      // Only an id match counts: a same-named folder may be another couple's footage.
-      const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
+      // Dropbox's own answer (the link's name and any copy with its id) is a network call: keep it a
+      // few minutes. The index search below is local and always runs fresh.
+      let remote = presenceCache.get(url);
+      if (!remote || Date.now() - remote.at >= PRESENCE_TTL_MS) {
+        const meta = await dropboxLinkMeta(url);
+        // Only an id match is the same folder: a same-named one may be another couple's footage.
+        const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
+        remote = { at: Date.now(), name: meta.name, saved };
+        presenceCache.set(url, remote);
+      }
+      const { name, saved } = remote;
       const acct = saved && useApp.getState().accounts.find((a) => a.id === saved.accountId);
-      // No id match (e.g. the footage was copied, not added from the link): look in FDM's index of the
-      // Dropbox accounts for folders named for the same couple. Those are suggestions, never assumed.
+      if (saved) {
+        return { provider: "dropbox", exact: { accountId: saved.accountId, accountLabel: acct ? labelOf(acct) : saved.accountId, path: saved.path, name }, byName: [] };
+      }
+      // No copy with the link's id (e.g. the footage was copied in): look in FDM's index of the
+      // Dropbox accounts for folders named for the same couple. Suggestions, never assumed.
       const boxes = useApp.getState().accounts.filter((a) => a.provider === "dropbox" && !a.id.startsWith("dropboxlink_"));
-      const byName = saved
-        ? []
-        : (await lookupDriveFolder("", p.name, boxes.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex))).byName;
-      const value: LinkPresence = {
-        provider: "dropbox",
-        exact: saved ? { accountId: saved.accountId, accountLabel: acct ? labelOf(acct) : saved.accountId, path: saved.path, name: meta.name } : null,
-        byName,
-      };
-      presenceCache.set(url, { at: Date.now(), value });
-      return value;
+      const { byName } = await lookupDriveFolder("", p.name, boxes.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
+      return { provider: "dropbox", exact: null, byName };
     },
 
     skipSources: (p, urls) => {

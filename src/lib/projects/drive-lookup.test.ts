@@ -13,7 +13,7 @@ function deps(byAccount: Record<string, RcItem[]>): LookupDeps {
   return {
     ensureLoaded: async () => {},
     findFolder: async (acct, id) => (byAccount[acct] ?? []).find((e) => e.IsDir && (e.ID ?? "").split("\t").includes(id)) ?? null,
-    search: async (acct, q) => (byAccount[acct] ?? []).filter((e) => e.Name.toLowerCase().includes(q.toLowerCase())),
+    search: async (acct, terms) => (byAccount[acct] ?? []).filter((e) => e.IsDir && terms.every((t) => e.Name.toLowerCase().includes(t))),
   };
 }
 
@@ -30,6 +30,16 @@ describe("lookupDriveFolder", () => {
     }));
     expect(r.exact).toBeNull();
     expect(r.byName.map((h) => h.path)).toEqual(["Clients/Alex + Steve RAW"]);
+  });
+
+  it("asks the index for folders with both names, and matches spellings like 'Alex + Daniel' or a dated folder", async () => {
+    const asked: string[][] = [];
+    const d = deps({ drive_a: [dir("Clients/Alex + Daniel", "X")], drive_b: [dir("Drums/2025.10.25 Alex & Daniel", "Y"), dir("Alex & Danielle", "Z")] });
+    const search = d.search;
+    d.search = async (a, t) => (asked.push(t), search(a, t));
+    const r = await lookupDriveFolder("F1", "Alex & Daniel HLF", ACCTS, d);
+    expect(asked[0]).toEqual(["alex", "daniel"]);
+    expect(r.byName.map((h) => h.path)).toEqual(["Clients/Alex + Daniel", "Drums/2025.10.25 Alex & Daniel"]);
   });
 
   it("finds nothing for a project name with no couple in it", async () => {

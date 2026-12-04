@@ -46,7 +46,10 @@ export function DriveCheck({ p, url, src, actions = true }: { p: NotionProject; 
       <div className="mt-1.5 flex flex-col gap-1.5">
         <p className={`${line} !mt-0 text-[var(--mut)]`} title={f.path}>
           <FolderIcon size={13} />
-          <span className="truncate">A folder named “{f.name}” is in {f.accountLabel}</span>
+          <span className="truncate">
+            A folder named “{f.name}” is in {f.accountLabel}
+            {res.byName.length > 1 ? ` (+${res.byName.length - 1} more)` : ""}
+          </span>
         </p>
         {actions && (
           // A project not started yet still asks where it goes first.

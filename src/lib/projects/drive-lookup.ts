@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { RcItem } from "../rc/browse";
-import { indexSearch } from "../account-index";
 import { coupleKey } from "./couples";
 
 /** A project folder found in one of the user's Google Drive accounts (FDM's index of it). */
@@ -15,7 +14,8 @@ export interface LookupDeps {
   /** Load the account's saved index into memory (no crawl). */
   ensureLoaded: (accountId: string) => Promise<void>;
   findFolder: (accountId: string, id: string) => Promise<RcItem | null>;
-  search: (accountId: string, query: string) => Promise<RcItem[] | null>;
+  /** Folders anywhere in the account whose name contains every term. */
+  search: (accountId: string, terms: string[]) => Promise<RcItem[] | null>;
 }
 
 const MAX_NAME_HITS = 5;
@@ -45,11 +45,13 @@ export async function lookupDriveFolder(
   }
   const key = coupleKey(projectName);
   if (!key) return { exact: null, byName: [] };
-  const query = key.split("+")[0];
+  // Ask for folders carrying both names (any order, any spelling around them), then keep the ones
+  // whose couple reads the same: "Alex + Daniel", "2025.10.25 Alex & Daniel" for "Alex & Daniel HLF".
+  const terms = key.split("+").filter(Boolean);
   const byName: DriveHit[] = [];
   for (const a of accounts) {
     try {
-      for (const e of (await deps.search(a.id, query)) ?? []) {
+      for (const e of (await deps.search(a.id, terms)) ?? []) {
         if (e.IsDir && coupleKey(e.Name) === key) byName.push(hit(a, e));
         if (byName.length >= MAX_NAME_HITS) return { exact: null, byName };
       }
@@ -65,6 +67,6 @@ export function liveLookupDeps(ensureLoaded: (accountId: string) => Promise<void
   return {
     ensureLoaded,
     findFolder: indexFindFolder,
-    search: (accountId, query) => indexSearch(accountId, "", query, 300),
+    search: (accountId, terms) => invoke<RcItem[] | null>("index_find_folders", { accountId, terms, limit: 50 }),
   };
 }
