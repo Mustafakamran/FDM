@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeVirtualRange } from "./virtual-rows";
+import { computeVirtualRange, nextRowHeight } from "./virtual-rows";
 
 describe("computeVirtualRange", () => {
   it("renders everything when the list already fits the viewport", () => {
@@ -30,5 +30,27 @@ describe("computeVirtualRange", () => {
 
   it("handles an empty list", () => {
     expect(computeVirtualRange(0, 500, 50, 0)).toEqual({ start: 0, end: 0 });
+  });
+});
+
+describe("nextRowHeight", () => {
+  it("uses the most common row height, not whichever row happens to be first", () => {
+    // A taller row (e.g. one showing a download bar) first in view doesn't decide the height.
+    expect(nextRowHeight(50, [62, 44, 44, 44.2, 44], 0)).toBe(44);
+    expect(nextRowHeight(44, [44, 44, 62], 0)).toBeNull(); // already right
+    expect(nextRowHeight(50, [], 0)).toBeNull();
+  });
+
+  it("stops correcting after a few tries so mixed rows can never loop forever", () => {
+    let h = 50;
+    let tries = 0;
+    // Whatever gets measured, each pass flips between two heights.
+    for (let i = 0; i < 100; i++) {
+      const next = nextRowHeight(h, i % 2 ? [40, 40] : [60, 60], tries);
+      if (next == null) break;
+      h = next;
+      tries++;
+    }
+    expect(tries).toBeLessThanOrEqual(3);
   });
 });

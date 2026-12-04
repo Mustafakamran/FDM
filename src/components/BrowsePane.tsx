@@ -35,7 +35,7 @@ import { MoveDialog } from "./MoveDialog";
 import { typeText, fileType } from "../lib/file-types";
 import { formatBytes, formatDate } from "../lib/format";
 import { sortItems, groupItems, DEFAULT_SORT, type SortField, type SortState, type GroupBy } from "../lib/sort";
-import { computeVirtualRange } from "../lib/virtual-rows";
+import { computeVirtualRange, nextRowHeight } from "../lib/virtual-rows";
 import type { RcItem } from "../lib/rc/browse";
 import { createFolder } from "../lib/rc/browse";
 import { deleteItem, moveItem } from "../lib/tauri/commands";
@@ -905,13 +905,23 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // folders show a "Calculate" action (renderFolderSize) so we never silently
   // recursive-walk a huge shared drive the user didn't ask about.
 
-  // Correct the ROW_HEIGHT guess against a real rendered row so the virtual
+  // Correct the ROW_HEIGHT guess against the rendered rows so the virtual
   // spacer heights (below) match actual scroll height instead of drifting.
+  // Uses the most common row height and only a few corrections per folder: going
+  // by the first row alone could flip between two heights forever when rows
+  // differ (each change shifts which row is first), and React crashes the app.
+  const rowFixes = useRef(0);
+  useEffect(() => {
+    rowFixes.current = 0;
+  }, [path, grid]);
   useLayoutEffect(() => {
     if (grid) return;
-    const row = bodyRef.current?.querySelector<HTMLElement>("tbody tr[data-row]");
-    const h = row?.getBoundingClientRect().height;
-    if (h && h > 0 && Math.abs(h - rowHeight) > 0.5) setRowHeight(h);
+    const rows = bodyRef.current?.querySelectorAll<HTMLElement>("tbody tr[data-row]") ?? [];
+    const next = nextRowHeight(rowHeight, Array.from(rows, (r) => r.getBoundingClientRect().height), rowFixes.current);
+    if (next != null) {
+      rowFixes.current++;
+      setRowHeight(next);
+    }
   }, [items, grid, rowHeight]);
 
   const virtualRange = grid || columns ? { start: 0, end: items.length } : computeVirtualRange(scrollTop, viewportH, rowHeight, items.length);
