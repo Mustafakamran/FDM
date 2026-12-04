@@ -24,3 +24,28 @@ export function computeVirtualRange(
   const end = Math.min(itemCount, Math.ceil((scrollTop + viewportHeight) / rowHeight) + overscan);
   return { start, end };
 }
+
+/** How many times a list may correct its row height before it stops (per folder). */
+export const MAX_ROW_HEIGHT_FIXES = 3;
+
+/**
+ * The row height a virtual list should use, from the heights of the rows it has rendered: the most
+ * common one (rounded to half a pixel), so an odd taller row - say one with a progress bar - first
+ * in view doesn't decide it. Null when nothing should change: no rows, already right, or the list
+ * has corrected itself enough times (re-measuring after each change could otherwise loop forever,
+ * which React stops by crashing the app).
+ */
+export function nextRowHeight(current: number, heights: number[], fixesSoFar: number): number | null {
+  if (fixesSoFar >= MAX_ROW_HEIGHT_FIXES) return null;
+  const counts = new Map<number, number>();
+  for (const h of heights) {
+    if (!(h > 0)) continue;
+    const k = Math.round(h * 2) / 2;
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  let best: number | null = null;
+  let n = 0;
+  for (const [k, c] of counts) if (c > n) [best, n] = [k, c];
+  if (best == null || Math.abs(best - current) <= 0.5) return null;
+  return best;
+}
