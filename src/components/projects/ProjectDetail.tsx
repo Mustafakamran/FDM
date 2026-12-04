@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Check, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Loader2, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
@@ -37,6 +37,20 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   const removeLocal = useProjects((s) => s.removeLocal);
   const refreshComments = useProjects((s) => s.refreshComments);
   const [removing, setRemoving] = useState(false);
+  // Link groups fold. Until toggled, a group is open if it's Raw Data (the footage), short (two
+  // links or fewer), or holds a link that needs the user (a problem, or a folder to confirm).
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const groupNeedsOpen = (t: string) => {
+    const g = groupLinks(p, sources, authors).find((x) => x.title === t);
+    if (!g) return false;
+    const needs = g.links.some(({ url }) => {
+      const st = entry?.sources.find((x) => x.url === url);
+      return !!st && (st.status === "failed" || !!st.choices?.length);
+    });
+    return t === "Raw Data" || g.links.length <= 2 || needs;
+  };
+  const isOpen = (t: string) => open[t] ?? groupNeedsOpen(t);
+  const toggleGroup = (t: string) => setOpen((o) => ({ ...o, [t]: !isOpen(t) }));
   const [removeBusy, setRemoveBusy] = useState(false);
 
   useEffect(() => {
@@ -143,11 +157,18 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
           <div className="flex flex-col gap-3">
           {groupLinks(p, sources, authors).map((g) => (
           <div key={g.title} role="group" aria-label={g.title} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline gap-1.5 text-[11.5px] text-[var(--faint)]">
+          <button
+            type="button"
+            aria-expanded={isOpen(g.title)}
+            onClick={() => toggleGroup(g.title)}
+            className="flex items-center gap-1.5 self-start rounded-[var(--r-ctl)] text-[11.5px] text-[var(--faint)] hover:text-[var(--ink)]"
+          >
+            <ChevronRight size={12} className={`transition-transform duration-200 ${isOpen(g.title) ? "rotate-90" : ""}`} aria-hidden />
             <span className="font-medium text-[var(--mut)]">{g.title}</span>
             <span className="tnum">{g.links.length}</span>
-          </div>
-          <ul className="flex flex-col gap-1.5">
+          </button>
+          {isOpen(g.title) && (
+          <ul className="fold-in flex flex-col gap-1.5">
             {g.links.map(({ url: u, by }) => (
               <li key={u} className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
@@ -166,9 +187,11 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
                   <ExternalLink size={11} className="shrink-0" aria-hidden />
                 </button>
                 <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
+                <DriveCheck p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
               </li>
             ))}
           </ul>
+          )}
           </div>
           ))}
           </div>
@@ -256,6 +279,45 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
       )}
     </aside>
   );
+}
+
+/**
+ * For a Drive folder link not downloaded yet: whether that folder is already in one of the user's
+ * Google accounts (FDM's index, checked on its own when the panel opens).
+ */
+function DriveCheck({ p, url, src }: { p: NotionProject; url: string; src?: SourceState }) {
+  const checkDriveLink = useProjects((s) => s.checkDriveLink);
+  const idle = !src || src.status === "todo" || src.status === "skipped";
+  const [res, setRes] = useState<Awaited<ReturnType<typeof checkDriveLink>> | "checking">("checking");
+  useEffect(() => {
+    if (!idle) return;
+    let live = true;
+    setRes("checking");
+    checkDriveLink(p, url).then((r) => live && setRes(r)).catch(() => live && setRes(null));
+    return () => {
+      live = false;
+    };
+  }, [p, url, idle, checkDriveLink]);
+  if (!idle || res === null) return null;
+  const line = "mt-1.5 flex items-center gap-1.5 text-[11.5px]";
+  if (res === "checking") return <p className={`${line} text-[var(--faint)]`}><Loader2 size={11} className="animate-spin" /> Looking in your Google accounts…</p>;
+  if (res.exact) {
+    return (
+      <p className={`${line} text-[var(--ok)]`} title={res.exact.path}>
+        <Check size={12} className="shrink-0" />
+        <span className="truncate">Already in {res.exact.accountLabel} · {res.exact.path}</span>
+      </p>
+    );
+  }
+  if (res.byName.length) {
+    return (
+      <p className={`${line} text-[var(--mut)]`} title={res.byName[0].path}>
+        <HardDrive size={12} className="shrink-0" />
+        <span className="truncate">A folder named “{res.byName[0].name}” is in {res.byName[0].accountLabel}</span>
+      </p>
+    );
+  }
+  return <p className={`${line} text-[var(--faint)]`}>Not in your Google accounts yet</p>;
 }
 
 /**

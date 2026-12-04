@@ -191,6 +191,11 @@ export interface ProjectsState {
    * `note`) "Downloading to PC > folder" is posted on the Notion card once.
    */
   beginProject: (p: NotionProject, loc: SaveLocation, note: boolean) => Promise<void>;
+  /**
+   * Where a Drive folder link already is among the user's Google accounts (FDM's index, no network):
+   * an exact folder, or same-couple folders. Null for a link that isn't a Drive folder.
+   */
+  checkDriveLink: (p: NotionProject, url: string) => Promise<{ exact: DriveHit | null; byName: DriveHit[] } | null>;
   /** Record links the user chose not to download (e.g. the same footage sent as Drive and Dropbox). */
   skipSources: (p: NotionProject, urls: string[]) => void;
   /** Download a Drive link from a same-named folder the user picked in one of their accounts. */
@@ -785,6 +790,12 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } catch (err) {
         patchEntry(p.id, (e) => ({ ...e, notionNote: `Couldn't add the location to Notion: ${errMsg(err)}` }));
       }
+    },
+
+    checkDriveLink: async (p, url) => {
+      const id = driveFolderId(url);
+      if (!id) return null;
+      return lookupDriveFolder(id, p.name, driveAccounts().map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
     },
 
     skipSources: (p, urls) => {

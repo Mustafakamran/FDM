@@ -1822,22 +1822,38 @@ ul > li + li > .proj-more {
   background: var(--hover);
   color: var(--ink);
 }
-/* Docked panel content: each new project (or the overview) slides in on the sidebar's curve. */
-@keyframes panel-swap-in {
+/* Docked panel content: when it changes, its sections settle in top to bottom - a small rise and a
+   fade, each a beat after the one above. */
+@keyframes panel-item-in {
   from {
     opacity: 0;
-    transform: translateX(14px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-.panel-swap {
-  animation: panel-swap-in 0.34s var(--side-ease) both;
+.panel-swap > * > * {
+  animation: panel-item-in 0.32s var(--side-ease) both;
+}
+.panel-swap > * > :nth-child(2) { animation-delay: 35ms; }
+.panel-swap > * > :nth-child(3) { animation-delay: 70ms; }
+.panel-swap > * > :nth-child(4) { animation-delay: 105ms; }
+.panel-swap > * > :nth-child(5) { animation-delay: 140ms; }
+.panel-swap > * > :nth-child(6) { animation-delay: 175ms; }
+.panel-swap > * > :nth-child(n + 7) { animation-delay: 210ms; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-swap > * > * {
+    animation: none;
+  }
+}
+/* A folded group opening: its rows settle in with the same small rise and fade. */
+.fold-in {
+  animation: panel-item-in 0.26s var(--side-ease) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .panel-swap {
+  .fold-in {
     animation: none;
   }
 }

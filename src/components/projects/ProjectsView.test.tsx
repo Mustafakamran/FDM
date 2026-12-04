@@ -207,7 +207,7 @@ describe("Projects page", () => {
     const GD = "https://drive.google.com/drive/folders/abc123";
     const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve", name: "Alex & Steve" };
     const real = useProjects.getState();
-    afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink }));
+    afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink, checkDriveLink: real.checkDriveLink }));
     const open = (src: Record<string, unknown>, actions: Record<string, unknown> = {}) => {
       seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films" })], {
         ...actions,
@@ -228,6 +228,28 @@ describe("Projects page", () => {
       expect(useDriveFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD, HIT);
       fireEvent.click(within(panel).getByRole("button", { name: "Use the link instead" }));
       expect(useSharedLink).toHaveBeenCalled();
+    });
+
+    it("checks on its own whether a Drive link's folder is already in your accounts", async () => {
+      const checkDriveLink = vi.fn(async () => ({ exact: HIT, byName: [] }));
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films", rawLinks: [GD] })], { checkDriveLink } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      const panel = screen.getByRole("complementary", { name: "Project details" });
+      expect(await within(panel).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
+      expect(checkDriveLink).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
+    });
+
+    it("link groups fold open and closed", () => {
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkDriveLink: vi.fn(async () => null) } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      const panel = screen.getByRole("complementary", { name: "Project details" });
+      const brief = within(panel).getByRole("button", { name: /Brief/ });
+      const was = brief.getAttribute("aria-expanded");
+      fireEvent.click(brief);
+      expect(brief.getAttribute("aria-expanded")).toBe(was === "true" ? "false" : "true");
+      expect(within(panel).getByRole("button", { name: /Raw Data/ }).getAttribute("aria-expanded")).toBe("true");
     });
 
     it("says which account it downloads from", () => {

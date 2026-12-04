@@ -421,6 +421,13 @@ describe("startSource + history sync + Notion write-back", () => {
       ] } as never);
     });
 
+    it("can check where a Drive link's folder is, without downloading anything", async () => {
+      lookup.result = { exact: HIT, byName: [] };
+      expect(await useProjects.getState().checkDriveLink(P, LINK)).toEqual({ exact: HIT, byName: [] });
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(await useProjects.getState().checkDriveLink(P, "https://wetransfer.com/downloads/a")).toBeNull();
+    });
+
     it("found in an account's index by its id: downloads from that account and says where", async () => {
       lookup.result = { exact: HIT, byName: [] };
       await useProjects.getState().startSource(P, LINK);
