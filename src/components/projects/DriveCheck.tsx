@@ -4,27 +4,29 @@ import { FolderIcon } from "../ui/FileIcon";
 import { useProjects } from "../../store/projects";
 import type { SourceState } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
+import { classifyLink } from "../../lib/projects/links";
 
 /**
- * For a Drive folder link not downloaded yet: whether that folder is already in one of the user's
- * Google accounts (FDM's index, checked on its own when the panel opens).
+ * For a Drive or Dropbox link not downloaded yet: whether its folder is already in one of the user's
+ * Google / Dropbox accounts (checked on its own when the panel or dialog opens).
  */
 export function DriveCheck({ p, url, src }: { p: NotionProject; url: string; src?: SourceState }) {
-  const checkDriveLink = useProjects((s) => s.checkDriveLink);
+  const checkLink = useProjects((s) => s.checkLink);
+  const where = classifyLink(url) === "dropbox" ? "Dropbox" : "Google";
   const idle = !src || src.status === "todo" || src.status === "skipped";
-  const [res, setRes] = useState<Awaited<ReturnType<typeof checkDriveLink>> | "checking">("checking");
+  const [res, setRes] = useState<Awaited<ReturnType<typeof checkLink>> | "checking">("checking");
   useEffect(() => {
     if (!idle) return;
     let live = true;
     setRes("checking");
-    checkDriveLink(p, url).then((r) => live && setRes(r)).catch(() => live && setRes(null));
+    checkLink(p, url).then((r) => live && setRes(r)).catch(() => live && setRes(null));
     return () => {
       live = false;
     };
-  }, [p, url, idle, checkDriveLink]);
+  }, [p, url, idle, checkLink]);
   if (!idle || res === null) return null;
   const line = "mt-1.5 flex items-center gap-1.5 text-[11.5px]";
-  if (res === "checking") return <p className={`${line} text-[var(--faint)]`}><Loader2 size={11} className="animate-spin" /> Looking in your Google accounts…</p>;
+  if (res === "checking") return <p className={`${line} text-[var(--faint)]`}><Loader2 size={11} className="animate-spin" /> Looking in your {where} accounts…</p>;
   if (res.exact) {
     return (
       <p className={`${line} text-[var(--ok)]`} title={res.exact.path}>
@@ -41,6 +43,6 @@ export function DriveCheck({ p, url, src }: { p: NotionProject; url: string; src
       </p>
     );
   }
-  return <p className={`${line} text-[var(--faint)]`}>Not in your Google accounts yet</p>;
+  return <p className={`${line} text-[var(--faint)]`}>Not in your {where} accounts yet</p>;
 }
 

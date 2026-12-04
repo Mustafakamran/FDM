@@ -428,6 +428,24 @@ describe("startSource + history sync + Notion write-back", () => {
       expect(await useProjects.getState().checkDriveLink(P, "https://wetransfer.com/downloads/a")).toBeNull();
     });
 
+    it("checks Dropbox links against your Dropbox accounts by the link's own id, and remembers the answer", async () => {
+      const DBX = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
+      useApp.setState({ accounts: [{ id: "dropbox_a", provider: "dropbox", label: "Studio Box" }] } as never);
+      responses.dropbox_link_meta = () => ({ name: "Sam & Alex RAW", id: "id:abc", sharedFolderId: "123" });
+      responses.dropbox_find_saved = () => ({ accountId: "dropbox_a", path: "/Sam & Alex RAW" });
+      const r = await useProjects.getState().checkLink(P, DBX);
+      expect(r).toEqual({ provider: "dropbox", exact: { accountId: "dropbox_a", accountLabel: "Studio Box", path: "/Sam & Alex RAW", name: "Sam & Alex RAW" }, byName: [] });
+      expect(calls("dropbox_find_saved")[0][1]).toMatchObject({ sharedFolderId: "123", fileId: "id:abc", snapshot: null });
+      await useProjects.getState().checkLink(P, DBX);
+      expect(calls("dropbox_link_meta")).toHaveLength(1); // cached
+    });
+
+    it("a Drive link check says it's about Google accounts; other hosts aren't checked", async () => {
+      lookup.result = { exact: HIT, byName: [] };
+      expect(await useProjects.getState().checkLink(P, LINK)).toEqual({ provider: "drive", exact: HIT, byName: [] });
+      expect(await useProjects.getState().checkLink(P, "https://wetransfer.com/downloads/a")).toBeNull();
+    });
+
     it("found in an account's index by its id: downloads from that account and says where", async () => {
       lookup.result = { exact: HIT, byName: [] };
       await useProjects.getState().startSource(P, LINK);

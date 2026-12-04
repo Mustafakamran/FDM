@@ -42,6 +42,15 @@ export const DRIVE_POLL_MS = 10_000;
 export const DOWNLOAD_STOPPED = "Stopped before it finished. Download again when you're ready.";
 /** How long a just-queued source may have nothing in Transfers yet (links still being resolved). */
 const QUEUE_GRACE_MS = 15_000;
+/** Where a link's folder already is among the user's accounts (see checkLink). */
+export interface LinkPresence {
+  provider: "drive" | "dropbox";
+  exact: DriveHit | null;
+  byName: DriveHit[];
+}
+/** Dropbox presence answers, per link, so opening a project doesn't ask Dropbox again each time. */
+const presenceCache = new Map<string, { at: number; value: LinkPresence }>();
+const PRESENCE_TTL_MS = 5 * 60_000;
 export const NO_ACCESS =
   "None of your Google accounts can open this link. Ask for the folder to be shared with one of your accounts (or set to Anyone with the link), then try again.";
 export const CLIENT_MISSING = "Client is missing in Notion (or couldn't be read). Refresh, then try again.";
@@ -196,6 +205,12 @@ export interface ProjectsState {
    * an exact folder, or same-couple folders. Null for a link that isn't a Drive folder.
    */
   checkDriveLink: (p: NotionProject, url: string) => Promise<{ exact: DriveHit | null; byName: DriveHit[] } | null>;
+  /**
+   * Whether a link's folder is already in one of the user's accounts: Drive folders from FDM's index
+   * (no network), Dropbox links by the link's own id via the Dropbox accounts (answers kept a few
+   * minutes). Null for hosts FDM can't check.
+   */
+  checkLink: (p: NotionProject, url: string) => Promise<LinkPresence | null>;
   /** Record links the user chose not to download (e.g. the same footage sent as Drive and Dropbox). */
   skipSources: (p: NotionProject, urls: string[]) => void;
   /** Download a Drive link from a same-named folder the user picked in one of their accounts. */
@@ -798,6 +813,28 @@ export const useProjects = create<ProjectsState>((set, get) => {
       return lookupDriveFolder(id, p.name, driveAccounts().map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
     },
 
+    checkLink: async (p, url) => {
+      const kind = classifyLink(url);
+      if (kind === "drive") {
+        const r = await get().checkDriveLink(p, url);
+        return r ? { provider: "drive", ...r } : null;
+      }
+      if (kind !== "dropbox") return null;
+      const hit = presenceCache.get(url);
+      if (hit && Date.now() - hit.at < PRESENCE_TTL_MS) return hit.value;
+      const meta = await dropboxLinkMeta(url);
+      // Only an id match counts: a same-named folder may be another couple's footage.
+      const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
+      const acct = saved && useApp.getState().accounts.find((a) => a.id === saved.accountId);
+      const value: LinkPresence = {
+        provider: "dropbox",
+        exact: saved ? { accountId: saved.accountId, accountLabel: acct ? labelOf(acct) : saved.accountId, path: saved.path, name: meta.name } : null,
+        byName: [],
+      };
+      presenceCache.set(url, { at: Date.now(), value });
+      return value;
+    },
+
     skipSources: (p, urls) => {
       for (const url of urls) {
         const src = ensureSource(p, url);
@@ -845,6 +882,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         // Already saved to one of the user's Dropbox accounts? Only an id match (the link's own file /
         // shared-folder id) skips the browser; a same-named folder may be another couple's footage.
         const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
+        presenceCache.delete(url); // it may be in an account now
         if (saved) {
           patchSource(p.id, url, { dropbox: saved, status: "queued", queuedAt: Date.now() });
           useTransfers.getState().enqueue(saved.accountId, [{ path: saved.path, name: meta.name, isDir: true, size: 0, id: "" }], dir);

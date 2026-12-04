@@ -207,7 +207,7 @@ describe("Projects page", () => {
     const GD = "https://drive.google.com/drive/folders/abc123";
     const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve", name: "Alex & Steve" };
     const real = useProjects.getState();
-    afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink, checkDriveLink: real.checkDriveLink }));
+    afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink, checkLink: real.checkLink }));
     const open = (src: Record<string, unknown>, actions: Record<string, unknown> = {}) => {
       seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films" })], {
         ...actions,
@@ -231,17 +231,27 @@ describe("Projects page", () => {
     });
 
     it("checks on its own whether a Drive link's folder is already in your accounts", async () => {
-      const checkDriveLink = vi.fn(async () => ({ exact: HIT, byName: [] }));
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films", rawLinks: [GD] })], { checkDriveLink } as never);
+      const checkLink = vi.fn(async () => ({ provider: "drive", exact: HIT, byName: [] }));
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films", rawLinks: [GD] })], { checkLink } as never);
       render(<ProjectsView />);
       fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });
       expect(await within(panel).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
-      expect(checkDriveLink).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
+      expect(checkLink).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
+    });
+
+    it("checks Dropbox links too, against your Dropbox accounts", async () => {
+      const DB = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
+      const checkLink = vi.fn(async () => ({ provider: "dropbox", exact: null, byName: [] }));
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [DB] })], { checkLink } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      const panel = screen.getByRole("complementary", { name: "Project details" });
+      expect(await within(panel).findByText("Not in your Dropbox accounts yet")).toBeTruthy();
     });
 
     it("link groups fold open and closed", () => {
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkDriveLink: vi.fn(async () => null) } as never);
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkLink: vi.fn(async () => null) } as never);
       render(<ProjectsView />);
       fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });

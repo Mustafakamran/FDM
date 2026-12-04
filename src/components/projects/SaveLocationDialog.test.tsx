@@ -109,7 +109,7 @@ describe("starting a project's download", () => {
 
   it("says under each Drive link whether it's already in your Google accounts", async () => {
     const hit = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Mallorey", name: "Mallorey" };
-    useProjects.setState({ checkDriveLink: vi.fn(async (_p: unknown, u: string) => (u === GD ? { exact: hit, byName: [] } : null)) } as never);
+    useProjects.setState({ checkLink: vi.fn(async (_p: unknown, u: string) => (u === GD ? { provider: "drive", exact: hit, byName: [] } : null)) } as never);
     useSettings.setState({ saveLocations: [{ id: "l1", pc: "PC2", path: "/Users/zz/Footage" }], lastLocationId: "l1" });
     const dlg = openFor(TWO, [GD, DBX]);
     expect(await within(dlg).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
