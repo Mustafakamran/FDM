@@ -4,7 +4,7 @@ import { classifyLink } from "../../lib/projects/links";
 import type { Action } from "../../lib/projects/flow";
 import type { LedgerEntry } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
-import { FeedbackButton } from "../ui/FeedbackButton";
+import { AsyncButton } from "../ui/AsyncButton";
 import { formatBytes } from "../../lib/format";
 
 /** Start every link that still needs fetching: Dropbox through "Add to my Dropbox", the rest directly. */
@@ -40,7 +40,7 @@ export function ActionButton({
     case "download":
       return (
         <span onClick={stop} onKeyDown={stop}>
-          <FeedbackButton onAction={() => startPending(p, entry, sources)}>{action.label}</FeedbackButton>
+          <AsyncButton onAction={() => startPending(p, entry, sources)}>{action.label}</AsyncButton>
         </span>
       );
     case "open-link":
@@ -52,13 +52,13 @@ export function ActionButton({
     case "copy":
       return (
         <span onClick={stop} onKeyDown={stop}>
-          <FeedbackButton onAction={() => copyTo(p, [action.drive!])}>{action.label}</FeedbackButton>
+          <AsyncButton onAction={() => copyTo(p, [action.drive!])}>{action.label}</AsyncButton>
         </span>
       );
     case "copy-new":
       return (
         <span onClick={stop} onKeyDown={stop}>
-          <FeedbackButton onAction={() => copyTo(p, action.drives ?? [])}>{action.label}</FeedbackButton>
+          <AsyncButton onAction={() => copyTo(p, action.drives ?? [])}>{action.label}</AsyncButton>
         </span>
       );
     case "choose-drive":

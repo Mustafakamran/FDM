@@ -6,7 +6,7 @@ import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
 import { nextAction, presenceOf } from "../../lib/projects/flow";
-import { FeedbackButton } from "../ui/FeedbackButton";
+import { AsyncButton } from "../ui/AsyncButton";
 import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
@@ -159,7 +159,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
               <span className="min-w-0 truncate text-[12.5px] text-[var(--ink)]">
                 {linkLabel(u)} <span className="text-[var(--faint)]">· {origin(u)}</span>
               </span>
-              <FeedbackButton variant="secondary" onAction={() => startSource(p, u)}>Download</FeedbackButton>
+              <AsyncButton variant="secondary" onAction={() => startSource(p, u)}>Download</AsyncButton>
             </div>
           ))}
         </Section>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { HardDrive, Trash2 } from "lucide-react";
 import { useProjects, allConfirmedMatches } from "../../store/projects";import { Dialog } from "../ui/Dialog";
-import { FeedbackButton } from "../ui/FeedbackButton";
+import { AsyncButton } from "../ui/AsyncButton";
 import { formatBytes } from "../../lib/format";
 import { safeFolderName } from "../../lib/projects/match";
 import { classifyDriveFolders, copyDecision, mergeKnownProjects, projectLabel, suggestDeletions, targetDrives, type CopyDecision, type OnDriveProject } from "../../lib/projects/pipeline";
@@ -252,9 +252,9 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
       <>
         <button className="btn" onClick={onClose} disabled={busy}>Stop</button>
         {ready.length > 0 && (
-          <FeedbackButton onAction={() => start(ready.map((r) => r.drive.name))} disabled={busy}>
+          <AsyncButton onAction={() => start(ready.map((r) => r.drive.name))} disabled={busy}>
             {onlySkips ? "Done" : "Copy"}
-          </FeedbackButton>
+          </AsyncButton>
         )}
       </>
     );
@@ -278,7 +278,7 @@ export function DrivePickDialog({ project: p, onClose }: { project: NotionProjec
     footer = (
       <>
         <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
-        <FeedbackButton onAction={check} disabled={checked.size === 0 || busy}>Copy</FeedbackButton>
+        <AsyncButton onAction={check} disabled={checked.size === 0 || busy}>Copy</AsyncButton>
       </>
     );
   }
