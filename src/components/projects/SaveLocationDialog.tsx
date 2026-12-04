@@ -126,7 +126,7 @@ export function SaveLocationDialog({
                         {authors?.[u.trim()] && <span className="truncate text-[11.5px] text-[var(--faint)]">by {authors[u.trim()]}</span>}
                       </span>
                       <span className="block truncate text-[11.5px] text-[var(--mut)]" title={u}>{u.replace(/^https?:\/\//, "")}</span>
-                      <DriveCheck p={p} url={u} />
+                      <DriveCheck p={p} url={u} actions={false} />
                     </span>
                   </label>
                 </li>

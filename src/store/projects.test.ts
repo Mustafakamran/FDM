@@ -440,6 +440,20 @@ describe("startSource + history sync + Notion write-back", () => {
       expect(calls("dropbox_link_meta")).toHaveLength(1); // cached
     });
 
+    it("a Dropbox link with no id match still finds a same-couple folder in your Dropbox index, as a suggestion", async () => {
+      const DBX2 = "https://www.dropbox.com/scl/fo/zzz/y?rlkey=q";
+      useApp.setState({ accounts: [{ id: "dropbox_f", provider: "dropbox", label: "Filmsbyrafay" }, { id: "drive_a", provider: "drive", label: "G" }] } as never);
+      responses.dropbox_link_meta = () => ({ name: "Maya & Zach", id: "id:x", sharedFolderId: null });
+      responses.dropbox_find_saved = () => null;
+      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbyrafay", path: "Maya & Zach", name: "Maya & Zach" };
+      lookup.result = { exact: null, byName: [FOUND] };
+      const r = await useProjects.getState().checkLink({ ...P, name: "Maya & Zach 13 Film" }, DBX2);
+      expect(r).toEqual({ provider: "dropbox", exact: null, byName: [FOUND] });
+      // searched only the Dropbox accounts
+      const { lookupDriveFolder } = await import("../lib/projects/drive-lookup");
+      expect(vi.mocked(lookupDriveFolder).mock.calls.slice(-1)[0][2]).toEqual([{ id: "dropbox_f", label: "Filmsbyrafay" }]);
+    });
+
     it("a Drive link check says it's about Google accounts; other hosts aren't checked", async () => {
       lookup.result = { exact: HIT, byName: [] };
       expect(await useProjects.getState().checkLink(P, LINK)).toEqual({ provider: "drive", exact: HIT, byName: [] });

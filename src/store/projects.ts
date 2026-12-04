@@ -826,10 +826,16 @@ export const useProjects = create<ProjectsState>((set, get) => {
       // Only an id match counts: a same-named folder may be another couple's footage.
       const saved = await dropboxFindSaved(meta.name, meta.sharedFolderId, meta.id, null);
       const acct = saved && useApp.getState().accounts.find((a) => a.id === saved.accountId);
+      // No id match (e.g. the footage was copied, not added from the link): look in FDM's index of the
+      // Dropbox accounts for folders named for the same couple. Those are suggestions, never assumed.
+      const boxes = useApp.getState().accounts.filter((a) => a.provider === "dropbox" && !a.id.startsWith("dropboxlink_"));
+      const byName = saved
+        ? []
+        : (await lookupDriveFolder("", p.name, boxes.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex))).byName;
       const value: LinkPresence = {
         provider: "dropbox",
         exact: saved ? { accountId: saved.accountId, accountLabel: acct ? labelOf(acct) : saved.accountId, path: saved.path, name: meta.name } : null,
-        byName: [],
+        byName,
       };
       presenceCache.set(url, { at: Date.now(), value });
       return value;

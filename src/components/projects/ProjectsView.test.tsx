@@ -250,6 +250,22 @@ describe("Projects page", () => {
       expect(await within(panel).findByText("Not in your Dropbox accounts yet")).toBeTruthy();
     });
 
+    it("a same-couple folder found in your accounts can be downloaded from there", async () => {
+      const DB = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
+      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbyrafay", path: "Maya & Zach", name: "Maya & Zach" };
+      const useDriveFolder = vi.fn(async () => {});
+      seed([mk({ id: "a", name: "Maya & Zach 13 Film", rawLinks: [DB] })], {
+        checkLink: vi.fn(async () => ({ provider: "dropbox", exact: null, byName: [FOUND] })), useDriveFolder,
+        ledger: { a: { pageId: "a", client: "c", couple: "Maya & Zach 13 Film", projectDir: "/x", drives: {}, sources: [] } },
+      } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: /Maya & Zach 13 Film/ }));
+      const panel = screen.getByRole("complementary", { name: "Project details" });
+      expect(await within(panel).findByText(/A folder named “Maya & Zach” is in Filmsbyrafay/)).toBeTruthy();
+      fireEvent.click(within(panel).getByRole("button", { name: "Download from this folder" }));
+      expect(useDriveFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), DB, FOUND);
+    });
+
     it("link groups fold open and closed", () => {
       seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkLink: vi.fn(async () => null) } as never);
       render(<ProjectsView />);
