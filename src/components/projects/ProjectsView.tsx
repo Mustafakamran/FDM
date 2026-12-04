@@ -14,28 +14,13 @@ import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
 import { PaneGlyph } from "../ui/PaneGlyph";
 import { DockedPanel } from "../ui/DockedPanel";
+import { Switch } from "../ui/Switch";
 import { loadJson, saveJson } from "../../lib/persisted";
 
 /** Whether the Projects details panel is open (per machine). */
 const PANEL_KEY = "projects_panel";
 
 const COLLAPSE_AT = 5;
-
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      onClick={() => onChange(!on)}
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-200 ${on ? "bg-[var(--acc)]" : "bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge-strong)]"}`}
-    >
-      <span
-        className={`absolute left-[3px] top-[3px] h-4 w-4 rounded-full shadow-[0_1px_3px_rgba(0,0,0,.3)] transition-transform duration-200 ${on ? "translate-x-[16px] bg-[var(--onacc)]" : "bg-white"}`}
-      />
-    </button>
-  );
-}
 
 /** Projects: a mirror of Notion, with where each project's footage is and the one next step. */
 export function ProjectsView() {
@@ -220,11 +205,14 @@ export function ProjectsView() {
             : ""
         }
       >
-        {selected ? (
-          <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
-        ) : (
-          <ProjectsOverview syncLine={syncLine} />
-        )}
+        {/* Keyed so each new project (or back to the overview) slides in on the sidebar's curve. */}
+        <div key={selected?.p.id ?? "overview"} className="panel-swap">
+          {selected ? (
+            <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+          ) : (
+            <ProjectsOverview syncLine={syncLine} />
+          )}
+        </div>
       </DockedPanel>
       </div>
     </div>

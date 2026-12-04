@@ -161,6 +161,13 @@ describe("allSourcesDone / projectStage", () => {
     expect(allSourcesDone(entry({ sources: [src("done"), src("done")] }))).toBe(true);
     expect(allSourcesDone(entry({ sources: [src("done"), src("queued")] }))).toBe(false);
   });
+  it("a link the user chose not to download doesn't hold the project back", () => {
+    expect(allSourcesDone(entry({ sources: [src("done"), src("skipped")] }))).toBe(true);
+    expect(allSourcesDone(entry({ sources: [src("skipped")] }))).toBe(false);
+    expect(projectStage(entry({ sources: [src("done"), src("skipped")] }))).toBe("downloaded");
+    // and it isn't offered again as a new link
+    expect(newSourceUrls(["a", "b"], entry({ sources: [{ ...src("skipped"), url: "b" }, { ...src("done"), url: "a" }] }))).toEqual([]);
+  });
   it("idle without an entry", () => expect(projectStage(undefined)).toBe("idle"));
   it("downloaded when all done and no drives", () => {
     expect(projectStage(entry({ sources: [src("done")] }))).toBe("downloaded");

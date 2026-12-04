@@ -8,10 +8,11 @@ import { nextAction, presenceOf } from "../../lib/projects/flow";
 import { AsyncButton } from "../ui/AsyncButton";
 import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
-import { ActionButton } from "./ActionButton";
+import { ActionButton, startLinks } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
 import { PlatformIcon, platformOf } from "./LinkChip";
 import { friendlyPath } from "../../lib/projects/location";
+import { groupLinks } from "../../lib/projects/link-groups";
 import { openWebLink } from "../../lib/tauri/commands";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
@@ -138,14 +139,21 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         {sources.length === 0 ? (
           <p className="text-[12.5px] text-[var(--faint)]">{commentsKnown ? "No download link in Notion yet" : "Checking comments…"}</p>
         ) : (
+          <div className="flex flex-col gap-3">
+          {groupLinks(p, sources, authors).map((g) => (
+          <div key={g.title} role="group" aria-label={g.title} className="flex flex-col gap-1.5">
+          <div className="flex items-baseline gap-1.5 text-[11.5px] text-[var(--faint)]">
+            <span className="font-medium text-[var(--mut)]">{g.title}</span>
+            <span className="tnum">{g.links.length}</span>
+          </div>
           <ul className="flex flex-col gap-1.5">
-            {sources.map((u) => (
+            {g.links.map(({ url: u, by }) => (
               <li key={u} className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
                     <PlatformIcon url={u} size={13} /> {platformOf(u).label}
                   </span>
-                  <span className="truncate text-[11.5px] text-[var(--faint)]">{origin(u)}</span>
+                  {by && <span className="truncate text-[11.5px] text-[var(--faint)]">by {by}</span>}
                 </div>
                 <button
                   type="button"
@@ -160,6 +168,9 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
               </li>
             ))}
           </ul>
+          </div>
+          ))}
+          </div>
         )}
       </Section>
 
@@ -274,6 +285,15 @@ function SourceNote({ p, url, src }: { p: NotionProject; url: string; src?: Sour
         ))}
         <p className="text-[11.5px] leading-snug text-[var(--faint)]">Same couple name, but not the folder in the link. Check it&apos;s the right one.</p>
         <button className="btn self-start" onClick={() => void useSharedLink(p, url)}>Use the link instead</button>
+      </div>
+    );
+  }
+
+  if (src.status === "skipped") {
+    return (
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--faint)]">
+        <span>Not downloading (you left it unticked)</span>
+        <button className="text-[var(--mut)] hover:text-[var(--ink)]" onClick={() => void startLinks(p, [url])}>Download this too</button>
       </div>
     );
   }

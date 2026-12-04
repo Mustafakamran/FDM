@@ -165,6 +165,19 @@ describe("Projects page", () => {
     });
   });
 
+  it("the details panel's content animates in each time it changes (not popping in)", () => {
+    seed([mk({ id: "a", name: "Maggie & Tom" }), mk({ id: "b", name: "Ivy & Max" })]);
+    render(<ProjectsView />);
+    const first = screen.getByRole("complementary", { name: "Overview" }).closest(".panel-swap");
+    expect(first).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
+    const second = screen.getByRole("complementary", { name: "Project details" }).closest(".panel-swap");
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first); // a fresh element, so the entrance plays again
+    fireEvent.click(screen.getByRole("button", { name: /Ivy & Max/ }));
+    expect(screen.getByRole("complementary", { name: "Project details" }).closest(".panel-swap")).not.toBe(second);
+  });
+
   it("Open in Notion opens the card in the browser (a plain web link does nothing in the app)", () => {
     seed([mk({ id: "a", name: "Maggie & Tom", url: "https://www.notion.so/Maggie-Tom-abc" })]);
     render(<ProjectsView />);
@@ -181,7 +194,9 @@ describe("Projects page", () => {
     render(<ProjectsView />);
     fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
     const panel = screen.getByRole("complementary", { name: "Project details" });
-    expect(within(panel).getByText("comment · Shayan Ismail")).toBeTruthy();
+    // Links are grouped by where they came from on the card; a comment link names who posted it.
+    const comments = within(panel).getByRole("group", { name: "Comments" });
+    expect(within(comments).getByText(/Shayan Ismail/)).toBeTruthy();
     // Before the download starts the folder isn't chosen yet; the drive destination is known.
     expect(within(panel).getByText(/choose the PC and folder when you start the download/)).toBeTruthy();
     expect(within(panel).getAllByText(/Sharp Films\/Maggie & Tom/)).toHaveLength(1);

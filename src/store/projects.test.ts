@@ -282,6 +282,15 @@ describe("starting a project in a chosen location", () => {
     expect(enqueueUrl).toHaveBeenCalledWith(P.rawLinks[0], expect.stringMatching(/^\/Users\/zz\/Desktop\/Acme\/Sam and Alex\//));
   });
 
+  it("links left unticked are recorded as skipped, not left waiting", async () => {
+    const two = { ...P, rawLinks: ["https://wetransfer.com/downloads/a", "https://www.dropbox.com/scl/fo/x"] };
+    await useProjects.getState().beginProject(two, LOC, false);
+    useProjects.getState().skipSources(two, ["https://www.dropbox.com/scl/fo/x"]);
+    expect(useProjects.getState().ledger[P.id].sources).toEqual([
+      expect.objectContaining({ url: "https://www.dropbox.com/scl/fo/x", status: "skipped" }),
+    ]);
+  });
+
   it("posts nothing when the note is turned off", async () => {
     await useProjects.getState().beginProject(P, LOC, false);
     expect(calls("notion_add_comment")).toHaveLength(0);

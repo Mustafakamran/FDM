@@ -10,7 +10,8 @@ export interface SourceState {
   kind: LinkKind;
   /** Local folder this source downloads into (under projectDir). */
   dir: string;
-  status: "todo" | "cloud-pending" | "queued" | "done" | "failed";
+  /** "skipped": the user chose not to download this link (e.g. the same footage sent twice). */
+  status: "todo" | "cloud-pending" | "queued" | "done" | "failed" | "skipped";
   /** ms epoch of the latest (re)queue; history older than this is ignored. */
   queuedAt?: number;
   error?: string;
@@ -77,7 +78,8 @@ export interface LedgerEntry {
 }
 
 export function allSourcesDone(e: LedgerEntry): boolean {
-  return e.sources.length > 0 && e.sources.every((s) => s.status === "done");
+  const wanted = e.sources.filter((s) => s.status !== "skipped");
+  return wanted.length > 0 && wanted.every((s) => s.status === "done");
 }
 
 /** Done sources that `driveName`'s verified copy doesn't include yet (a top-up is due). */

@@ -12,12 +12,17 @@ import { formatBytes } from "../../lib/format";
 
 /** Start every link that still needs fetching: Dropbox through "Add to my Dropbox", the rest directly. */
 export async function startPending(p: NotionProject, entry: LedgerEntry | undefined, sources: string[]) {
-  const st = useProjects.getState();
   // A project with nothing started yet (or only just placed in a location) starts every link.
   const pending = entry && entry.sources.length > 0
     ? entry.sources.filter((s) => s.status === "todo" || s.status === "failed").map((s) => s.url)
     : sources;
-  for (const url of pending) {
+  await startLinks(p, pending);
+}
+
+/** Start these links: Dropbox through "Add to my Dropbox", the rest directly; hosts FDM can't fetch are left alone. */
+export async function startLinks(p: NotionProject, urls: string[]) {
+  const st = useProjects.getState();
+  for (const url of urls) {
     const kind = classifyLink(url);
     if (kind === "other") continue; // no downloader: the row offers "Open link" for these
     if (kind === "dropbox") await st.addToDropbox(p, url);
@@ -39,6 +44,7 @@ export function ActionButton({
   const copyTo = useProjects((s) => s.copyTo);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const beginProject = useProjects((s) => s.beginProject);
+  const skipSources = useProjects((s) => s.skipSources);
   // A project's first download asks where it goes; later links reuse that folder.
   const [asking, setAsking] = useState(false);
 
@@ -47,15 +53,22 @@ export function ActionButton({
     case "download":
       return (
         <span onClick={stop} onKeyDown={stop}>
-          <AsyncButton onAction={() => (entry ? startPending(p, entry, sources) : setAsking(true))}>{action.label}</AsyncButton>
+          {entry ? (
+            <AsyncButton onAction={() => startPending(p, entry, sources)}>{action.label}</AsyncButton>
+          ) : (
+            // The first download asks what to fetch and where it goes.
+            <button className="btn primary" onClick={() => setAsking(true)}>{action.label}</button>
+          )}
           {asking && (
             <SaveLocationDialog
               p={p}
+              sources={sources}
               onClose={() => setAsking(false)}
-              onStart={async (loc, note) => {
+              onStart={async (loc, note, urls) => {
                 await beginProject(p, loc, note);
+                skipSources(p, sources.filter((u) => !urls.includes(u)));
                 setAsking(false);
-                await startPending(p, useProjects.getState().ledger[p.id], sources);
+                await startLinks(p, urls);
               }}
             />
           )}

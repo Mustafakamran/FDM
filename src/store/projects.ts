@@ -191,6 +191,8 @@ export interface ProjectsState {
    * `note`) "Downloading to PC > folder" is posted on the Notion card once.
    */
   beginProject: (p: NotionProject, loc: SaveLocation, note: boolean) => Promise<void>;
+  /** Record links the user chose not to download (e.g. the same footage sent as Drive and Dropbox). */
+  skipSources: (p: NotionProject, urls: string[]) => void;
   /** Download a Drive link from a same-named folder the user picked in one of their accounts. */
   useDriveFolder: (p: NotionProject, url: string, hit: DriveHit) => Promise<void>;
   /** Download a Drive link through a Shared Link (skipping any same-named suggestions). */
@@ -783,6 +785,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
         patchEntry(p.id, (e) => ({ ...e, locationNoteSent: true }));
       } catch (err) {
         patchEntry(p.id, (e) => ({ ...e, notionNote: `Couldn't add the location to Notion: ${errMsg(err)}` }));
+      }
+    },
+
+    skipSources: (p, urls) => {
+      for (const url of urls) {
+        const src = ensureSource(p, url);
+        if (src.status === "todo" || src.status === "failed") patchSource(p.id, url, { status: "skipped", error: undefined });
       }
     },
 
