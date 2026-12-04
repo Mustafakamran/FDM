@@ -56,7 +56,13 @@ export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { ca
     const i = list.findIndex((x) => x.id === id);
     if (i !== -1) list.splice(i, 1);
   };
+  // The delta asks for a 2-minute overlap, so the same cards come back sync after sync: only a card
+  // that is new or actually differs from what's cached counts as changed (and has its comments re-read).
+  const before = new Map([...cache.projects, ...cache.success, ...(cache.hidden ?? [])].map((x) => [x.id, JSON.stringify(x)]));
+  let changedCount = 0;
   for (const p of changed) {
+    if (before.get(p.id) === JSON.stringify(p)) continue;
+    changedCount++;
     const b = bucketOf(p.progress);
     if (b === "shown") upsert(projects, p);
     else remove(projects, p.id);
@@ -66,7 +72,7 @@ export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { ca
     else remove(hidden, p.id);
     if (comments[p.id]) comments[p.id] = { ...comments[p.id], fetchedAt: 0 };
   }
-  return { cache: { ...cache, projects, success, hidden, comments }, changedCount: changed.length };
+  return { cache: { ...cache, projects, success, hidden, comments }, changedCount };
 }
 
 export function needsFull(cache: ProjectsCache | null, dbId: string, now: number): boolean {

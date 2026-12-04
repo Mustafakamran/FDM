@@ -36,9 +36,18 @@ describe("applyDelta", () => {
     expect(next.hidden.map((x) => x.id)).toEqual(["s"]);
     expect(next.projects.map((x) => [x.id, x.progress])).toEqual([["a", "In Revision"], ["n", "Not Downloaded"], ["h", "In Progress"]]);
   });
+  it("a card Notion returns again unchanged (the 2-minute overlap) isn't counted or re-checked", () => {
+    const same = p("a", "In Progress", { lastEdited: "2026-12-04T10:00:00.000Z" });
+    const cache: ProjectsCache = { ...emptyCache("db"), projects: [same], comments: { a: { links: [], fetchedAt: 5, pageEdited: "x" } } };
+    const { cache: next, changedCount } = applyDelta(cache, [{ ...same }]);
+    expect(changedCount).toBe(0);
+    expect(next.comments.a.fetchedAt).toBe(5);
+    expect(applyDelta(cache, [{ ...same, progress: "In Revision" }]).changedCount).toBe(1);
+    expect(applyDelta(cache, [p("new", "Not Downloaded")]).changedCount).toBe(1);
+  });
   it("marks changed cards' comments stale", () => {
     const cache: ProjectsCache = { ...emptyCache("db"), projects: [p("a", "In Progress")], comments: { a: { links: [], fetchedAt: 5, pageEdited: "x" } } };
-    expect(applyDelta(cache, [p("a", "In Progress")]).cache.comments.a.fetchedAt).toBe(0);
+    expect(applyDelta(cache, [p("a", "In Progress", { lastEdited: "2026-12-04T11:00:00.000Z" })]).cache.comments.a.fetchedAt).toBe(0);
   });
 });
 

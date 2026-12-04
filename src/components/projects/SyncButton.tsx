@@ -42,7 +42,7 @@ export function SyncButton() {
     if (full) toast("Full resync done", "success");
     else {
       const n = lastSync?.changed ?? 0;
-      toast(n === 0 ? "Synced with Notion · nothing changed" : `Synced with Notion · ${n} card${n === 1 ? "" : "s"} changed`, "success");
+      toast(n === 0 ? "Synced with Notion" : `Synced with Notion · ${n} card${n === 1 ? "" : "s"} changed`, "success");
     }
   };
 

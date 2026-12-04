@@ -111,7 +111,7 @@ export function ProjectsView() {
         ? `Read ${listProgress.pages} projects…`
         : "Reading your Notion database…"
     : lastSync
-      ? `Synced with Notion ${ago(lastSync.at)}${lastSync.full ? " · full listing" : ` · ${lastSync.changed} card${lastSync.changed === 1 ? "" : "s"} changed`}`
+      ? `Synced with Notion ${ago(lastSync.at)}${!lastSync.full && lastSync.changed > 0 ? ` · ${lastSync.changed} card${lastSync.changed === 1 ? "" : "s"} changed` : ""}`
       : "Not synced yet";
 
   // The panel is open when the user wants it, and always when a project is picked.
