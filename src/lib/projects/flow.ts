@@ -1,7 +1,7 @@
 import type { ChildEntry, DriveProjectFolder, ExtDrive, NotionProject, TopEntry } from "../tauri/projects";
 import { classifyLink } from "./links";
 import { matchStrength } from "./match";
-import { clientTokens, coupleKey, isMiscEntry, isWorkingFolder, matchClient } from "./couples";
+import { clientTokens, coupleKey, isMiscEntry, isWorkingFolder, matchClient, sameDrive } from "./couples";
 import {
   allSourcesDone, canRemoveLocal, groupCouples, projectStage, resolveFolderClient, targetDrives, topUpDrives,
   type CoupleGroup, type LedgerEntry,
@@ -87,7 +87,7 @@ export function nextAction(
 
   const targets = targetDrives(p.hardDrives, drives);
   if (topUpDrives(entry).length > 0) {
-    const connected = chosen.every((n) => drives.some((d) => norm(d.name) === norm(n)));
+    const connected = chosen.every((n) => drives.some((d) => sameDrive(d.name, n)));
     return connected
       ? { kind: "copy-new", label: `Copy new files to ${chosen.join(", ")}`, drives: chosen }
       : { kind: "connect-drive", label: `Connect ${chosen.join(", ")}`, drives: chosen };
@@ -114,7 +114,6 @@ export interface Presence {
   path?: string;
 }
 
-const sameDrive = (a: string, b: string) => norm(a) === norm(b);
 const sameTokens = (a: string, b: string) => clientTokens(a).join(" ") === clientTokens(b).join(" ");
 
 /**

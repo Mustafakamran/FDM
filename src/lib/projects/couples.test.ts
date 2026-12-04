@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder, displayDriveName } from "./couples";
+import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder, displayDriveName, sameDrive, preferredDriveName } from "./couples";
 
 describe("clientTokens", () => {
   it("drops filler words, case and punctuation", () => {
@@ -71,5 +71,19 @@ describe("isWorkingFolder", () => {
     expect(isWorkingFolder("Reference")).toBe(true);
     expect(isWorkingFolder("srt")).toBe(true);
     expect(isWorkingFolder("Nicole + Michael")).toBe(false);
+  });
+});
+
+describe("drive names", () => {
+  it("match whatever the spacing or case (exFAT labels can't fit 'Virginia 2 2')", () => {
+    expect(sameDrive("Virginia2 2", "Virginia 2 2")).toBe(true);
+    expect(sameDrive("virginia 2 2 ", "VIRGINIA22")).toBe(true);
+    expect(sameDrive("Virginia 2", "Virginia 2 2")).toBe(false);
+    expect(sameDrive("", "  ")).toBe(false);
+  });
+
+  it("show the Notion spelling when a card names the drive differently", () => {
+    expect(preferredDriveName("Virginia2 2", ["Ohio 8TB", "Virginia 2 2", "virginia 2 2"])).toBe("Virginia 2 2");
+    expect(preferredDriveName("alabama 2tb", [])).toBe("Alabama 2TB");
   });
 });

@@ -10,7 +10,7 @@ import {
 import { openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
-import { clientTokens, coupleKey } from "../lib/projects/couples";
+import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
 import {
   allSourcesDone, canRemoveLocal, copyDecision, newSourceUrls, planCopy, projectStage, targetDrives, topUpDrives,
   type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
@@ -374,7 +374,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     const covered = prev?.covered;
     const record = (patch: Partial<DriveCopyState> & { status: DriveCopyState["status"] }) =>
       patchEntry(p.id, (e) => ({ ...e, drives: { ...e.drives, [name]: { path: e.drives[name]?.path ?? "", covered: e.drives[name]?.covered, ...patch } } }));
-    const drive = get().drives.find((d) => norm(d.name) === norm(name));
+    const drive = get().drives.find((d) => sameDrive(d.name, name));
     if (!drive) {
       record({ status: "failed", error: "Drive isn't connected" });
       return;
@@ -1006,7 +1006,7 @@ async function autoCopyOne(pageId: string) {
   const p = st.projects.find((x) => x.id === pageId);
   if (!entry || !p || !entry.autoCopyEligible || autoCopyInFlight.has(pageId)) return;
   if (projectStage(entry) !== "downloaded" || !p.client.trim()) return;
-  const connected = (n: string) => st.drives.some((d) => norm(d.name) === norm(n));
+  const connected = (n: string) => st.drives.some((d) => sameDrive(d.name, n));
 
   // New sources after the drives verified: top up the same chosen drives.
   if (topUpDrives(entry).length > 0) {
@@ -1021,7 +1021,7 @@ async function autoCopyOne(pageId: string) {
     return;
   }
 
-  const listed = [...new Set(p.hardDrives.map(norm).filter(Boolean))];
+  const listed = [...new Set(p.hardDrives.map(driveKey).filter(Boolean))];
   if (listed.length > 1) return patchLedger(pageId, { autoCopyEligible: false, needsDriveChoice: true });
   const targets = targetDrives(p.hardDrives, st.drives);
   if (targets.connected.length === 0) return; // wait for the drive; stays eligible

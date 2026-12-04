@@ -111,3 +111,29 @@ export function isWorkingFolder(name: string): boolean {
   const n = name.trim().toLowerCase();
   return WORKING.some((w) => n === w || (n.startsWith(w) && /[^\p{L}]/u.test(n.charAt(w.length))));
 }
+
+/** A drive name reduced for comparison: case and all whitespace ignored ("Virginia2 2" = "Virginia 2 2"). */
+export function driveKey(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, "");
+}
+
+/** Whether a volume and a Notion "Hard Drive" value name the same drive. */
+export function sameDrive(a: string, b: string): boolean {
+  const k = driveKey(a);
+  return k !== "" && k === driveKey(b);
+}
+
+/**
+ * How to show a connected drive: the way Notion cards spell it when one does (a volume label may
+ * have had to drop a space), otherwise its cleaned-up volume name. The most common spelling wins.
+ */
+export function preferredDriveName(volume: string, notionNames: string[]): string {
+  const counts = new Map<string, number>();
+  for (const n of notionNames) {
+    if (!sameDrive(volume, n)) continue;
+    const shown = displayDriveName(n);
+    counts.set(shown, (counts.get(shown) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((x, y) => y[1] - x[1])[0];
+  return best ? best[0] : displayDriveName(volume);
+}

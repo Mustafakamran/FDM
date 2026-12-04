@@ -34,7 +34,7 @@ import { NotionIcon, ProviderIcon, providerName } from "./icons";
 import { useSettings, notionReady } from "../store/settings";
 import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
 import { useProjects } from "../store/projects";
-import { displayDriveName } from "../lib/projects/couples";
+import { useDriveName } from "../lib/projects/use-drive-name";
 import type { ExtDrive } from "../lib/tauri/projects";
 import { Skeleton } from "./ui";
 import { AddAccountDialog } from "./AddAccountDialog";
@@ -429,7 +429,7 @@ function shortBytes(n: number): string {
 function DriveRow({ drive: d, active, onOpen }: { drive: ExtDrive; active: boolean; onOpen: () => void }) {
   const used = Math.max(0, d.total - d.free);
   const pct = d.total > 0 ? Math.min(100, Math.round((used / d.total) * 100)) : null;
-  const shown = displayDriveName(d.name);
+  const shown = useDriveName(d.name);
   return (
     <div className="acct-row">
       <span className="acct-branch" aria-hidden />

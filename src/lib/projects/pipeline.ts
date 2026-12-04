@@ -1,6 +1,6 @@
 import type { DirCompare, DriveProjectFolder, ExtDrive, NotionProject, SavedSnapshot } from "../tauri/projects";
 import { matchStrength } from "./match";
-import { clientTokens, coupleKey, isMiscEntry, matchClient } from "./couples";
+import { clientTokens, coupleKey, isMiscEntry, matchClient, sameDrive } from "./couples";
 import type { LinkKind } from "./links";
 
 export type Stage = "idle" | "cloud-pending" | "downloading" | "downloaded" | "copying" | "on-drive" | "failed";
@@ -123,7 +123,7 @@ export function targetDrives(hardDrives: string[], connected: ExtDrive[]): { con
   const out: ExtDrive[] = [];
   const missing: string[] = [];
   for (const h of hardDrives) {
-    const hit = connected.find((c) => norm(c.name) === norm(h));
+    const hit = connected.find((c) => sameDrive(c.name, h));
     if (hit) {
       if (!out.includes(hit)) out.push(hit);
     } else missing.push(h);

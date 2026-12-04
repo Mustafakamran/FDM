@@ -210,12 +210,35 @@ struct NotionErr {
 }
 
 const MAX_RETRIES: u32 = 4;
+/// Pseudo-status for a request that never got an answer (no connection, DNS, timeout).
+const TRANSPORT: u16 = 0;
+
+/// Plain message for a request that never reached Notion, naming the underlying cause.
+fn offline_msg(cause: &str) -> String {
+    let base = "Couldn't reach Notion. Check your internet connection and sync again.";
+    if cause.trim().is_empty() {
+        base.to_string()
+    } else {
+        format!("{base} ({})", cause.trim())
+    }
+}
+
+/// The innermost cause of a reqwest error ("dns error: ...", "operation timed out"), without the URL.
+fn root_cause(e: &reqwest::Error) -> String {
+    let mut src: Option<&dyn std::error::Error> = std::error::Error::source(e);
+    let mut last = String::new();
+    while let Some(s) = src {
+        last = s.to_string();
+        src = s.source();
+    }
+    last
+}
 
 /// Delay before retrying a failed call, or `None` if it shouldn't be retried.
-/// Retries 429/502/503/504 up to `MAX_RETRIES` times; honours `Retry-After`
+/// Retries 429/502/503/504 and network failures (`TRANSPORT`) up to `MAX_RETRIES` times; honours `Retry-After`
 /// (seconds) when present, else backs off 1s, 2s, 4s, 8s.
 fn retry_delay(status: u16, retry_after: Option<&str>, attempt: u32) -> Option<Duration> {
-    if attempt >= MAX_RETRIES || !matches!(status, 429 | 502 | 503 | 504) {
+    if attempt >= MAX_RETRIES || !matches!(status, TRANSPORT | 429 | 502 | 503 | 504) {
         return None;
     }
     if let Some(secs) = retry_after.and_then(|v| v.trim().parse::<u64>().ok()) {
@@ -230,9 +253,19 @@ fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, 
     while let Some(req) = next.take() {
         // Keep a clone for a possible retry; if the body can't be cloned, send once.
         let spare = req.try_clone();
-        let resp = req
-            .send()
-            .map_err(|e| NotionErr { status: 0, msg: format!("Notion request failed: {e}") })?;
+        let resp = match req.send() {
+            Ok(r) => r,
+            Err(e) => {
+                // Dropped Wi-Fi, waking from sleep, a slow DNS: try again before giving up.
+                if let (Some(d), Some(again)) = (retry_delay(TRANSPORT, None, attempt), spare) {
+                    attempt += 1;
+                    std::thread::sleep(d);
+                    next = Some(again);
+                    continue;
+                }
+                return Err(NotionErr { status: TRANSPORT, msg: offline_msg(&root_cause(&e)) });
+            }
+        };
         let status = resp.status();
         if status.is_success() {
             return resp
@@ -817,6 +850,22 @@ mod tests {
         assert_eq!(retry_delay(429, Some("999"), 0), Some(Duration::from_secs(60)));
         assert_eq!(retry_delay(400, None, 0), None);
         assert_eq!(retry_delay(429, Some("2"), 4), None);
+    }
+
+    #[test]
+    fn network_failures_retry_then_explain_plainly() {
+        use super::{offline_msg, retry_delay, TRANSPORT};
+        use std::time::Duration;
+        // A dropped connection / timeout backs off like a 503.
+        assert_eq!(retry_delay(TRANSPORT, None, 0), Some(Duration::from_secs(1)));
+        assert_eq!(retry_delay(TRANSPORT, None, 3), Some(Duration::from_secs(8)));
+        assert_eq!(retry_delay(TRANSPORT, None, 4), None);
+        // The message names the cause, not the request URL.
+        let m = offline_msg("dns error: failed to lookup address information");
+        assert!(m.starts_with("Couldn't reach Notion"), "{m}");
+        assert!(m.contains("dns error"), "{m}");
+        assert!(!m.contains("https://"), "{m}");
+        assert_eq!(offline_msg(""), "Couldn't reach Notion. Check your internet connection and sync again.");
     }
 
     use super::*;

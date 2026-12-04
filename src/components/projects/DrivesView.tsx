@@ -5,7 +5,7 @@ import { useApp } from "../../store/app";
 import { useSettings } from "../../store/settings";
 import { Button, EmptyState, PageHeader } from "../ui";
 import { mergeKnownProjects } from "../../lib/projects/pipeline";
-import { displayDriveName } from "../../lib/projects/couples";
+import { displayDriveName, driveKey, sameDrive } from "../../lib/projects/couples";
 import type { ExtDrive } from "../../lib/tauri/projects";
 import { DriveDetail } from "./DriveDetail";
 import { PaneGlyph } from "../ui/PaneGlyph";
@@ -16,7 +16,6 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const OFFLINE_SHOWN = 12;
 /** Whether the Drives page's "Not connected" panel is open (per machine). */
 const PANEL_KEY = "drives_panel";
-const norm = (s: string) => s.trim().toLowerCase();
 
 /** Drives: every connected drive, what's on it by client, and what can be freed (Success couples only). */
 export function DrivesView() {
@@ -75,8 +74,8 @@ export function DrivesView() {
     const byKey = new Map<string, { spellings: Set<string>; count: number }>();
     for (const p of projects)
       for (const h of p.hardDrives) {
-        if (!h.trim() || drives.some((d) => norm(d.name) === norm(h))) continue;
-        const k = norm(h);
+        if (!h.trim() || drives.some((d) => sameDrive(d.name, h))) continue;
+        const k = driveKey(h);
         const e = byKey.get(k) ?? { spellings: new Set<string>(), count: 0 };
         e.spellings.add(h.trim());
         e.count++;

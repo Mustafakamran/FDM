@@ -334,4 +334,14 @@ describe("Drives page", () => {
     // Long lists start collapsed.
     expect(within(list).getByRole("button", { name: /Show all 14/ })).toBeTruthy();
   });
+
+  it("a volume whose label dropped a space still matches its Notion card, and shows Notion's spelling", async () => {
+    const VA: ExtDrive = { name: "Virginia2 2", path: "/Volumes/Virginia2 2", total: 2000 * GB, free: 900 * GB };
+    folders[VA.path] = [];
+    useProjects.setState({ drives: [VA], projects: [{ ...mk("p", "Ivy & Max", "In Progress"), hardDrives: ["Virginia 2 2"] }] });
+    render(<DrivesView />);
+    const heading = await screen.findByRole("heading", { name: "Virginia 2 2" });
+    expect(heading.getAttribute("title")).toBe("Virginia2 2"); // the real volume label on hover
+    expect(screen.queryByRole("region", { name: /Not connected/ })).toBeNull();
+  });
 });
