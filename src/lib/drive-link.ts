@@ -1,4 +1,5 @@
-import { getOrCreateDriveLink, getOrCreateTeamDriveLink, type DownloadItem } from "./tauri/commands";
+import { getOrCreateDriveLink, getOrCreateTeamDriveLink, removeAccount, type DownloadItem } from "./tauri/commands";
+import { listFolder } from "./rc/browse";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
@@ -38,6 +39,30 @@ export async function downloadShortcutFolder(baseAccountId: string, label: strin
     const msg = e instanceof Error ? e.message : String(e);
     useToasts.getState().push(`Couldn’t download “${label}”: ${msg}`, "error");
     return `Couldn't queue the Google Drive folder: ${msg}`;
+  }
+}
+
+/**
+ * Download a Drive folder link through a Shared Link (an id-rooted linked folder on `baseAccountId`'s
+ * login). Checks the link actually opens first; a link nobody can open is removed again instead of
+ * leaving a dead Shared Link behind. Resolves to an error message, or null once queued.
+ */
+export async function downloadViaSharedLink(baseAccountId: string, label: string, folderId: string, dest: string): Promise<string | null> {
+  let created: string | null = null;
+  try {
+    const acct = await getOrCreateDriveLink(baseAccountId, label, folderId);
+    created = acct.id;
+    await useApp.getState().loadAccounts();
+    await listFolder(acct, "");
+    const item: DownloadItem = { path: "", name: label, isDir: true, size: 0, id: "" };
+    useTransfers.getState().enqueue(acct.id, [item], dest);
+    return null;
+  } catch (e) {
+    if (created) {
+      await removeAccount(created).catch(() => {});
+      await useApp.getState().loadAccounts().catch(() => {});
+    }
+    return e instanceof Error ? e.message : String(e);
   }
 }
 

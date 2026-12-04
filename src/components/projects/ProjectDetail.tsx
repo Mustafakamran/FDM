@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { effectiveStaging } from "../../store/settings";
 import { safeFolderName } from "../../lib/projects/match";
-import { allSourcesDone, newSourceUrls, projectStage } from "../../lib/projects/pipeline";
+import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
+import type { NotionProject } from "../../lib/tauri/projects";
 import { nextAction, presenceOf } from "../../lib/projects/flow";
 import { FeedbackButton } from "../ui/FeedbackButton";
 import { Dialog } from "../ui/Dialog";
@@ -74,7 +75,6 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   const driveDest = (name: string) => `${name}/${safeFolderName(p.client || "No client")}/${safeFolderName(p.name)}`;
   const chosen = entry?.chosenDrives ?? [];
   const verifiedOn = chosen.filter((n) => entry?.drives[n]?.status === "verified");
-  const failedSource = entry?.sources.find((s) => s.status === "failed" && s.error);
 
   const confirmRemove = async () => {
     setRemoveBusy(true);
@@ -145,6 +145,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
                 <a href={u} target="_blank" rel="noreferrer" className="block truncate text-[12px] text-[var(--mut)] hover:text-[var(--ink)]" title={u}>
                   {u.replace(/^https?:\/\//, "")}
                 </a>
+                <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
               </li>
             ))}
           </ul>
@@ -191,7 +192,6 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
       )}
 
       {entry?.notionNote && <p className="text-[12.5px] text-[var(--mut)]">{entry.notionNote}</p>}
-      {failedSource && <p className="text-[12.5px] text-[var(--err)]">{failedSource.error}</p>}
 
       {action.kind === "on-drive" && action.canRemoveLocal && (
         <button className="btn danger self-start" onClick={() => setRemoving(true)}>
@@ -233,6 +233,70 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
       )}
     </aside>
   );
+}
+
+/**
+ * What FDM is doing with one link, under it: where a Drive folder was found, a same-named folder to
+ * confirm, or why the link can't be downloaded and what to do about it.
+ */
+function SourceNote({ p, url, src }: { p: NotionProject; url: string; src?: SourceState }) {
+  const startSource = useProjects((s) => s.startSource);
+  const useDriveFolder = useProjects((s) => s.useDriveFolder);
+  const useSharedLink = useProjects((s) => s.useSharedLink);
+  if (!src) return null;
+  const active = src.status === "queued" || src.status === "done";
+
+  if (src.choices?.length) {
+    return (
+      <div className="mt-2 flex flex-col gap-2 rounded-[var(--r-ctl)] bg-[var(--panel)] p-2.5">
+        {src.choices.map((c) => (
+          <div key={`${c.accountId}|${c.path}`} className="flex flex-col gap-1.5">
+            <p className="flex gap-2 text-[12.5px] leading-snug text-[var(--ink-soft)]">
+              <HardDrive size={14} className="mt-[2px] shrink-0 text-[var(--mut)]" />
+              <span>
+                Found “{c.name}” in {c.accountLabel}
+                <span className="block truncate text-[11.5px] text-[var(--faint)]" title={c.path}>{c.path}</span>
+              </span>
+            </p>
+            <button className="btn primary self-start" onClick={() => void useDriveFolder(p, url, c)}>Download this folder</button>
+          </div>
+        ))}
+        <p className="text-[11.5px] leading-snug text-[var(--faint)]">Same couple name, but not the folder in the link. Check it&apos;s the right one.</p>
+        <button className="btn self-start" onClick={() => void useSharedLink(p, url)}>Use the link instead</button>
+      </div>
+    );
+  }
+
+  if (src.status === "failed" && src.error) {
+    return (
+      <div role="status" aria-label="Link problem" className="mt-2 flex flex-col gap-2 rounded-[var(--r-ctl)] bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] p-2.5">
+        <p className="flex gap-2 text-[12.5px] leading-snug text-[var(--ink-soft)]">
+          <AlertCircle size={14} className="mt-[2px] shrink-0 text-[var(--warn)]" />
+          <span>{src.error}</span>
+        </p>
+        <div className="flex gap-2">
+          <a className="btn" href={url} target="_blank" rel="noreferrer">Open link</a>
+          <button className="btn" onClick={() => void startSource(p, url)}>Try again</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (active && src.found) {
+    return (
+      <p className="mt-1.5 flex items-center gap-1.5 truncate text-[11.5px] text-[var(--mut)]" title={src.found.path}>
+        <HardDrive size={12} className="shrink-0" /> From your {src.found.accountLabel} account · {src.found.path}
+      </p>
+    );
+  }
+  if (active && src.viaLink) {
+    return (
+      <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-[var(--mut)]">
+        <LinkIcon size={12} className="shrink-0" /> Through a Shared Link
+      </p>
+    );
+  }
+  return null;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

@@ -328,6 +328,7 @@ pub fn run() {
             index::index_summary,
             index::index_drop,
             index::index_search,
+            index::index_find_folder,
             index::index_status,
             index::index_remove,
             search::account_search,

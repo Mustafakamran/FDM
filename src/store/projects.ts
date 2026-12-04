@@ -22,7 +22,11 @@ import { formatBytes } from "../lib/format";
 import { useSettings, effectiveStaging } from "./settings";
 import { useTransfers, classifyTransferUrl } from "./transfers";
 import { useHistory } from "./history";
-import { downloadShortcutFolder } from "../lib/drive-link";
+import { downloadShortcutFolder, downloadViaSharedLink } from "../lib/drive-link";
+import { lookupDriveFolder, liveLookupDeps, type DriveHit } from "../lib/projects/drive-lookup";
+import { useApp } from "./app";
+import { useAccountMeta, accountLabel } from "./account-meta";
+import { useIndex } from "./index-store";
 
 export const LEDGER_KEY = "projects_ledger_v1";
 /** The last Notion listing + comment links, so opening Projects never re-reads the whole database. */
@@ -33,6 +37,8 @@ const POLL_MS = 4000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const COMMENT_CONCURRENCY = 2;
 export const DRIVE_POLL_MS = 10_000;
+export const NO_ACCESS =
+  "None of your Google accounts can open this link. Ask for the folder to be shared with one of your accounts (or set to Anyone with the link), then try again.";
 export const CLIENT_MISSING = "Client is missing in Notion (or couldn't be read). Refresh, then try again.";
 export const COPY_INTERRUPTED = "Copy was interrupted — copy again to finish";
 export const DOWNLOAD_INTERRUPTED = "Download was interrupted — download again";
@@ -175,6 +181,10 @@ export interface ProjectsState {
   newSources: (p: NotionProject) => string[];
   startSource: (p: NotionProject, url: string) => Promise<void>;
   addToDropbox: (p: NotionProject, url: string) => Promise<void>;
+  /** Download a Drive link from a same-named folder the user picked in one of their accounts. */
+  useDriveFolder: (p: NotionProject, url: string, hit: DriveHit) => Promise<void>;
+  /** Download a Drive link through a Shared Link (skipping any same-named suggestions). */
+  useSharedLink: (p: NotionProject, url: string) => Promise<void>;
   copyTo: (p: NotionProject, driveNames: string[]) => Promise<void>;
   /** Stop requiring `driveName` (e.g. it failed): local removal then depends only on the remaining chosen drives. */
   dropDrive: (p: NotionProject, driveName: string) => void;
@@ -236,6 +246,26 @@ export const useProjects = create<ProjectsState>((set, get) => {
     set({ ledger: { ...get().ledger, [p.id]: entry } });
     persist();
     return src;
+  }
+
+  /** The user's own Google Drive accounts (not Shared Links), in sidebar order. */
+  function driveAccounts() {
+    return useApp.getState().accounts.filter((a) => a.provider === "drive" && !a.id.startsWith("drivelink_"));
+  }
+  function labelOf(a: { id: string; label: string }) {
+    return accountLabel(useAccountMeta.getState().byId[a.id]?.label, a);
+  }
+  /** Load an account's saved index from disk so it can be searched (never starts a crawl). */
+  async function loadIndex(accountId: string) {
+    const a = useApp.getState().accounts.find((x) => x.id === accountId);
+    if (a) await useIndex.getState().ensureLoaded(a);
+  }
+  /** Download a Drive link's folder from the copy found in one of the user's accounts. */
+  function queueFromAccount(p: NotionProject, url: string, hit: DriveHit) {
+    const dir = sourceDir(p, url, hit.name);
+    const found = { accountId: hit.accountId, accountLabel: hit.accountLabel, path: hit.path };
+    patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), found, choices: undefined, error: undefined, needsAccess: undefined, viaLink: undefined });
+    useTransfers.getState().enqueue(hit.accountId, [{ path: hit.path, name: hit.name, isDir: true, size: 0, id: "" }], dir);
   }
 
   /** Per-source folder under projectDir, made unique within the project. */
@@ -687,15 +717,26 @@ export const useProjects = create<ProjectsState>((set, get) => {
             patchSource(p.id, url, { status: "failed", error: "Only Google Drive folder links can be downloaded" });
             return;
           }
+          // 1. Already in one of the user's Google accounts (FDM's index)? Download from there.
+          const accts = driveAccounts();
+          const found = await lookupDriveFolder(id, p.name, accts.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
+          if (found.exact) return queueFromAccount(p, url, found.exact);
+          // 2. An account can open the link directly.
           const reader = await driveFindReader(id);
-          if (!reader) {
-            patchSource(p.id, url, { status: "failed", error: "Not shared with your Drive accounts yet" });
+          if (reader) {
+            const dir = sourceDir(p, url, reader.name);
+            patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined, needsAccess: undefined });
+            const problem = await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
+            if (problem) patchSource(p.id, url, { status: "failed", error: problem });
             return;
           }
-          const dir = sourceDir(p, url, reader.name);
-          patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined });
-          const problem = await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
-          if (problem) patchSource(p.id, url, { status: "failed", error: problem });
+          // 3. A same-named folder: the user decides (it could be another couple's footage).
+          if (found.byName.length > 0) {
+            patchSource(p.id, url, { status: "todo", choices: found.byName, error: undefined, needsAccess: undefined });
+            return;
+          }
+          // 4. Not in any account: go through a Shared Link.
+          await get().useSharedLink(p, url);
           return;
         }
         const dir = sourceDir(p, url, classifyTransferUrl(url).name);
@@ -705,6 +746,30 @@ export const useProjects = create<ProjectsState>((set, get) => {
         if (get().ledger[p.id]) patchSource(p.id, url, { status: "failed", error: errMsg(err) });
         set({ error: errMsg(err) });
       }
+    },
+
+    useDriveFolder: async (p, url, hit) => {
+      try {
+        ensureSource(p, url);
+        queueFromAccount(p, url, hit);
+      } catch (err) {
+        patchSource(p.id, url, { status: "failed", error: errMsg(err) });
+      }
+    },
+
+    useSharedLink: async (p, url) => {
+      const id = driveFolderId(url);
+      if (!id) return;
+      ensureSource(p, url);
+      const base = driveAccounts()[0];
+      if (!base) {
+        patchSource(p.id, url, { status: "failed", choices: undefined, needsAccess: true, error: "Connect a Google Drive account to download Drive links." });
+        return;
+      }
+      const dir = sourceDir(p, url, p.name);
+      patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), choices: undefined, error: undefined, needsAccess: undefined, viaLink: true });
+      const problem = await downloadViaSharedLink(base.id, p.name, id, dir);
+      if (problem) patchSource(p.id, url, { status: "failed", viaLink: undefined, needsAccess: true, error: NO_ACCESS });
     },
 
     addToDropbox: async (p, url) => {

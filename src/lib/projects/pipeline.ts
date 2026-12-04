@@ -20,6 +20,14 @@ export interface SourceState {
    * name-candidate paths already existed before the browser opened (those are never taken as the copy).
    */
   dropboxPoll?: { name: string; id?: string | null; sharedFolderId?: string | null; snapshot: SavedSnapshot };
+  /** Google Drive link: the copy of the folder FDM found in one of the user's accounts and downloads from. */
+  found?: { accountId: string; accountLabel: string; path: string };
+  /** Google Drive link: same-named folders in the user's accounts, waiting for the user to pick one (or skip). */
+  choices?: { accountId: string; accountLabel: string; path: string; name: string }[];
+  /** Google Drive link: downloaded through a Shared Link (no account had the folder). */
+  viaLink?: boolean;
+  /** Google Drive link: no account could open it; the folder must be shared first. */
+  needsAccess?: boolean;
 }
 
 export interface DriveCopyState {

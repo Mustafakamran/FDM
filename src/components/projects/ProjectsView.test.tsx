@@ -121,6 +121,49 @@ describe("Projects page", () => {
     expect(within(panel).getByText(/Ohio 8TB\/Sharp Films\/Maggie & Tom/)).toBeTruthy();
   });
 
+  describe("a Google Drive link in the details", () => {
+    const GD = "https://drive.google.com/drive/folders/abc123";
+    const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve", name: "Alex & Steve" };
+    const real = useProjects.getState();
+    afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink }));
+    const open = (src: Record<string, unknown>, actions: Record<string, unknown> = {}) => {
+      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films" })], {
+        ...actions,
+        sources: { a: [GD] },
+        ledger: { a: { pageId: "a", client: "SHO Films", couple: "Alex and Steve Wedding", projectDir: "/s", drives: {}, sources: [{ url: GD, kind: "drive", dir: "", ...src }] } } as never,
+      });
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      return screen.getByRole("complementary", { name: "Project details" });
+    };
+
+    it("asks about a same-named folder in your accounts, with a way to use the link instead", () => {
+      const useDriveFolder = vi.fn(async () => {});
+      const useSharedLink = vi.fn(async () => {});
+      const panel = open({ status: "todo", choices: [HIT] }, { useDriveFolder, useSharedLink });
+      expect(within(panel).getByText(/Found “Alex & Steve” in Filmsbyrafay/)).toBeTruthy();
+      fireEvent.click(within(panel).getByRole("button", { name: "Download this folder" }));
+      expect(useDriveFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD, HIT);
+      fireEvent.click(within(panel).getByRole("button", { name: "Use the link instead" }));
+      expect(useSharedLink).toHaveBeenCalled();
+    });
+
+    it("says which account it downloads from", () => {
+      const panel = open({ status: "queued", found: { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve" } });
+      expect(within(panel).getByText(/From your Filmsbyrafay account/)).toBeTruthy();
+    });
+
+    it("no access: explains it next to the link with Open link and Try again, not as loose red text", () => {
+      const startSource = vi.fn(async () => {});
+      const panel = open({ status: "failed", needsAccess: true, error: "None of your Google accounts can open this link. Ask…" }, { startSource });
+      const note = within(panel).getByRole("status", { name: "Link problem" });
+      expect(note.textContent).toMatch(/None of your Google accounts can open this link/);
+      expect(within(note).getByRole("link", { name: "Open link" }).getAttribute("href")).toBe(GD);
+      fireEvent.click(within(note).getByRole("button", { name: "Try again" }));
+      expect(startSource).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
+    });
+  });
+
   it("shows the free-up-space strip for Success couples on a connected drive and opens Drives", async () => {
     seed([mk({ id: "a", progress: "In Progress" })], {
       successProjects: [mk({ id: "s", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" })],

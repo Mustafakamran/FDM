@@ -884,7 +884,7 @@ fn search_under(idx: &AccountIndex, folder: &str, query: &str, limit: usize) -> 
     let mut out: Vec<Entry> = idx
         .tree
         .iter()
-        .filter(|(parent, _)| parent.as_str() == folder || parent.starts_with(&pre))
+        .filter(|(parent, _)| folder.is_empty() || parent.as_str() == folder || parent.starts_with(&pre))
         .flat_map(|(_, kids)| kids.iter())
         .filter(|e| e.name.to_lowercase().contains(&q))
         .take(limit)
@@ -892,6 +892,25 @@ fn search_under(idx: &AccountIndex, folder: &str, query: &str, limit: usize) -> 
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
+}
+
+/// The indexed folder with this Drive id, if any. A shortcut matches its target's id
+/// (rclone reports a shortcut's ID as `target<TAB>shortcut`).
+fn find_folder_by_id(idx: &AccountIndex, id: &str) -> Option<Entry> {
+    if id.is_empty() {
+        return None;
+    }
+    idx.tree
+        .values()
+        .flat_map(|kids| kids.iter())
+        .find(|e| e.is_dir && e.id.split('\t').any(|part| part == id))
+        .cloned()
+}
+
+/// Find a Drive folder by id in an account's index (None when the index isn't loaded or has no such folder).
+#[tauri::command]
+pub async fn index_find_folder(app: AppHandle, account_id: String, id: String) -> Result<Option<Entry>, String> {
+    Ok(with_index(app, account_id, move |idx| find_folder_by_id(idx, &id)).await?.flatten())
 }
 
 #[tauri::command]
@@ -991,7 +1010,24 @@ mod tests {
         let hits: Vec<_> = search_under(&idx, "A/B", "MOV", 10).into_iter().map(|e| e.path).collect();
         assert_eq!(hits, vec!["A/B/C/z.mov", "A/B/y.mov"]);
         assert_eq!(search_under(&idx, "A", "mov", 1).len(), 1);
-        assert!(search_under(&idx, "D", "mov", 10).is_empty());
+        assert!(search_under(&idx, "D", "mov", 10).is_empty());        // The account root searches everything.
+        assert_eq!(search_under(&idx, "", "mov", 10).len(), 3);
+    }
+
+    #[test]
+    fn finds_a_folder_by_drive_id_including_shortcut_targets() {
+        let mut a = d("Shared/Alex and Steve Wedding");
+        a.id = "FOLDER123".into();
+        let mut s = d("Clients/Sofia Shortcut");
+        s.id = "TARGET999\tSHORTCUT1".into(); // rclone reports a shortcut as target<TAB>shortcut
+        let mut file = f("Shared/x.mov", 1, "");
+        file.id = "FILEID".into();
+        let idx = build_index(&[d("Shared"), a, d("Clients"), s, file]);
+        assert_eq!(find_folder_by_id(&idx, "FOLDER123").unwrap().path, "Shared/Alex and Steve Wedding");
+        assert_eq!(find_folder_by_id(&idx, "TARGET999").unwrap().path, "Clients/Sofia Shortcut");
+        assert!(find_folder_by_id(&idx, "FILEID").is_none(), "folders only");
+        assert!(find_folder_by_id(&idx, "").is_none());
+        assert!(find_folder_by_id(&idx, "nope").is_none());
     }
 
     #[test]

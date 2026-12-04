@@ -15,13 +15,19 @@ vi.mock("@tauri-apps/api/event", () => ({
     return Promise.resolve(evt.unlisten);
   },
 }));
-vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}) }));
+vi.mock("../lib/drive-link", () => ({ downloadShortcutFolder: vi.fn(async () => {}), downloadViaSharedLink: vi.fn(async () => null) }));
+const lookup = vi.hoisted(() => ({ result: { exact: null as unknown, byName: [] as unknown[] } }));
+vi.mock("../lib/projects/drive-lookup", () => ({
+  lookupDriveFolder: vi.fn(async () => lookup.result),
+  liveLookupDeps: () => ({}),
+}));
 
 import {
   useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY, PROJECTS_CACHE_KEY,
   CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED,
 } from "./projects";
-import { downloadShortcutFolder } from "../lib/drive-link";
+import { downloadShortcutFolder, downloadViaSharedLink } from "../lib/drive-link";
+import { useApp } from "./app";
 import { useSettings } from "./settings";
 import { useTransfers } from "./transfers";
 import { useHistory, type HistoryEntry } from "./history";
@@ -314,10 +320,61 @@ describe("startSource + history sync + Notion write-back", () => {
     expect(calls("notion_set_progress")).toHaveLength(0);
   });
 
-  it("drive link with no reader fails with a clear message", async () => {
-    responses.drive_find_reader = () => null;
-    await useProjects.getState().startSource(P, "https://drive.google.com/drive/folders/abc123");
-    expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "failed", error: "Not shared with your Drive accounts yet" });
+  describe("a Google Drive folder link", () => {
+    const LINK = "https://drive.google.com/drive/folders/abc123";
+    const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Sam & Alex", name: "Sam & Alex" };
+    const src = () => useProjects.getState().ledger[P.id].sources[0];
+    beforeEach(() => {
+      lookup.result = { exact: null, byName: [] };
+      responses.drive_find_reader = () => null;
+      vi.mocked(downloadViaSharedLink).mockReset().mockResolvedValue(null);
+      useApp.setState({ accounts: [
+        { id: "drive_a", provider: "drive", label: "Photographybyrafay" },
+        { id: "drivelink_x", provider: "drive", label: "old link" },
+        { id: "dropbox_a", provider: "dropbox", label: "Box" },
+      ] } as never);
+    });
+
+    it("found in an account's index by its id: downloads from that account and says where", async () => {
+      lookup.result = { exact: HIT, byName: [] };
+      await useProjects.getState().startSource(P, LINK);
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Sam & Alex", isDir: true })], expect.stringContaining(DIR));
+      expect(src()).toMatchObject({ status: "queued", found: { accountLabel: "Filmsbyrafay", path: "Shared/Sam & Alex" } });
+      expect(downloadViaSharedLink).not.toHaveBeenCalled();
+    });
+
+    it("a same-named folder is offered, never downloaded on its own", async () => {
+      lookup.result = { exact: null, byName: [HIT] };
+      await useProjects.getState().startSource(P, LINK);
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(downloadViaSharedLink).not.toHaveBeenCalled();
+      expect(src()).toMatchObject({ status: "todo", choices: [HIT] });
+      // The user picks it.
+      await useProjects.getState().useDriveFolder(P, LINK, HIT);
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Sam & Alex" })], expect.any(String));
+      expect(src()).toMatchObject({ status: "queued", choices: undefined, found: { accountLabel: "Filmsbyrafay" } });
+    });
+
+    it("or the user skips the suggestion and goes through the shared link", async () => {
+      lookup.result = { exact: null, byName: [HIT] };
+      await useProjects.getState().startSource(P, LINK);
+      await useProjects.getState().useSharedLink(P, LINK);
+      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Sam and Alex", "abc123", expect.stringContaining(DIR));
+      expect(src()).toMatchObject({ status: "queued", choices: undefined, viaLink: true });
+    });
+
+    it("not in any account: added as a shared link (with a real account's login) and downloaded", async () => {
+      await useProjects.getState().startSource(P, LINK);
+      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Sam and Alex", "abc123", expect.stringContaining(DIR));
+      expect(src()).toMatchObject({ status: "queued", viaLink: true });
+    });
+
+    it("no account can open the link: a plain message that says what to do", async () => {
+      vi.mocked(downloadViaSharedLink).mockResolvedValue("404");
+      await useProjects.getState().startSource(P, LINK);
+      expect(src()).toMatchObject({ status: "failed", needsAccess: true });
+      expect(src().error).toMatch(/None of your Google accounts can open this link/);
+    });
   });
 
   it("persists the ledger", async () => {
