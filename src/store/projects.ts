@@ -37,6 +37,10 @@ const POLL_MS = 4000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const COMMENT_CONCURRENCY = 2;
 export const DRIVE_POLL_MS = 10_000;
+/** A queued download with nothing left in Transfers and no record of finishing (stopped and deleted). */
+export const DOWNLOAD_STOPPED = "Stopped before it finished. Download again when you're ready.";
+/** How long a just-queued source may have nothing in Transfers yet (links still being resolved). */
+const QUEUE_GRACE_MS = 15_000;
 export const NO_ACCESS =
   "None of your Google accounts can open this link. Ask for the folder to be shared with one of your accounts (or set to Anyone with the link), then try again.";
 export const CLIENT_MISSING = "Client is missing in Notion (or couldn't be read). Refresh, then try again.";
@@ -362,7 +366,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
     for (const [id, entry] of Object.entries(ledger)) {
       let touched = false;
       const sources = entry.sources.map((s) => {
-        if (s.status !== "queued" || !s.dir) return s;
+        // A "stopped" source is re-checked too: its finish may have been recorded a moment later.
+        const stopped = s.status === "failed" && s.error === DOWNLOAD_STOPPED;
+        if ((s.status !== "queued" && !stopped) || !s.dir) return s;
         const pending =
           queue.some((q) => isUnder(q.dest, s.dir)) ||
           inflight.some((q) => isUnder(q.dest, s.dir)) ||
@@ -370,7 +376,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
         if (pending) return s;
         // History is append-only: ignore entries from before this (re)queue.
         const mine = history.filter((h) => isUnder(h.dest, s.dir) && h.at >= (s.queuedAt ?? 0));
-        if (mine.length === 0) return s;
+        if (mine.length === 0) {
+          // Nothing queued, running or recorded: the transfer was stopped and deleted (that removes
+          // its history), or never started. Stop showing it as downloading.
+          if (stopped || Date.now() - (s.queuedAt ?? 0) < QUEUE_GRACE_MS) return s;
+          touched = true;
+          return { ...s, status: "failed" as const, error: DOWNLOAD_STOPPED };
+        }
         // Any failed/cancelled file means the source is incomplete: never report it as done.
         const bad = mine.find((h) => h.status !== "success");
         touched = true;
@@ -725,9 +737,10 @@ export const useProjects = create<ProjectsState>((set, get) => {
           const reader = await driveFindReader(id);
           if (reader) {
             const dir = sourceDir(p, url, reader.name);
-            patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), error: undefined, needsAccess: undefined });
+            patchSource(p.id, url, { dir, error: undefined, needsAccess: undefined });
             const problem = await downloadShortcutFolder(reader.accountId, reader.name, id, dir);
-            if (problem) patchSource(p.id, url, { status: "failed", error: problem });
+            // "queued" only once it really is in Transfers (until then it isn't "stopped" either).
+            patchSource(p.id, url, problem ? { status: "failed", error: problem } : { status: "queued", queuedAt: Date.now() });
             return;
           }
           // 3. A same-named folder: the user decides (it could be another couple's footage).
@@ -767,9 +780,11 @@ export const useProjects = create<ProjectsState>((set, get) => {
         return;
       }
       const dir = sourceDir(p, url, p.name);
-      patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), choices: undefined, error: undefined, needsAccess: undefined, viaLink: true });
+      patchSource(p.id, url, { dir, choices: undefined, error: undefined, needsAccess: undefined });
       const problem = await downloadViaSharedLink(base.id, p.name, id, dir);
-      if (problem) patchSource(p.id, url, { status: "failed", viaLink: undefined, needsAccess: true, error: NO_ACCESS });
+      patchSource(p.id, url, problem
+        ? { status: "failed", viaLink: undefined, needsAccess: true, error: NO_ACCESS }
+        : { status: "queued", queuedAt: Date.now(), viaLink: true });
     },
 
     addToDropbox: async (p, url) => {
@@ -968,7 +983,8 @@ export function resumeAfterRestart() {
         touched = true;
         return { ...s, status: "todo", error: undefined };
       }
-      if (s.status === "queued") {
+      // syncLedger above may already have called it "stopped": after a restart, "interrupted" is the truth.
+      if (s.status === "queued" || (s.status === "failed" && s.error === DOWNLOAD_STOPPED)) {
         const pending = !!s.dir && (
           queue.some((q) => isUnder(q.dest, s.dir)) ||
           inflight.some((q) => isUnder(q.dest, s.dir)) ||

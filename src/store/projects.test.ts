@@ -24,7 +24,7 @@ vi.mock("../lib/projects/drive-lookup", () => ({
 
 import {
   useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY, PROJECTS_CACHE_KEY,
-  CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED,
+  CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED, DOWNLOAD_STOPPED,
 } from "./projects";
 import { downloadShortcutFolder, downloadViaSharedLink } from "../lib/drive-link";
 import { useApp } from "./app";
@@ -247,6 +247,32 @@ describe("refresh / newSources", () => {
     expect(useProjects.getState().newSources(P)).toEqual([]); // no ledger entry
     seed({ sources: [{ url: "u1", kind: "other", dir: "/d", status: "done" }] });
     expect(useProjects.getState().newSources(P)).toEqual(["u2"]);
+  });
+});
+
+describe("a download stopped and deleted in Transfers", () => {
+  const queuedSrc = (queuedAt: number) =>
+    seed({ sources: [{ url: P.rawLinks[0], kind: "wetransfer", dir: WT_DIR, status: "queued", queuedAt }] });
+  const src = () => useProjects.getState().ledger[P.id].sources[0];
+
+  it("leaves no trace (deleting a transfer removes its history): the project stops saying downloading", () => {
+    queuedSrc(Date.now() - 60_000);
+    useProjects.getState().syncLedger();
+    expect(src()).toMatchObject({ status: "failed", error: DOWNLOAD_STOPPED });
+  });
+
+  it("a download that was only just queued isn't mistaken for a stopped one", () => {
+    queuedSrc(Date.now());
+    useProjects.getState().syncLedger();
+    expect(src().status).toBe("queued");
+  });
+
+  it("a finished download recorded a moment later still counts as done", () => {
+    const t = Date.now() - 60_000;
+    queuedSrc(t);
+    useProjects.getState().syncLedger();
+    useHistory.setState({ items: [hist({ at: t + 1000 })] });
+    expect(src()).toMatchObject({ status: "done", error: undefined });
   });
 });
 
