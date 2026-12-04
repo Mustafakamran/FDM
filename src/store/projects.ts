@@ -7,7 +7,7 @@ import {
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
   type DriveProjectFolder,
 } from "../lib/tauri/projects";
-import { openInFileManager } from "../lib/tauri/commands";
+import { driveFolderPath, openInFileManager } from "../lib/tauri/commands";
 import { classifyLink, dedupeLinks, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
@@ -287,13 +287,21 @@ export const useProjects = create<ProjectsState>((set, get) => {
   function labelOf(a: { id: string; label: string }) {
     return accountLabel(useAccountMeta.getState().byId[a.id]?.label, a);
   }
+  /** An account's display name by id (any account: Drive, Dropbox, Shared Drives, Shared Links). */
+  function labelById(id: string) {
+    const a = useApp.getState().accounts.find((x) => x.id === id);
+    return a ? labelOf(a) : id;
+  }
   /** Load an account's saved index from disk so it can be searched (never starts a crawl). */
   async function loadIndex(accountId: string) {
     const a = useApp.getState().accounts.find((x) => x.id === accountId);
     if (a) await useIndex.getState().ensureLoaded(a);
   }
   /** Download a Drive link's folder from the copy found in one of the user's accounts. */
-  function queueFromAccount(p: NotionProject, url: string, hit: DriveHit) {
+  async function queueFromAccount(p: NotionProject, url: string, hit: DriveHit) {
+    // A live Drive search hit carries only its name: find the folder's real path from its id first.
+    const path = hit.provider === "drive" && hit.id ? await driveFolderPath(hit.accountId, hit.id) : hit.path;
+    hit = { ...hit, path };
     const dir = sourceDir(p, url, hit.name);
     const found = { accountId: hit.accountId, accountLabel: hit.accountLabel, path: hit.path };
     patchSource(p.id, url, { dir, status: "queued", queuedAt: Date.now(), found, choices: undefined, error: undefined, needsAccess: undefined, viaLink: undefined });
@@ -760,8 +768,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
           }
           // 1. Already in one of the user's Google accounts (FDM's index)? Download from there.
           const accts = driveAccounts();
-          const found = await lookupDriveFolder(id, p.name, accts.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
-          if (found.exact) return queueFromAccount(p, url, found.exact);
+          const found = await lookupDriveFolder(id, p.name, accts.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex, labelById));
+          if (found.exact) return await queueFromAccount(p, url, found.exact);
           // 2. An account can open the link directly.
           const reader = await driveFindReader(id);
           if (reader) {
@@ -810,7 +818,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     checkDriveLink: async (p, url) => {
       const id = driveFolderId(url);
       if (!id) return null;
-      return lookupDriveFolder(id, p.name, driveAccounts().map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
+      return lookupDriveFolder(id, p.name, driveAccounts().map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex, labelById));
     },
 
     checkLink: async (p, url) => {
@@ -838,7 +846,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       // No copy with the link's id (e.g. the footage was copied in): look in FDM's index of the
       // Dropbox accounts for folders named for the same couple. Suggestions, never assumed.
       const boxes = useApp.getState().accounts.filter((a) => a.provider === "dropbox" && !a.id.startsWith("dropboxlink_"));
-      const { byName } = await lookupDriveFolder("", p.name, boxes.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex));
+      const { byName } = await lookupDriveFolder("", p.name, boxes.map((a) => ({ id: a.id, label: labelOf(a) })), liveLookupDeps(loadIndex, labelById));
       return { provider: "dropbox", exact: null, byName };
     },
 
@@ -852,7 +860,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     useDriveFolder: async (p, url, hit) => {
       try {
         ensureSource(p, url);
-        queueFromAccount(p, url, hit);
+        await queueFromAccount(p, url, hit);
       } catch (err) {
         patchSource(p.id, url, { status: "failed", error: errMsg(err) });
       }

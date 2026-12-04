@@ -480,6 +480,13 @@ describe("startSource + history sync + Notion write-back", () => {
       expect(src()).toMatchObject({ status: "queued", choices: undefined, found: { accountLabel: "Filmsbyrafay" } });
     });
 
+    it("a folder found by the live search is downloaded from its real path, looked up by id", async () => {
+      responses.drive_folder_path = (args: any) => (args.fileId === "fid9" ? "Clients/Sam + Alex" : "?");
+      await useProjects.getState().useDriveFolder(P, LINK, { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Sam + Alex", name: "Sam + Alex", id: "fid9", provider: "drive" });
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Clients/Sam + Alex" })], expect.any(String));
+      expect(src()).toMatchObject({ status: "queued", found: { path: "Clients/Sam + Alex" } });
+    });
+
     it("or the user skips the suggestion and goes through the shared link", async () => {
       lookup.result = { exact: null, byName: [HIT] };
       await useProjects.getState().startSource(P, LINK);

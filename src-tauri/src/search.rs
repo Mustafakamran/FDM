@@ -213,6 +213,78 @@ fn search_one(conn: &RcConnection, account_id: &str, provider: &str, q: &str) ->
     Ok(items)
 }
 
+/// Drive query for folders whose name contains every one of `names`.
+fn drive_folder_query(names: &[String]) -> String {
+    let mut q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false".to_string();
+    for n in names {
+        q.push_str(&format!(" and name contains '{}'", drive_q_escape(n)));
+    }
+    q
+}
+
+/// Folders in one account whose name contains every name (Drive: an exact folder query; Dropbox:
+/// a filename search for the words, folders kept). Tagged with the account like search_one.
+fn folders_named_one(conn: &RcConnection, account_id: &str, provider: &str, names: &[String]) -> Result<Vec<Value>, String> {
+    let c = client();
+    let mut items = match provider {
+        "drive" => {
+            let token = crate::drive::drive_access_token(conn, account_id)?;
+            drive_list(&c, &token, &drive_folder_query(names), "")?
+        }
+        "dropbox" => {
+            let token = crate::drive::dropbox_access_token(conn, account_id)?;
+            let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+            dropbox_search(&c, &token, &names.join(" "))?
+                .into_iter()
+                .filter(|it| {
+                    let n = it.get("Name").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
+                    it.get("IsDir").and_then(|x| x.as_bool()) == Some(true) && lower.iter().all(|w| n.contains(w.as_str()))
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    for it in items.iter_mut() {
+        if let Some(obj) = it.as_object_mut() {
+            obj.insert("AccountId".to_string(), json!(account_id));
+            obj.insert("Provider".to_string(), json!(provider));
+        }
+    }
+    Ok(items)
+}
+
+/// Live: folders across ALL connected accounts whose name contains every one of `names` (e.g. both
+/// first names of a couple), for finding a project's footage already in the user's accounts.
+#[tauri::command]
+pub async fn search_folders_named(app: tauri::AppHandle, names: Vec<String>) -> Result<Vec<Value>, String> {
+    let names: Vec<String> = names.into_iter().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+    if names.is_empty() {
+        return Ok(vec![]);
+    }
+    let conn = conn(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let accounts: Vec<_> = all_accounts(&conn, &app).into_iter().filter(|a| !a.id.starts_with("dropboxlink_")).collect();
+        let mut out: Vec<Value> = Vec::new();
+        for chunk in accounts.chunks(12) {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|acct| {
+                    let (conn, names, id, provider) = (conn.clone(), names.clone(), acct.id.clone(), acct.provider.clone());
+                    std::thread::spawn(move || folders_named_one(&conn, &id, &provider, &names).unwrap_or_default())
+                })
+                .collect();
+            for h in handles {
+                if let Ok(items) = h.join() {
+                    out.extend(items);
+                }
+            }
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Live search across ALL connected drives at once. Fans out one blocking
 /// provider search per account onto its own thread and merges the tagged
 /// results — so it's as fast as the slowest single drive, not their sum, and a
@@ -259,4 +331,17 @@ pub async fn search_all_accounts(app: tauri::AppHandle, query: String) -> Result
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::drive_folder_query;
+
+    #[test]
+    fn folder_query_asks_for_folders_with_every_name() {
+        assert_eq!(
+            drive_folder_query(&["alex".into(), "o'neil".into()]),
+            "mimeType = 'application/vnd.google-apps.folder' and trashed = false and name contains 'alex' and name contains 'o\\'neil'"
+        );
+    }
 }

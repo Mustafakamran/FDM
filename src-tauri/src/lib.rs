@@ -335,6 +335,7 @@ pub fn run() {
             search::account_search,
             search::account_recent,
             search::search_all_accounts,
+            search::search_folders_named,
             speedtest::start_speed_test,
             speedtest::cancel_speed_test,
             health::ui_heartbeat,
