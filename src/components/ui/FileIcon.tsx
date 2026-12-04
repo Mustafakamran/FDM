@@ -16,12 +16,23 @@ export function FileIcon({ name, isDir, size = 32, className = "" }: { name: str
   return <PageGlyph kind={fileKind(name)} ext={ft.ext} color={ft.color} size={size} className={className} />;
 }
 
-function FolderGlyph({ size, className }: { size: number; className: string }) {
+/** The file browser's folder, on its own; `badge="download"` adds a down arrow on its front. */
+export function FolderIcon({ size = 32, className = "", badge }: { size?: number; className?: string; badge?: "download" }) {
+  return <FolderGlyph size={size} className={className} badge={badge} />;
+}
+
+function FolderGlyph({ size, className, badge }: { size: number; className: string; badge?: "download" }) {
   return (
     <svg viewBox="0 0 48 40" height={size * 0.84} width={size} className={`shrink-0 ${className}`} aria-hidden>
       <path d="M5 2h12.5c1.1 0 2.1.5 2.8 1.3L23 6.5h20a5 5 0 0 1 5 5V35a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5Z" fill="var(--acc)" opacity="0.55" />
       <rect x="0" y="11" width="48" height="29" rx="5" fill="var(--acc)" />
       <rect x="0.5" y="11.5" width="47" height="1.5" rx="0.75" fill="#fff" opacity="0.22" />
+      {badge === "download" && (
+        <g data-badge="download" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M24 17.5v13" />
+          <path d="M18.5 25.5 24 31l5.5-5.5" />
+        </g>
+      )}
     </svg>
   );
 }

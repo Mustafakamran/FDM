@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { FolderDown, FolderOpen, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
+import { FolderIcon } from "../ui/FileIcon";
 import { Dialog } from "../ui/Dialog";
 import { AsyncButton } from "../ui/AsyncButton";
 import { Switch } from "../ui/Switch";
@@ -11,6 +12,7 @@ import { friendlyPath, projectDirIn, type SaveLocation } from "../../lib/project
 import type { NotionProject } from "../../lib/tauri/projects";
 import { PlatformIcon, platformOf } from "./LinkChip";
 import { groupLinks } from "../../lib/projects/link-groups";
+import { DriveCheck } from "./DriveCheck";
 
 const NEW = "__new";
 
@@ -36,6 +38,9 @@ export function SaveLocationDialog({
   const [folder, setFolder] = useState("");
   const [note, setNote] = useState(noteDefault);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(sources));
+  // Link groups fold like in the details panel: Raw Data and short groups start open.
+  const [fold, setFold] = useState<Record<string, boolean>>({});
+  const isOpen = (t: string, n: number) => fold[t] ?? (t === "Raw Data" || n <= 3);
 
   const origin = (u: string) => {
     if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";
@@ -74,7 +79,7 @@ export function SaveLocationDialog({
   return (
     <Dialog
       onClose={onClose}
-      icon={<FolderDown size={17} />}
+      icon={<FolderIcon size={22} badge="download" />}
       title="Download project"
       subtitle={`${p.name}${p.client ? ` · ${p.client}` : ""}`}
       width={520}
@@ -96,8 +101,18 @@ export function SaveLocationDialog({
             )}
             {groupLinks(p, sources, authors).map((g) => (
             <div key={g.title} className="flex min-w-0 flex-col gap-1">
-            <span className="text-[11.5px] font-medium text-[var(--faint)]">{g.title}</span>
-            <ul className="flex flex-col overflow-hidden rounded-[var(--r-inner)] bg-[var(--well)]">
+            <button
+              type="button"
+              aria-expanded={isOpen(g.title, g.links.length)}
+              onClick={() => setFold((f) => ({ ...f, [g.title]: !isOpen(g.title, g.links.length) }))}
+              className="flex items-center gap-1.5 self-start text-[11.5px] text-[var(--faint)] hover:text-[var(--ink)]"
+            >
+              <ChevronRight size={12} className={`transition-transform duration-200 ${isOpen(g.title, g.links.length) ? "rotate-90" : ""}`} aria-hidden />
+              <span className="font-medium text-[var(--mut)]">{g.title}</span>
+              <span className="tnum">{g.links.filter((l) => picked.has(l.url)).length} of {g.links.length}</span>
+            </button>
+            {isOpen(g.title, g.links.length) && (
+            <ul className="fold-in flex flex-col overflow-hidden rounded-[var(--r-inner)] bg-[var(--well)]">
               {g.links.map(({ url: u }) => (
                 <li key={u} className="[&+&]:shadow-[inset_0_1px_0_var(--line)]">
                   <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-[var(--hover)]">
@@ -111,11 +126,13 @@ export function SaveLocationDialog({
                         {authors?.[u.trim()] && <span className="truncate text-[11.5px] text-[var(--faint)]">by {authors[u.trim()]}</span>}
                       </span>
                       <span className="block truncate text-[11.5px] text-[var(--mut)]" title={u}>{u.replace(/^https?:\/\//, "")}</span>
+                      <DriveCheck p={p} url={u} />
                     </span>
                   </label>
                 </li>
               ))}
             </ul>
+            )}
             </div>
             ))}
           </fieldset>
@@ -127,7 +144,7 @@ export function SaveLocationDialog({
             {saved.map((l) => (
               <label key={l.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-[var(--hover)] [&+&]:shadow-[inset_0_1px_0_var(--line)]">
                 <input type="radio" name="save-to" checked={choice === l.id} onChange={() => setChoice(l.id)} aria-label={`${l.pc} > ${friendlyPath(l.path)}`} />
-                <FolderOpen size={14} className="shrink-0 text-[var(--mut)]" />
+                <FolderIcon size={16} />
                 <span className="min-w-0 flex-1">
                   <span className="text-[13px] font-medium text-[var(--ink)]">{l.pc}</span>
                   <span className="ml-2 truncate text-[12px] text-[var(--mut)]" title={l.path}>{friendlyPath(l.path) || l.path}</span>
@@ -158,7 +175,7 @@ export function SaveLocationDialog({
                     aria-label="Choose folder…"
                     title={folder || undefined}
                   >
-                    <FolderOpen size={14} className="shrink-0" />
+                    <FolderIcon size={15} />
                     <span className="truncate">{folder ? friendlyPath(folder) || folder : "Choose folder…"}</span>
                   </button>
                 </div>
@@ -167,7 +184,7 @@ export function SaveLocationDialog({
           </div>
           {preview && (
             <p className="flex items-center gap-1.5 text-[12px] text-[var(--mut)]">
-              <FolderDown size={13} className="shrink-0" />
+              <FolderIcon size={14} badge="download" />
               <span className="min-w-0 truncate">
                 Saves to <span className="text-[var(--ink)]">{preview}</span>
               </span>

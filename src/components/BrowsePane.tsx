@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
-import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, Folder, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
+import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -2311,7 +2311,7 @@ function PreviewPanel({
   return (
     <div className="ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto">
       <div className="flex flex-col items-center gap-2.5 px-6 pt-7 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-win)] bg-[var(--well)]"><Folder size={28} className="text-[var(--ink)]" /></span>
+        <FileIcon name={name} isDir size={52} />
         <div className="break-all text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">{name}</div>
         <div className="text-[12.5px] text-[var(--mut)]">{rootLabel}</div>
       </div>

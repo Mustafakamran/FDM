@@ -94,4 +94,24 @@ describe("starting a project's download", () => {
     await startPending(P, entry, [WT]);
     expect(startSource).toHaveBeenCalledWith(P, WT);
   });
+
+  it("link groups in the dialog fold open and closed", () => {
+    useSettings.setState({ saveLocations: [{ id: "l1", pc: "PC2", path: "/Users/zz/Footage" }], lastLocationId: "l1" });
+    const dlg = openFor(TWO, [GD, DBX]);
+    const brief = within(dlg).getByRole("button", { name: /Brief/ });
+    expect(brief.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(brief);
+    expect(brief.getAttribute("aria-expanded")).toBe("false");
+    expect(within(dlg).queryByRole("checkbox", { name: /Dropbox/ })).toBeNull();
+    // A folded group still downloads what's ticked in it.
+    expect(within(dlg).getByRole("button", { name: "Download 2 links" })).toBeTruthy();
+  });
+
+  it("says under each Drive link whether it's already in your Google accounts", async () => {
+    const hit = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Mallorey", name: "Mallorey" };
+    useProjects.setState({ checkDriveLink: vi.fn(async (_p: unknown, u: string) => (u === GD ? { exact: hit, byName: [] } : null)) } as never);
+    useSettings.setState({ saveLocations: [{ id: "l1", pc: "PC2", path: "/Users/zz/Footage" }], lastLocationId: "l1" });
+    const dlg = openFor(TWO, [GD, DBX]);
+    expect(await within(dlg).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
+  });
 });

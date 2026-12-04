@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link as LinkIcon, Plus, ChevronRight, Trash2, FolderOpen } from "lucide-react";
+import { FolderIcon } from "./ui/FileIcon";
+import { Link as LinkIcon, Plus, ChevronRight, Trash2 } from "lucide-react";
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { ProviderIcon, providerName } from "./icons";
@@ -59,8 +60,8 @@ export function LinksView() {
               onClick={() => selectAccount(a.id)}
               className="group flex w-full cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)]"
             >
-              <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--well)]">
-                <FolderOpen size={17} className="text-[var(--ink)]" />
+              <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+                <FolderIcon size={30} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-medium text-[var(--ink)]">{accountLabel(meta[a.id]?.label, a)}</span>

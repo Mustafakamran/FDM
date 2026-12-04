@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Loader2, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
@@ -9,6 +9,8 @@ import { AsyncButton } from "../ui/AsyncButton";
 import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton, startLinks } from "./ActionButton";
+import { DriveCheck } from "./DriveCheck";
+import { FolderIcon } from "../ui/FileIcon";
 import { PresenceList } from "./PresenceList";
 import { PlatformIcon, platformOf } from "./LinkChip";
 import { friendlyPath } from "../../lib/projects/location";
@@ -282,45 +284,6 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
 }
 
 /**
- * For a Drive folder link not downloaded yet: whether that folder is already in one of the user's
- * Google accounts (FDM's index, checked on its own when the panel opens).
- */
-function DriveCheck({ p, url, src }: { p: NotionProject; url: string; src?: SourceState }) {
-  const checkDriveLink = useProjects((s) => s.checkDriveLink);
-  const idle = !src || src.status === "todo" || src.status === "skipped";
-  const [res, setRes] = useState<Awaited<ReturnType<typeof checkDriveLink>> | "checking">("checking");
-  useEffect(() => {
-    if (!idle) return;
-    let live = true;
-    setRes("checking");
-    checkDriveLink(p, url).then((r) => live && setRes(r)).catch(() => live && setRes(null));
-    return () => {
-      live = false;
-    };
-  }, [p, url, idle, checkDriveLink]);
-  if (!idle || res === null) return null;
-  const line = "mt-1.5 flex items-center gap-1.5 text-[11.5px]";
-  if (res === "checking") return <p className={`${line} text-[var(--faint)]`}><Loader2 size={11} className="animate-spin" /> Looking in your Google accounts…</p>;
-  if (res.exact) {
-    return (
-      <p className={`${line} text-[var(--ok)]`} title={res.exact.path}>
-        <Check size={12} className="shrink-0" />
-        <span className="truncate">Already in {res.exact.accountLabel} · {res.exact.path}</span>
-      </p>
-    );
-  }
-  if (res.byName.length) {
-    return (
-      <p className={`${line} text-[var(--mut)]`} title={res.byName[0].path}>
-        <HardDrive size={12} className="shrink-0" />
-        <span className="truncate">A folder named “{res.byName[0].name}” is in {res.byName[0].accountLabel}</span>
-      </p>
-    );
-  }
-  return <p className={`${line} text-[var(--faint)]`}>Not in your Google accounts yet</p>;
-}
-
-/**
  * What FDM is doing with one link, under it: where a Drive folder was found, a same-named folder to
  * confirm, or why the link can't be downloaded and what to do about it.
  */
@@ -337,7 +300,7 @@ function SourceNote({ p, url, src }: { p: NotionProject; url: string; src?: Sour
         {src.choices.map((c) => (
           <div key={`${c.accountId}|${c.path}`} className="flex flex-col gap-1.5">
             <p className="flex gap-2 text-[12.5px] leading-snug text-[var(--ink-soft)]">
-              <HardDrive size={14} className="mt-[2px] shrink-0 text-[var(--mut)]" />
+              <FolderIcon size={15} className="mt-[2px]" />
               <span>
                 Found “{c.name}” in {c.accountLabel}
                 <span className="block truncate text-[11.5px] text-[var(--faint)]" title={c.path}>{c.path}</span>

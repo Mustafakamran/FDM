@@ -1,6 +1,7 @@
 import { Dialog } from "./ui/Dialog";
+import { FolderIcon } from "./ui/FileIcon";
 import { useMemo, useState } from "react";
-import { FolderPlus, Folder, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
+import { FolderPlus, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useNewFolders } from "../lib/use-new-folders";
@@ -182,8 +183,8 @@ export function NewFoldersView() {
                   onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, account: g.account, folder: f }); }}
                   className={`group flex w-full cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)] ${opened ? "opacity-60" : ""}`}
                 >
-                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--well)]">
-                    <Folder size={17} className="text-[var(--ink)]" />
+                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+                    <FolderIcon size={30} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
