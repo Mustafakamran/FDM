@@ -8,7 +8,7 @@ import {
   type DriveProjectFolder,
 } from "../lib/tauri/projects";
 import { openInFileManager } from "../lib/tauri/commands";
-import { classifyLink, driveFolderId } from "../lib/projects/links";
+import { classifyLink, dedupeLinks, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
 import {
@@ -484,7 +484,6 @@ export const useProjects = create<ProjectsState>((set, get) => {
     return c && c.dbId === dbId && Array.isArray(c.projects) ? c : null;
   }
 
-  const dedupe = (urls: string[]) => [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
 
   /** Put a cache on screen: projects (templates hidden), sources incl. comment links, who posted them. */
   function showCache(cache: ProjectsCache) {
@@ -493,7 +492,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     const commentAuthors: Record<string, Record<string, string>> = {};
     for (const p of projects) {
       const links = cache.comments[p.id]?.links ?? [];
-      sources[p.id] = dedupe([...p.rawLinks, ...p.briefLinks, ...links.map((l) => l.url)]);
+      sources[p.id] = dedupeLinks([...p.rawLinks, ...p.briefLinks, ...links.map((l) => l.url)]);
       const names: Record<string, string> = {};
       for (const l of links) {
         const i = p.accountManagerIds.indexOf(l.authorId);

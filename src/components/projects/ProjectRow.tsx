@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useProjects } from "../../store/projects";
-import { classifyLink, type LinkKind } from "../../lib/projects/links";
+import { classifyLink, dedupeLinks, type LinkKind } from "../../lib/projects/links";
 import { nextAction, presenceOf } from "../../lib/projects/flow";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
@@ -41,7 +41,7 @@ export function ProjectRow({
 }) {
   const { p, entry } = row;
   const stored = useProjects((s) => s.sources[p.id]);
-  const sources = useMemo(() => stored ?? [...p.rawLinks, ...p.briefLinks], [stored, p.rawLinks, p.briefLinks]);
+  const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
   const drives = useProjects((s) => s.drives);

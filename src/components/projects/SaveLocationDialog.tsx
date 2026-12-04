@@ -87,7 +87,7 @@ export function SaveLocationDialog({
     >
       <div className="flex flex-col gap-5">
         {sources.length > 1 && (
-          <fieldset role="group" aria-label="What to download" className="flex flex-col gap-2">
+          <fieldset role="group" aria-label="What to download" className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 text-[12.5px] font-medium text-[var(--mut)]">What to download</legend>
             {maybeTwice && (
               <p className="text-[12px] leading-snug text-[var(--faint)]">
@@ -95,7 +95,7 @@ export function SaveLocationDialog({
               </p>
             )}
             {groupLinks(p, sources, authors).map((g) => (
-            <div key={g.title} className="flex flex-col gap-1">
+            <div key={g.title} className="flex min-w-0 flex-col gap-1">
             <span className="text-[11.5px] font-medium text-[var(--faint)]">{g.title}</span>
             <ul className="flex flex-col overflow-hidden rounded-[var(--r-inner)] bg-[var(--well)]">
               {g.links.map(({ url: u }) => (
@@ -121,7 +121,7 @@ export function SaveLocationDialog({
           </fieldset>
         )}
 
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 text-[12.5px] font-medium text-[var(--mut)]">Save to</legend>
           <div className="flex flex-col overflow-hidden rounded-[var(--r-inner)] bg-[var(--well)]">
             {saved.map((l) => (

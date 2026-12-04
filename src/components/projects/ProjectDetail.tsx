@@ -13,6 +13,7 @@ import { PresenceList } from "./PresenceList";
 import { PlatformIcon, platformOf } from "./LinkChip";
 import { friendlyPath } from "../../lib/projects/location";
 import { groupLinks } from "../../lib/projects/link-groups";
+import { dedupeLinks } from "../../lib/projects/links";
 import { openWebLink } from "../../lib/tauri/commands";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
@@ -25,7 +26,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClose?: () => void; onChooseDrive: () => void }) {
   const { p, entry } = row;
   const stored = useProjects((s) => s.sources[p.id]);
-  const sources = useMemo(() => stored ?? [...p.rawLinks, ...p.briefLinks], [stored, p.rawLinks, p.briefLinks]);
+  const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
   const drives = useProjects((s) => s.drives);

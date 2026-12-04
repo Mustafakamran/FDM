@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLink, driveFolderId } from "./links";
+import { classifyLink, dedupeLinks, driveFolderId } from "./links";
 
 describe("classifyLink", () => {
   it("classifies known hosts incl. subdomains", () => {
@@ -35,5 +35,19 @@ describe("driveFolderId", () => {
     expect(driveFolderId("https://drive.google.com/file/d/abc/view")).toBeNull();
     expect(driveFolderId("https://example.com/folders/abc")).toBeNull();
     expect(driveFolderId("garbage")).toBeNull();
+  });
+});
+
+describe("dedupeLinks", () => {
+  it("keeps one copy of the same link written differently, first one wins", () => {
+    const a = "https://drive.google.com/drive/folders/1aRvZ9yt";
+    const b = "https://drive.google.com/drive/folders/1aRvZ9yt?usp=sharing";
+    const c = "https://drive.google.com/drive/u/1/folders/1aRvZ9yt";
+    const d = "https://www.dropbox.com/scl/fo/abc/xyz?rlkey=k&dl=0";
+    const e = "https://www.dropbox.com/scl/fo/abc/xyz?rlkey=k&dl=1";
+    const yt = "https://www.youtube.com/watch?v=FGeMe&utm_source=x";
+    expect(dedupeLinks([a, b, c, d, e, yt, "https://www.youtube.com/watch?v=FGeMe"])).toEqual([a, d, yt]);
+    // different videos stay apart
+    expect(dedupeLinks(["https://youtube.com/watch?v=1", "https://youtube.com/watch?v=2"])).toHaveLength(2);
   });
 });

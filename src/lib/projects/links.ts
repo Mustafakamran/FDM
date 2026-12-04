@@ -44,3 +44,32 @@ export function driveFolderId(url: string): string | null {
   const id = u.searchParams.get("id");
   return id && /^[A-Za-z0-9_-]+$/.test(id) ? id : null;
 }
+
+/** Query parameters that don't change what a link points at (sharing / tracking / view flags). */
+const NOISE = /^(usp|dl|raw|utm_.*|fbclid|gclid|si|feature)$/i;
+
+/** One key per thing a link points at: a Drive folder by its id, anything else by its URL minus noise. */
+export function linkKey(url: string): string {
+  const id = driveFolderId(url);
+  if (id) return `drive:${id}`;
+  const u = parse(url);
+  if (!u) return url.trim();
+  const params = [...u.searchParams.entries()].filter(([k]) => !NOISE.test(k)).sort(([a], [b]) => a.localeCompare(b));
+  const q = params.map(([k, v]) => `${k}=${v}`).join("&");
+  return `${u.hostname.toLowerCase().replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}${q ? `?${q}` : ""}`;
+}
+
+/** The links with duplicates removed (the same folder or video written differently); first one wins. */
+export function dedupeLinks(urls: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of urls) {
+    const url = raw.trim();
+    if (!url) continue;
+    const k = linkKey(url);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(url);
+  }
+  return out;
+}
