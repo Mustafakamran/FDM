@@ -150,10 +150,11 @@ export function ProjectsView() {
       />
 
       <div className="flex min-h-0 flex-1 gap-[14px]">
-      <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-4">
+      {/* Step cards and search stay put; only the project list below them scrolls. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
       <StepStrip counts={counts} active={activeStep} onPick={jump} />
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <label className="relative flex min-w-[220px] max-w-[360px] flex-1 items-center">
           <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
           <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -161,6 +162,7 @@ export function ProjectsView() {
         {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
       </div>
 
+      <div role="region" aria-label="Project list" className="scroll-fade -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4">
       {rows.length === 0 ? (
         <EmptyState
           icon={<Clapperboard size={20} />}
@@ -204,6 +206,7 @@ export function ProjectsView() {
             })}
           </div>
       )}
+      </div>
       {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
       </div>
       {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows

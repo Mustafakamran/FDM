@@ -41,6 +41,18 @@ beforeEach(() => {
 afterEach(() => cancelDropboxPolls());
 
 describe("Projects page", () => {
+  it("only the project list scrolls; the step cards and search stay put", () => {
+    seed([mk({ id: "a", rawLinks: [DBX] })]);
+    render(<ProjectsView />);
+    const list = screen.getByRole("region", { name: "Project list" });
+    expect(list.className).toMatch(/overflow-y-auto/);
+    expect(list.contains(screen.getByRole("navigation", { name: "Project steps" }))).toBe(false);
+    expect(list.contains(screen.getByRole("textbox", { name: "Search projects" }))).toBe(false);
+    // Nothing above the list scrolls with it.
+    const strip = screen.getByRole("navigation", { name: "Project steps" });
+    expect(strip.closest(".overflow-y-auto")).toBeNull();
+  });
+
   it("counts each step from Notion status and FDM work", () => {
     seed(
       [
