@@ -13,3 +13,7 @@ extension.zip
 # Local design bundle from Claude Design (icons already imported to src-tauri/icons)
 Claude-Design/
 claude-design/
+
+# Local secrets (OAuth client secret, Dropbox app secret) - never commit
+.env.local
+.env*.local
