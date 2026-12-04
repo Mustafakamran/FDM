@@ -132,6 +132,19 @@ describe("Projects page", () => {
       expect(useToasts.getState().toasts.slice(-1)[0]?.message).toMatch(/Synced with Notion · 3 cards changed/);
     });
 
+    it("hovering the button says what the sync is doing right now", async () => {
+      const sync = vi.fn(() => new Promise<void>(() => {}));
+      seed([mk({ id: "a" })], { sync } as never);
+      render(<ProjectsView />);
+      const btn = screen.getByRole("button", { name: "Sync now" });
+      fireEvent.click(btn);
+      await waitFor(() => expect(btn.getAttribute("data-tip")).toBe("Asking Notion what changed…"));
+      act(() => useProjects.setState({ listProgress: { pages: 2, clientsDone: 0, clientsTotal: 0 } }));
+      expect(btn.getAttribute("data-tip")).toBe("Reading changed cards (page 2)…");
+      act(() => useProjects.setState({ listProgress: { pages: 2, clientsDone: 3, clientsTotal: 7 } }));
+      expect(btn.getAttribute("data-tip")).toBe("Looking up clients 3 of 7…");
+    });
+
     it("a failed sync says so", async () => {
       const sync = vi.fn(async () => useProjects.setState({ loading: false, error: "Couldn't reach Notion." }));
       seed([mk({ id: "a" })], { sync } as never);

@@ -10,13 +10,28 @@ import { FeedbackButton } from "../ui/FeedbackButton";
  * runs, draws a check when done (or shakes on failure) and a toast says what changed. The arrow
  * holds "Full resync" (read every card again).
  */
+/** What a running sync is doing, from the backend's progress (cards read, clients looked up). */
+export function syncActivity(p: { pages: number; clientsDone: number; clientsTotal: number } | null, full: boolean): string {
+  if (p && p.clientsTotal > 0) return `Looking up clients ${p.clientsDone} of ${p.clientsTotal}…`;
+  if (p && p.pages > 0) return full ? `Reading every card (page ${p.pages})…` : `Reading changed cards (page ${p.pages})…`;
+  return full ? "Reading every card from Notion…" : "Asking Notion what changed…";
+}
+
 export function SyncButton() {
   const sync = useProjects((s) => s.sync);
+  const progress = useProjects((s) => s.listProgress);
+  const commentsLoading = useProjects((s) => s.commentsLoading);
+  const [running, setRunning] = useState<null | "delta" | "full">(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const group = useRef<HTMLDivElement>(null);
 
   const run = async (full: boolean) => {
-    await (full ? sync({ full: true }) : sync());
+    setRunning(full ? "full" : "delta");
+    try {
+      await (full ? sync({ full: true }) : sync());
+    } finally {
+      setRunning(null);
+    }
     const { error, lastSync } = useProjects.getState();
     const toast = useToasts.getState().push;
     if (error) {
@@ -32,7 +47,12 @@ export function SyncButton() {
 
   return (
     <div ref={group} className="inline-flex items-center gap-1.5">
-      <FeedbackButton onAction={() => run(false)}>Sync now</FeedbackButton>
+      <FeedbackButton
+        onAction={() => run(false)}
+        data-tip={running ? syncActivity(progress, running === "full") : commentsLoading ? "Checking the account managers' comments for links…" : "Ask Notion what changed since the last sync"}
+      >
+        Sync now
+      </FeedbackButton>
       {/* A separate small button, not glued to Sync: it only opens the Full resync option. */}
       <button
         className="icon-btn"
