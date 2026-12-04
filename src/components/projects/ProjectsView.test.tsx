@@ -121,7 +121,7 @@ describe("Projects page", () => {
       })));
       seed([mk({ id: "a" })], { sync } as never);
       render(<ProjectsView />);
-      const btn = screen.getByRole("button", { name: "Sync now" });
+      const btn = screen.getByRole("button", { name: "Sync Notion" });
       expect(btn.className).toMatch(/\bprimary\b/); // the blue button
       fireEvent.click(btn);
       expect(sync).toHaveBeenCalledWith();
@@ -136,7 +136,7 @@ describe("Projects page", () => {
       const sync = vi.fn(() => new Promise<void>(() => {}));
       seed([mk({ id: "a" })], { sync } as never);
       render(<ProjectsView />);
-      const btn = screen.getByRole("button", { name: "Sync now" });
+      const btn = screen.getByRole("button", { name: "Sync Notion" });
       fireEvent.click(btn);
       await waitFor(() => expect(btn.getAttribute("data-tip")).toBe("Asking Notion what changed…"));
       act(() => useProjects.setState({ listProgress: { pages: 2, clientsDone: 0, clientsTotal: 0 } }));
@@ -149,7 +149,7 @@ describe("Projects page", () => {
       const sync = vi.fn(async () => useProjects.setState({ loading: false, error: "Couldn't reach Notion." }));
       seed([mk({ id: "a" })], { sync } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sync Notion" }));
       await waitFor(() => expect(useToasts.getState().toasts.slice(-1)[0]).toMatchObject({ type: "error" }));
       expect(String(useToasts.getState().toasts.slice(-1)[0]?.message)).toMatch(/Couldn't reach Notion/);
     });

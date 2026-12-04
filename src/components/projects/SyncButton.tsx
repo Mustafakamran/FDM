@@ -4,6 +4,7 @@ import { useProjects } from "../../store/projects";
 import { useToasts } from "../../store/toast";
 import { ContextMenu } from "../ui/ContextMenu";
 import { FeedbackButton } from "../ui/FeedbackButton";
+import { NotionIcon } from "../icons";
 
 /**
  * Sync with Notion. A click asks Notion what changed since last time: the button spins while it
@@ -51,7 +52,9 @@ export function SyncButton() {
         onAction={() => run(false)}
         data-tip={running ? syncActivity(progress, running === "full") : commentsLoading ? "Checking the account managers' comments for links…" : "Ask Notion what changed since the last sync"}
       >
-        Sync now
+        <span className="inline-flex items-center gap-1.5">
+          <NotionIcon size={14} /> Sync Notion
+        </span>
       </FeedbackButton>
       {/* A separate small button, not glued to Sync: it only opens the Full resync option. */}
       <button
