@@ -45,6 +45,7 @@ export const notionListChanged = (dbId: string, since: string) =>
 export const notionFindCoupleCards = (dbId: string, words: string[]) =>
   invoke<NotionProject[]>("notion_find_couple_cards", { databaseId: dbId, words });
 export const notionCommentLinks =(pageId: string, authorIds: string[]) => invoke<CommentLink[]>("notion_comment_links", { pageId, authorIds });
+export const notionAddComment = (pageId: string, text: string) => invoke<void>("notion_add_comment", { pageId, text });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 /** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */
 export const notionGetProgress = (pageId: string) => invoke<string>("notion_get_progress", { pageId });

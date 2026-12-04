@@ -5,6 +5,7 @@ import { nextAction, presenceOf } from "../../lib/projects/flow";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
+import { LinkChip } from "./LinkChip";
 
 export const KIND_LABEL: Record<LinkKind, string> = {
   dropbox: "Dropbox",
@@ -80,9 +81,7 @@ export function ProjectRow({
           <span className="text-[12.5px] text-[var(--mut)]">{statusLine}</span>
         ) : sources.length === 0 ? null : (
           sources.slice(0, 3).map((u) => (
-            <span key={u} className={`chip ${fromComment(u) ? "chip-from" : ""}`} title={fromComment(u) ? `From a comment by ${authors![u.trim()]}` : u}>
-              {linkLabel(u)}
-            </span>
+            <LinkChip key={u} url={u} postedBy={fromComment(u) ? authors![u.trim()] : undefined} />
           ))
         )}
         {!quiet && step(row) !== "check" && sources.length > 3 && <span className="text-[12px] text-[var(--faint)]">+{sources.length - 3}</span>}

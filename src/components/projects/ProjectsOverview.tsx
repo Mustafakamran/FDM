@@ -65,7 +65,7 @@ function useFreeUp() {
  * The right sidebar when no project is selected. Only what the list doesn't already show: whether Notion
  * is up to date, what can be freed, and the connected drives.
  */
-export function ProjectsOverview({ syncLine, loading, onFullSync }: { syncLine: string; loading: boolean; onFullSync: () => void }) {
+export function ProjectsOverview({ syncLine }: { syncLine: string }) {
   const drives = useProjects((s) => s.drives);
   const commentsLoading = useProjects((s) => s.commentsLoading);
   const error = useProjects((s) => s.error);
@@ -80,14 +80,6 @@ export function ProjectsOverview({ syncLine, loading, onFullSync }: { syncLine: 
           {commentsLoading ? " · checking comments…" : ""}
         </p>
         {error && <p className="text-[12px] leading-snug text-[var(--err)]">{error}</p>}
-        <button
-          className="self-start text-[12px] text-[var(--mut)] underline decoration-[var(--edge-strong)] underline-offset-2 hover:text-[var(--ink)] disabled:opacity-50"
-          disabled={loading}
-          title="Read every card again (slower). Normally FDM only asks Notion what changed."
-          onClick={onFullSync}
-        >
-          Full resync
-        </button>
       </Section>
 
       {couples > 0 && (

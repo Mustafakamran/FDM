@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
 import {
-  notionListProjects, notionListChanged, notionCommentLinks, notionFindCoupleCards, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
+  notionListProjects, notionListChanged, notionCommentLinks, notionFindCoupleCards, notionAddComment, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader, driveProjectFolders,
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
   type DriveProjectFolder,
@@ -27,6 +27,7 @@ import { lookupDriveFolder, liveLookupDeps, type DriveHit } from "../lib/project
 import { useApp } from "./app";
 import { useAccountMeta, accountLabel } from "./account-meta";
 import { useIndex } from "./index-store";
+import { locationNote, projectDirIn, type SaveLocation } from "../lib/projects/location";
 
 export const LEDGER_KEY = "projects_ledger_v1";
 /** The last Notion listing + comment links, so opening Projects never re-reads the whole database. */
@@ -185,6 +186,11 @@ export interface ProjectsState {
   newSources: (p: NotionProject) => string[];
   startSource: (p: NotionProject, url: string) => Promise<void>;
   addToDropbox: (p: NotionProject, url: string) => Promise<void>;
+  /**
+   * Start a project in a chosen location: its folder becomes <location>/<client>/<couple>, and (if
+   * `note`) "Downloading to PC > folder" is posted on the Notion card once.
+   */
+  beginProject: (p: NotionProject, loc: SaveLocation, note: boolean) => Promise<void>;
   /** Download a Drive link from a same-named folder the user picked in one of their accounts. */
   useDriveFolder: (p: NotionProject, url: string, hit: DriveHit) => Promise<void>;
   /** Download a Drive link through a Shared Link (skipping any same-named suggestions). */
@@ -758,6 +764,23 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } catch (err) {
         if (get().ledger[p.id]) patchSource(p.id, url, { status: "failed", error: errMsg(err) });
         set({ error: errMsg(err) });
+      }
+    },
+
+    beginProject: async (p, loc, note) => {
+      const prev = get().ledger[p.id];
+      const projectDir = projectDirIn(loc.path, p.client, p.name);
+      const entry: LedgerEntry = prev
+        ? { ...prev, projectDir: prev.sources.some((s) => s.dir) ? prev.projectDir : projectDir, location: prev.location ?? { pc: loc.pc, root: loc.path } }
+        : { pageId: p.id, client: p.client, couple: p.name, projectDir, sources: [], drives: {}, location: { pc: loc.pc, root: loc.path } };
+      set({ ledger: { ...get().ledger, [p.id]: entry } });
+      persist();
+      if (!note || entry.locationNoteSent) return;
+      try {
+        await notionAddComment(p.id, locationNote(loc.pc, entry.projectDir));
+        patchEntry(p.id, (e) => ({ ...e, locationNoteSent: true }));
+      } catch (err) {
+        patchEntry(p.id, (e) => ({ ...e, notionNote: `Couldn't add the location to Notion: ${errMsg(err)}` }));
       }
     },
 

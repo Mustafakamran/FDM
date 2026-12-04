@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { loadJson, saveJson, loadRaw } from "../lib/persisted";
+import type { SaveLocation } from "../lib/projects/location";
 
 const KEY = "app_settings_v1";
 
@@ -36,6 +37,12 @@ export interface AppSettings {
   notionWriteBack: boolean;
   /** A Notion token has been saved to the keychain (the token itself never lives here). */
   notionTokenSet: boolean;
+  /** Projects: where projects can be downloaded (PC name + folder), picked per project. */
+  saveLocations: SaveLocation[];
+  /** Projects: the location picked last time, pre-selected next time. */
+  lastLocationId: string;
+  /** Projects: post "Downloading to PC > folder" on the Notion card when a download starts. */
+  postLocationNote: boolean;
 }
 
 const DEFAULTS: AppSettings = {
@@ -49,6 +56,9 @@ const DEFAULTS: AppSettings = {
   autoCopy: false,
   notionWriteBack: true,
   notionTokenSet: false,
+  saveLocations: [],
+  lastLocationId: "",
+  postLocationNote: true,
 };
 
 function load(): AppSettings {
@@ -66,6 +76,11 @@ interface SettingsState extends AppSettings {
   setAutoCopy: (v: boolean) => void;
   setNotionWriteBack: (v: boolean) => void;
   setNotionTokenSet: (v: boolean) => void;
+  /** Add a location (or reuse the same PC + folder); returns it. */
+  addSaveLocation: (pc: string, path: string) => SaveLocation;
+  removeSaveLocation: (id: string) => void;
+  setLastLocationId: (id: string) => void;
+  setPostLocationNote: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -80,6 +95,9 @@ export const useSettings = create<SettingsState>((set, get) => {
     autoCopy: s.autoCopy,
     notionWriteBack: s.notionWriteBack,
     notionTokenSet: s.notionTokenSet,
+    saveLocations: s.saveLocations,
+    lastLocationId: s.lastLocationId,
+    postLocationNote: s.postLocationNote,
   });
   // Persist the WHOLE settings object on any change (so one setter never drops
   // the others' values).
@@ -99,6 +117,16 @@ export const useSettings = create<SettingsState>((set, get) => {
     setAutoCopy: (autoCopy) => persist({ autoCopy }),
     setNotionWriteBack: (notionWriteBack) => persist({ notionWriteBack }),
     setNotionTokenSet: (notionTokenSet) => persist({ notionTokenSet }),
+    addSaveLocation: (pc, path) => {
+      const same = get().saveLocations.find((l) => l.pc.trim().toLowerCase() === pc.trim().toLowerCase() && l.path === path);
+      if (same) return same;
+      const loc: SaveLocation = { id: `loc_${Date.now().toString(36)}`, pc: pc.trim(), path };
+      persist({ saveLocations: [...get().saveLocations, loc] });
+      return loc;
+    },
+    removeSaveLocation: (id) => persist({ saveLocations: get().saveLocations.filter((l) => l.id !== id) }),
+    setLastLocationId: (lastLocationId) => persist({ lastLocationId }),
+    setPostLocationNote: (postLocationNote) => persist({ postLocationNote }),
   };
 });
 

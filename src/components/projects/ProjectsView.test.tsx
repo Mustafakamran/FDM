@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}
 vi.mock("../../store/file-picker", () => ({ pickFolder: vi.fn(), pickOpen: vi.fn(), pickSave: vi.fn() }));
 
 import { ProjectsView } from "./ProjectsView";
+import { useToasts } from "../../store/toast";
 import { useProjects, cancelDropboxPolls } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useApp } from "../../store/app";
@@ -108,6 +109,55 @@ describe("Projects page", () => {
     expect(screen.getByText("No download link in Notion yet")).toBeTruthy();
   });
 
+  describe("Sync", () => {
+    const real = useProjects.getState().sync;
+    afterEach(() => useProjects.setState({ sync: real }));
+
+    it("a click syncs what changed and says how it went", async () => {
+      let done!: () => void;
+      const sync = vi.fn(() => new Promise<void>((r) => (done = () => {
+        useProjects.setState({ loading: false, error: null, lastSync: { at: new Date().toISOString(), changed: 3, full: false } });
+        r();
+      })));
+      seed([mk({ id: "a" })], { sync } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      expect(sync).toHaveBeenCalledWith();
+      useProjects.setState({ loading: true });
+      expect(await screen.findByRole("button", { name: "Syncing…" })).toBeTruthy();
+      await act(async () => done());
+      expect(useToasts.getState().toasts.slice(-1)[0]?.message).toMatch(/Synced with Notion · 3 cards changed/);
+    });
+
+    it("a failed sync says so", async () => {
+      const sync = vi.fn(async () => useProjects.setState({ loading: false, error: "Couldn't reach Notion." }));
+      seed([mk({ id: "a" })], { sync } as never);
+      render(<ProjectsView />);
+      fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      await waitFor(() => expect(useToasts.getState().toasts.slice(-1)[0]).toMatchObject({ type: "error" }));
+      expect(String(useToasts.getState().toasts.slice(-1)[0]?.message)).toMatch(/Couldn't reach Notion/);
+    });
+
+    it("Full resync lives in the Sync button's menu, not in the sidebar", () => {
+      const sync = vi.fn(async () => {});
+      seed([mk({ id: "a" })], { sync } as never);
+      render(<ProjectsView />);
+      expect(within(screen.getByRole("complementary", { name: "Overview" })).queryByText("Full resync")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "More sync options" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Full resync/ }));
+      expect(sync).toHaveBeenCalledWith({ full: true });
+    });
+  });
+
+  it("Open in Notion opens the card in the browser (a plain web link does nothing in the app)", () => {
+    seed([mk({ id: "a", name: "Maggie & Tom", url: "https://www.notion.so/Maggie-Tom-abc" })]);
+    render(<ProjectsView />);
+    fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
+    const panel = screen.getByRole("complementary", { name: "Project details" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open in Notion" }));
+    expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: "https://www.notion.so/Maggie-Tom-abc" });
+  });
+
   it("opens details with each link's source and who posted it", async () => {
     seed([mk({ id: "a", name: "Maggie & Tom", client: "Sharp Films", hardDrives: ["Ohio 8TB"] })], {
       sources: { a: ["https://mab.to/t/x"] }, commentAuthors: { a: { "https://mab.to/t/x": "Shayan Ismail" } },
@@ -116,8 +166,9 @@ describe("Projects page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
     const panel = screen.getByRole("complementary", { name: "Project details" });
     expect(within(panel).getByText("comment · Shayan Ismail")).toBeTruthy();
-    // Staging path and the Ohio 8TB destination both name the client/couple folder.
-    expect(within(panel).getAllByText(/Sharp Films\/Maggie & Tom/)).toHaveLength(2);
+    // Before the download starts the folder isn't chosen yet; the drive destination is known.
+    expect(within(panel).getByText(/choose the PC and folder when you start the download/)).toBeTruthy();
+    expect(within(panel).getAllByText(/Sharp Films\/Maggie & Tom/)).toHaveLength(1);
     expect(within(panel).getByText(/Ohio 8TB\/Sharp Films\/Maggie & Tom/)).toBeTruthy();
   });
 
@@ -158,7 +209,8 @@ describe("Projects page", () => {
       const panel = open({ status: "failed", needsAccess: true, error: "None of your Google accounts can open this link. Ask…" }, { startSource });
       const note = within(panel).getByRole("status", { name: "Link problem" });
       expect(note.textContent).toMatch(/None of your Google accounts can open this link/);
-      expect(within(note).getByRole("link", { name: "Open link" }).getAttribute("href")).toBe(GD);
+      fireEvent.click(within(note).getByRole("button", { name: "Open link" }));
+      expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: GD });
       fireEvent.click(within(note).getByRole("button", { name: "Try again" }));
       expect(startSource).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
     });
@@ -196,16 +248,6 @@ describe("Projects page", () => {
     expect(screen.queryByRole("complementary", { name: "Overview" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByRole("complementary", { name: "Overview" })).toBeTruthy();
-  });
-
-  it("Full resync lists the whole database again", async () => {
-    seed([mk({ id: "a" })]);
-    const sync = vi.fn(async () => {});
-    useProjects.setState({ sync });
-    render(<ProjectsView />);
-    expect(screen.queryByRole("button", { name: "More sync options" })).toBeNull(); // no dropdown
-    fireEvent.click(screen.getByRole("button", { name: "Full resync" }));
-    await waitFor(() => expect(sync).toHaveBeenCalledWith({ full: true }));
   });
 
   it("asks to connect Notion when no database is set", () => {

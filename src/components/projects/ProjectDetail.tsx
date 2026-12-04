@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
-import { effectiveStaging } from "../../store/settings";
 import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
@@ -11,14 +10,15 @@ import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
-import { linkLabel } from "./ProjectRow";
+import { PlatformIcon, platformOf } from "./LinkChip";
+import { friendlyPath } from "../../lib/projects/location";
+import { openWebLink } from "../../lib/tauri/commands";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
 const panelFetchedAt = new Map<string, number>();
 const COMMENT_REFRESH_MS = 5 * 60_000;
 
 const norm = (s: string) => s.trim().toLowerCase();
-const trimEnd = (p: string) => p.replace(/[\\/]+$/, "");
 
 /** The selected project: its steps, every link and who posted it, where the files go, drive copies. */
 export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClose?: () => void; onChooseDrive: () => void }) {
@@ -71,7 +71,10 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
     return who ? `comment · ${who}` : "comment";
   };
 
-  const staging = entry?.projectDir ?? `${trimEnd(effectiveStaging() || "Downloads")}/${safeFolderName(p.client || "No client")}/${safeFolderName(p.name)}`;
+  // Chosen when the download starts (PC + folder); until then there's nothing to show but that.
+  const staging = entry?.location
+    ? `${entry.location.pc} > ${friendlyPath(entry.projectDir)}`
+    : entry?.projectDir ?? null;
   const driveDest = (name: string) => `${name}/${safeFolderName(p.client || "No client")}/${safeFolderName(p.name)}`;
   const chosen = entry?.chosenDrives ?? [];
   const verifiedOn = chosen.filter((n) => entry?.drives[n]?.status === "verified");
@@ -96,9 +99,9 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
             <span aria-hidden>·</span>
             <span>{row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status"}</span>
             {p.url && (
-              <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--mut)] hover:text-[var(--ink)]">
+              <button type="button" onClick={() => void openWebLink(p.url)} className="inline-flex items-center gap-1 text-[var(--mut)] hover:text-[var(--ink)]">
                 Open in Notion <ExternalLink size={12} />
-              </a>
+              </button>
             )}
           </div>
         </div>
@@ -139,12 +142,20 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
             {sources.map((u) => (
               <li key={u} className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-[var(--ink)]">{linkLabel(u)}</span>
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
+                    <PlatformIcon url={u} size={13} /> {platformOf(u).label}
+                  </span>
                   <span className="truncate text-[11.5px] text-[var(--faint)]">{origin(u)}</span>
                 </div>
-                <a href={u} target="_blank" rel="noreferrer" className="block truncate text-[12px] text-[var(--mut)] hover:text-[var(--ink)]" title={u}>
-                  {u.replace(/^https?:\/\//, "")}
-                </a>
+                <button
+                  type="button"
+                  onClick={() => void openWebLink(u)}
+                  data-tip={`Open in browser · ${u}`}
+                  className="flex w-full items-center gap-1 truncate text-left text-[12px] text-[var(--mut)] hover:text-[var(--ink)]"
+                >
+                  <span className="truncate">{u.replace(/^https?:\/\//, "")}</span>
+                  <ExternalLink size={11} className="shrink-0" aria-hidden />
+                </button>
                 <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
               </li>
             ))}
@@ -157,7 +168,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
           {newUrls.map((u) => (
             <div key={u} className="flex items-center justify-between gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
               <span className="min-w-0 truncate text-[12.5px] text-[var(--ink)]">
-                {linkLabel(u)} <span className="text-[var(--faint)]">· {origin(u)}</span>
+                {platformOf(u).label} <span className="text-[var(--faint)]">· {origin(u)}</span>
               </span>
               <AsyncButton variant="secondary" onAction={() => startSource(p, u)}>Download</AsyncButton>
             </div>
@@ -167,7 +178,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
 
       <Section title="Where the files go">
         <div className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2 text-[12px] leading-relaxed text-[var(--mut)]">
-          <div className="break-words">{staging}</div>
+          <div className="break-words" title={entry?.projectDir}>{staging ?? "You'll choose the PC and folder when you start the download"}</div>
           {p.hardDrives.map((d) => (
             <div key={d} className="break-words">→ {driveDest(d)}</div>
           ))}
@@ -275,7 +286,7 @@ function SourceNote({ p, url, src }: { p: NotionProject; url: string; src?: Sour
           <span>{src.error}</span>
         </p>
         <div className="flex gap-2">
-          <a className="btn" href={url} target="_blank" rel="noreferrer">Open link</a>
+          <button className="btn" onClick={() => void openWebLink(url)}>Open link</button>
           <button className="btn" onClick={() => void startSource(p, url)}>Try again</button>
         </div>
       </div>

@@ -356,6 +356,7 @@ pub fn run() {
             notion::notion_find_couple_cards,
             notion::notion_comment_links,
             notion::notion_set_progress,
+            notion::notion_add_comment,
             notion::notion_get_progress,
             notion::notion_test,
         ])

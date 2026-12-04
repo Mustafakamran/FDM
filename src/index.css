@@ -1812,3 +1812,13 @@ ul > li + li > .proj-more {
     grid-column: 2;
   }
 }
+/* A link on a project: logo + platform, opens in the browser. */
+.chip.link-chip {
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.chip.link-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}

@@ -705,6 +705,34 @@ pub async fn notion_set_progress(page_id: String, from: String, to: String) -> R
         .map_err(|e| e.to_string())?
 }
 
+/// Body for a plain-text comment on a page (one text object, capped at Notion's 2000 characters).
+fn comment_body(page_id: &str, text: &str) -> Value {
+    let content: String = text.chars().take(2000).collect();
+    serde_json::json!({
+        "parent": { "page_id": page_id },
+        "rich_text": [{ "type": "text", "text": { "content": content } }],
+    })
+}
+
+/// Post a comment on a project card (e.g. where FDM is downloading it).
+/// Needs the integration's "Insert comments" capability in Notion.
+#[tauri::command]
+pub async fn notion_add_comment(page_id: String, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let tok = token()?;
+        let req = client().post(format!("{API}/comments")).json(&comment_body(&page_id, &text));
+        match send_raw(req, &tok) {
+            Ok(_) => Ok(()),
+            Err(e) if e.status == 403 => {
+                Err("Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".into())
+            }
+            Err(e) => Err(e.msg),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Read-only: one page's current `progress`, re-read right before a drive delete.
 #[tauri::command]
 pub async fn notion_get_progress(page_id: String) -> Result<String, String> {
@@ -850,6 +878,17 @@ mod tests {
         assert_eq!(retry_delay(429, Some("999"), 0), Some(Duration::from_secs(60)));
         assert_eq!(retry_delay(400, None, 0), None);
         assert_eq!(retry_delay(429, Some("2"), 4), None);
+    }
+
+    #[test]
+    fn comment_body_is_a_plain_text_comment_on_the_page() {
+        let b = super::comment_body("page-1", "Downloading to PC1 > Desktop > Acme > Sam & Alex");
+        assert_eq!(b["parent"]["page_id"], "page-1");
+        assert_eq!(b["rich_text"][0]["type"], "text");
+        assert_eq!(b["rich_text"][0]["text"]["content"], "Downloading to PC1 > Desktop > Acme > Sam & Alex");
+        // Notion caps one text object at 2000 characters.
+        let long = "x".repeat(2500);
+        assert_eq!(super::comment_body("p", &long)["rich_text"][0]["text"]["content"].as_str().unwrap().chars().count(), 2000);
     }
 
     #[test]

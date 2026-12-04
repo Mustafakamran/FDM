@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
+import { openWebLink } from "../../lib/tauri/commands";
+import { SaveLocationDialog } from "./SaveLocationDialog";
 import { useProjects } from "../../store/projects";
 import { classifyLink } from "../../lib/projects/links";
 import type { Action } from "../../lib/projects/flow";
@@ -10,7 +13,8 @@ import { formatBytes } from "../../lib/format";
 /** Start every link that still needs fetching: Dropbox through "Add to my Dropbox", the rest directly. */
 export async function startPending(p: NotionProject, entry: LedgerEntry | undefined, sources: string[]) {
   const st = useProjects.getState();
-  const pending = entry
+  // A project with nothing started yet (or only just placed in a location) starts every link.
+  const pending = entry && entry.sources.length > 0
     ? entry.sources.filter((s) => s.status === "todo" || s.status === "failed").map((s) => s.url)
     : sources;
   for (const url of pending) {
@@ -34,20 +38,34 @@ export function ActionButton({
   const progress = useProjects((s) => s.copyProgress[p.id]);
   const copyTo = useProjects((s) => s.copyTo);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const beginProject = useProjects((s) => s.beginProject);
+  // A project's first download asks where it goes; later links reuse that folder.
+  const [asking, setAsking] = useState(false);
 
   switch (action.kind) {
     case "dropbox":
     case "download":
       return (
         <span onClick={stop} onKeyDown={stop}>
-          <AsyncButton onAction={() => startPending(p, entry, sources)}>{action.label}</AsyncButton>
+          <AsyncButton onAction={() => (entry ? startPending(p, entry, sources) : setAsking(true))}>{action.label}</AsyncButton>
+          {asking && (
+            <SaveLocationDialog
+              p={p}
+              onClose={() => setAsking(false)}
+              onStart={async (loc, note) => {
+                await beginProject(p, loc, note);
+                setAsking(false);
+                await startPending(p, useProjects.getState().ledger[p.id], sources);
+              }}
+            />
+          )}
         </span>
       );
     case "open-link":
       return (
-        <a className="btn" href={action.url} target="_blank" rel="noreferrer" onClick={stop}>
+        <button className="btn" onClick={(e) => { stop(e); void openWebLink(action.url!); }}>
           <ExternalLink size={14} /> Open link
-        </a>
+        </button>
       );
     case "copy":
       return (

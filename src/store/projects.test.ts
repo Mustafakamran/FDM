@@ -250,6 +250,41 @@ describe("refresh / newSources", () => {
   });
 });
 
+describe("starting a project in a chosen location", () => {
+  const LOC = { id: "l1", pc: "PC1", path: "/Users/zz/Desktop" };
+  const NOTE = "Downloading to PC1 > Desktop > Acme > Sam and Alex";
+
+  it("downloads under <folder>/<client>/<couple> and posts where on the Notion card, once", async () => {
+    await useProjects.getState().beginProject(P, LOC, true);
+    const e = useProjects.getState().ledger[P.id];
+    expect(e).toMatchObject({ projectDir: "/Users/zz/Desktop/Acme/Sam and Alex", location: { pc: "PC1", root: "/Users/zz/Desktop" }, locationNoteSent: true });
+    expect(calls("notion_add_comment")).toEqual([["notion_add_comment", { pageId: P.id, text: NOTE }]]);
+    await useProjects.getState().beginProject(P, LOC, true);
+    expect(calls("notion_add_comment")).toHaveLength(1);
+    // Its links download inside that folder.
+    await useProjects.getState().startSource(P, P.rawLinks[0]);
+    expect(enqueueUrl).toHaveBeenCalledWith(P.rawLinks[0], expect.stringMatching(/^\/Users\/zz\/Desktop\/Acme\/Sam and Alex\//));
+  });
+
+  it("posts nothing when the note is turned off", async () => {
+    await useProjects.getState().beginProject(P, LOC, false);
+    expect(calls("notion_add_comment")).toHaveLength(0);
+    expect(useProjects.getState().ledger[P.id].projectDir).toBe("/Users/zz/Desktop/Acme/Sam and Alex");
+  });
+
+  it("a comment Notion refuses doesn't stop the download; it's shown as a note", async () => {
+    responses.notion_add_comment = () => { throw new Error("Insert comments is off"); };
+    invokeMock.mockImplementation((cmd: string, args: unknown) => {
+      const r = responses[cmd];
+      try { return Promise.resolve(r ? r(args) : undefined); } catch (e) { return Promise.reject(e); }
+    });
+    await useProjects.getState().beginProject(P, LOC, true);
+    const e = useProjects.getState().ledger[P.id];
+    expect(e.locationNoteSent).toBeFalsy();
+    expect(e.notionNote).toMatch(/Insert comments is off/);
+  });
+});
+
 describe("a download stopped and deleted in Transfers", () => {
   const queuedSrc = (queuedAt: number) =>
     seed({ sources: [{ url: P.rawLinks[0], kind: "wetransfer", dir: WT_DIR, status: "queued", queuedAt }] });

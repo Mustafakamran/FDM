@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Clapperboard, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, Clapperboard, Search } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
@@ -8,6 +8,7 @@ import { Button, EmptyState, PageHeader } from "../ui";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
 import { ProjectsOverview } from "./ProjectsOverview";
+import { SyncButton } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
@@ -128,9 +129,7 @@ export function ProjectsView() {
               Copy to drive automatically
               <Switch on={autoCopy} onChange={setAutoCopy} label="Copy to drive automatically" />
             </label>
-            <Button variant="secondary" onClick={() => void sync()} disabled={loading}>
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Sync now
-            </Button>
+            <SyncButton />
             <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
             <button
               className={`icon-btn ${panelOpen ? "on" : ""}`}
@@ -224,7 +223,7 @@ export function ProjectsView() {
         {selected ? (
           <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
         ) : (
-          <ProjectsOverview syncLine={syncLine} loading={loading} onFullSync={() => void sync({ full: true })} />
+          <ProjectsOverview syncLine={syncLine} />
         )}
       </DockedPanel>
       </div>

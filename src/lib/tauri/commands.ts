@@ -336,3 +336,9 @@ export function startSpeedTest(): Promise<void> {
 export function cancelSpeedTest(): Promise<void> {
   return invoke("cancel_speed_test");
 }
+
+/** Open a web link (http/https only) in the default browser. Links come from Notion cards, so any other scheme is ignored. */
+export function openWebLink(url: string): Promise<void> {
+  if (!/^https?:\/\//i.test(url.trim())) return Promise.resolve();
+  return openInFileManager(url.trim());
+}

@@ -54,6 +54,10 @@ export interface LedgerEntry {
   /** The local copy was removed at least once: it never again holds the whole project. */
   localIncomplete?: boolean;
   notionNote?: string;
+  /** Where the user chose to download this project: PC name and the folder picked on it. */
+  location?: { pc: string; root: string };
+  /** The "Downloading to PC > folder" comment has been posted on the Notion card. */
+  locationNoteSent?: boolean;
   confirmedMatches?: Record<string, string>;
   /** Idempotence guards: the Notion write-back for each transition fires at most once. */
   notionDownloadedSent?: boolean;
