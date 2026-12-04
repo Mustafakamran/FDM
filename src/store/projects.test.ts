@@ -147,13 +147,29 @@ describe("sync: cached delta", () => {
     expect(useProjects.getState().lastSync?.changed).toBe(1);
   });
 
+  it("reports the sync as soon as the cards are read; comments are checked after, in the background", async () => {
+    seedCache();
+    responses.notion_list_changed = () => [];
+    let release!: () => void;
+    invokeMock.mockImplementation((cmd: string, args: unknown) => {
+      if (cmd === "notion_comment_links") return new Promise((r) => (release = () => r([])));
+      const f = responses[cmd];
+      return Promise.resolve(f ? f(args) : undefined);
+    });
+    await useProjects.getState().sync(); // would hang here if it waited for comments
+    expect(useProjects.getState().lastSync).not.toBeNull();
+    expect(useProjects.getState().commentsLoading).toBe(true);
+    release();
+    await vi.waitFor(() => expect(useProjects.getState().commentsLoading).toBe(false));
+  });
+
   it("fetches comments only for cards whose comments are stale", async () => {
     seedCache();
     responses.notion_list_changed = () => [];
     responses.notion_comment_links = () => [{ url: "https://mab.to/t/x", authorId: "am1" }];
     await useProjects.getState().sync();
+    await vi.waitFor(() => expect(useProjects.getState().sources["b"]).toContain("https://mab.to/t/x"));
     expect(calls("notion_comment_links").map((c) => c[1].pageId)).toEqual(["b"]);
-    expect(useProjects.getState().sources["b"]).toContain("https://mab.to/t/x");
   });
 
   it("names who posted a comment link", async () => {
@@ -161,7 +177,7 @@ describe("sync: cached delta", () => {
     responses.notion_list_changed = () => [];
     responses.notion_comment_links = () => [{ url: "https://mab.to/t/x", authorId: "am1" }];
     await useProjects.getState().sync();
-    expect(useProjects.getState().commentAuthors["b"]["https://mab.to/t/x"]).toBe("Shayan Ismail");
+    await vi.waitFor(() => expect(useProjects.getState().commentAuthors["b"]?.["https://mab.to/t/x"]).toBe("Shayan Ismail"));
   });
 
   it("keeps the cache and its sync time when the delta fails", async () => {
@@ -904,8 +920,8 @@ describe("refresh: projects first, comments in the background", () => {
     expect(mid.sources["a"]).toEqual(["https://x/a"]);
     release([{ url: "https://c/1", authorId: "am" }, { url: "https://x/a", authorId: "am" }]);
     await run;
-    expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/1"]);
-    expect(useProjects.getState().commentsLoading).toBe(false);
+    await vi.waitFor(() => expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/1"]));
+    await vi.waitFor(() => expect(useProjects.getState().commentsLoading).toBe(false));
   });
 
   it("fetches comments only for Not Downloaded / Downloaded / already-in-ledger projects", async () => {

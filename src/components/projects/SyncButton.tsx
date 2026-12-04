@@ -1,25 +1,29 @@
 import { useRef, useState } from "react";
-import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { useToasts } from "../../store/toast";
 import { ContextMenu } from "../ui/ContextMenu";
+import { FeedbackButton } from "../ui/FeedbackButton";
 
 /**
- * Sync with Notion. A click asks Notion what changed since last time; the arrow holds "Full resync"
- * (read every card again). While it runs the button says so; afterwards a toast says how it went.
+ * Sync with Notion. A click asks Notion what changed since last time: the button spins while it
+ * runs, draws a check when done (or shakes on failure) and a toast says what changed. The arrow
+ * holds "Full resync" (read every card again).
  */
 export function SyncButton() {
   const sync = useProjects((s) => s.sync);
-  const loading = useProjects((s) => s.loading);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const arrow = useRef<HTMLButtonElement>(null);
+  const group = useRef<HTMLDivElement>(null);
 
   const run = async (full: boolean) => {
     await (full ? sync({ full: true }) : sync());
     const { error, lastSync } = useProjects.getState();
     const toast = useToasts.getState().push;
-    if (error) toast(`Sync failed: ${error}`, "error");
-    else if (full) toast("Full resync done", "success");
+    if (error) {
+      toast(`Sync failed: ${error}`, "error");
+      throw new Error(error); // the button shakes
+    }
+    if (full) toast("Full resync done", "success");
     else {
       const n = lastSync?.changed ?? 0;
       toast(n === 0 ? "Synced with Notion · nothing changed" : `Synced with Notion · ${n} card${n === 1 ? "" : "s"} changed`, "success");
@@ -27,19 +31,17 @@ export function SyncButton() {
   };
 
   return (
-    <div className="inline-flex items-stretch">
-      <button className="btn rounded-r-none" onClick={() => void run(false)} disabled={loading} aria-label={loading ? "Syncing…" : "Sync now"}>
-        <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {loading ? "Syncing…" : "Sync now"}
-      </button>
+    <div ref={group} className="inline-flex items-center gap-1.5">
+      <FeedbackButton onAction={() => run(false)}>Sync now</FeedbackButton>
+      {/* A separate small button, not glued to Sync: it only opens the Full resync option. */}
       <button
-        ref={arrow}
-        className="btn rounded-l-none border-l border-[var(--edge-strong)] !px-2"
+        className="icon-btn"
         aria-label="More sync options"
         aria-haspopup="menu"
-        disabled={loading}
+        data-tip="More sync options"
         onClick={() => {
-          const r = arrow.current!.getBoundingClientRect();
-          setMenu({ x: r.right - 200, y: r.bottom + 2 });
+          const r = group.current!.getBoundingClientRect();
+          setMenu({ x: r.left, y: r.bottom });
         }}
       >
         <ChevronDown size={14} />
@@ -49,7 +51,7 @@ export function SyncButton() {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={[{ label: "Full resync (reads every card, slower)", icon: RotateCcw, onClick: () => void run(true) }]}
+          items={[{ label: "Full resync", icon: RotateCcw, onClick: () => void run(true).catch(() => {}) }]}
         />
       )}
     </div>

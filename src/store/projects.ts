@@ -628,7 +628,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
         showCache(cache);
         set({ loading: false, lastSync: { at: cache.syncedAt, changed, full } });
         syncLedger();
-        await fetchComments(gen, staleComments(cache, Date.now()));
+        // Comments are slow (one call per card): check them in the background so the sync is
+        // reported as soon as the cards are read. commentsLoading shows that it's still going.
+        void fetchComments(gen, staleComments(cache, Date.now())).catch(() => {});
       } catch (err) {
         // The cache (and its sync time) stays as it was: the next sync asks for the same window again.
         if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });

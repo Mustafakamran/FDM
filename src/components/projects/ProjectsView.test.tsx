@@ -121,11 +121,14 @@ describe("Projects page", () => {
       })));
       seed([mk({ id: "a" })], { sync } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      const btn = screen.getByRole("button", { name: "Sync now" });
+      expect(btn.className).toMatch(/\bprimary\b/); // the blue button
+      fireEvent.click(btn);
       expect(sync).toHaveBeenCalledWith();
-      useProjects.setState({ loading: true });
-      expect(await screen.findByRole("button", { name: "Syncing…" })).toBeTruthy();
+      // Busy while it runs, even when saved results are already on screen (loading stays false).
+      await waitFor(() => expect(btn.getAttribute("data-fb")).toBe("loading"));
       await act(async () => done());
+      await waitFor(() => expect(btn.getAttribute("data-fb")).toBe("done"));
       expect(useToasts.getState().toasts.slice(-1)[0]?.message).toMatch(/Synced with Notion · 3 cards changed/);
     });
 
