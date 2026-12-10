@@ -6,6 +6,15 @@ import { resolveDriveShortcuts, type RcItem } from "../lib/rc/browse";
  *  `search_all_accounts` command). */
 export type GlobalHit = RcItem & { AccountId?: string; Provider?: string };
 
+/**
+ * Shared Links (an opened Drive folder link / a Dropbox link) are folders reached through one of
+ * your own logins, and searching them searches that whole login - so every link repeated your main
+ * drive's results. Your own drive already returns those items; Shared Drives stay (separate drives).
+ */
+export function withoutLinkEchoes(items: GlobalHit[]): GlobalHit[] {
+  return items.filter((h) => !(h.AccountId ?? "").startsWith("drivelink_") && !(h.AccountId ?? "").startsWith("dropboxlink_"));
+}
+
 interface GlobalSearchState {
   results: GlobalHit[];
   loading: boolean;
@@ -61,7 +70,7 @@ export const useGlobalSearch = create<GlobalSearchState>((set) => ({
         // Drive shortcuts come back as un-openable "FILE" hits - resolve each
         // (against the drive it came from) to its target folder/file so it opens
         // and downloads correctly, exactly like the browse view does.
-        .then((items) => resolveDriveShortcuts(items, (h) => h.AccountId))
+        .then((items) => resolveDriveShortcuts(withoutLinkEchoes(items), (h) => h.AccountId))
         .then((items) => {
           if (myToken !== token) return; // superseded by a newer query
           cachePut(q.toLowerCase(), items);
