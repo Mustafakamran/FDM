@@ -36,6 +36,19 @@ describe("WeekChart", () => {
   });
 });
 
+describe("week over week", () => {
+  it("says how this week compares with the seven days before", () => {
+    const withLastWeek = [...history, { at: day(9), size: 2 * GB }];
+    render(<WeekChart history={withLastWeek} now={now} />);
+    expect(screen.getByText(/225% vs previous 7 days/)).toBeTruthy();
+  });
+
+  it("says nothing to compare when the week before was empty", () => {
+    render(<WeekChart history={history} now={now} />);
+    expect(screen.queryByText(/vs previous 7 days/)).toBeNull();
+  });
+});
+
 describe("monotonePath", () => {
   it("never bends past its neighbours (no dip below a zero day)", async () => {
     const { monotonePath } = await import("./WeekChart");
