@@ -3,9 +3,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve(undefined) }));
 
-import { WhatsNewDialog, RELEASE } from "./WhatsNewDialog";
-import { useSettings } from "../store/settings";
-import { useUI } from "../store/ui";
+import { WhatsNewDialog, WhatsNewCard, RELEASE } from "./WhatsNewDialog";
 
 beforeEach(() => {
   localStorage.clear();
@@ -17,12 +15,12 @@ const settle = () => act(() => void vi.advanceTimersByTime(1000));
 
 describe("What's new on startup", () => {
   it("shows this release's notes once after updating, then not again", () => {
-    localStorage.setItem("whats_new_seen_v3", "1"); // saw the 3.0 welcome
+    localStorage.setItem("whats_new_seen_v3.1", "1"); // saw the last release's notes
     const { unmount } = render(<WhatsNewDialog />);
     settle();
     const dlg = screen.getByRole("dialog", { name: `What's new in FDM ${RELEASE}` });
-    expect(dlg.textContent).toMatch(/Projects/);
-    expect(dlg.textContent).toMatch(/Drives/);
+    expect(dlg.textContent).toMatch(/Download history/);
+    expect(dlg.textContent).toMatch(/browser/i);
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     settle();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -32,22 +30,33 @@ describe("What's new on startup", () => {
     settle();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+});
 
-  it("offers to connect Notion when it isn't set up, opening Settings", () => {
-    useSettings.setState({ notionDbId: "", notionTokenSet: false });
-    useUI.setState({ settingsOpen: false });
-    render(<WhatsNewDialog />);
+describe("What's new card in the sidebar", () => {
+  it("is there after an update and opens the notes", () => {
+    render(
+      <>
+        <WhatsNewCard collapsed={false} />
+        <WhatsNewDialog />
+      </>,
+    );
     settle();
-    fireEvent.click(screen.getByRole("button", { name: "Connect Notion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" })); // the auto-shown notes
     settle();
-    expect(useUI.getState().settingsOpen).toBe(true);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const card = screen.getByRole("button", { name: `What's new in ${RELEASE}` });
+    fireEvent.click(card);
+    settle();
+    expect(screen.getByRole("dialog", { name: `What's new in FDM ${RELEASE}` })).toBeTruthy();
+    // Once opened from the card, the card's done.
+    expect(screen.queryByRole("button", { name: `What's new in ${RELEASE}` })).toBeNull();
   });
 
-  it("no Connect Notion button once Notion is connected", () => {
-    useSettings.setState({ notionDbId: "db", notionTokenSet: true });
-    render(<WhatsNewDialog />);
-    settle();
-    expect(screen.queryByRole("button", { name: "Connect Notion" })).toBeNull();
+  it("can be closed without opening, and stays closed", () => {
+    const { unmount } = render(<WhatsNewCard collapsed={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide what's new" }));
+    expect(screen.queryByRole("button", { name: `What's new in ${RELEASE}` })).toBeNull();
+    unmount();
+    render(<WhatsNewCard collapsed={false} />);
+    expect(screen.queryByRole("button", { name: `What's new in ${RELEASE}` })).toBeNull();
   });
 });
