@@ -11,10 +11,10 @@ import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
 import { SpeedTestCard } from "./SpeedTestCard";
+import { WeekChart } from "./WeekChart";
 import { CountUp } from "./ui/CountUp";
 import { Button, CardHead, PageHeader, Tile } from "./ui";
 
-const DAY = 86_400_000;
 
 function greeting(d: Date) {
   const h = d.getHours();
@@ -101,7 +101,7 @@ export function Dashboard() {
       <div className="grid min-h-0 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-[14px]">
           <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
-          <LastSevenDays history={ok} now={now} />
+          <WeekChart history={ok} now={now} />
           <div className="ui-card">
             <CardHead title="Connection" sub="Your internet speed" className="mb-3" />
             <SpeedTestCard />
@@ -197,55 +197,6 @@ function ActiveTransfers({ jobs, speed, eta, onOpen }: { jobs: Job[]; speed: num
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-function LastSevenDays({ history, now }: { history: { at: number; size: number }[]; now: Date }) {
-  const days = useMemo(() => {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    return Array.from({ length: 7 }, (_, i) => {
-      const from = start - (6 - i) * DAY;
-      const bytes = history.filter((h) => h.at >= from && h.at < from + DAY).reduce((s, h) => s + h.size, 0);
-      return { label: new Date(from).toLocaleDateString(undefined, { weekday: "short" }), bytes, today: i === 6 };
-    });
-  }, [history, now]);
-  const max = Math.max(1, ...days.map((d) => d.bytes));
-  const total = days.reduce((s, d) => s + d.bytes, 0);
-  // Animate bars up from zero on mount.
-  const [grown, setGrown] = useState(false);
-  useEffect(() => {
-    const t = requestAnimationFrame(() => setGrown(true));
-    return () => cancelAnimationFrame(t);
-  }, []);
-
-  return (
-    <div className="ui-card">
-      <CardHead title="Last 7 days" sub={`${formatBytes(total)} downloaded this week`} className="mb-4" />
-      <div className="relative h-[190px]">
-        {/* dashed gridlines */}
-        {[0, 1, 2, 3].map((g) => (
-          <div key={g} className="absolute inset-x-0 border-t border-dashed border-[var(--edge)]" style={{ top: `${(g / 3) * 100}%` }} />
-        ))}
-        <div className="absolute inset-0 flex items-end gap-[14px] px-2">
-          {days.map((d) => (
-            <div key={d.label} className="group flex h-full flex-1 flex-col items-center justify-end">
-              <span className="tnum mb-1.5 text-[11.5px] text-[var(--mut)] opacity-0 transition-opacity group-hover:opacity-100">{d.bytes ? formatBytes(d.bytes) : "0"}</span>
-              <div
-                className={`w-full max-w-[56px] rounded-[7px] transition-[height] duration-[950ms] ease-[var(--ease-out)] ${d.bytes ? "bg-[var(--acc)]" : "bg-[var(--well)]"}`}
-                style={{ height: grown ? `${Math.max(d.bytes ? 4 : 2, (d.bytes / max) * 100)}%` : "0%", opacity: d.today ? 1 : 0.82 }}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-2.5 flex gap-[14px] px-2">
-        {days.map((d) => (
-          <span key={d.label} className={`flex-1 text-center text-[12px] ${d.today ? "font-semibold text-[var(--ink)]" : "text-[var(--mut)]"}`}>
-            {d.label}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
