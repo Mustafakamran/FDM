@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatUiBuild } from "../lib/ui-build";
 import { ArrowDownUp, Globe, History, Megaphone, RefreshCw, X } from "lucide-react";
 import { useUiUpdate } from "../store/ui-update";
 import { CubeGlyph } from "./ui/Logo";
@@ -167,28 +168,36 @@ export function WhatsNewCard({ collapsed }: { collapsed: boolean }) {
  * Takes a second - no installer, no restart.
  */
 export function UiUpdateCard({ collapsed }: { collapsed: boolean }) {
-  const { phase, notes, reload } = useUiUpdate();
+  const { phase, notes, build, reload } = useUiUpdate();
   if (phase !== "ready") return null;
+  const when = formatUiBuild(build);
   if (collapsed)
     return (
-      <button className="s-new-rail animate-pop" onClick={reload} aria-label="Reload to update" data-tip="New interface ready - reload">
+      <button className="s-upd3-rail is-ready animate-pop" onClick={reload} aria-label="Reload to update" data-tip="New interface ready - click to reload">
         <RefreshCw size={15} />
+        <span className="s-upd3-dot" />
       </button>
     );
+  // Same folder-style card as the app update (SidebarUpdate) - one look for every update.
   return (
-    <div className="s-new animate-pop">
-      <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[9px] bg-[var(--accw)] text-[var(--acc)]">
-        <RefreshCw size={14} />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">Interface update ready</span>
-        <span className="block truncate text-[11.5px] text-[var(--mut)]" title={notes || undefined}>
-          {notes || "Reload to see it"}
-        </span>
-      </span>
-      <button onClick={reload} aria-label="Reload to update" className="btn primary h-[28px] shrink-0 px-3 text-[12px]">
-        Reload
-      </button>
-    </div>
+    <section className="s-upd4 animate-pop is-ready" aria-label="Interface update">
+      <div className="s-upd4-artbox" aria-hidden>
+        <div className="s-upd4-art" />
+      </div>
+      <span className="s-upd4-ver" title={when ? `Built ${when}` : undefined}>New interface</span>
+      <div className="s-upd4-body">
+        <span className="s-upd4-tab" aria-hidden />
+        <svg className="s-upd4-curve" viewBox="0 0 30 14" preserveAspectRatio="none" aria-hidden>
+          <path d="M0 0 C 13 0, 15 14, 30 14 L 0 14 Z" />
+        </svg>
+        <div className="relative text-[14px] font-semibold leading-tight text-[var(--ink)]">Interface update ready</div>
+        <div className="relative mt-[3px] line-clamp-2 text-[12px] leading-snug text-[var(--mut)]" title={notes || undefined}>
+          {notes || "Takes a second - no restart"}
+        </div>
+        <button className="s-upd4-btn" onClick={reload}>
+          <RefreshCw size={13} strokeWidth={2.4} /> Reload to update
+        </button>
+      </div>
+    </section>
   );
 }
