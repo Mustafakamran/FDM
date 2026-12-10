@@ -3,9 +3,8 @@ import { HardDrive } from "lucide-react";
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useSharedDrives } from "../store/shared-drives";
-import { useDriveTabs } from "../store/drive-tabs";
 import { pickDownloadDest } from "../lib/ingest";
-import { downloadTeamDrive } from "../lib/drive-link";
+import { downloadTeamDrive, openTeamDrive } from "../lib/drive-link";
 import { ProviderIcon } from "./icons";
 import { EmptyState, PageHeader } from "./ui";
 import { LibraryList, type LibraryGroup } from "./ui/LibraryList";
@@ -25,8 +24,8 @@ function DriveTile({ size }: { size: number }) {
 /**
  * "Shared Drives" - the client Google Shared Drives (Team Drives) each connected Google Drive can
  * reach, which live outside "Shared with me" and so never appear in a normal listing. Laid out like
- * the Files list, grouped under the account that reaches them; double-click to browse one (the
- * Shared Drive dock), or download a whole drive. (Opening does NOT add a sidebar account.)
+ * the Files list, grouped under the account that reaches them; double-click to browse one in the
+ * file browser (shown under Shared Drives in the sidebar, not in Accounts), or download a whole drive.
  */
 export function SharedDrivesView() {
   const accounts = useApp((s) => s.accounts);
@@ -34,7 +33,6 @@ export function SharedDrivesView() {
   const byAccount = useSharedDrives((s) => s.byAccount);
   const loading = useSharedDrives((s) => s.loading);
   const refresh = useSharedDrives((s) => s.refresh);
-  const openDrive = useDriveTabs((s) => s.open);
   // Real Google Drive accounts only - the parents (not drivelink_/teamdrive_ links).
   const drives = accounts.filter((a) => a.provider === "drive" && a.id.startsWith("drive_"));
   const ids = drives.map((a) => a.id).join("|");
@@ -66,7 +64,7 @@ export function SharedDrivesView() {
         bigIcon: <DriveTile size={64} />,
         account: label,
         type: "Shared Drive",
-        onOpen: () => openDrive(account, d),
+        onOpen: () => void openTeamDrive(account.id, d.name, d.id),
         onDownload: () =>
           void pickDownloadDest().then((dest) => {
             if (dest) void downloadTeamDrive(account.id, d.name, d.id, dest);

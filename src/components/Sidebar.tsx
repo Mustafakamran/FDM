@@ -240,12 +240,42 @@ export function Sidebar() {
   if (openLink) lastLink.current = openLink;
   const shownLink = openLink ?? lastLink.current;
   const shownLinkName = shownLink ? accountLabel(meta[shownLink.id]?.label, shownLink) : "";
+  // Same for an open Shared Drive (a teamdrive_ entry): a row under Shared Drives.
+  const openTeam = view.kind === "browse" && view.accountId.startsWith("teamdrive_") ? accounts.find((a) => a.id === view.accountId) : undefined;
+  const lastTeam = useRef(openTeam);
+  if (openTeam) lastTeam.current = openTeam;
+  const shownTeam = openTeam ?? lastTeam.current;
+  const shownTeamName = shownTeam ? accountLabel(meta[shownTeam.id]?.label, shownTeam) : "";
 
   // Reorderable sidebar items (Home stays first, Accounts last); Projects and Drives only with Notion.
   const navItems: Partial<Record<SidebarItem, ReactNode>> = {
-    files: <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse" && !openLink} collapsed={collapsed} onClick={goFiles} />,
+    files: <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse" && !openLink && !openTeam} collapsed={collapsed} onClick={goFiles} />,
     recent: <NavRow icon={<FolderClock {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />,
-    shared: <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />,
+    shared: (
+      <>
+        <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared" || !!openTeam} collapsed={collapsed} onClick={showShared} />
+        <div className={`s-fold ${openTeam ? "open" : ""}`}>
+          <div>
+            <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
+              {shownTeam && (
+                <div className="acct-row s-sub-row">
+                  <span className="acct-branch" aria-hidden />
+                  <button
+                    onClick={() => setView({ kind: "browse", accountId: shownTeam.id, section: "all", path: "" })}
+                    aria-label={shownTeamName}
+                    data-tip={collapsed ? shownTeamName : undefined}
+                    className="acct-item s-sub-item flex h-[36px] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                  >
+                    <HardDrive size={14} className="shrink-0 text-[var(--mut)]" />
+                    <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">{shownTeamName}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </>
+    ),
     links: (
       <>
         <NavRow icon={<FolderLinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links" || !!openLink} collapsed={collapsed} onClick={showLinks} count={linkCount} />

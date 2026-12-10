@@ -4,16 +4,17 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve([]) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
+const openTeamDrive = vi.fn(async () => {});
+vi.mock("../lib/drive-link", () => ({ openTeamDrive: (...a: unknown[]) => openTeamDrive(...(a as [])), downloadTeamDrive: vi.fn() }));
+
 import { SharedDrivesView } from "./SharedDrivesView";
 import { useApp } from "../store/app";
 import { useSharedDrives } from "../store/shared-drives";
-import { useDriveTabs } from "../store/drive-tabs";
 
-const open = vi.fn();
 const refresh = vi.fn(async () => {});
 
 beforeEach(() => {
-  open.mockClear();
+  openTeamDrive.mockClear();
   useApp.setState({
     accounts: [
       { id: "drive_photo", provider: "drive", label: "Photographybyrafay" },
@@ -29,7 +30,6 @@ beforeEach(() => {
     loading: {},
     refresh,
   } as never);
-  useDriveTabs.setState({ open } as never);
 });
 
 describe("Shared Drives", () => {
@@ -40,10 +40,10 @@ describe("Shared Drives", () => {
     expect(within(groups[0]).getAllByRole("row").map((r) => r.getAttribute("aria-label"))).toEqual(["Alyssa + Rony", "GoodLife Editors"]);
   });
 
-  it("double-click opens a Shared Drive; each group can be refreshed", () => {
+  it("double-click opens a Shared Drive in the file browser; each group can be refreshed", () => {
     render(<SharedDrivesView />);
     fireEvent.doubleClick(screen.getByRole("row", { name: "Aloha Media x Rafay" }));
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "drive_films" }), { id: "t3", name: "Aloha Media x Rafay" });
+    expect(openTeamDrive).toHaveBeenCalledWith("drive_films", "Aloha Media x Rafay", "t3");
     refresh.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Refresh Filmsbyrafay" }));
     expect(refresh).toHaveBeenCalledWith("drive_films");

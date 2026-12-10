@@ -21,7 +21,6 @@ import { SettingsDialog } from "./SettingsDialog";
 import { PreviewOverlay } from "./PreviewOverlay";
 import { NewFoldersView } from "./NewFoldersView";
 import { SharedDrivesView } from "./SharedDrivesView";
-import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
 import { ConnectionView } from "./ConnectionView";
 import { DownloadHistoryView } from "./DownloadHistoryView";
@@ -139,7 +138,6 @@ export function AppShell() {
             </div>
             {/* App-wide Shared Drive dock (tab rail + slide-over) - outside the
                 keyed screen so its tabs persist across navigation. */}
-            <SharedDriveDock />
           </main>
           {/* The Transfers screen shows its own progress table, so the dock would
               duplicate it there - only float it over other screens. */}
