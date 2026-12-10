@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Globe2, Search, Trash2, Zap } from "lucide-react";
+import { Check, Globe2, Search, Trash2, Zap } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSpeedTest, AUTO_SERVER, type SpeedServer } from "../store/speedtest";
 import { PageHeader } from "./ui";
@@ -53,11 +53,8 @@ export function ConnectionView() {
       <PageHeader
         title="Connection"
         sub="Your internet speed, tested against a server near you or one you pick"
-        actions={
-          <button className="btn" onClick={() => setView({ kind: "home" })} aria-label="Back to Home">
-            <ArrowLeft size={14} /> Home
-          </button>
-        }
+        back={() => setView({ kind: "home" })}
+        backLabel="Back to Home"
       />
 
       <div className="grid min-h-0 grid-cols-1 gap-[14px] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

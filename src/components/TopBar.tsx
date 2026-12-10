@@ -155,6 +155,15 @@ export function TopBar() {
       </button>
       <nav data-tauri-drag-region className="flex min-w-0 shrink items-center gap-2 text-[13.5px] text-[var(--mut)]">
         <span className="text-[var(--faint)]">/</span>
+        {/* Home's own screens (Connection, Download history) sit under it: FDM / Home / page. */}
+        {(view.kind === "connection" || view.kind === "download-history") && (
+          <>
+            <button onClick={showHome} className="shrink-0 transition-colors hover:text-[var(--ink)]">
+              Home
+            </button>
+            <span className="text-[var(--faint)]">/</span>
+          </>
+        )}
         <span className="truncate font-medium text-[var(--ink)]">{page}</span>
       </nav>
 

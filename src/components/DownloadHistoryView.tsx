@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Check, FolderOpen, Search, Trash2, X } from "lucide-react";
+import { Check, FolderOpen, Search, Trash2, X } from "lucide-react";
 import { useApp } from "../store/app";
 import { useHistory, type HistoryEntry } from "../store/history";
 import { formatBytes, formatSpeed } from "../lib/format";
@@ -90,11 +90,8 @@ export function DownloadHistoryView() {
       <PageHeader
         title="Download history"
         sub="Everything FDM has downloaded"
-        actions={
-          <button className="btn" onClick={() => setView({ kind: "home" })} aria-label="Back to Home">
-            <ArrowLeft size={14} /> Home
-          </button>
-        }
+        back={() => setView({ kind: "home" })}
+        backLabel="Back to Home"
       />
 
       <div className="flex shrink-0 items-center gap-3">

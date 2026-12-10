@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 
 type Variant = "primary" | "ghost" | "danger" | "download" | "secondary";
@@ -43,10 +44,28 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 }
 
 /** Page heading: large title + muted subtitle, with optional right-side actions. */
-export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  sub,
+  actions,
+  back,
+  backLabel = "Back",
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  actions?: ReactNode;
+  /** A back arrow left of the title (e.g. Connection → Home). */
+  back?: () => void;
+  backLabel?: string;
+}) {
   return (
     <div className="flex items-end justify-between gap-4">
-      <div className="min-w-0">
+      {back && (
+        <button onClick={back} aria-label={backLabel} data-tip={backLabel} className="page-back mb-[6px] grid h-9 w-9 shrink-0 place-items-center self-start rounded-full text-[var(--mut)] shadow-[inset_0_0_0_1px_var(--edge-strong)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]">
+          <ArrowLeft size={16} />
+        </button>
+      )}
+      <div className="min-w-0 flex-1">
         <h1 className="page-h1 truncate">{title}</h1>
         {sub != null && <div className="page-sub mt-[3px]">{sub}</div>}
       </div>
