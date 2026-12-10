@@ -5,6 +5,16 @@ on:
   push:
     tags:
       - "v*"
+    # Keep a warm build cache on main. GitHub only lets a tag's run restore caches made on that
+    # same tag or on the default branch - so with builds only ever running on tags, every release
+    # started cold and recompiled all ~340 crates. A main build (no publishing) whenever the Rust
+    # deps change leaves a cache every later tag can reuse; only FDM's own crate then rebuilds.
+    branches:
+      - main
+    paths:
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - ".github/workflows/build.yml"
 
 # Needed so tauri-action can create the GitHub Release (publish installers + latest.json).
 permissions:
@@ -43,6 +53,10 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
+          # One shared key per OS/target (not per tag) so tags find main's cache.
+          shared-key: release-${{ matrix.rust-target || 'native' }}
+          # Only main writes the cache; tag builds just restore it (no per-tag copies piling up).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install frontend dependencies
         run: npm ci
@@ -66,6 +80,7 @@ jobs:
         run: npm run fetch:rqbit
 
       - name: Build the app (and publish on tag)
+        # main: build only (fills the cache). Tags: build and publish.
         uses: tauri-apps/tauri-action@v0
         env:
           # Publish with a user token (RELEASES_TOKEN) — the default GITHUB_TOKEN
