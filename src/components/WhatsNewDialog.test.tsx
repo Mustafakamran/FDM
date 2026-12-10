@@ -69,9 +69,13 @@ describe("interface update card", () => {
     useUiUpdate.setState({ phase: "idle", reload } as never);
     const { rerender } = render(<UiUpdateCard collapsed={false} />);
     expect(screen.queryByRole("button", { name: "Reload to update" })).toBeNull();
-    act(() => useUiUpdate.setState({ phase: "ready", build: 9, notes: "Smoother charts" }));
+    act(() => useUiUpdate.setState({ phase: "ready", build: 9, notes: ["Smoother charts", "Bigger buttons", "New card", "Fixed menu"] }));
     rerender(<UiUpdateCard collapsed={false} />);
+    // What changed, as a list: the first three, then a count of the rest.
     expect(screen.getByText("Smoother charts")).toBeTruthy();
+    expect(screen.getByText("New card")).toBeTruthy();
+    expect(screen.queryByText("Fixed menu")).toBeNull();
+    expect(screen.getByText("+1 more")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reload to update" }));
     expect(reload).toHaveBeenCalled();
   });

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       notes:
-        description: "One line shown in the app (e.g. 'Smoother charts')"
+        description: "What changed, shown on the app's update card - separate items with ; (e.g. 'Smoother charts; Bigger buttons')"
         required: false
         default: ""
 

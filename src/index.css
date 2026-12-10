@@ -2768,3 +2768,37 @@ body.is-sorting * {
 .up-scene.is-landing .up-inside {
   opacity: 0.75;
 }
+
+/* What an interface update changed, as a short list on its card. */
+.s-upd4-notes {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mut);
+}
+.s-upd4-notes li {
+  position: relative;
+  padding-left: 12px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.s-upd4-notes li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+.s-upd4-notes li.is-more {
+  padding-left: 12px;
+  color: var(--faint);
+}
+.s-upd4-notes li.is-more::before {
+  display: none;
+}

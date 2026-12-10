@@ -191,9 +191,16 @@ export function UiUpdateCard({ collapsed }: { collapsed: boolean }) {
           <path d="M0 0 C 13 0, 15 14, 30 14 L 0 14 Z" />
         </svg>
         <div className="relative text-[14px] font-semibold leading-tight text-[var(--ink)]">Interface update ready</div>
-        <div className="relative mt-[3px] line-clamp-2 text-[12px] leading-snug text-[var(--mut)]" title={notes || undefined}>
-          {notes || "Takes a second - no restart"}
-        </div>
+        {notes.length === 0 ? (
+          <div className="relative mt-[3px] text-[12px] leading-snug text-[var(--mut)]">Takes a second - no restart</div>
+        ) : (
+          <ul className="s-upd4-notes relative mt-[6px]" title={notes.join("\n")}>
+            {notes.slice(0, 3).map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+            {notes.length > 3 && <li className="is-more">+{notes.length - 3} more</li>}
+          </ul>
+        )}
         <button className="s-upd4-btn" onClick={reload}>
           <RefreshCw size={13} strokeWidth={2.4} /> Reload to update
         </button>

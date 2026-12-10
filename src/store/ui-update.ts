@@ -19,40 +19,84 @@ interface UiManifest {
 interface UiUpdateState {
   phase: "idle" | "checking" | "ready";
   build: number;
-  notes: string;
+  /** What changed, newest first - every update downloaded since the last reload. */
+  notes: string[];
   check: () => Promise<void>;
   reload: () => void;
+}
+
+let checking = false;
+
+/** Release notes as short items: one per line or per ";". */
+export function splitNotes(notes: string): string[] {
+  return notes
+    .split(/[\n;]+/)
+    .map((n) => n.trim())
+    .filter(Boolean);
 }
 
 export const useUiUpdate = create<UiUpdateState>((set, get) => ({
   phase: "idle",
   build: 0,
-  notes: "",
+  notes: [],
 
+  // Keeps looking after one is ready: a newer bundle replaces it (Rust compares against the
+  // installed one) and its notes join the list.
   check: async () => {
-    if (get().phase !== "idle") return;
-    set({ phase: "checking" });
+    if (checking) return;
+    checking = true;
+    const was = get().phase;
+    if (was === "idle") set({ phase: "checking" });
     try {
       const m = await invoke<UiManifest | null>("ui_update_check", { url: UI_MANIFEST_URL });
-      if (!m) return set({ phase: "idle" });
+      if (!m) {
+        if (was === "idle") set({ phase: "idle" });
+        return;
+      }
       const build = await invoke<number>("ui_update_install", { manifest: m });
-      set({ phase: "ready", build, notes: m.notes ?? "" });
+      const fresh = splitNotes(m.notes ?? "");
+      set((s) => ({ phase: "ready", build, notes: [...fresh, ...s.notes.filter((n) => !fresh.includes(n))] }));
     } catch {
       // Offline, nothing published yet, or a bundle that didn't verify - keep the current UI.
-      set({ phase: "idle" });
+      if (was === "idle") set({ phase: "idle" });
+    } finally {
+      checking = false;
     }
   },
 
   reload: () => window.location.reload(),
 }));
 
-/** Tell the app this UI started fine (so it keeps using a downloaded one), then check now and then. */
+/** How often to look for a new UI. The manifest is a tiny file, so this is cheap. */
+const CHECK_EVERY_MS = 60_000;
+/** Coming back to the window looks right away, but not more than this often. */
+const FOCUS_GAP_MS = 15_000;
+
+/**
+ * Tell the app this UI started fine (so it keeps using a downloaded one), then look for new UIs:
+ * shortly after launch, every minute, and whenever you come back to the window - so an update
+ * shows up within about a minute of being sent.
+ */
 export function startUiUpdates(): () => void {
   void invoke("ui_boot_ok").catch(() => {});
-  const first = window.setTimeout(() => void useUiUpdate.getState().check(), 15_000);
-  const every = window.setInterval(() => void useUiUpdate.getState().check(), 30 * 60_000);
+  let lastAt = 0;
+  const look = () => {
+    lastAt = Date.now();
+    void useUiUpdate.getState().check();
+  };
+  const onFocus = () => {
+    if (!document.hidden && Date.now() - lastAt >= FOCUS_GAP_MS) look();
+  };
+  const first = window.setTimeout(look, 3_000);
+  const every = window.setInterval(() => {
+    if (!document.hidden) look();
+  }, CHECK_EVERY_MS);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onFocus);
   return () => {
     window.clearTimeout(first);
     window.clearInterval(every);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onFocus);
   };
 }

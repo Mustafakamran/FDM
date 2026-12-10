@@ -17,7 +17,7 @@ const manifest = { build: 200, api: 1, url: "https://x/ui.zip", signature: "sig"
 beforeEach(() => {
   calls.length = 0;
   for (const k of Object.keys(replies)) delete replies[k];
-  useUiUpdate.setState({ phase: "idle", build: 0, notes: "" });
+  useUiUpdate.setState({ phase: "idle", build: 0, notes: [] });
 });
 
 describe("instant UI updates", () => {
@@ -27,7 +27,7 @@ describe("instant UI updates", () => {
     await useUiUpdate.getState().check();
     expect(calls.map((c) => c.cmd)).toEqual(["ui_update_check", "ui_update_install"]);
     expect(calls[0].args).toEqual({ url: UI_MANIFEST_URL });
-    expect(useUiUpdate.getState()).toMatchObject({ phase: "ready", build: 200, notes: "Tweaks" });
+    expect(useUiUpdate.getState()).toMatchObject({ phase: "ready", build: 200, notes: ["Tweaks"] });
   });
 
   it("nothing new: stays idle", async () => {
@@ -44,9 +44,26 @@ describe("instant UI updates", () => {
     expect(useUiUpdate.getState().phase).toBe("idle");
   });
 
-  it("doesn't fetch again once one is ready", async () => {
-    useUiUpdate.setState({ phase: "ready", build: 200 });
+  it("keeps looking once one is ready - a newer one replaces it and adds its notes", async () => {
+    useUiUpdate.setState({ phase: "ready", build: 200, notes: ["Tweaks"] });
+    replies.ui_update_check = { ...manifest, build: 300, notes: "Bigger cargo; Level glide" };
+    replies.ui_update_install = 300;
     await useUiUpdate.getState().check();
-    expect(calls).toEqual([]);
+    expect(useUiUpdate.getState()).toMatchObject({ phase: "ready", build: 300, notes: ["Bigger cargo", "Level glide", "Tweaks"] });
+  });
+
+  it("a check that finds nothing while one is ready keeps it ready", async () => {
+    useUiUpdate.setState({ phase: "ready", build: 200, notes: ["Tweaks"] });
+    replies.ui_update_check = null;
+    await useUiUpdate.getState().check();
+    expect(useUiUpdate.getState()).toMatchObject({ phase: "ready", build: 200, notes: ["Tweaks"] });
+  });
+});
+
+describe("release notes", () => {
+  it("split on new lines or semicolons into short items", async () => {
+    const { splitNotes } = await import("./ui-update");
+    expect(splitNotes("Bigger cargo;  Level glide\nNew card ")).toEqual(["Bigger cargo", "Level glide", "New card"]);
+    expect(splitNotes("")).toEqual([]);
   });
 });
