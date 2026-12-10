@@ -6,7 +6,6 @@ import { useToasts } from "../store/toast";
 import { Button } from "./ui";
 import { FeedbackButton } from "./ui/FeedbackButton";
 import { MorphPopover } from "./ui/MorphPopover";
-import MagnetHover from "./reactbits/Magnet";
 import { pickDownloadDest } from "../lib/ingest";
 
 /**
@@ -72,12 +71,9 @@ export function UrlDownload() {
 
   return (
     <div ref={wrapRef} className="relative">
-      {/* React Bits Magnet: the main action leans toward the cursor as it comes near. */}
-      <MagnetHover padding={36} magnetStrength={4} maxOffset={5} scale={1.02} disabled={open_}>
-        <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add a link" data-spark>
-          <Plus size={15} /> Add download
-        </Button>
-      </MagnetHover>
+      <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add a link">
+        <Plus size={15} /> Add download
+      </Button>
 
       <MorphPopover anchorRef={wrapRef} open={open_} onClose={() => setOpen(false)} width={400} className="p-[14px]">
             <div className="flex items-start gap-2 px-0.5">

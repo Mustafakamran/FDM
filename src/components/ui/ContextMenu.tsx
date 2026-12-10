@@ -160,7 +160,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
         role="menu"
         tabIndex={-1}
         onKeyDown={onKey}
-        className={`morph-body menu-stagger fixed z-[261] w-max min-w-[180px] max-w-[280px] rounded-[var(--r-win)] bg-[var(--raised)] p-2.5 shadow-[var(--shadow-pop)] outline-none ${pos ? "animate-pop" : ""}`}
+        className={`morph-body fixed z-[261] w-max min-w-[180px] max-w-[280px] rounded-[var(--r-win)] bg-[var(--raised)] p-2.5 shadow-[var(--shadow-pop)] outline-none ${pos ? "animate-pop" : ""}`}
         style={{
           left: pos?.left ?? x,
           top: pos?.top ?? y,
@@ -211,7 +211,7 @@ function Submenu({ left, children }: { left: boolean; children: React.ReactNode 
       ref={ref}
       role="menu"
       data-menu-level="sub"
-      className={`morph-body menu-stagger animate-pop absolute z-[262] w-max min-w-[168px] max-w-[260px] rounded-[var(--r-win)] bg-[var(--raised)] p-2.5 shadow-[var(--shadow-pop)] ${
+      className={`morph-body animate-pop absolute z-[262] w-max min-w-[168px] max-w-[260px] rounded-[var(--r-win)] bg-[var(--raised)] p-2.5 shadow-[var(--shadow-pop)] ${
         left ? "right-full mr-1" : "left-full ml-1"
       }`}
       style={{ top: -4 + dy, transformOrigin: left ? "top right" : "top left" }}
