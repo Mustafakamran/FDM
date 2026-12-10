@@ -1,4 +1,4 @@
-import { AlertCircle, Download, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, Download, Loader2, RefreshCw } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
 import { useRestartForUpdate } from "./useRestartForUpdate";
@@ -26,7 +26,7 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
           : phase === "error"
             ? "Update didn't finish"
             : "Update ready";
-  const Icon = phase === "installing" ? Loader2 : phase === "error" ? AlertCircle : phase === "waiting" || phase === "downloading" ? Download : Sparkles;
+  const Icon = phase === "installing" ? Loader2 : phase === "error" ? AlertCircle : phase === "waiting" || phase === "downloading" ? Download : RefreshCw;
 
   if (collapsed) {
     const tip = phase === "ready" ? `FDM ${version} is ready - click to restart` : phase === "downloading" ? `Downloading FDM ${version} · ${pct}%` : `${title} · FDM ${version}`;

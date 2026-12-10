@@ -2049,21 +2049,34 @@ body.is-sorting * {
     transform: translateX(100%);
   }
 }
+/* Collapsed: a mini version of the folder card - warm art band on top, dark tile, white icon. */
 .side .s-upd3-rail {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   margin: 0 auto 6px;
-  border-radius: 11px;
-  background: var(--accw);
-  color: var(--acc);
+  border-radius: 12px;
+  color: #fff;
+  background:
+    linear-gradient(180deg, transparent 0 42%, #1d1d1f 42%),
+    radial-gradient(60% 90% at 25% 10%, rgb(255 236 224 / 0.9), transparent 70%),
+    radial-gradient(70% 90% at 80% 0%, color-mix(in srgb, var(--acc) 45%, #ff4d2e), transparent 75%),
+    #7a1c0e;
+  box-shadow: 0 0 0 2px #0f0f10;
+}
+.side .s-upd3-rail > svg:not(.s-upd3-ring) {
+  position: relative;
+  top: 4px;
 }
 .side .s-upd3-rail.is-ready {
-  background: var(--acc);
-  color: var(--onacc);
+  background:
+    linear-gradient(180deg, transparent 0 42%, #1d1d1f 42%),
+    radial-gradient(60% 90% at 25% 10%, rgb(255 236 224 / 0.9), transparent 70%),
+    radial-gradient(70% 90% at 80% 0%, color-mix(in srgb, var(--acc) 45%, #ff4d2e), transparent 75%),
+    #7a1c0e;
 }
 .side .s-upd3-ring {
   position: absolute;
