@@ -230,12 +230,48 @@ export function Sidebar() {
   const fold = acctOpen && foldShown;
   const drivesFold = drivesOpen && foldShown;
 
+  // A Shared Link folder that's open: it shows as a row under Shared Links (like accounts under
+  // Accounts), and Shared Links - not Files - is the lit item. The last one is kept while the row
+  // folds away.
+  const openLink =
+    view.kind === "browse" && (view.accountId.startsWith("drivelink_") || view.accountId.startsWith("dropboxlink_"))
+      ? accounts.find((a) => a.id === view.accountId)
+      : undefined;
+  const lastLink = useRef(openLink);
+  if (openLink) lastLink.current = openLink;
+  const shownLink = openLink ?? lastLink.current;
+  const shownLinkName = shownLink ? accountLabel(meta[shownLink.id]?.label, shownLink) : "";
+
   // Reorderable sidebar items (Home stays first, Accounts last); Projects and Drives only with Notion.
   const navItems: Partial<Record<SidebarItem, ReactNode>> = {
-    files: <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />,
+    files: <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse" && !openLink} collapsed={collapsed} onClick={goFiles} />,
     recent: <NavRow icon={<FolderClock {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />,
     shared: <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />,
-    links: <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />,
+    links: (
+      <>
+        <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links" || !!openLink} collapsed={collapsed} onClick={showLinks} count={linkCount} />
+        <div className={`s-fold ${openLink ? "open" : ""}`}>
+          <div>
+            <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
+              {shownLink && (
+                <div className="acct-row s-sub-row">
+                  <span className="acct-branch" aria-hidden />
+                  <button
+                    onClick={() => setView({ kind: "browse", accountId: shownLink.id, section: "all", path: "" })}
+                    aria-label={shownLinkName}
+                    data-tip={collapsed ? shownLinkName : undefined}
+                    className="acct-item s-sub-item flex h-[36px] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                  >
+                    <ProviderIcon provider={shownLink.provider} size={14} />
+                    <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">{shownLinkName}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </>
+    ),
     transfers: <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />,
   };
   if (showNotion) {
