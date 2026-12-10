@@ -195,3 +195,33 @@ export function queueForTab(queue: QueueItem[], tab: "all" | "downloading" | "up
   if (tab === "failed") return queue.filter((q) => q.blocked);
   return [];
 }
+
+/** One transfer through its life (queued → downloading → finished): same direction, account, folder and name. */
+function transferKey(r: Pick<TransferRow, "upload" | "accountId" | "dest" | "name">): string {
+  return `${r.upload ? "up" : "down"}|${r.accountId}|${r.dest}|${r.name}`;
+}
+
+/**
+ * The selection after the rows change. A selected transfer that changed state gets a new row id
+ * (queue → job → history), so it's followed to its new row instead of being dropped (which made the
+ * details panel snap shut whenever a download started or finished). Rows that are really gone drop.
+ */
+export function carrySelection(sel: Set<string>, prevRows: TransferRow[], rows: TransferRow[]): Set<string> {
+  if (sel.size === 0) return sel;
+  const live = new Set(rows.map((r) => r.id));
+  const byKey = new Map(rows.map((r) => [transferKey(r), r.id]));
+  const prevById = new Map(prevRows.map((r) => [r.id, r]));
+  let changed = false;
+  const next = new Set<string>();
+  for (const id of sel) {
+    if (live.has(id)) {
+      next.add(id);
+      continue;
+    }
+    changed = true;
+    const was = prevById.get(id);
+    const now = was && byKey.get(transferKey(was));
+    if (now) next.add(now);
+  }
+  return changed ? next : sel;
+}

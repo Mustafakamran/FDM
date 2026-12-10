@@ -27,6 +27,7 @@ async function extractHere(file: string) {
 import { SpeedGraph } from "../ui/SpeedGraph";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import type { TransferRow, TransferState } from "./row";
+import { carrySelection } from "./row";
 
 /** Per-job stats the info panel can show when available (downloads only). */
 export interface RowStats {
@@ -508,18 +509,17 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
   const [pendingDelete, setPendingDelete] = useState<TransferRow | null>(null);
   const [pendingBulk, setPendingBulk] = useState<TransferRow[] | null>(null);
 
-  // Prune ids that no longer exist (rows finished/removed) so the selection and
-  // its derived UI (info panel, batch bar) never point at a stale row.
-  useEffect(() => {
-    setSel((prev) => {
-      if (prev.size === 0) return prev;
-      const live = new Set(rows.map((r) => r.id));
-      let changed = false;
-      const next = new Set<string>();
-      for (const id of prev) { if (live.has(id)) next.add(id); else changed = true; }
-      return changed ? next : prev;
-    });
-  }, [rows]);
+  // Keep the selection on the same transfers as they change state (queued →
+  // downloading → finished get new row ids); drop only rows that are really gone,
+  // so the details panel doesn't snap shut whenever a download starts or ends.
+  // Done while rendering (React's "adjust state on prop change"), not in an effect, so the
+  // panel never closes for a frame before the new selection applies.
+  const [prevRows, setPrevRows] = useState(rows);
+  if (prevRows !== rows) {
+    setPrevRows(rows);
+    const carried = carrySelection(sel, prevRows, rows);
+    if (carried !== sel) setSel(carried);
+  }
 
   const selectedRows = useMemo(() => rows.filter((r) => sel.has(r.id)), [rows, sel]);
   const single = sel.size === 1 ? selectedRows[0] : undefined;
