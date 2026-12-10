@@ -2632,7 +2632,7 @@ body.is-sorting * {
   color: var(--mut);
 }
 
-/* Empty folder drop zone reacts to a drag: lit border + tint, and the sheets fan out and lift. */
+/* Empty folder drop zone: lit border + tint while files are dragged over it. */
 .empty-drop {
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -2641,47 +2641,85 @@ body.is-sorting * {
   border-color: var(--acc);
   background: var(--accw);
 }
-.empty-art g {
+
+/* Upload scene (ui/UploadScene): drawn over the whole empty drop zone. */
+.up-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.empty-drop > :not(.up-scene) {
+  position: relative;
+  z-index: 1;
+}
+.up-scene .up-glow {
+  opacity: 0.55;
+  transition: opacity 0.4s ease;
+}
+.up-scene.is-drag .up-glow {
+  opacity: 1;
+}
+.up-scene .up-inside {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.up-scene.is-drag .up-inside {
+  opacity: 0.75;
+}
+.up-flap {
+  fill: color-mix(in srgb, var(--raised) 88%, var(--ink));
+  stroke: var(--edge-strong);
+  stroke-width: 1;
+  stroke-linejoin: round;
   transform-box: fill-box;
+  transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.up-flap-l {
+  transform-origin: 100% 50%;
+}
+.up-flap-r {
+  transform-origin: 0% 50%;
+}
+.up-flap-back {
   transform-origin: 50% 100%;
-  transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.5, 1);
 }
-.ea-left {
-  transform: rotate(-12deg);
+.up-scene.is-drag .up-flap-l {
+  transform: rotate(-26deg);
 }
-.ea-right {
-  transform: rotate(10deg);
+.up-scene.is-drag .up-flap-r {
+  transform: rotate(24deg);
 }
-.ea-mid {
-  transform: rotate(-2deg);
+.up-scene.is-drag .up-flap-back {
+  transform: scaleY(1.25);
 }
-.empty-drop:hover .ea-left {
-  transform: rotate(-16deg) translate(-3px, -2px);
+.up-tail {
+  fill: color-mix(in srgb, var(--acc) 55%, transparent);
 }
-.empty-drop:hover .ea-right {
-  transform: rotate(14deg) translate(3px, -2px);
+/* Names of what's being dragged in, as chips in the empty drop zone. */
+.drag-chip {
+  display: inline-flex;
+  max-width: 220px;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  animation: drag-chip-in 0.3s var(--ease-out) both;
 }
-.empty-drop.is-drag .ea-left {
-  transform: rotate(-24deg) translate(-12px, -6px);
-}
-.empty-drop.is-drag .ea-right {
-  transform: rotate(22deg) translate(12px, -6px);
-}
-.empty-drop.is-drag .ea-mid {
-  transform: rotate(-2deg) translateY(-10px) scale(1.06);
-}
-.empty-drop.is-drag .empty-art {
-  animation: empty-art-bob 1.4s ease-in-out infinite;
-}
-@keyframes empty-art-bob {
-  50% {
-    transform: translateY(-4px);
+@keyframes drag-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .empty-art g,
-  .empty-drop.is-drag .empty-art {
-    transition: none;
-    animation: none;
-  }
+.up-plane-g {
+  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.14));
 }

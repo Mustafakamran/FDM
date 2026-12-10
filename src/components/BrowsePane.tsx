@@ -45,6 +45,7 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { loadJson, saveJson } from "../lib/persisted";
 import { showError } from "../store/error-dialog";
+import { UploadScene } from "./ui/UploadScene";
 import { BusyLine } from "./ui/BusyLine";
 
 const SORT_KEY = "browse_sort";
@@ -1019,6 +1020,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     !account.id.startsWith("dropboxlink_") &&
     (account.provider === "drive" || account.provider === "dropbox");
   const emptyDropShown = canUpload && emptyDropShownFor(items.length);
+  // Names of the files/folders being dragged in from the OS (shown in the empty drop zone).
+  const [dragNames, setDragNames] = useState<string[]>([]);
+  // Where an OS drag is (window coordinates) - the empty zone's paper plane follows it.
+  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   async function pickUpload(directory: boolean) {
     setUploadOpen(false);
     const paths = await pickOpen({
@@ -1048,9 +1053,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           const pl = ev.payload;
           const inApp = inAppDragRef.current; // an in-app move drag (vs external upload)
           if (pl.type === "leave") {
+            setDragNames([]);
+            setDragPoint(null);
             dropTargetRef.current = null; setDropTarget(null);
             moveTargetRef.current = null; setMoveOver(null);
             return;
+          }
+          // The OS hands over what's being dragged when it enters - show their names.
+          if (pl.type === "enter" && !inApp) {
+            const ps = ((pl as { paths?: unknown[] }).paths ?? []).filter((x): x is string => typeof x === "string");
+            setDragNames(ps.map((x) => x.split(/[\\/]/).filter(Boolean).pop() ?? x));
           }
           if (pl.type === "enter" || pl.type === "over") {
             // Tauri reports the pointer in PHYSICAL px on some platforms and
@@ -1074,6 +1086,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             }
             // Upload: folder under cursor, else the current folder (background).
             const inBody = !!(el && body && body.contains(el));
+            setDragPoint(inBody ? { x, y } : null);
             const tgt = inBody ? (folderPath ?? "") : null;
             if (tgt !== dropTargetRef.current) { dropTargetRef.current = tgt; setDropTarget(tgt); }
             return;
@@ -1097,6 +1110,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               return;
             }
             const tgt = dropTargetRef.current;
+            setDragNames([]);
+            setDragPoint(null);
             dropTargetRef.current = null; setDropTarget(null);
             if (tgt === null) return; // dropped outside the browser body
             const paths = (pl.paths ?? []).filter((p): p is string => typeof p === "string");
@@ -1564,6 +1579,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               )}
               <EmptyFolderDrop
                 dragging={dropTarget === ""}
+                names={dragNames}
+                point={dragPoint}
                 target={segments.length ? segments[segments.length - 1] : displayLabel}
                 onUploadFiles={() => void pickUpload(false)}
                 onUploadFolder={() => void pickUpload(true)}
@@ -2655,25 +2672,45 @@ function FileGridSkeleton() {
  */
 function EmptyFolderDrop({
   dragging,
+  point = null,
+  names = [],
   target,
   onUploadFiles,
   onUploadFolder,
   onNewFolder,
 }: {
   dragging: boolean;
+  point?: { x: number; y: number } | null;
+  names?: string[];
   target: string;
   onUploadFiles: () => void;
   onUploadFolder: () => void;
   onNewFolder: () => void;
 }) {
+  const zoneRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   return (
-    <div className={`empty-drop flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center ${dragging ? "is-drag" : ""}`}>
-      <EmptyFolderArt />
+    <div ref={zoneRef} className={`empty-drop relative flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center ${dragging ? "is-drag" : ""}`}>
+      <UploadScene zoneRef={zoneRef} anchorRef={anchorRef} dragging={dragging} point={point} />
+      {/* where the package sits (the scene draws it there) */}
+      <div ref={anchorRef} className="relative h-[150px] w-[240px] shrink-0" />
       <div>
         <div className="text-[15px] font-semibold text-[var(--ink)]">{dragging ? <>Drop to upload to <span className="text-[var(--acc)]">{target}</span></> : "This folder is empty"}</div>
         <div className="mt-1 text-[13px] text-[var(--mut)]">
           {dragging ? (
-            "Let go to start uploading"
+            names.length > 0 ? (
+              <span className="mt-2 inline-flex max-w-[520px] flex-wrap justify-center gap-1.5">
+                {names.slice(0, 3).map((n, i) => (
+                  <span key={`${n}-${i}`} className="drag-chip" style={{ animationDelay: `${i * 60}ms` }}>
+                    <FileIcon name={n} isDir={!n.includes(".")} size={16} />
+                    <span className="truncate">{n}</span>
+                  </span>
+                ))}
+                {names.length > 3 && <span className="drag-chip">+{names.length - 3} more</span>}
+              </span>
+            ) : (
+              "Let go to start uploading"
+            )
           ) : (
             <>
               Drop anything here to{" "}
@@ -2699,30 +2736,6 @@ function EmptyFolderDrop({
         </div>
       </div>
     </div>
-  );
-}
-
-/** Three loose sheets, tilted - the empty-folder illustration (theme + accent colours). */
-function EmptyFolderArt() {
-  return (
-    <svg width="132" height="104" viewBox="0 0 132 104" aria-hidden className="empty-art">
-      <g className="ea-left">
-        <rect x="18" y="14" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
-        <rect x="26" y="26" width="30" height="4" rx="2" fill="var(--edge-strong)" />
-        <rect x="26" y="34" width="22" height="4" rx="2" fill="var(--edge-strong)" />
-      </g>
-      <g className="ea-right">
-        <rect x="62" y="12" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
-        <circle cx="88" cy="40" r="11" fill="color-mix(in srgb, var(--acc) 22%, transparent)" />
-        <path d="M84 36 L93 40 L84 44 Z" fill="var(--acc)" />
-      </g>
-      <g className="ea-mid">
-        <rect x="40" y="20" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
-        <rect x="47" y="28" width="38" height="26" rx="4" fill="var(--acc)" opacity="0.85" />
-        <rect x="47" y="60" width="28" height="4" rx="2" fill="var(--edge-strong)" />
-        <rect x="47" y="68" width="20" height="4" rx="2" fill="var(--edge-strong)" />
-      </g>
-    </svg>
   );
 }
 
