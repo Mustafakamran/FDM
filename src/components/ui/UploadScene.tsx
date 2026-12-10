@@ -120,7 +120,9 @@ export function UploadScene({
 
       const plane = planeRef.current;
       if (plane) {
-        const sy = PLANE_SCALE * flip * (1 - Math.min(0.5, Math.abs(bank) * 0.45));
+        // Roll: never thinner than a third (a sliver reads as a glitch, not a turn).
+        const roll = Math.sign(flip || 1) * Math.max(0.34, Math.abs(flip));
+        const sy = PLANE_SCALE * roll * (1 - Math.min(0.25, Math.abs(bank) * 0.25));
         plane.setAttribute("transform", `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)}) rotate(${angle.toFixed(1)}) scale(${PLANE_SCALE} ${sy.toFixed(3)})`);
         plane.setAttribute("opacity", planeOpacity.toFixed(3));
       }
@@ -171,7 +173,7 @@ export function UploadScene({
     const seat = () => {
       const a = (angle * Math.PI) / 180;
       const lx = -2;
-      const ly = -17 * flip;
+      const ly = -14 * Math.sign(flip || 1);
       return { x: pos.x + lx * Math.cos(a) - ly * Math.sin(a), y: pos.y + lx * Math.sin(a) + ly * Math.cos(a) };
     };
     /** The plane's heading, as an upright tilt (-60..60). */
@@ -217,7 +219,7 @@ export function UploadScene({
       const loopT = ((now - t0) / 1000) * 0.5;
       if (stage === "fetch") {
         tx = cg.x;
-        ty = cg.y + 17;
+        ty = cg.y + 14;
         k = 120;
       } else if (stage === "carry") {
         tx = m.x - 2;
@@ -247,7 +249,13 @@ export function UploadScene({
 
       const speed = Math.hypot(vel.x, vel.y);
       if (speed > 8) {
-        const target = (Math.atan2(vel.y, vel.x) * 180) / Math.PI;
+        // Paper planes glide: head where it's going, but never steeper than ~35 degrees, and level
+        // out as it slows (no hanging nose-up or diving straight down).
+        let target = (Math.atan2(vel.y, vel.x) * 180) / Math.PI;
+        const left = Math.abs(target) > 90;
+        let pitch = left ? (target > 0 ? 180 - target : -180 - target) : target;
+        pitch = Math.max(-35, Math.min(35, pitch)) * Math.min(1, speed / 140);
+        target = left ? 180 - pitch : pitch;
         let d = target - angle;
         while (d > 180) d -= 360;
         while (d < -180) d += 360;
@@ -257,7 +265,7 @@ export function UploadScene({
       } else bank *= 0.9;
       // Roll over (rather than fly upside down) when heading left.
       const wantFlip = Math.cos((angle * Math.PI) / 180) >= 0 ? 1 : -1;
-      flip += (wantFlip - flip) * Math.min(1, dt * 7);
+      flip += (wantFlip - flip) * Math.min(1, dt * 16);
 
       // Delivery stages.
       const dist = Math.hypot(pos.x - tx, pos.y - ty);
@@ -271,7 +279,7 @@ export function UploadScene({
         cg.x += (s.x - cg.x) * ease;
         cg.y += (s.y - cg.y) * ease;
         cg.rot += (upright() * 0.8 - cg.rot) * Math.min(1, dt * 10);
-        cg.scale += (0.82 - cg.scale) * Math.min(1, dt * 6);
+        cg.scale += (0.78 - cg.scale) * Math.min(1, dt * 6);
         if ((dist < 14 && since > 0.4) || since > 2.4) {
           cg.vx = vel.x * 0.25;
           cg.vy = -60;
@@ -283,8 +291,8 @@ export function UploadScene({
         cg.x += cg.vx * dt;
         cg.y += cg.vy * dt;
         cg.rot += (0 - cg.rot) * Math.min(1, dt * 8);
-        cg.scale += (0.6 - cg.scale) * Math.min(1, dt * 8);
-        if (cg.y > m.y + 70) {
+        cg.scale += (0.55 - cg.scale) * Math.min(1, dt * 8);
+        if (cg.y > m.y + 82) {
           cg.shown = false;
           restartBounce();
           go("wait", now);
@@ -297,8 +305,9 @@ export function UploadScene({
       if (stage === "out") {
         // Box gives a last hop and drops away; the plane heads off.
         const e = (now - stageAt) / 1000;
-        boxScale = e < 0.18 ? 1 + 0.06 * (e / 0.18) : Math.max(0.4, 1.06 - (e - 0.18) * 1.2);
-        boxOpacity = Math.max(0, 1 - Math.max(0, e - 0.25) / 0.45);
+        // Little hop, then it tucks away: shrinks and fades together, quickly.
+        boxScale = e < 0.16 ? 1 + 0.07 * Math.sin((e / 0.16) * (Math.PI / 2)) : Math.max(0, 1.07 - ((e - 0.16) / 0.34) ** 2 * 1.07);
+        boxOpacity = e < 0.3 ? 1 : Math.max(0, 1 - (e - 0.3) / 0.2);
         planeOpacity = Math.max(0, 1 - Math.max(0, e - 0.6) / 0.5);
         if (e > 1.1 && !delivered) {
           delivered = true;
@@ -414,26 +423,26 @@ export function UploadScene({
 
       {/* what was dropped, as FDM's own icons - rides the plane into the box */}
       <g ref={cargoRef} className="up-cargo" opacity="0">
-        <g transform="translate(0 -20)">
+        <g transform="translate(0 -26)">
           {shown
             .slice()
             .reverse()
             .map((n, i, arr) => {
               const depth = arr.length - 1 - i; // 0 = front
               const dir = isFolderName(n);
-              const w = dir ? 26 : (26 * 40) / 48;
-              const h = dir ? 26 * 0.84 : 26;
+              const w = dir ? 34 : (34 * 40) / 48;
+              const h = dir ? 34 * 0.84 : 34;
               return (
                 <g key={`${n}-${depth}`} transform={`translate(${depth * 4} ${-depth * 3}) rotate(${depth * 7})`}>
-                  <rect x="-21" y="-21" width="42" height="42" rx="11" fill="var(--raised)" stroke="var(--edge-strong)" strokeWidth="1" />
+                  <rect x="-27" y="-27" width="54" height="54" rx="13" fill="var(--raised)" stroke="var(--edge-strong)" strokeWidth="1" />
                   <g transform={`translate(${(-w / 2).toFixed(1)} ${(-h / 2).toFixed(1)})`}>
-                    <FileIcon name={n} isDir={dir} size={26} />
+                    <FileIcon name={n} isDir={dir} size={34} />
                   </g>
                 </g>
               );
             })}
           {cargo.length > 1 && (
-            <g transform="translate(21 -21)">
+            <g transform="translate(27 -27)">
               <circle r="9" fill="var(--acc)" />
               <text y="3.6" textAnchor="middle" className="up-cargo-count">
                 {cargo.length}
