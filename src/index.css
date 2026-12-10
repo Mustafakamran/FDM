@@ -2732,7 +2732,7 @@ body.is-sorting * {
   transform-origin: 50% 100%;
 }
 .up-body.is-landed {
-  animation: up-land 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) 0.45s both;
+  animation: up-land 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) 0.72s both;
 }
 @keyframes up-land {
   0% { transform: scale(1, 1); }
@@ -2740,36 +2740,24 @@ body.is-sorting * {
   60% { transform: scale(0.97, 1.05); }
   100% { transform: scale(1, 1); }
 }
-/* The dragged item, as FDM's own icon, following the cursor in place of the plane. */
-.up-scene.up-card {
-  inset: auto;
-  left: 0;
-  top: 0;
-  width: 58px;
-  height: 58px;
-  will-change: transform, opacity;
-}
-.up-card-sheet {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--edge-strong), 0 10px 24px -8px rgb(0 0 0 / 0.28);
+.up-card {
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.22));
 }
 .up-card-count {
-  position: absolute;
-  right: -7px;
-  top: -7px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--acc);
-  color: var(--onacc);
+  fill: var(--onacc);
   font-size: 11px;
   font-weight: 700;
-  line-height: 20px;
-  text-align: center;
+}
+/* Flaps stay open while something drops in, then shut. */
+.up-scene.is-landing .up-flap-l {
+  transform: rotate(-26deg);
+}
+.up-scene.is-landing .up-flap-r {
+  transform: rotate(24deg);
+}
+.up-scene.is-landing .up-flap-back {
+  transform: scaleY(1.25);
+}
+.up-scene.is-landing .up-inside {
+  opacity: 0.75;
 }

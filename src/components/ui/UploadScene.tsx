@@ -44,7 +44,10 @@ export function UploadScene({
   useEffect(() => {
     if (names.length) setCarried(names);
   }, [names]);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<SVGGElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const clipRef = useRef<SVGPathElement>(null);
+  const flyRef = useRef<SVGGElement>(null);
   const boxRef = useRef<SVGGElement>(null);
   const bodyRef = useRef<SVGGElement>(null);
   const glowRef = useRef<SVGCircleElement>(null);
@@ -83,8 +86,23 @@ export function UploadScene({
 
     const dotEls = () => (dotsRef.current ? (Array.from(dotsRef.current.children) as SVGCircleElement[]) : []);
 
-    const draw = (now: number, b: { x: number; y: number }, scale: number, opacity: number) => {
+    const draw = (now: number, b: { x: number; y: number }, scale: number, opacity: number, sinking = false) => {
       boxRef.current?.setAttribute("transform", `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)})`);
+      // While something lands, cut the box's front and side out of the flying layer - it sinks in
+      // behind them, into the opening.
+      const fly = flyRef.current;
+      if (fly) {
+        if (sinking) {
+          const x = b.x;
+          const y = b.y;
+          clipRef.current?.setAttribute(
+            "d",
+            `M -9999 -9999 H 9999 V 9999 H -9999 Z M ${x - 47} ${y} L ${x + 38} ${y} L ${x + 55} ${y - 10} L ${x + 55} ${y + 47} L ${x + 38} ${y + 60} L ${x - 47} ${y + 60} Z`,
+          );
+          fly.setAttribute("clip-path", "url(#up-fly-clip)");
+        } else fly.removeAttribute("clip-path");
+      }
+      svgRef.current?.classList.toggle("is-landing", sinking);
       glowRef.current?.setAttribute("opacity", (0.35 + 0.65 * glow).toFixed(3));
       const plane = planeRef.current;
       if (plane) {
@@ -102,8 +120,8 @@ export function UploadScene({
       if (card) {
         const tilt = Math.max(-10, Math.min(10, vel.x / 60));
         const cs = scale * (0.55 + 0.45 * carry);
-        card.style.transform = `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px) translate(-50%, -50%) rotate(${tilt.toFixed(1)}deg) scale(${cs.toFixed(3)})`;
-        card.style.opacity = (opacity * carry).toFixed(3);
+        card.setAttribute("transform", `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)}) rotate(${tilt.toFixed(1)}) scale(${cs.toFixed(3)})`);
+        card.setAttribute("opacity", (opacity * carry).toFixed(3));
       }
       // Dotted flight path: each dot shrinks and fades with age.
       const life = live.current.dragging ? 0.45 : 0.9;
@@ -163,8 +181,9 @@ export function UploadScene({
       let tx: number;
       let ty: number;
       if (landing >= 0 && landing < 0.75) {
-        tx = m.x + 6;
-        ty = m.y - 8;
+        // Above the opening first, then down into the box.
+        tx = m.x + 4;
+        ty = landing < 0.3 ? m.y - 46 : m.y + 64;
       } else if (drag && pt) {
         // Just above-left of the cursor, clear of the OS drag image.
         tx = pt.x - m.zl - 46;
@@ -234,14 +253,14 @@ export function UploadScene({
       // Landing: shrink into the box and vanish; fade back in after take-off.
       let scale = 1;
       let opacity = 1;
-      if (landing >= 0 && landing < 0.75) {
-        const dist = Math.hypot(pos.x - tx, pos.y - ty);
-        scale = Math.max(0.35, Math.min(1, dist / 90));
-        opacity = Math.min(1, dist / 30);
+      const sinking = landing >= 0 && landing < 0.75;
+      if (sinking) {
+        // Shrink to fit the opening on the way down.
+        scale = landing < 0.3 ? 1 - landing * 1.2 : 0.62;
       } else if (landing >= 0.75) {
         opacity = Math.min(1, (landing - 0.75) / 0.5);
       }
-      draw(now, m, scale, opacity);
+      draw(now, m, scale, opacity, sinking);
     };
 
     if (reduced) {
@@ -277,9 +296,11 @@ export function UploadScene({
 
   const shown = carried.slice(0, 3);
   return (
-    <>
-    <svg className={`up-scene ${dragging ? "is-drag" : ""}`} aria-hidden>
+    <svg ref={svgRef} className={`up-scene ${dragging ? "is-drag" : ""}`} aria-hidden>
       <defs>
+        <clipPath id="up-fly-clip">
+          <path ref={clipRef} clipRule="evenodd" />
+        </clipPath>
         <radialGradient id="up-glow">
           <stop offset="0" stopColor="var(--acc)" stopOpacity="0.3" />
           <stop offset="0.6" stopColor="var(--acc)" stopOpacity="0.08" />
@@ -318,6 +339,7 @@ export function UploadScene({
       </g>
 
       <ellipse ref={shadowRef} ry="3" fill="var(--ink)" opacity="0" />
+      <g ref={flyRef}>
       <g ref={dotsRef} className="up-dots">
         {Array.from({ length: DOTS }, (_, i) => (
           <circle key={i} r="2" opacity="0" />
@@ -329,22 +351,33 @@ export function UploadScene({
         <path d="M 18 0 L -8 0 L -12 5 Z" fill="var(--acc)" />
         <path d="M 18 0 L -8 0 L -5 9 Z" fill="color-mix(in srgb, var(--raised) 74%, var(--ink))" stroke="color-mix(in srgb, var(--ink) 40%, transparent)" strokeWidth="0.8" strokeLinejoin="round" />
       </g>
+      <g ref={cardRef} className="up-card" opacity="0">
+        {shown
+          .slice()
+          .reverse()
+          .map((n, i, arr) => {
+            const depth = arr.length - 1 - i; // 0 = front
+            const dir = isFolderName(n);
+            const w = dir ? 34 : (34 * 40) / 48;
+            const h = dir ? 34 * 0.84 : 34;
+            return (
+              <g key={`${n}-${depth}`} transform={`translate(${depth * 5} ${-depth * 4}) rotate(${depth * 6})`}>
+                <rect x="-29" y="-29" width="58" height="58" rx="14" fill="var(--raised)" stroke="var(--edge-strong)" strokeWidth="1" />
+                <g transform={`translate(${(-w / 2).toFixed(1)} ${(-h / 2).toFixed(1)})`}>
+                  <FileIcon name={n} isDir={dir} size={34} />
+                </g>
+              </g>
+            );
+          })}
+        {carried.length > 1 && (
+          <g transform="translate(29 -29)">
+            <circle r="10" fill="var(--acc)" />
+            <text y="3.8" textAnchor="middle" className="up-card-count">{carried.length}</text>
+          </g>
+        )}
+      </g>
+      </g>
     </svg>
-    <div ref={cardRef} className="up-scene up-card" style={{ opacity: 0 }} aria-hidden>
-      {shown
-        .slice()
-        .reverse()
-        .map((n, i, arr) => {
-          const depth = arr.length - 1 - i; // 0 = front
-          return (
-            <div key={`${n}-${depth}`} className="up-card-sheet" style={{ transform: `translate(${depth * 5}px, ${-depth * 4}px) rotate(${depth * 6}deg)` }}>
-              <FileIcon name={n} isDir={isFolderName(n)} size={34} />
-            </div>
-          );
-        })}
-      {carried.length > 1 && <span className="up-card-count">{carried.length}</span>}
-    </div>
-    </>
   );
 }
 
