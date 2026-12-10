@@ -97,7 +97,7 @@ export function DownloadHistoryView() {
         }
       />
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <div className="seg" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button key={r} className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)}>
@@ -107,7 +107,7 @@ export function DownloadHistoryView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-[14px] xl:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-[14px] xl:grid-cols-4">
         <Tile label="Downloaded" value={formatBytes(sum.bytes)} sub={`in the last ${range} days`} />
         <Tile label="Files" value={String(sum.files)} sub={sum.failed ? `${sum.failed} failed` : "none failed"} />
         <Tile label="Average speed" value={sum.avgSpeed ? formatSpeed(sum.avgSpeed) : "-"} sub="per download" />
@@ -118,10 +118,14 @@ export function DownloadHistoryView() {
         />
       </div>
 
-      <WeekChart key={range} history={chartData} now={now} days={range} />
+      <div className="shrink-0">
+        <WeekChart key={range} history={chartData} now={now} days={range} height={104} />
+      </div>
 
-      <div className="ui-card">
-        <div className="mb-3 flex flex-wrap items-center gap-3">
+      {/* The list fills what's left of the window and scrolls on its own (header row stays put); on
+          a short window it keeps a usable height and the page scrolls to it. */}
+      <div className="ui-card flex min-h-[300px] flex-1 flex-col">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-[15px] font-semibold text-[var(--ink)]">Downloads</h3>
             <p className="text-[12.5px] text-[var(--mut)]">{sorted.length ? `${sorted.length} in history` : "Finished downloads show up here"}</p>
@@ -151,8 +155,9 @@ export function DownloadHistoryView() {
         </div>
 
         {sorted.length > 0 && (
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <table aria-label="Downloads" className="w-full table-fixed text-left text-[12.5px]">
-            <thead className="text-[11.5px] text-[var(--faint)]">
+            <thead className="sticky top-0 z-[1] bg-[var(--panel)] text-[11.5px] text-[var(--faint)]">
               <tr>
                 <th className="pb-2 font-medium">Name</th>
                 <th className="w-[90px] pb-2 text-right font-medium">Size</th>
@@ -208,6 +213,7 @@ export function DownloadHistoryView() {
               })}
             </tbody>
           </table>
+          </div>
         )}
         {sorted.length > 0 && list.length === 0 && <p className="py-6 text-center text-[12.5px] text-[var(--faint)]">Nothing matches.</p>}
       </div>

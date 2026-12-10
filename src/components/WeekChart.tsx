@@ -6,7 +6,7 @@ import { CardHead } from "./ui";
 
 const DAY = 86_400_000;
 const VIEW_KEY = "week_chart_view";
-const H = 176;
+const DEFAULT_H = 176;
 
 interface Day {
   label: string;
@@ -63,6 +63,7 @@ export function WeekChart({
   now,
   days: span = 7,
   onDetails,
+  height = DEFAULT_H,
 }: {
   history: { at: number; size: number }[];
   now: Date;
@@ -70,7 +71,10 @@ export function WeekChart({
   days?: number;
   /** Shows a Details button (Home → Download history). */
   onDetails?: () => void;
+  /** Plot height in px (compact on Download history, so its list gets the room). */
+  height?: number;
 }) {
+  const H = height;
   const start = useMemo(() => new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), [now]);
   const days: Day[] = useMemo(() => {
     return Array.from({ length: span }, (_, i) => {
