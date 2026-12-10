@@ -346,7 +346,7 @@ function fmtDur(ms: number): string {
 /** The details panel with nothing selected: the same frame, empty. */
 function BlankPanel({ onCollapse }: { onCollapse?: () => void }) {
   return (
-    <div className="ui-panel relative flex h-[256px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
+    <div className="ui-panel relative flex h-[232px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
       {onCollapse && (
         <button onClick={onCollapse} aria-label="Collapse details" data-tip="Collapse details" className="icon-btn absolute right-[18px] top-[14px]">
           <PaneGlyph side="bottom" open />
@@ -445,7 +445,7 @@ function InfoPanel({
   const route = routeInfo(row, loadDlSettings().connections);
   return (
     // Bottom details panel: who + actions | progress and live graph | the facts.
-    <div className="ui-panel flex h-[256px] w-full flex-col gap-3 overflow-hidden px-[18px] py-[14px]">
+    <div className="ui-panel flex min-h-[232px] w-full flex-col gap-3 px-[18px] py-[14px]">
       {/* 1 - the file, its state, and what you can do with it */}
       <div className="flex min-w-0 items-center gap-3">
         <FileIcon name={row.name} isDir={false} size={34} />
@@ -498,7 +498,7 @@ function InfoPanel({
               : !completed && remaining > 0
                 ? `${formatBytes(remaining)} left`
                 : completed
-                  ? "Done"
+                  ? [elapsedMs != null ? `Done in ${fmtDur(elapsedMs)}` : "Done", row.at ? `finished ${fmtClock(row.at)}` : ""].filter(Boolean).join(" · ")
                   : ""}
           </div>
         </div>
@@ -530,7 +530,7 @@ function InfoPanel({
       </div>
 
       {/* 3 - the facts, reflowing to the width */}
-      <div className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] content-start gap-x-5 gap-y-1.5 overflow-y-auto border-t border-[var(--line)] pt-2.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] content-start gap-x-5 gap-y-1.5 border-t border-[var(--line)] pt-2.5">
         {facts.map((f) => (
           <div key={f.k} className="min-w-0">
             <div className="text-[11px] text-[var(--faint)]">{f.k}</div>
@@ -636,6 +636,19 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
   // The details panel is always there - about the selection, else the transfer that's running.
   const panelRow = panelRowFor(rows, sel);
   const panelOpen = showDetails;
+  // The open panel is as tall as what it shows (it wraps on narrow windows) - measured, so the
+  // open/close slide still animates to the right height.
+  const openRef = useRef<HTMLDivElement>(null);
+  const [openH, setOpenH] = useState(232);
+  useEffect(() => {
+    const el = openRef.current;
+    if (!el) return;
+    const measure = () => setOpenH(Math.max(232, Math.ceil(el.getBoundingClientRect().height)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows.length > 0]);
 
   // ---- Click-drag (marquee) selection, like the file browser ----------------
   const listRef = useRef<HTMLDivElement>(null);
@@ -845,9 +858,10 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       {rows.length > 0 && (
         <div
           className="relative shrink-0 overflow-hidden motion-reduce:!transition-none"
-          style={{ height: panelOpen ? 256 : 48, transition: "height 0.38s var(--side-ease)" }}
+          style={{ height: panelOpen ? openH : 48, transition: "height 0.38s var(--side-ease)" }}
         >
           <div
+            ref={openRef}
             aria-hidden={!panelOpen}
             inert={!panelOpen}
             className="absolute inset-x-0 top-0"
