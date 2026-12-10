@@ -2272,3 +2272,121 @@ body.is-sorting * {
     animation: none;
   }
 }
+
+/* Sidebar update card, folder style (SidebarUpdate): a blurred art band in the accent with the
+   version on it, and a dark "folder" with a tab rising into the band. Stays dark in both themes. */
+.side .s-upd4 {
+  --folder: #1d1d1f;
+  flex: none;
+  position: relative;
+  margin: 0 2px 6px;
+  padding: 0 0 0;
+  border-radius: 18px;
+  background: #0f0f10;
+  padding: 5px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.side .s-upd4-art {
+  height: 64px;
+  border-radius: 14px 14px 0 0;
+  background:
+    radial-gradient(35% 75% at 15% 45%, rgb(255 236 224 / 0.95) 0%, transparent 70%),
+    radial-gradient(45% 90% at 55% 35%, color-mix(in srgb, var(--acc) 45%, #ff4d2e) 0%, transparent 72%),
+    radial-gradient(30% 70% at 82% 65%, rgb(255 255 255 / 0.75) 0%, transparent 70%),
+    radial-gradient(50% 90% at 35% 95%, color-mix(in srgb, var(--acc) 35%, #c2280f) 0%, transparent 75%),
+    radial-gradient(40% 80% at 95% 10%, #ff9a5c 0%, transparent 70%),
+    #7a1c0e;
+  background-size: 160% 160%;
+  filter: blur(6px) saturate(1.2);
+  transform: scale(1.15);
+  animation: s-upd4-drift 14s ease-in-out infinite alternate;
+}
+@keyframes s-upd4-drift {
+  from {
+    background-position: 0% 30%;
+  }
+  to {
+    background-position: 100% 70%;
+  }
+}
+.side .s-upd4-ver {
+  position: absolute;
+  top: 13px;
+  right: 15px;
+  max-width: 58%;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #fff;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.35);
+}
+.side .s-upd4-body {
+  position: relative;
+  margin-top: -14px;
+  padding: 12px 12px 12px;
+  border-radius: 0 14px 14px 14px;
+  background: var(--folder);
+}
+/* The folder tab: raised left part with a smooth S-curve down into the body. */
+.side .s-upd4-tab {
+  position: absolute;
+  left: 0;
+  top: -12px;
+  width: 54%;
+  height: 13px;
+  border-radius: 14px 0 0 0;
+  background: var(--folder);
+}
+.side .s-upd4-tab::after {
+  content: "";
+  position: absolute;
+  right: -18px;
+  top: 0;
+  width: 18px;
+  height: 13px;
+  background: var(--folder);
+  -webkit-mask: radial-gradient(18px 13px at 100% 0, transparent 98%, #000 100%);
+  mask: radial-gradient(18px 13px at 100% 0, transparent 98%, #000 100%);
+}
+.side .s-upd4-bar {
+  margin-top: 12px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+.side .s-upd4-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fff;
+  transition: width 0.5s var(--ease-out);
+}
+.side .s-upd4-btn {
+  margin-top: 12px;
+  width: 100%;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: #fff;
+  color: #111;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: transform 0.15s var(--ease-out), opacity 0.15s ease;
+}
+.side .s-upd4-btn:hover {
+  opacity: 0.9;
+}
+.side .s-upd4-btn:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .side .s-upd4-art {
+    animation: none;
+  }
+}

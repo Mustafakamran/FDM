@@ -54,63 +54,71 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
     );
   }
 
+  const sub =
+    phase === "waiting"
+      ? "Downloads after your transfers finish"
+      : phase === "downloading"
+        ? "Downloading in the background"
+        : phase === "installing"
+          ? "Installing the update"
+          : phase === "error"
+            ? error || "Something went wrong"
+            : "Restart FDM to finish";
+
+  // Folder-style card: a soft blurred art band with the version, and a dark folder (with a tab)
+  // holding what's happening and the one thing to do.
   return (
     <>
-      <section className={`s-upd3 animate-pop is-${phase}`} aria-label="FDM update">
-        <div className="flex items-center gap-[10px]">
-          <span className="s-upd3-ico">
-            <Icon size={16} className={phase === "installing" ? "animate-spin" : ""} />
-          </span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">{title}</span>
-            <span className="tnum block truncate text-[11.5px] text-[var(--mut)]">FDM {version}</span>
-          </span>
-        </div>
-
-        {phase === "waiting" && (
-          <>
-            <p className="s-upd3-note">Downloads after your transfers finish, so they keep full speed.</p>
-            <button className="s-upd3-btn is-quiet" onClick={() => void downloadNow()}>
-              <Download size={13} strokeWidth={2.3} /> Download now
-            </button>
-          </>
-        )}
-
-        {phase === "downloading" && (
-          <div className="mt-[10px]">
-            <div className="s-upd3-bar" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-              <span style={{ width: `${Math.max(pct, 3)}%` }} />
-            </div>
-            <div className="tnum mt-[6px] flex justify-between text-[11px] text-[var(--faint)]">
-              <span>{pct}%</span>
-              {total > 0 && (
-                <span>
-                  {formatBytes(downloaded)} of {formatBytes(total)}
-                </span>
-              )}
-            </div>
+      <section className={`s-upd4 animate-pop is-${phase}`} aria-label="FDM update">
+        <div className="s-upd4-art" aria-hidden />
+        <span className="s-upd4-ver tnum">FDM {version}</span>
+        <div className="s-upd4-body">
+          <span className="s-upd4-tab" aria-hidden />
+          <div className="relative text-[14px] font-semibold leading-tight text-white">{title}</div>
+          <div className={`relative mt-[3px] line-clamp-2 text-[12px] leading-snug ${phase === "error" ? "text-[#ff8a8a]" : "text-white/55"}`} title={phase === "error" ? error : undefined}>
+            {sub}
           </div>
-        )}
 
-        {phase === "ready" && (
-          <>
-            <p className="s-upd3-note">Downloaded. Restart FDM to finish updating.</p>
-            <button className="s-upd3-btn" onClick={restart}>
+          {phase === "downloading" && (
+            <>
+              <div className="s-upd4-bar" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                <span style={{ width: `${Math.max(pct, 2)}%` }} />
+              </div>
+              <div className="tnum mt-[8px] flex items-end justify-between text-white">
+                <span className="leading-none">
+                  <span className="text-[30px] font-semibold tracking-[-0.03em]">{pct}</span>
+                  <span className="ml-[3px] text-[13px] text-white/60">%</span>
+                </span>
+                {total > 0 && (
+                  <span className="pb-[3px] text-[11.5px] font-medium text-white/80">
+                    {formatBytes(downloaded)} of {formatBytes(total)}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+
+          {phase === "waiting" && (
+            <button className="s-upd4-btn" onClick={() => void downloadNow()}>
+              <Download size={13} strokeWidth={2.4} /> Download now
+            </button>
+          )}
+          {phase === "ready" && (
+            <button className="s-upd4-btn" onClick={restart}>
               <RefreshCw size={13} strokeWidth={2.4} /> Restart to update
             </button>
-          </>
-        )}
-
-        {phase === "error" && (
-          <>
-            <p className="s-upd3-note text-[var(--err)]" title={error}>
-              {error ? error.slice(0, 90) : "Something went wrong."}
-            </p>
-            <button className="s-upd3-btn is-quiet" onClick={restart}>
+          )}
+          {phase === "error" && (
+            <button className="s-upd4-btn" onClick={restart}>
               <RefreshCw size={13} strokeWidth={2.4} /> Try again
             </button>
-          </>
-        )}
+          )}
+          {phase === "installing" && (
+            <div className="mt-[12px] flex items-center gap-2 text-[12px] text-white/70">
+              <Loader2 size={14} className="animate-spin" /> One moment…
+            </div>
+          )}
+        </div>
       </section>
       {dialog}
     </>
