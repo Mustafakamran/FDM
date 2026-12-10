@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { pixelDissolve } from "../lib/pixel-dissolve";
 import { Download, FolderOpen, Link as LinkIcon, Plus, Trash2 } from "lucide-react";
 import { FolderIcon } from "./ui/FileIcon";
 import { useApp } from "../store/app";
@@ -67,7 +66,6 @@ export function LinksView() {
             return (
               <article
                 key={a.id}
-                data-link-id={a.id}
                 aria-label={name}
                 onDoubleClick={() => selectAccount(a.id)}
                 onContextMenu={(e) => {
@@ -138,9 +136,7 @@ export function LinksView() {
                 onClick={() => {
                   const id = removing.id;
                   setRemoving(null);
-                  // The card breaks into pixels, then the link goes.
-                  const el = document.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(id)}"]`);
-                  void (el ? pixelDissolve(el) : Promise.resolve()).then(() => removeAccount(id));
+                  void removeAccount(id);
                 }}
               >
                 Remove link

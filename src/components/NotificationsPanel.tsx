@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { pixelDissolve } from "../lib/pixel-dissolve";
 import { MorphPopover } from "./ui/MorphPopover";
 import { X, FolderClock, Bell, Check } from "lucide-react";
 import { useNotifications } from "../store/notifications";
@@ -28,48 +27,61 @@ function ago(when: number | string): string {
  */
 export function NotificationsPanel() {
   const { panelOpen, items, togglePanel, clear, remove } = useNotifications();
-  const listRef = useRef<HTMLDivElement>(null);
-  const rowEl = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-notif-id="${CSS.escape(id)}"]`) ?? null;
-
-  // Clearing breaks the rows into pixels (top to bottom, slightly staggered), then empties the list.
-  const dismissOne = async (id: string) => {
-    const el = rowEl(id);
-    if (el) await pixelDissolve(el, { collapse: true, duration: 520 });
-    remove(id);
-  };
-  const clearAll = async () => {
-    const els = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-notif-id]") ?? [])].slice(0, 12);
-    await Promise.all(els.map((el, i) => pixelDissolve(el, { delay: i * 45, duration: 560 })));
-    clear();
-  };
+  const dismissOne = (id: string) => remove(id);
+  const clearAll = () => clear();
   const setView = useApp((s) => s.setView);
   // The bell lives in the top bar; the popover morphs out of it.
   const bellRef = useRef<HTMLElement | null>(null);
-  bellRef.current = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-notif-toggle]") : null;
+  bellRef.current =
+    typeof document !== "undefined"
+      ? document.querySelector<HTMLElement>("[data-notif-toggle]")
+      : null;
 
   const openNotification = (n: (typeof items)[number]) => {
     if (n.kind === "transfer") {
       if (n.dest) void openInFileManager(n.dest);
     } else {
-      setView({ kind: "browse", accountId: n.accountId, section: "all", path: n.path });
+      setView({
+        kind: "browse",
+        accountId: n.accountId,
+        section: "all",
+        path: n.path,
+      });
     }
     togglePanel(false);
   };
 
   return (
-    <MorphPopover anchorRef={bellRef} open={panelOpen} onClose={() => togglePanel(false)} width={W}>
+    <MorphPopover
+      anchorRef={bellRef}
+      open={panelOpen}
+      onClose={() => togglePanel(false)}
+      width={W}
+    >
       <div className="flex flex-col">
         <div className="flex items-center gap-2 px-[18px] pb-3 pt-4">
           <div className="min-w-0 flex-1">
             <div className="card-title">Activity</div>
-            <div className="card-sub">{items.length ? `${items.length} update${items.length === 1 ? "" : "s"}` : "You're all caught up"}</div>
+            <div className="card-sub">
+              {items.length
+                ? `${items.length} update${items.length === 1 ? "" : "s"}`
+                : "You're all caught up"}
+            </div>
           </div>
           {items.length > 0 && (
-            <button className="btn h-[30px] px-3 text-[12.5px]" onClick={() => void clearAll()}>
+            <button
+              className="btn h-[30px] px-3 text-[12.5px]"
+              onClick={clearAll}
+            >
               Clear
             </button>
           )}
-          <button className="icon-btn" onClick={() => togglePanel(false)} aria-label="Close activity" data-tip="Close">
+          <button
+            className="icon-btn"
+            onClick={() => togglePanel(false)}
+            aria-label="Close activity"
+            data-tip="Close"
+          >
             <X size={16} />
           </button>
         </div>
@@ -79,17 +91,21 @@ export function NotificationsPanel() {
             <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--raised)] text-[var(--mut)] shadow-[var(--shadow-ring)]">
               <Bell size={18} />
             </span>
-            <p className="text-[13px] font-medium text-[var(--ink)]">Nothing new</p>
-            <p className="text-[12px] text-[var(--mut)]">New client folders and finished transfers show up here.</p>
+            <p className="text-[13px] font-medium text-[var(--ink)]">
+              Nothing new
+            </p>
+            <p className="text-[12px] text-[var(--mut)]">
+              New client folders and finished transfers show up here.
+            </p>
           </div>
         ) : (
-          <div ref={listRef} className="flex min-h-0 flex-col gap-[2px] overflow-y-auto px-[6px] pb-[6px]">
+          <div className="flex min-h-0 flex-col gap-[2px] overflow-y-auto px-[6px] pb-[6px]">
             {items.map((n) => {
               const transfer = n.kind === "transfer";
               return (
                 <div
                   key={n.id}
-                  data-notif-id={n.id}
+
                   role="button"
                   tabIndex={0}
                   onClick={() => openNotification(n)}
@@ -100,29 +116,47 @@ export function NotificationsPanel() {
                     className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-full"
                     style={
                       transfer
-                        ? { background: "color-mix(in srgb, var(--ok) 15%, transparent)", color: "var(--ok)" }
+                        ? {
+                            background:
+                              "color-mix(in srgb, var(--ok) 15%, transparent)",
+                            color: "var(--ok)",
+                          }
                         : { background: "var(--accw)", color: "var(--acc)" }
                     }
                   >
-                    {transfer ? <Check size={15} strokeWidth={2.75} /> : <FolderClock size={15} />}
+                    {transfer ? (
+                      <Check size={15} strokeWidth={2.75} />
+                    ) : (
+                      <FolderClock size={15} />
+                    )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">{n.folderName}</div>
+                    <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">
+                      {n.folderName}
+                    </div>
                     <div className="tnum mt-[2px] flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--mut)]">
-                      {n.provider && <ProviderIcon provider={n.provider} size={11} />}
+                      {n.provider && (
+                        <ProviderIcon provider={n.provider} size={11} />
+                      )}
                       <span className="truncate">
                         {transfer ? "Download complete" : n.accountLabel}
-                        {n.size != null ? ` · ${formatBytes(n.size)}` : transfer ? "" : " · sizing…"}
+                        {n.size != null
+                          ? ` · ${formatBytes(n.size)}`
+                          : transfer
+                            ? ""
+                            : " · sizing…"}
                         {!transfer && n.uploader ? ` · by ${n.uploader}` : ""}
                       </span>
                     </div>
                   </div>
                   <span className="relative shrink-0 self-start pt-[2px] text-[11.5px] text-[var(--faint)]">
-                    <span className="group-hover:invisible group-focus-within:invisible">{ago(transfer ? n.at : n.modTime)}</span>
+                    <span className="group-hover:invisible group-focus-within:invisible">
+                      {ago(transfer ? n.at : n.modTime)}
+                    </span>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        void dismissOne(n.id);
+                        dismissOne(n.id);
                       }}
                       aria-label={`Clear ${n.folderName}`}
                       data-tip="Clear"
