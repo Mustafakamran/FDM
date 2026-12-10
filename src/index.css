@@ -2569,7 +2569,7 @@ body.is-sorting * {
 /* LibraryList (Shared Links, Shared Drives): the Files list look. */
 .lib-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px;
+  grid-template-columns: var(--lib-cols-narrow, minmax(0, 1fr) 140px);
   align-items: center;
   gap: 16px;
   min-height: 52px;
@@ -2581,8 +2581,30 @@ body.is-sorting * {
 }
 @media (min-width: 768px) {
   .lib-row {
-    grid-template-columns: minmax(0, 1fr) minmax(140px, 240px) 140px;
+    grid-template-columns: var(--lib-cols, minmax(0, 1fr) minmax(140px, 240px) 140px);
   }
+}
+.lib-row.is-dim > :first-child {
+  opacity: 0.6;
+}
+.lib-fresh {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--acc);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.lib-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 20px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--faint);
 }
 .lib-row:hover {
   background: var(--hover);

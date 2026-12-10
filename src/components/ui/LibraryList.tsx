@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Download, FolderOpen, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FolderOpen, RefreshCw, Search, Trash2 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 
 /** One row: a folder-like thing you can open and download (a Shared Link, a Shared Drive). */
@@ -18,6 +18,30 @@ export interface LibraryItem {
   onDownload: () => void;
   onRemove?: () => void;
   removeLabel?: string;
+  /** Values for custom columns, by column key. */
+  cells?: Record<string, ReactNode>;
+  /** Shown right after the name (e.g. a status badge). */
+  badge?: ReactNode;
+  /** Not looked at yet: an accent dot before the name. */
+  fresh?: boolean;
+  /** Already dealt with (opened): row is quieter. */
+  dim?: boolean;
+  /** Extra right-click items, after Open / Download. */
+  menu?: MenuItem[];
+  /** Details-panel facts (default: Type and Account). */
+  details?: { k: string; v: ReactNode }[];
+  downloadLabel?: string;
+}
+
+/** A custom column (after Name). Defaults to Account + Type. */
+export interface LibraryColumn {
+  key: string;
+  label: string;
+  /** CSS grid track, e.g. "140px". */
+  width: string;
+  align?: "right";
+  /** Hide on narrow windows. */
+  wide?: boolean;
 }
 
 export interface LibraryGroup {
@@ -33,15 +57,48 @@ export interface LibraryGroup {
   onRefresh?: () => void;
   refreshing?: boolean;
   empty?: string;
+  /** Chips after the title (counts, sizes). */
+  extra?: ReactNode;
+  /** Buttons on the right of the header, shown on hover. */
+  actions?: ReactNode;
+  /** Click the header to fold the group. */
+  collapsible?: boolean;
+  /** A heading above this group when it starts a new part ("Your drives", "Shared with me"). */
+  section?: string;
 }
+
+const DEFAULT_COLUMNS: LibraryColumn[] = [
+  { key: "account", label: "Account", width: "minmax(140px,240px)", wide: true },
+  { key: "type", label: "Type", width: "140px" },
+];
 
 /**
  * The Files screen's list look for collections that aren't folders in one account - Shared Links,
  * Shared Drives: a filter box, sections ("Folders · 353"-style), rows with Name / Account / Type,
  * hover actions, double-click to open, right-click menu, and a details panel for the selected row.
  */
-export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." }: { groups: LibraryGroup[]; toolbar?: ReactNode; emptyFilter?: string }) {
+export function LibraryList({
+  groups,
+  toolbar,
+  emptyFilter = "Nothing matches.",
+  columns = DEFAULT_COLUMNS,
+}: {
+  groups: LibraryGroup[];
+  toolbar?: ReactNode;
+  emptyFilter?: string;
+  columns?: LibraryColumn[];
+}) {
   const [q, setQ] = useState("");
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const toggleFold = (k: string) =>
+    setFolded((prev) => {
+      const n = new Set(prev);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const gridStyle = { "--lib-cols": `minmax(0,1fr) ${columns.map((c) => c.width).join(" ")}`, "--lib-cols-narrow": `minmax(0,1fr) ${columns.filter((c) => !c.wide).map((c) => c.width).join(" ")}` } as React.CSSProperties;
+  const cell = (it: LibraryItem, c: LibraryColumn) => (c.key === "account" ? it.account : c.key === "type" ? it.type : it.cells?.[c.key]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; item: LibraryItem } | null>(null);
 
@@ -61,7 +118,8 @@ export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." 
 
   const menuItems = (it: LibraryItem): MenuItem[] => [
     { label: "Open", icon: FolderOpen, onClick: it.onOpen },
-    { label: "Download everything", icon: Download, onClick: it.onDownload },
+    { label: it.downloadLabel ?? "Download everything", icon: Download, onClick: it.onDownload },
+    ...(it.menu ?? []),
     ...(it.onRemove ? [{ label: it.removeLabel ?? "Remove", icon: Trash2, danger: true, separator: true, onClick: it.onRemove }] : []),
   ];
 
@@ -79,27 +137,37 @@ export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." 
 
       <div className="flex min-h-0 flex-1 gap-[14px]">
         <div className="ui-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="lib-row lib-head" role="presentation">
+          <div className="lib-row lib-head" role="presentation" style={gridStyle}>
             <span>Name</span>
-            <span className="hidden md:block">Account</span>
-            <span>Type</span>
+            {columns.map((c) => (
+              <span key={c.key} className={`${c.wide ? "hidden md:block" : ""} ${c.align === "right" ? "text-right" : ""}`}>
+                {c.label}
+              </span>
+            ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto pb-2" role="grid" aria-label="Items">
-            {shown.map((g) => (
+            {shown.map((g, gi) => (
               <section key={g.key} role="rowgroup" aria-label={g.label}>
-                <div className="lib-section">
+                {g.section && g.section !== shown[gi - 1]?.section && <div className="lib-part">{g.section}</div>}
+                <div className="lib-section group/head">
+                  {g.collapsible ? (
+                    <button onClick={() => toggleFold(g.key)} aria-expanded={!folded.has(g.key)} aria-label={`${folded.has(g.key) ? "Expand" : "Collapse"} ${g.label}`} className="-ml-1 grid h-5 w-5 shrink-0 place-items-center text-[var(--faint)]">
+                      {folded.has(g.key) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                  ) : null}
                   <span className="min-w-0 truncate">{g.title}</span>
-                  <span className="text-[var(--faint)]">· {g.loading ? "…" : g.items.length}</span>
+                  {g.extra ?? <span className="text-[var(--faint)]">· {g.loading ? "…" : g.items.length}</span>}
                   <span className="flex-1" />
+                  {g.actions && <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/head:opacity-100">{g.actions}</span>}
                   {g.onRefresh && (
                     <button onClick={g.onRefresh} aria-label={`Refresh ${g.label}`} data-tip="Refresh" className="icon-btn h-7 w-7">
                       <RefreshCw size={14} className={g.refreshing ? "animate-spin" : ""} />
                     </button>
                   )}
                 </div>
-                {g.loading && g.items.length === 0
+                {folded.has(g.key) ? null : g.loading && g.items.length === 0
                   ? [0, 1, 2].map((i) => (
-                      <div key={i} className="lib-row">
+                      <div key={i} className="lib-row" style={gridStyle}>
                         <span className="flex items-center gap-3">
                           <span className="skeleton h-[26px] w-[26px] rounded-[6px]" />
                           <span className="skeleton h-3 w-40 rounded" />
@@ -123,16 +191,21 @@ export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." 
                             setSelectedId(it.id);
                             setMenu({ x: e.clientX, y: e.clientY, item: it });
                           }}
-                          className={`lib-row group cursor-pointer ${selectedId === it.id ? "is-selected" : ""}`}
+                          style={gridStyle}
+                          className={`lib-row group cursor-pointer ${selectedId === it.id ? "is-selected" : ""} ${it.dim ? "is-dim" : ""}`}
                         >
                           <span className="flex min-w-0 items-center gap-3">
-                            <span className="shrink-0">{it.icon}</span>
+                            <span className="relative shrink-0">
+                              {it.icon}
+                              {it.fresh && <span className="lib-fresh" aria-label="New" />}
+                            </span>
                             <span className="min-w-0 truncate font-medium text-[var(--ink)]">{it.name}</span>
+                            {it.badge}
                             <span className="ml-auto hidden shrink-0 items-center gap-0.5 pl-2 group-hover:flex group-focus-within:flex">
                               <RowAct label={`Open ${it.name}`} tip="Open" onClick={it.onOpen}>
                                 <FolderOpen size={14} />
                               </RowAct>
-                              <RowAct label={`Download ${it.name}`} tip="Download everything" onClick={it.onDownload}>
+                              <RowAct label={`Download ${it.name}`} tip={it.downloadLabel ?? "Download everything"} onClick={it.onDownload}>
                                 <Download size={14} />
                               </RowAct>
                               {it.onRemove && (
@@ -142,8 +215,11 @@ export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." 
                               )}
                             </span>
                           </span>
-                          <span className="hidden truncate text-[var(--mut)] md:block">{it.account}</span>
-                          <span className="truncate text-[var(--mut)]">{it.type}</span>
+                          {columns.map((c) => (
+                            <span key={c.key} className={`tnum truncate text-[var(--mut)] ${c.wide ? "hidden md:block" : ""} ${c.align === "right" ? "text-right" : ""}`}>
+                              {cell(it, c)}
+                            </span>
+                          ))}
                         </div>
                       ))}
               </section>
@@ -162,18 +238,19 @@ export function LibraryList({ groups, toolbar, emptyFilter = "Nothing matches." 
                 </div>
               </div>
               <dl className="mt-6 flex flex-col gap-2.5 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--mut)]">Type</dt>
-                  <dd className="truncate text-[var(--ink)]">{selected.type}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--mut)]">Account</dt>
-                  <dd className="truncate text-[var(--ink)]">{selected.account}</dd>
-                </div>
+                {(selected.details ?? [
+                  { k: "Type", v: selected.type },
+                  { k: "Account", v: selected.account },
+                ]).map((d) => (
+                  <div key={d.k} className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-[var(--mut)]">{d.k}</dt>
+                    <dd className="tnum min-w-0 truncate text-right text-[var(--ink)]">{d.v}</dd>
+                  </div>
+                ))}
               </dl>
               <div className="mt-6 flex flex-col gap-2">
                 <button className="btn primary justify-center" onClick={selected.onDownload}>
-                  <Download size={14} /> Download everything
+                  <Download size={14} /> {selected.downloadLabel ?? "Download everything"}
                 </button>
                 <button className="btn justify-center" onClick={selected.onOpen}>
                   <FolderOpen size={14} /> Open

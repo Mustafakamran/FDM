@@ -1,14 +1,15 @@
 import { Dialog } from "./ui/Dialog";
 import { FolderIcon } from "./ui/FileIcon";
 import { useMemo, useState } from "react";
-import { FolderClock, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
+import { FolderClock, Loader2, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, FlaskConical } from "lucide-react";
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useNewFolders } from "../lib/use-new-folders";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 import { ProviderIcon } from "./icons";
 import { Button, EmptyState, PageHeader } from "./ui";
-import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
+import { type MenuItem } from "./ui/ContextMenu";
+import { LibraryList, type LibraryGroup, type LibraryItem } from "./ui/LibraryList";
 import { StatusBadge } from "./ui/StatusBadge";
 import { SharePopover } from "./SharePopover";
 import { useFolderStatus, FOLDER_STATUS_META, FOLDER_STATUS_ORDER } from "../store/folder-status";
@@ -46,11 +47,9 @@ export function NewFoldersView() {
   const statusByAccount = useFolderStatus((s) => s.byAccount);
   const setFolderStatus = useFolderStatus((s) => s.set);
   const visitedByAccount = useVisited((s) => s.byAccount);
-  const [menu, setMenu] = useState<{ x: number; y: number; account: Account; folder: RcItem } | null>(null);
   const [share, setShare] = useState<{ account: Account; item: RcItem; anchor: { x: number; y: number } } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [sort, setSort] = useState<SortMode>("recent");
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
   // DEV-only sample data (import.meta.env.DEV) so the screen can be reviewed with
   // no live new folders. Held in state + a local "opened" map so Clear / Remove /
@@ -132,7 +131,6 @@ export function NewFoldersView() {
     if (mockOn) setMockGroups([]);
     else acknowledgeAll();
   };
-  const toggleCollapse = (id: string) => setCollapsed((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const menuItems = (account: Account, folder: RcItem): MenuItem[] => {
     const cur = statusByAccount[account.id]?.[folder.Path];
@@ -142,74 +140,85 @@ export function NewFoldersView() {
       separator: i === 0,
       onClick: () => setFolderStatus(account.id, folder.Path, cur === st ? null : st),
     }));
-    items.push({ label: "Copy link", icon: Link2, separator: true, onClick: () => setShare({ account, item: folder, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
-    items.push({ label: "Remove from recents", icon: X, onClick: () => removeFolder(account.id, folder.Path) });
+    items.push({ label: "Copy link", icon: Link2, separator: true, onClick: () => setShare({ account, item: folder, anchor: { x: window.innerWidth / 2, y: window.innerHeight / 3 } }) });
     return items;
   };
 
-  const renderDrive = (g: NewFolderGroup) => {
-    const isCollapsed = collapsed.has(g.account.id);
+  // Each drive is a section of the Files-style list; your drives first, shared/linked ones apart.
+  const toGroup = (g: NewFolderGroup, section?: string): LibraryGroup => {
+    const label = accountLabel(meta[g.account.id]?.label, g.account);
     const unread = driveUnread(g);
     const { sum, exact } = driveSize(g);
-    return (
-      <div key={g.account.id} className="ui-panel overflow-hidden p-[6px]">
-        {/* Drive header - click to collapse; hover reveals per-drive actions. */}
-        <div className="group/head flex items-center gap-2 rounded-[var(--r-ctl)] px-3 py-2.5">
-          <button onClick={() => toggleCollapse(g.account.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-tip={isCollapsed ? "Expand" : "Collapse"}>
-            {isCollapsed ? <ChevronRight size={15} className="shrink-0 text-[var(--faint)]" /> : <ChevronDown size={15} className="shrink-0 text-[var(--faint)]" />}
-            <ProviderIcon provider={g.account.provider} size={14} />
-            <span className="truncate text-[15px] font-medium tracking-[-0.01em] text-[var(--ink)]">{accountLabel(meta[g.account.id]?.label, g.account)}</span>
-            <span className="chip shrink-0">{g.folders.length}</span>
-            {unread > 0 && <span className="chip shrink-0 !bg-[var(--acc)] !text-[var(--onacc)] font-medium">{unread} new</span>}
-            <span className="tnum shrink-0 text-[12.5px] text-[var(--mut)]">{formatBytes(sum)}{!exact && "+"}</span>
-          </button>
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/head:opacity-100">
-            {unread > 0 && <MiniBtn icon={Check} title="Mark this drive read" onClick={() => markDriveRead(g)} />}
-            <MiniBtn icon={X} title="Clear this drive" onClick={() => clearDrive(g)} />
-          </div>
-        </div>
-        {!isCollapsed && (
-          <div className="flex flex-col gap-[2px]">
-            {sortFolders(g.account.id, g.folders).map((f) => {
-              const status = statusByAccount[g.account.id]?.[f.Path];
-              const opened = openedOf(g.account.id).includes(f.Path);
-              const seen = eSeenAtOf(g.account.id, f.Path);
-              return (
-                <div
-                  key={f.Path}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => { if (!mockOn) setView({ kind: "browse", accountId: g.account.id, section: "all", path: f.Path }); }}
-                  onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, account: g.account, folder: f }); }}
-                  className={`group flex w-full cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-left transition-colors hover:bg-[var(--hover)] ${opened ? "opacity-60" : ""}`}
-                >
-                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
-                    <FolderIcon size={30} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="select-text truncate text-[14px] font-medium text-[var(--ink)]">{f.Name}</span>
-                      {status && <StatusBadge status={status} />}
-                    </span>
-                    <span className="block truncate text-[12.5px] text-[var(--mut)]">
-                      {seen ? `Identified ${formatDateTime(seen)}` : `Added ${formatDate(f.ModTime)}`}{opened ? " · opened" : ""}
-                    </span>
-                  </span>
-                  <SizeLabel size={eSizeOf(g.account.id, f.Path)} />
-                  <MiniBtn icon={Download} title="Download this folder" className="opacity-0 group-hover:opacity-100" onClick={(e) => { e?.stopPropagation(); void downloadFolder(g.account.id, f); }} />
-                  <MiniBtn icon={X} title="Remove from recents" className="opacity-0 group-hover:opacity-100" onClick={(e) => { e?.stopPropagation(); removeFolder(g.account.id, f.Path); }} />
-                  <ChevronRight size={16} className="shrink-0 text-[var(--faint)] opacity-0 transition-opacity group-hover:opacity-100" />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
+    const opened = new Set(openedOf(g.account.id));
+    return {
+      key: g.account.id,
+      label,
+      section,
+      collapsible: true,
+      title: (
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--ink)]">
+          <ProviderIcon provider={g.account.provider} size={13} /> {label}
+        </span>
+      ),
+      extra: (
+        <span className="flex items-center gap-1.5">
+          <span className="chip">{g.folders.length}</span>
+          {unread > 0 && <span className="chip !bg-[var(--acc)] font-medium !text-[var(--onacc)]">{unread} new</span>}
+          <span className="tnum text-[12px] text-[var(--mut)]">
+            {formatBytes(sum)}
+            {!exact && "+"}
+          </span>
+        </span>
+      ),
+      actions: (
+        <>
+          {unread > 0 && <MiniBtn icon={Check} title={`Mark ${label} read`} onClick={() => markDriveRead(g)} />}
+          <MiniBtn icon={X} title={`Clear ${label}`} onClick={() => clearDrive(g)} />
+        </>
+      ),
+      items: sortFolders(g.account.id, g.folders).map((f): LibraryItem => {
+        const status = statusByAccount[g.account.id]?.[f.Path];
+        const seen = eSeenAtOf(g.account.id, f.Path);
+        const size = eSizeOf(g.account.id, f.Path);
+        const when = seen ? formatDateTime(seen) : `Added ${formatDate(f.ModTime)}`;
+        const isOpened = opened.has(f.Path);
+        return {
+          id: `${g.account.id}:${f.Path}`,
+          name: f.Name,
+          icon: <FolderIcon size={26} />,
+          bigIcon: <FolderIcon size={64} />,
+          account: label,
+          type: "Folder",
+          fresh: !isOpened,
+          dim: isOpened,
+          badge: status ? <StatusBadge status={status} /> : undefined,
+          cells: { seen: when, size: <SizeLabel size={size} /> },
+          details: [
+            { k: "Account", v: label },
+            { k: seen ? "Identified" : "Added", v: seen ? formatDateTime(seen) : formatDate(f.ModTime) },
+            { k: "Size", v: typeof size === "number" ? formatBytes(size) : size === "error" ? "n/a" : "Working it out…" },
+            ...(status ? [{ k: "Status", v: FOLDER_STATUS_META[status].label }] : []),
+            ...(isOpened ? [{ k: "Opened", v: "Yes" }] : []),
+          ],
+          downloadLabel: "Download",
+          onOpen: () => {
+            if (!mockOn) setView({ kind: "browse", accountId: g.account.id, section: "all", path: f.Path });
+          },
+          onDownload: () => void downloadFolder(g.account.id, f),
+          onRemove: () => removeFolder(g.account.id, f.Path),
+          removeLabel: "Remove from recents",
+          menu: menuItems(g.account, f),
+        };
+      }),
+    };
   };
+  const libGroups: LibraryGroup[] = [
+    ...owned.map((g) => toGroup(g, shared.length > 0 ? "Your drives" : undefined)),
+    ...shared.map((g) => toGroup(g, "Shared with me")),
+  ];
 
   return (
-    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-0 pl-1 pr-4 pt-3">
+    <div className="flex h-full flex-col gap-[14px] overflow-hidden pb-3 pl-1 pr-4 pt-3">
       <PageHeader
         title="Recent Folders"
         sub={
@@ -252,34 +261,24 @@ export function NewFoldersView() {
           body="New client folders show up here."
         />
       ) : (
-        <>
-          {/* Sort control */}
-          <div className="flex items-center">
-            <div className="seg">
+        <LibraryList
+          groups={libGroups}
+          columns={[
+            { key: "seen", label: "Identified", width: "170px", wide: true },
+            { key: "size", label: "Size", width: "110px", align: "right" },
+          ]}
+          toolbar={
+            <div className="seg" role="group" aria-label="Sort">
               {SORTS.map((s) => (
                 <button key={s.key} onClick={() => setSort(s.key)} className={sort === s.key ? "on" : ""}>
                   <s.icon size={14} /> {s.label}
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="flex flex-col gap-[14px]">
-            {owned.length > 0 && (
-              <Section label={shared.length > 0 ? "Your drives" : undefined} icon={HardDrive}>
-                {owned.map(renderDrive)}
-              </Section>
-            )}
-            {shared.length > 0 && (
-              <Section label="Shared with me" icon={Users}>
-                {shared.map(renderDrive)}
-              </Section>
-            )}
-          </div>
-        </>
+          }
+        />
       )}
 
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.account, menu.folder)} onClose={() => setMenu(null)} />}
       {share && <SharePopover account={share.account} item={share.item} anchor={share.anchor} onClose={() => setShare(null)} />}
 
       {confirmClear && (
@@ -298,20 +297,6 @@ export function NewFoldersView() {
           They’ll no longer show as new. Folders added later will still appear. To just clear the badge, use “Mark all read” instead.
         </Dialog>
       )}
-    </div>
-  );
-}
-
-/** A labelled group of drive cards ("Your drives" / "Shared with me"). */
-function Section({ label, icon: Icon, children }: { label?: string; icon: typeof HardDrive; children: React.ReactNode }) {
-  return (
-    <div>
-      {label && (
-        <div className="mb-2 flex items-center gap-1.5 pl-1 text-[13px] text-[var(--mut)]">
-          <Icon size={14} /> {label}
-        </div>
-      )}
-      <div className="flex flex-col gap-[14px]">{children}</div>
     </div>
   );
 }
