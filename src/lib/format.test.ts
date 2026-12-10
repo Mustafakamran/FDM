@@ -56,3 +56,11 @@ describe("formatEta when the speed collapses", () => {
     expect(formatEta(30 * 3600)).toBe("1d 6h");
   });
 });
+
+describe("tiny values", () => {
+  it("under one byte never prints 'undefined' (it showed '160 undefined/s')", () => {
+    expect(formatBytes(0.16)).toBe("0 B");
+    expect(formatSpeed(0.5)).toBe("1 B/s");
+    expect(formatSpeed(0.16)).not.toMatch(/undefined/);
+  });
+});

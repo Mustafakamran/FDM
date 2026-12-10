@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowDown, ArrowUp, Gauge, Zap, Server } from "lucide-react";
 import { useSpeedTest, AUTO_SERVER } from "../store/speedtest";
 import { SpeedGraph } from "./ui/SpeedGraph";
@@ -17,7 +18,10 @@ export function SpeedTestCard({ graphHeight = 56 }: { graphHeight?: number }) {
   const running = st.status === "running";
   const ran = running || st.status === "done";
   const downMB = st.down > 0 ? st.down / 8 : null;
-  const activeHist = st.phase === "upload" ? st.upHist : st.downHist;
+  // While testing, the chart follows the phase; once done you pick which run to look at.
+  const [picked, setPicked] = useState<"download" | "upload">("download");
+  const series = running ? (st.phase === "upload" ? "upload" : "download") : picked;
+  const activeHist = series === "upload" ? st.upHist : st.downHist;
   const serverName = st.server?.name ?? AUTO_SERVER;
 
   return (
@@ -64,8 +68,26 @@ export function SpeedTestCard({ graphHeight = 56 }: { graphHeight?: number }) {
             <Stat icon={<ArrowUp size={13} />} label="Upload" value={st.up > 0 ? st.up.toFixed(1) : null} unit="Mbps" active={st.phase === "upload"} />
             <Stat icon={<Gauge size={13} />} label="Ping" value={st.pingMs != null && st.pingMs > 0 ? st.pingMs.toFixed(0) : null} unit="ms" />
           </div>
-          <div className="mt-4" style={{ height: graphHeight }}>
-            <SpeedGraph samples={activeHist} height={graphHeight} color="var(--acc)" />
+          {!running && st.upHist.length > 1 && (
+            <div className="mt-4 flex justify-end">
+              <div className="seg" role="group" aria-label="Chart">
+                <button className={picked === "download" ? "on" : ""} aria-pressed={picked === "download"} onClick={() => setPicked("download")}>
+                  Download
+                </button>
+                <button className={picked === "upload" ? "on" : ""} aria-pressed={picked === "upload"} onClick={() => setPicked("upload")}>
+                  Upload
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="mt-3" style={{ height: graphHeight }}>
+            <SpeedGraph
+              samples={activeHist}
+              height={graphHeight}
+              color="var(--acc)"
+              format={(v) => `${v.toFixed(1)} Mbps`}
+              seriesLabel={series === "upload" ? "Upload" : "Download"}
+            />
           </div>
         </>
       )}

@@ -55,8 +55,14 @@ export function SpeedGraph({
   color = "var(--dl)",
   speed,
   peak,
+  format = formatSpeed,
+  seriesLabel,
 }: {
   samples: number[];
+  /** How values read (default bytes/s → "2.00 MB/s"; the speed test passes Mbps). */
+  format?: (v: number) => string;
+  /** Names the series in the hover label instead of "Ns ago" (for a finished measurement). */
+  seriesLabel?: string;
   height?: number;
   color?: string;
   /** Current speed (bytes/s) for the overlay label; enables the overlay. */
@@ -185,16 +191,16 @@ export function SpeedGraph({
         <div
           role="tooltip"
           className="tnum pointer-events-none absolute top-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)]"
-          style={{ left: `clamp(48px, ${hoverX}px, calc(100% - 48px))` }}
+          style={{ left: `clamp(76px, ${hoverX}px, calc(100% - 76px))` }}
         >
-          <span className="font-semibold">{formatSpeed(Math.max(0, hoverVal))}</span>
-          <span className="text-[var(--faint)]"> · {agoS <= 0 ? "now" : `${agoS}s ago`}</span>
+          <span className="font-semibold">{format(Math.max(0, hoverVal))}</span>
+          <span className="text-[var(--faint)]"> · {seriesLabel ?? (agoS <= 0 ? "now" : `${agoS}s ago`)}</span>
         </div>
       )}
       {speed !== undefined && hoverX == null && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-1.5 pt-0.5 text-[10px]">
-          <span className="font-semibold" style={{ color }}>{formatSpeed(Math.max(0, speed))}</span>
-          {peak ? <span className="text-[var(--faint)]">peak {formatSpeed(peak)}</span> : null}
+          <span className="font-semibold" style={{ color }}>{format(Math.max(0, speed))}</span>
+          {peak ? <span className="text-[var(--faint)]">peak {format(peak)}</span> : null}
         </div>
       )}
     </div>

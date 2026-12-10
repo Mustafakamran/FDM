@@ -4,7 +4,8 @@ const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 export function formatBytes(n: number): string {
   if (Number.isNaN(n) || n < 0) return "·";
   if (n === 0) return "0 B";
-  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), UNITS.length - 1);
+  // Under 1 byte (fractional speeds) the log goes negative - stay on "B" instead of UNITS[-1].
+  const i = Math.max(0, Math.min(Math.floor(Math.log(n) / Math.log(1024)), UNITS.length - 1));
   const val = n / Math.pow(1024, i);
   const decimals = i >= 2 ? 2 : i === 1 ? 1 : 0;
   return `${val.toFixed(decimals)} ${UNITS[i]}`;

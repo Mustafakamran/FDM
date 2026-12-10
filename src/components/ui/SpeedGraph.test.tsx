@@ -29,6 +29,17 @@ describe("SpeedGraph", () => {
 });
 
 describe("easeScale", () => {
+  it("speaks the caller's units and names the series instead of 'ago' (speed test: Mbps)", () => {
+    const { container } = render(<SpeedGraph samples={[6.5, 8.2, 7.9]} format={(v) => `${v.toFixed(1)} Mbps`} seriesLabel="Download" />);
+    const el = container.querySelector(".speed-graph") as HTMLElement;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 56, right: 320, bottom: 56, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    fireEvent.mouseMove(el, { clientX: 319, clientY: 20 });
+    const tip = screen.getByRole("tooltip").textContent ?? "";
+    expect(tip).toMatch(/7.9 Mbps/);
+    expect(tip).toMatch(/Download/);
+    expect(tip).not.toMatch(/ago|B\/s/);
+  });
+
   it("glides the vertical scale toward a new peak instead of jumping", () => {
     expect(easeScale(100, 200, 16)).toBeGreaterThan(100);
     expect(easeScale(100, 200, 16)).toBeLessThan(200);
