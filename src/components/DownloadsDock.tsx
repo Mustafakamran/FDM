@@ -9,6 +9,7 @@ import { useSettings } from "../store/settings";
 import { fileType } from "../lib/file-types";
 import { laneOf } from "../lib/lane";
 import { formatBytes, formatSpeed, formatEta } from "../lib/format";
+import { Shiny } from "./ui/Effects";
 import type { JobStatus } from "../lib/tauri/commands";
 
 /** Join a folder + leaf with the folder's own separator (handles Windows paths). */
@@ -505,7 +506,10 @@ export function DownloadsDock() {
         >
           <PillRing pct={blockedCount > 0 ? null : aggPct} warn={blockedCount > 0} />
           {pillLabel && (
-            <span className={`tnum text-[13.5px] font-medium ${blockedCount > 0 ? "text-[var(--warn)]" : "text-[var(--ink)]"}`}>{pillLabel}</span>
+            <span className={`tnum text-[13.5px] font-medium ${blockedCount > 0 ? "text-[var(--warn)]" : "text-[var(--ink)]"}`}>
+              {/* A sheen runs across the live status while things are moving. */}
+              {blockedCount === 0 && activeAll.length > 0 ? <Shiny>{pillLabel}</Shiny> : pillLabel}
+            </span>
           )}
         </button>
       </div>

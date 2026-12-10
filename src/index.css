@@ -2521,3 +2521,93 @@ body.is-sorting * {
     background: none;
   }
 }
+
+/* React Bits StarBorder on the update card's button: keep our size; its canvas draws the light. */
+.side .s-upd4-btn.star-border {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* Primary buttons: a glossy streak sweeps across on hover (after React Bits GlareHover, "streak"
+   variant) - a bright core with a soft halo, on the button's own surface. */
+.btn.primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: -50% auto -50% 0;
+  width: 60%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.08) 30%,
+    rgb(255 255 255 / 0.38) 48%,
+    rgb(255 255 255 / 0.08) 66%,
+    transparent 100%
+  );
+  mix-blend-mode: soft-light;
+  transform: translateX(-140%) skewX(-18deg);
+  transition: transform 0s;
+}
+.btn.primary:hover:not(:disabled)::after {
+  transform: translateX(240%) skewX(-18deg);
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary::after {
+    display: none;
+  }
+}
+
+/* Dialogs: a springy settle with a short blur-in (in the spirit of React Bits' animated content). */
+.dlg-card.animate-pop {
+  animation: dlg-in 0.46s cubic-bezier(0.34, 1.36, 0.5, 1) both;
+  transform-origin: center;
+}
+@keyframes dlg-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+    filter: blur(6px);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Context menus: rows arrive one after another (React Bits AnimatedList-style stagger). */
+.menu-stagger.animate-pop > * {
+  animation: menu-row-in 0.26s var(--ease-out) both;
+}
+.menu-stagger.animate-pop > *:nth-child(1) { animation-delay: 20ms; }
+.menu-stagger.animate-pop > *:nth-child(2) { animation-delay: 38ms; }
+.menu-stagger.animate-pop > *:nth-child(3) { animation-delay: 56ms; }
+.menu-stagger.animate-pop > *:nth-child(4) { animation-delay: 74ms; }
+.menu-stagger.animate-pop > *:nth-child(5) { animation-delay: 92ms; }
+.menu-stagger.animate-pop > *:nth-child(6) { animation-delay: 110ms; }
+.menu-stagger.animate-pop > *:nth-child(7) { animation-delay: 128ms; }
+.menu-stagger.animate-pop > *:nth-child(8) { animation-delay: 146ms; }
+.menu-stagger.animate-pop > *:nth-child(n + 9) { animation-delay: 160ms; }
+@keyframes menu-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlg-card.animate-pop,
+  .menu-stagger.animate-pop > * {
+    animation: none;
+  }
+}

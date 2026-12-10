@@ -1,6 +1,8 @@
 import { AlertCircle, Download, Loader2, RefreshCw } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
+import StarBorder from "./reactbits/StarBorder";
+import { Shiny } from "./ui/Effects";
 import { useRestartForUpdate } from "./useRestartForUpdate";
 
 /**
@@ -80,7 +82,9 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
           <svg className="s-upd4-curve" viewBox="0 0 30 14" preserveAspectRatio="none" aria-hidden>
             <path d="M0 0 C 13 0, 15 14, 30 14 L 0 14 Z" />
           </svg>
-          <div className="relative text-[14px] font-semibold leading-tight text-[var(--ink)]">{title}</div>
+          <div className="relative text-[14px] font-semibold leading-tight text-[var(--ink)]">
+            {phase === "ready" || phase === "waiting" ? <Shiny>{title}</Shiny> : title}
+          </div>
           <div className={`relative mt-[3px] line-clamp-2 text-[12px] leading-snug ${phase === "error" ? "text-[var(--err)]" : "text-[var(--mut)]"}`} title={phase === "error" ? error : undefined}>
             {sub}
           </div>
@@ -105,19 +109,19 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
           )}
 
           {phase === "waiting" && (
-            <button className="s-upd4-btn" onClick={() => void downloadNow()}>
+            <UpdateButton onClick={() => void downloadNow()}>
               <Download size={13} strokeWidth={2.4} /> Download now
-            </button>
+            </UpdateButton>
           )}
           {phase === "ready" && (
-            <button className="s-upd4-btn" onClick={restart}>
+            <UpdateButton onClick={restart}>
               <RefreshCw size={13} strokeWidth={2.4} /> Restart to update
-            </button>
+            </UpdateButton>
           )}
           {phase === "error" && (
-            <button className="s-upd4-btn" onClick={restart}>
+            <UpdateButton onClick={restart}>
               <RefreshCw size={13} strokeWidth={2.4} /> Try again
-            </button>
+            </UpdateButton>
           )}
           {phase === "installing" && (
             <div className="mt-[12px] flex items-center gap-2 text-[12px] text-[var(--mut)]">
@@ -128,5 +132,26 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
       </section>
       {dialog}
     </>
+  );
+}
+
+/** The card's one action, with React Bits StarBorder: a small light laps its outline. */
+function UpdateButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <StarBorder
+      as="button"
+      className="s-upd4-btn"
+      onClick={onClick}
+      color="#ffffff"
+      backgroundColor="var(--acc)"
+      textColor="var(--onacc)"
+      borderColor="color-mix(in srgb, var(--onacc) 18%, transparent)"
+      radius={10}
+      duration={3.5}
+      glow={0.8}
+      hover="brighten"
+    >
+      {children}
+    </StarBorder>
   );
 }
