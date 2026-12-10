@@ -34,6 +34,8 @@ import { NotionIcon, ProviderIcon, providerName } from "./icons";
 import { useSettings, notionReady } from "../store/settings";
 import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
 import { useProjects } from "../store/projects";
+import { DEFAULT_SIDEBAR_ORDER, normalizeOrder, type SidebarItem } from "../lib/sidebar-order";
+import { useSortable } from "../lib/use-sortable";
 import { useDriveName } from "../lib/projects/use-drive-name";
 import type { ExtDrive } from "../lib/tauri/projects";
 import { Skeleton } from "./ui";
@@ -223,6 +225,59 @@ export function Sidebar() {
   const fold = acctOpen && foldShown;
   const drivesFold = drivesOpen && foldShown;
 
+  // Reorderable sidebar items (Home stays first, Accounts last); Projects and Drives only with Notion.
+  const navItems: Partial<Record<SidebarItem, ReactNode>> = {
+    files: <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />,
+    recent: <NavRow icon={<FolderClock {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />,
+    shared: <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />,
+    links: <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />,
+    transfers: <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />,
+  };
+  if (showNotion) {
+    navItems.projects = <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />;
+    navItems.drives = (
+      <>
+            {/* Drives: a fold-out group like Accounts - each connected drive is a row. */}
+        <button
+          onClick={() => (collapsed ? showDrives() : toggleDrives())}
+          data-tip={collapsed ? "Drives" : undefined}
+          aria-expanded={drivesFold}
+          aria-label="Drives"
+          className={`s-row ${view.kind === "drives" && collapsed ? "on" : ""}`}
+        >
+          <Usb {...ICON} />
+          <span className="s-label s-fade">Drives</span>
+          <span className="chip s-fade">{extDrives.length}</span>
+          <span className="s-fade -mr-0.5 flex shrink-0 text-[var(--mut)]">
+            <ChevronDown size={15} className={`transition-transform duration-300 ease-[var(--ease-out)] ${drivesFold ? "" : "-rotate-90"}`} />
+          </span>
+        </button>
+        <div className={`s-fold ${drivesFold ? "open" : ""}`}>
+          <div>
+            <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
+              {extDrives.length === 0 ? (
+                <div className="py-2 pl-[38px] pr-3 text-[12px] text-[var(--faint)]">No drive connected</div>
+              ) : (
+                extDrives.map((d) => (
+                  <DriveRow
+                    key={d.path}
+                    drive={d}
+                    active={view.kind === "drives" && (view.drivePath ?? extDrives[0].path) === d.path}
+                    onOpen={() => showDrives(d.path)}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+  const savedOrder = useSettings((s) => s.sidebarOrder);
+  const setSidebarOrder = useSettings((s) => s.setSidebarOrder);
+  const sidebarOrder = normalizeOrder(savedOrder, DEFAULT_SIDEBAR_ORDER.filter((k) => navItems[k] !== undefined));
+  const sortable = useSortable(sidebarOrder, (next) => setSidebarOrder(next));
+
   return (
     <aside data-collapsed={collapsed || undefined} onDoubleClick={onSidebarDblClick} className="side ui-panel flex shrink-0 flex-col">
       <nav className="flex flex-col gap-[2px]">
@@ -233,50 +288,12 @@ export function Sidebar() {
             <PaneGlyph side="left" open={!collapsed} />
           </button>
         </div>
-        <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />
-        <NavRow icon={<FolderClock {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
-        <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />
-        <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />
-        {showNotion && (
-          <>
-            <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />
-            {/* Drives: a fold-out group like Accounts - each connected drive is a row. */}
-            <button
-              onClick={() => (collapsed ? showDrives() : toggleDrives())}
-              data-tip={collapsed ? "Drives" : undefined}
-              aria-expanded={drivesFold}
-              aria-label="Drives"
-              className={`s-row ${view.kind === "drives" && collapsed ? "on" : ""}`}
-            >
-              <Usb {...ICON} />
-              <span className="s-label s-fade">Drives</span>
-              <span className="chip s-fade">{extDrives.length}</span>
-              <span className="s-fade -mr-0.5 flex shrink-0 text-[var(--mut)]">
-                <ChevronDown size={15} className={`transition-transform duration-300 ease-[var(--ease-out)] ${drivesFold ? "" : "-rotate-90"}`} />
-              </span>
-            </button>
-            <div className={`s-fold ${drivesFold ? "open" : ""}`}>
-              <div>
-                <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
-                  {extDrives.length === 0 ? (
-                    <div className="py-2 pl-[38px] pr-3 text-[12px] text-[var(--faint)]">No drive connected</div>
-                  ) : (
-                    extDrives.map((d) => (
-                      <DriveRow
-                        key={d.path}
-                        drive={d}
-                        active={view.kind === "drives" && (view.drivePath ?? extDrives[0].path) === d.path}
-                        onOpen={() => showDrives(d.path)}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-        <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />
-
+        {/* Everything between Home and Accounts can be dragged into the user's order. */}
+        {sidebarOrder.map((id) => (
+          <div key={id} {...sortable.itemProps(id)} className="s-sortable">
+            {navItems[id]}
+          </div>
+        ))}
         {/* Accounts: a fold-out group (TimerOS "Projects"). */}
         <button onClick={toggleAccounts} data-tip={collapsed ? "Accounts" : undefined} aria-expanded={fold} className="s-row">
           <Cloud {...ICON} />

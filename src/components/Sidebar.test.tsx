@@ -50,4 +50,16 @@ describe("Sidebar: Projects and Drives", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Projects" })).toBeTruthy());
     expect(useSettings.getState().notionTokenSet).toBe(true);
   });
+
+  it("shows the items in the saved order (Home first, Accounts last)", () => {
+    useSettings.setState({ notionDbId: "db", notionTokenSet: true, sidebarOrder: ["transfers", "projects", "files"] } as never);
+    render(<Sidebar />);
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") || b.textContent?.trim() || "");
+    const pos = (n: string) => names.findIndex((x) => x.startsWith(n));
+    expect(pos("Home")).toBeLessThan(pos("Transfers"));
+    expect(pos("Transfers")).toBeLessThan(pos("Projects"));
+    expect(pos("Projects")).toBeLessThan(pos("Files"));
+    expect(pos("Files")).toBeLessThan(pos("Recent Folders")); // not in the saved list: after the saved ones
+    expect(pos("Drives")).toBeLessThan(pos("Accounts"));
+  });
 });

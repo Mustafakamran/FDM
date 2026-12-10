@@ -37,6 +37,8 @@ export interface AppSettings {
   notionWriteBack: boolean;
   /** A Notion token has been saved to the keychain (the token itself never lives here). */
   notionTokenSet: boolean;
+  /** Sidebar items in the user's order (dragged into place); see lib/sidebar-order. */
+  sidebarOrder: string[];
   /** A notification at the top of the window when a download finishes or fails. */
   completionPopups: boolean;
   /** Projects: where projects can be downloaded (PC name + folder), picked per project. */
@@ -59,6 +61,7 @@ const DEFAULTS: AppSettings = {
   notionWriteBack: true,
   notionTokenSet: false,
   completionPopups: true,
+  sidebarOrder: [],
   saveLocations: [],
   lastLocationId: "",
   postLocationNote: true,
@@ -85,6 +88,7 @@ interface SettingsState extends AppSettings {
   setLastLocationId: (id: string) => void;
   setPostLocationNote: (v: boolean) => void;
   setCompletionPopups: (v: boolean) => void;
+  setSidebarOrder: (v: string[]) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -100,6 +104,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     notionWriteBack: s.notionWriteBack,
     notionTokenSet: s.notionTokenSet,
     completionPopups: s.completionPopups,
+    sidebarOrder: s.sidebarOrder,
     saveLocations: s.saveLocations,
     lastLocationId: s.lastLocationId,
     postLocationNote: s.postLocationNote,
@@ -133,6 +138,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setLastLocationId: (lastLocationId) => persist({ lastLocationId }),
     setPostLocationNote: (postLocationNote) => persist({ postLocationNote }),
     setCompletionPopups: (completionPopups) => persist({ completionPopups }),
+    setSidebarOrder: (sidebarOrder) => persist({ sidebarOrder }),
   };
 });
 

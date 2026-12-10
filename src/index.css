@@ -1946,3 +1946,19 @@ html.hc:not(.light)[data-accent="mono"] {
     transition: none;
   }
 }
+
+/* Sidebar drag-to-reorder (lib/use-sortable). The lifted item rides the pointer on a raised
+   surface; the others slide aside on the shared curve. */
+.side .s-sortable {
+  border-radius: var(--r-ctl);
+}
+.side .s-sortable[data-dragging] {
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  scale: 1.02;
+}
+body.is-sorting,
+body.is-sorting * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}

@@ -157,6 +157,8 @@ export function SettingsView() {
   const accent = useTheme((s) => s.accent);
   const highContrast = useTheme((s) => s.highContrast);
   const completionPopups = useSettings((s) => s.completionPopups);
+  const sidebarOrder = useSettings((s) => s.sidebarOrder);
+  const setSidebarOrder = useSettings((s) => s.setSidebarOrder);
   const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
   const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
@@ -448,6 +450,11 @@ export function SettingsView() {
                   hint={theme === "dark" ? "Pitch-black background with brighter accents." : "Applies in dark mode: pitch-black background with brighter accents."}
                 >
                   <Switch on={highContrast} onChange={setHighContrast} label="High contrast" />
+                </Row>
+                <Row title="Sidebar order" hint="Drag sidebar items to rearrange them.">
+                  <Button variant="secondary" onClick={() => setSidebarOrder([])} disabled={sidebarOrder.length === 0}>
+                    Reset order
+                  </Button>
                 </Row>
               </Section>
               <Section title="File browser">

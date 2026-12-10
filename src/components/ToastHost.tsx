@@ -59,11 +59,11 @@ function TopStack() {
       onMouseEnter={() => setExpanded(true)}
       onMouseLeave={() => setExpanded(false)}
       className="pointer-events-auto fixed left-1/2 top-[58px] z-[270] w-[360px] -translate-x-1/2"
-      style={{ height: expanded ? items.length * (TOP_ROW + TOP_GAP) : TOP_ROW + (Math.min(items.length, TOP_VISIBLE) - 1) * 8 }}
+      style={{ height: expanded ? items.length * (TOP_ROW + TOP_GAP) : TOP_ROW + (Math.min(items.length, TOP_VISIBLE) - 1) * 11 }}
     >
       {items.map((t, i) => {
         const hidden = !expanded && i >= TOP_VISIBLE;
-        const y = expanded ? i * (TOP_ROW + TOP_GAP) : i * 8;
+        const y = expanded ? i * (TOP_ROW + TOP_GAP) : i * 11;
         const scale = expanded ? 1 : 1 - i * 0.05;
         return (
           <div
