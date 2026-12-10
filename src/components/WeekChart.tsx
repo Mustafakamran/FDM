@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { BarChart3, LineChart, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, BarChart3, LineChart, TrendingDown, TrendingUp } from "lucide-react";
 import { formatBytes } from "../lib/format";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { CardHead } from "./ui";
@@ -10,6 +10,7 @@ const H = 176;
 
 interface Day {
   label: string;
+  date: string;
   full: string;
   bytes: number;
   files: number;
@@ -57,28 +58,41 @@ export function monotonePath(p: [number, number][]): string {
  * before. Bars spring up one after another from soft column tracks; the line and its glow reveal
  * left to right. Hovering a day lights its column and shows its date, size and file count.
  */
-export function WeekChart({ history, now }: { history: { at: number; size: number }[]; now: Date }) {
+export function WeekChart({
+  history,
+  now,
+  days: span = 7,
+  onDetails,
+}: {
+  history: { at: number; size: number }[];
+  now: Date;
+  /** How many days back (7 on Home; 7 / 30 / 90 on Download history). */
+  days?: number;
+  /** Shows a Details button (Home → Download history). */
+  onDetails?: () => void;
+}) {
   const start = useMemo(() => new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), [now]);
   const days: Day[] = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const from = start - (6 - i) * DAY;
+    return Array.from({ length: span }, (_, i) => {
+      const from = start - (span - 1 - i) * DAY;
       const items = history.filter((h) => h.at >= from && h.at < from + DAY);
       const d = new Date(from);
       return {
         label: d.toLocaleDateString(undefined, { weekday: "short" }),
+        date: d.toLocaleDateString(undefined, { day: "numeric", month: "short" }),
         full: d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
         bytes: items.reduce((s, h) => s + h.size, 0),
         files: items.length,
-        today: i === 6,
+        today: i === span - 1,
       };
     });
-  }, [history, start]);
+  }, [history, start, span]);
   const total = days.reduce((s, d) => s + d.bytes, 0);
   // The seven days before this week, for the comparison chip.
   const before = useMemo(() => {
-    const from = start - 13 * DAY;
-    return history.filter((h) => h.at >= from && h.at < start - 6 * DAY).reduce((s, h) => s + h.size, 0);
-  }, [history, start]);
+    const from = start - (2 * span - 1) * DAY;
+    return history.filter((h) => h.at >= from && h.at < start - (span - 1) * DAY).reduce((s, h) => s + h.size, 0);
+  }, [history, start, span]);
   const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
 
   // Headroom above the tallest day so it never touches the top line.
@@ -120,17 +134,19 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
   }, []);
 
   const gid = useId().replace(/:/g, "");
-  const colW = w / 7;
+  const colW = w / span;
+  const pad = span <= 7 ? 9 : span <= 31 ? 3 : 1;
   const x = (i: number) => colW * i + colW / 2;
   const y = (b: number) => H - (b / max) * H;
+  const last = span - 1;
   const pts = days.map((d, i) => [x(i), Math.min(H - 1.5, y(d.bytes))] as [number, number]);
   // Run the curve out to both edges of the plot (flat), so the fill has no hard side walls.
-  const line = `M 0 ${pts[0][1]} L${monotonePath(pts).slice(1)} L ${w} ${pts[6][1]}`;
+  const line = `M 0 ${pts[0][1]} L${monotonePath(pts).slice(1)} L ${w} ${pts[last][1]}`;
   const area = `${line} L ${w} ${H} L 0 ${H} Z`;
   const hd = hover != null ? days[hover] : null;
   // The hover card sits beside the hovered day (never over it) and follows the cursor up and down.
-  const half = Math.min(46, colW - 18) / 2;
-  const flip = hover != null && hover >= 4;
+  const half = Math.min(46, colW - pad * 2) / 2;
+  const flip = hover != null && hover >= span / 2;
   const tipX = hover == null ? 0 : flip ? x(hover) - half - 10 : x(hover) + half + 10;
   const tipY = Math.min(H - 64, Math.max(-6, cursorY - 34));
   const tipStyle: React.CSSProperties = {
@@ -142,15 +158,15 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
   return (
     <div className="ui-card">
       <CardHead
-        title="Last 7 days"
-        sub={`${formatBytes(total)} downloaded this week`}
+        title={`Last ${span} days`}
+        sub={span === 7 ? `${formatBytes(total)} downloaded this week` : `${formatBytes(total)} downloaded in the last ${span} days`}
         className="mb-5"
         actions={
           <>
             {change != null && (
               <span className={`wk-chip ${change >= 0 ? "is-up" : "is-down"}`}>
                 {change >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-                {Math.abs(change)}% vs previous 7 days
+                {Math.abs(change)}% vs previous {span} days
               </span>
             )}
             <div className="seg" role="group" aria-label="Chart style">
@@ -161,6 +177,11 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
                 <LineChart size={14} />
               </button>
             </div>
+            {onDetails && (
+              <button className="btn" onClick={onDetails} aria-label="Open download history">
+                Details <ArrowRight size={14} />
+              </button>
+            )}
           </>
         }
       />
@@ -179,8 +200,8 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
         {view === "bars" ? (
           <div data-view="bars" className="absolute inset-0 flex items-end">
             {days.map((d, i) => (
-              <div key={d.label} className="relative flex h-full flex-1 items-end justify-center px-[9px]">
-                <div className={`wk-track ${hover === i ? "is-hover" : ""}`} />
+              <div key={i} className="relative flex h-full flex-1 items-end justify-center" style={{ paddingInline: pad }}>
+                <div className={`wk-track ${hover === i ? "is-hover" : ""}`} style={{ insetInline: pad }} />
                 {d.bytes > 0 ? (
                   <div
                     className={`wk-bar ${d.today ? "is-today" : ""} ${hover === i ? "is-hover" : ""} ${hover != null && hover !== i ? "is-dim" : ""}`}
@@ -232,7 +253,7 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
         {/* Hover targets: one column per day, on top of either view. */}
         <div className="absolute inset-0 flex">
           {days.map((d, i) => (
-            <div key={d.label} data-testid="week-day" className="h-full flex-1" onMouseEnter={() => setHover(i)} />
+            <div key={d.full} data-testid="week-day" className="h-full flex-1" onMouseEnter={() => setHover(i)} />
           ))}
         </div>
 
@@ -248,11 +269,19 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
       </div>
       <div className="mt-3 flex">
         {days.map((d, i) => (
-          <span key={d.label} className={`flex-1 text-center text-[12px] transition-colors ${d.today || hover === i ? "font-semibold text-[var(--ink)]" : "text-[var(--mut)]"}`}>
-            {d.today ? "Today" : d.label}
+          <span key={i} className={`flex-1 whitespace-nowrap text-center text-[12px] transition-colors ${d.today || hover === i ? "font-semibold text-[var(--ink)]" : "text-[var(--mut)]"}`}>
+            {axisLabel(d, i, span)}
           </span>
         ))}
       </div>
     </div>
   );
+}
+
+/** Axis label: weekdays for a week; for longer ranges every few days' date, and Today. */
+function axisLabel(d: Day, i: number, span: number): string {
+  if (d.today) return "Today";
+  if (span <= 7) return d.label;
+  const step = span <= 31 ? 5 : 15;
+  return (span - 1 - i) % step === 0 && span - 1 - i >= step ? d.date : "";
 }

@@ -36,6 +36,22 @@ describe("WeekChart", () => {
   });
 });
 
+describe("longer ranges", () => {
+  it("can show 30 days, titled to match", () => {
+    render(<WeekChart history={history} now={now} days={30} />);
+    expect(screen.getAllByTestId("week-day")).toHaveLength(30);
+    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/vs previous 30 days|downloaded in the last 30 days/)).toBeTruthy();
+  });
+
+  it("offers Details when there's somewhere to go", () => {
+    let opened = false;
+    render(<WeekChart history={history} now={now} onDetails={() => (opened = true)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open download history" }));
+    expect(opened).toBe(true);
+  });
+});
+
 describe("week over week", () => {
   it("says how this week compares with the seven days before", () => {
     const withLastWeek = [...history, { at: day(9), size: 2 * GB }];

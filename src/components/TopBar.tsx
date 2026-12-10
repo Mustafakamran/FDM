@@ -39,6 +39,8 @@ function pageName(view: View, _accountName?: string): string {
       return "Shared Links";
     case "connection":
       return "Connection";
+    case "download-history":
+      return "Download history";
     case "review":
       return "Review";
     case "accounts":

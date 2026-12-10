@@ -24,6 +24,7 @@ import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
 import { ConnectionView } from "./ConnectionView";
+import { DownloadHistoryView } from "./DownloadHistoryView";
 import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
@@ -123,6 +124,7 @@ export function AppShell() {
               {view.kind === "shared" && <SharedDrivesView />}
               {view.kind === "links" && <LinksView />}
               {view.kind === "connection" && <ConnectionView />}
+              {view.kind === "download-history" && <DownloadHistoryView />}
               {view.kind === "projects" && <ProjectsView />}
               {view.kind === "drives" && <DrivesView />}
               {view.kind === "accounts" && <ConnectView />}

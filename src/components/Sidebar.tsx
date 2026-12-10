@@ -12,6 +12,7 @@ import {
   Link as LinkIcon,
   FolderClock,
   Gauge,
+  History,
   HardDrive,
   MoreHorizontal,
   Pencil,
@@ -65,7 +66,7 @@ function writeFlag(key: string, value: string) {
 }
 
 export function Sidebar() {
-  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showConnection, showProjects, showDrives, setView } = useApp(
+  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showConnection, showDownloadHistory, showProjects, showDrives, setView } = useApp(
     useShallow((s) => ({
       view: s.view,
       accounts: s.accounts,
@@ -77,6 +78,7 @@ export function Sidebar() {
       showShared: s.showShared,
       showLinks: s.showLinks,
       showConnection: s.showConnection,
+      showDownloadHistory: s.showDownloadHistory,
       showProjects: s.showProjects,
       showDrives: s.showDrives,
       setView: s.setView,
@@ -290,22 +292,34 @@ export function Sidebar() {
             <PaneGlyph side="left" open={!collapsed} />
           </button>
         </div>
-        {/* Connection lives under Home: its row appears (on the same tree line as Accounts and
-            Drives) while the Connection screen is open. */}
-        <div className={`s-fold ${view.kind === "connection" ? "open" : ""}`}>
+        {/* Connection and Download history live under Home: the open one's row appears (on the same
+            tree line as Accounts and Drives) while its screen is open. */}
+        <div className={`s-fold ${view.kind === "connection" || view.kind === "download-history" ? "open" : ""}`}>
           <div>
             <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
               <div className="acct-row">
                 <span className="acct-branch" aria-hidden />
-                <button
-                  onClick={showConnection}
-                  aria-label="Connection"
-                  data-tip={collapsed ? "Connection" : undefined}
-                  className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
-                >
-                  <Gauge size={14} className="shrink-0 text-[var(--mut)]" />
-                  <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Connection</span>
-                </button>
+                {view.kind === "download-history" ? (
+                  <button
+                    onClick={showDownloadHistory}
+                    aria-label="Download history"
+                    data-tip={collapsed ? "Download history" : undefined}
+                    className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                  >
+                    <History size={14} className="shrink-0 text-[var(--mut)]" />
+                    <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Download history</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={showConnection}
+                    aria-label="Connection"
+                    data-tip={collapsed ? "Connection" : undefined}
+                    className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                  >
+                    <Gauge size={14} className="shrink-0 text-[var(--mut)]" />
+                    <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Connection</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

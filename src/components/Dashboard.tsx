@@ -28,8 +28,8 @@ function etaText(sec: number) {
 
 /** Home - TimerOS's dashboard structure on FDM's data. */
 export function Dashboard() {
-  const { accounts, showTransfers, showNewFolders, showConnection, selectAccount } = useApp(
-    useShallow((s) => ({ accounts: s.accounts, showTransfers: s.showTransfers, showNewFolders: s.showNewFolders, showConnection: s.showConnection, selectAccount: s.selectAccount })),
+  const { accounts, showTransfers, showNewFolders, showConnection, showDownloadHistory, selectAccount } = useApp(
+    useShallow((s) => ({ accounts: s.accounts, showTransfers: s.showTransfers, showNewFolders: s.showNewFolders, showConnection: s.showConnection, showDownloadHistory: s.showDownloadHistory, selectAccount: s.selectAccount })),
   );
   const storage = useStorage((s) => s.byAccount);
   const fetchStorage = useStorage((s) => s.fetch);
@@ -101,7 +101,7 @@ export function Dashboard() {
       <div className="grid min-h-0 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-[14px]">
           <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
-          <WeekChart history={ok} now={now} />
+          <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} />
           <div className="ui-card">
             <CardHead
               title="Connection"

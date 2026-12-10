@@ -124,6 +124,8 @@ interface HistoryState {
   /** Drop one entry (e.g. after the user resumes a failed download). */
   removeEntry: (jobId: number) => void;
   clear: () => void;
+  /** Drop finished downloads only (uploads stay). */
+  clearDownloads: () => void;
 }
 
 export const useHistory = create<HistoryState>((set, get) => {
@@ -212,6 +214,10 @@ export const useHistory = create<HistoryState>((set, get) => {
       set({ items: next, recorded });
     },
 
+    clearDownloads: () => {
+      persist([]);
+      set({ items: [], recorded: new Set() });
+    },
     clear: () => {
       persist([]);
       saveJson(UPLOAD_KEY, []);
