@@ -2059,24 +2059,16 @@ body.is-sorting * {
   height: 38px;
   margin: 0 auto 6px;
   border-radius: 12px;
-  color: #fff;
+  color: var(--ink);
   background:
-    linear-gradient(180deg, transparent 0 42%, #1d1d1f 42%),
-    radial-gradient(60% 90% at 25% 10%, rgb(255 236 224 / 0.9), transparent 70%),
-    radial-gradient(70% 90% at 80% 0%, color-mix(in srgb, var(--acc) 45%, #ff4d2e), transparent 75%),
-    #7a1c0e;
-  box-shadow: 0 0 0 2px #0f0f10;
+    linear-gradient(180deg, transparent 0 42%, var(--raised) 42%),
+    radial-gradient(70% 90% at 30% 0%, color-mix(in srgb, var(--acc) 55%, white), transparent 70%),
+    var(--acc);
+  box-shadow: 0 0 0 2px var(--well);
 }
 .side .s-upd3-rail > svg:not(.s-upd3-ring) {
   position: relative;
   top: 4px;
-}
-.side .s-upd3-rail.is-ready {
-  background:
-    linear-gradient(180deg, transparent 0 42%, #1d1d1f 42%),
-    radial-gradient(60% 90% at 25% 10%, rgb(255 236 224 / 0.9), transparent 70%),
-    radial-gradient(70% 90% at 80% 0%, color-mix(in srgb, var(--acc) 45%, #ff4d2e), transparent 75%),
-    #7a1c0e;
 }
 .side .s-upd3-ring {
   position: absolute;
@@ -2286,13 +2278,13 @@ body.is-sorting * {
 /* Sidebar update card, folder style (SidebarUpdate): a blurred art band in the accent with the
    version on it, and a dark "folder" with a tab rising into the band. Stays dark in both themes. */
 .side .s-upd4 {
-  --folder: #1d1d1f;
+  --folder: var(--raised);
   flex: none;
   position: relative;
   margin: 0 2px 6px;
   padding: 0 0 0;
   border-radius: 18px;
-  background: #0f0f10;
+  background: var(--well);
   padding: 5px;
   overflow: hidden;
   isolation: isolate;
@@ -2305,15 +2297,14 @@ body.is-sorting * {
 .side .s-upd4-art {
   width: 100%;
   height: 100%;
+  /* Only the accent: a soft wash of it with a lighter and a deeper tone drifting through. */
   background:
-    radial-gradient(35% 75% at 15% 45%, rgb(255 236 224 / 0.95) 0%, transparent 70%),
-    radial-gradient(45% 90% at 55% 35%, color-mix(in srgb, var(--acc) 45%, #ff4d2e) 0%, transparent 72%),
-    radial-gradient(30% 70% at 82% 65%, rgb(255 255 255 / 0.75) 0%, transparent 70%),
-    radial-gradient(50% 90% at 35% 95%, color-mix(in srgb, var(--acc) 35%, #c2280f) 0%, transparent 75%),
-    radial-gradient(40% 80% at 95% 10%, #ff9a5c 0%, transparent 70%),
-    #7a1c0e;
+    radial-gradient(40% 80% at 18% 40%, color-mix(in srgb, var(--acc) 55%, white) 0%, transparent 70%),
+    radial-gradient(45% 90% at 70% 30%, var(--acc) 0%, transparent 72%),
+    radial-gradient(50% 90% at 40% 100%, color-mix(in srgb, var(--acc) 70%, black) 0%, transparent 75%),
+    color-mix(in srgb, var(--acc) 80%, var(--panel));
   background-size: 160% 160%;
-  filter: blur(6px) saturate(1.2);
+  filter: blur(6px);
   transform: scale(1.2);
   animation: s-upd4-drift 14s ease-in-out infinite alternate;
 }
@@ -2334,8 +2325,7 @@ body.is-sorting * {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.15;
-  color: #fff;
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.35);
+  color: var(--onacc);
 }
 .side .s-upd4-body {
   position: relative;
@@ -2368,14 +2358,14 @@ body.is-sorting * {
   margin-top: 12px;
   height: 4px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--well);
   overflow: hidden;
 }
 .side .s-upd4-bar > span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #fff;
+  background: var(--acc);
   transition: width 0.5s var(--ease-out);
 }
 .side .s-upd4-btn {
@@ -2387,8 +2377,8 @@ body.is-sorting * {
   justify-content: center;
   gap: 6px;
   border-radius: 10px;
-  background: #fff;
-  color: #111;
+  background: var(--acc);
+  color: var(--onacc);
   font-size: 12.5px;
   font-weight: 600;
   transition: transform 0.15s var(--ease-out), opacity 0.15s ease;

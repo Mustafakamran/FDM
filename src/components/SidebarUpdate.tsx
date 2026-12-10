@@ -80,8 +80,8 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
           <svg className="s-upd4-curve" viewBox="0 0 30 14" preserveAspectRatio="none" aria-hidden>
             <path d="M0 0 C 13 0, 15 14, 30 14 L 0 14 Z" />
           </svg>
-          <div className="relative text-[14px] font-semibold leading-tight text-white">{title}</div>
-          <div className={`relative mt-[3px] line-clamp-2 text-[12px] leading-snug ${phase === "error" ? "text-[#ff8a8a]" : "text-white/55"}`} title={phase === "error" ? error : undefined}>
+          <div className="relative text-[14px] font-semibold leading-tight text-[var(--ink)]">{title}</div>
+          <div className={`relative mt-[3px] line-clamp-2 text-[12px] leading-snug ${phase === "error" ? "text-[var(--err)]" : "text-[var(--mut)]"}`} title={phase === "error" ? error : undefined}>
             {sub}
           </div>
 
@@ -90,13 +90,13 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
               <div className="s-upd4-bar" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <span style={{ width: `${Math.max(pct, 2)}%` }} />
               </div>
-              <div className="tnum mt-[8px] flex items-end justify-between text-white">
+              <div className="tnum mt-[8px] flex items-end justify-between text-[var(--ink)]">
                 <span className="leading-none">
                   <span className="text-[30px] font-semibold tracking-[-0.03em]">{pct}</span>
-                  <span className="ml-[3px] text-[13px] text-white/60">%</span>
+                  <span className="ml-[3px] text-[13px] text-[var(--mut)]">%</span>
                 </span>
                 {total > 0 && (
-                  <span className="pb-[3px] text-[11.5px] font-medium text-white/80">
+                  <span className="pb-[3px] text-[11.5px] font-medium text-[var(--ink)]">
                     {formatBytes(downloaded)} of {formatBytes(total)}
                   </span>
                 )}
@@ -120,7 +120,7 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
             </button>
           )}
           {phase === "installing" && (
-            <div className="mt-[12px] flex items-center gap-2 text-[12px] text-white/70">
+            <div className="mt-[12px] flex items-center gap-2 text-[12px] text-[var(--mut)]">
               <Loader2 size={14} className="animate-spin" /> One moment…
             </div>
           )}
