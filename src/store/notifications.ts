@@ -29,6 +29,7 @@ interface NotifyState {
   togglePanel: (open?: boolean) => void;
   markAllRead: () => void;
   clear: () => void;
+  remove: (id: string) => void;
 }
 
 export const useNotifications = create<NotifyState>((set) => ({
@@ -52,6 +53,8 @@ export const useNotifications = create<NotifyState>((set) => ({
   markAllRead: () => set((s) => ({ items: s.items.map((i) => ({ ...i, read: true })) })),
 
   clear: () => set({ items: [] }),
+
+  remove: (id) => set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
 }));
 
 export const unreadCount = (items: FolderNotification[]) => items.filter((i) => !i.read).length;

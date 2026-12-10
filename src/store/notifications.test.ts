@@ -45,4 +45,12 @@ describe("notifications store", () => {
     expect(it.size).toBe(5000);
     expect(it.uploader).toBe("Alex");
   });
+
+  it("removes one item", () => {
+    const s = useNotifications.getState();
+    s.add(notif("a"));
+    s.add(notif("b"));
+    s.remove("a");
+    expect(useNotifications.getState().items.map((i) => i.id)).toEqual(["b"]);
+  });
 });

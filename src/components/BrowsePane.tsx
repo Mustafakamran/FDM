@@ -39,6 +39,7 @@ import { computeVirtualRange, nextRowHeight } from "../lib/virtual-rows";
 import type { RcItem } from "../lib/rc/browse";
 import { createFolder } from "../lib/rc/browse";
 import { deleteItem, moveItem } from "../lib/tauri/commands";
+import { pixelDissolve } from "../lib/pixel-dissolve";
 import type { Account, DownloadItem } from "../lib/tauri/commands";
 import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
@@ -561,7 +562,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     for (const it of list) {
       try {
         await deleteItem(account.id, it.Path, it.IsDir);
-        dropPath(account.id, it.Path);
+        // Break the row into pixels, then drop it from the list.
+        const els = [...document.querySelectorAll<HTMLElement>(`[data-path="${CSS.escape(it.Path)}"]`)];
+        void Promise.all(els.map((el) => pixelDissolve(el))).then(() => dropPath(account.id, it.Path));
         ok++;
       } catch (e) {
         fails.push(`${it.Name}: ${e instanceof Error ? e.message : String(e)}`);

@@ -42,13 +42,13 @@ describe("Shared Links", () => {
     await waitFor(() => expect(enqueue).toHaveBeenCalledWith("drivelink_drums", [expect.objectContaining({ path: "", isDir: true, name: "Drums" })], "/Users/zz/Downloads"));
   });
 
-  it("opens a link, and removes one only after confirming", () => {
+  it("opens a link, and removes one only after confirming (once its card has dissolved)", async () => {
     render(<LinksView />);
     fireEvent.click(within(screen.getAllByRole("article")[0]).getByRole("button", { name: "Open Drums" }));
     expect(selectAccount).toHaveBeenCalledWith("drivelink_drums");
     fireEvent.click(within(screen.getAllByRole("article")[1]).getByRole("button", { name: "Remove Client RAW" }));
     expect(removeAccount).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove link" }));
-    expect(removeAccount).toHaveBeenCalledWith("dropboxlink_x");
+    await waitFor(() => expect(removeAccount).toHaveBeenCalledWith("dropboxlink_x"), { timeout: 2000 });
   });
 });

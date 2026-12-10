@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { pixelDissolve } from "../lib/pixel-dissolve";
 import { MorphPopover } from "./ui/MorphPopover";
 import { X, FolderClock, Bell, Check } from "lucide-react";
 import { useNotifications } from "../store/notifications";
@@ -26,7 +27,21 @@ function ago(when: number | string): string {
  * MorphPopover). Click outside / Esc closes.
  */
 export function NotificationsPanel() {
-  const { panelOpen, items, togglePanel, clear } = useNotifications();
+  const { panelOpen, items, togglePanel, clear, remove } = useNotifications();
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowEl = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-notif-id="${CSS.escape(id)}"]`) ?? null;
+
+  // Clearing breaks the rows into pixels (top to bottom, slightly staggered), then empties the list.
+  const dismissOne = async (id: string) => {
+    const el = rowEl(id);
+    if (el) await pixelDissolve(el, { collapse: true, duration: 520 });
+    remove(id);
+  };
+  const clearAll = async () => {
+    const els = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-notif-id]") ?? [])].slice(0, 12);
+    await Promise.all(els.map((el, i) => pixelDissolve(el, { delay: i * 45, duration: 560 })));
+    clear();
+  };
   const setView = useApp((s) => s.setView);
   // The bell lives in the top bar; the popover morphs out of it.
   const bellRef = useRef<HTMLElement | null>(null);
@@ -50,7 +65,7 @@ export function NotificationsPanel() {
             <div className="card-sub">{items.length ? `${items.length} update${items.length === 1 ? "" : "s"}` : "You're all caught up"}</div>
           </div>
           {items.length > 0 && (
-            <button className="btn h-[30px] px-3 text-[12.5px]" onClick={() => clear()}>
+            <button className="btn h-[30px] px-3 text-[12.5px]" onClick={() => void clearAll()}>
               Clear
             </button>
           )}
@@ -68,17 +83,18 @@ export function NotificationsPanel() {
             <p className="text-[12px] text-[var(--mut)]">New client folders and finished transfers show up here.</p>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-col gap-[2px] overflow-y-auto px-[6px] pb-[6px]">
+          <div ref={listRef} className="flex min-h-0 flex-col gap-[2px] overflow-y-auto px-[6px] pb-[6px]">
             {items.map((n) => {
               const transfer = n.kind === "transfer";
               return (
                 <div
                   key={n.id}
+                  data-notif-id={n.id}
                   role="button"
                   tabIndex={0}
                   onClick={() => openNotification(n)}
                   onKeyDown={(e) => e.key === "Enter" && openNotification(n)}
-                  className="flex cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] transition-colors hover:bg-[var(--hover)]"
+                  className="group flex cursor-pointer items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] transition-colors hover:bg-[var(--hover)]"
                 >
                   <span
                     className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-full"
@@ -101,7 +117,20 @@ export function NotificationsPanel() {
                       </span>
                     </div>
                   </div>
-                  <span className="shrink-0 self-start pt-[2px] text-[11.5px] text-[var(--faint)]">{ago(transfer ? n.at : n.modTime)}</span>
+                  <span className="relative shrink-0 self-start pt-[2px] text-[11.5px] text-[var(--faint)]">
+                    <span className="group-hover:invisible group-focus-within:invisible">{ago(transfer ? n.at : n.modTime)}</span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void dismissOne(n.id);
+                      }}
+                      aria-label={`Clear ${n.folderName}`}
+                      data-tip="Clear"
+                      className="absolute right-0 top-0 hidden h-6 w-6 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--soft)] hover:text-[var(--ink)] group-hover:grid group-focus-within:grid"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
                 </div>
               );
             })}
