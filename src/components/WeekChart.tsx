@@ -227,16 +227,16 @@ export function WeekChart({
               <svg width={w} height={H} className="absolute inset-0 overflow-visible">
                 <defs>
                   <linearGradient id={`wk-fill-${gid}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="var(--acc)" stopOpacity="0.32" />
-                    <stop offset="0.7" stopColor="var(--acc)" stopOpacity="0.06" />
+                    <stop offset="0" stopColor="var(--acc)" stopOpacity="0.2" />
+                    <stop offset="0.7" stopColor="var(--acc)" stopOpacity="0.04" />
                     <stop offset="1" stopColor="var(--acc)" stopOpacity="0" />
                   </linearGradient>
                   <filter id={`wk-glow-${gid}`} x="-10%" y="-40%" width="120%" height="180%">
-                    <feGaussianBlur stdDeviation="5" />
+                    <feGaussianBlur stdDeviation="3" />
                   </filter>
                 </defs>
                 <path d={area} fill={`url(#wk-fill-${gid})`} />
-                <path d={line} fill="none" stroke="var(--acc)" strokeWidth={6} strokeOpacity={0.35} filter={`url(#wk-glow-${gid})`} />
+                <path d={line} fill="none" stroke="var(--acc)" strokeWidth={4} strokeOpacity={0.14} filter={`url(#wk-glow-${gid})`} />
                 <path d={line} fill="none" stroke="var(--acc)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>

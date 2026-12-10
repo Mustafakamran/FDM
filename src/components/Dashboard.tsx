@@ -82,6 +82,7 @@ export function Dashboard() {
       {/* Stat tiles. Live download speed lives in the Active transfers panel below (no duplicate tile). */}
       <div className="grid grid-cols-2 gap-[14px] xl:grid-cols-4">
         <Tile
+          accent
           label="Active transfers"
           value={<CountUp value={active.length + queued} />}
           sub={active.length + queued > 0 ? `${downloading.length} down · ${uploading.length} up${queued ? ` · ${queued} queued` : ""}` : "none running"}
