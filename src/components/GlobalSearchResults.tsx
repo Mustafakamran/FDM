@@ -207,8 +207,13 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       } else if (place.kind === "preview") {
         toast(`Couldn’t find which folder “${h.Name}” is in - showing it instead`, "info");
         preview(h);
-      } else if (place.kind === "browse") {
-        // Take the user TO the item: open the folder that holds it and flash + select it there.
+      } else if (place.kind === "open-folder") {
+        // A folder: open it.
+        useSearch.getState().set("");
+        setView({ kind: "browse", accountId, section: "all", path: place.path });
+        onClose();
+      } else if (place.kind === "show-in-folder") {
+        // A file: open the folder that holds it and flash + select the file there.
         useHighlight.getState().set(accountId, place.full);
         useSearch.getState().set("");
         setView({ kind: "browse", accountId, section: "all", path: place.parent });

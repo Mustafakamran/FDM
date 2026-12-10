@@ -1,9 +1,14 @@
 /**
- * Where a search hit should take you. Drive search returns only ids and bare names, so its real
- * path is looked up (walking parents); that can fail or be slow, and a click must still land
- * somewhere: a folder then opens by its id, a file opens in preview.
+ * Where a search hit should take you. A folder opens itself; a file opens the folder that holds
+ * it (where it gets flashed). Drive search returns only ids and bare names, so the real path is
+ * looked up by walking parents - that can fail, come back empty, or be slow, and a click must still
+ * land on the right thing: a folder then opens by its id, a file opens in preview.
  */
-export type HitPlace = { kind: "browse"; parent: string; full: string } | { kind: "open-folder-by-id" } | { kind: "preview" };
+export type HitPlace =
+  | { kind: "open-folder"; path: string }
+  | { kind: "show-in-folder"; parent: string; full: string }
+  | { kind: "open-folder-by-id" }
+  | { kind: "preview" };
 
 interface HitLike {
   Name: string;
@@ -18,18 +23,19 @@ export async function locateHit(
   drivePath: (id: string) => Promise<string>,
   timeoutMs = 8000,
 ): Promise<HitPlace> {
-  let full: string | null = h.Path;
+  let full = h.Path;
   if (provider === "drive" && h.ID) {
-    full = await Promise.race([
+    const found = await Promise.race([
       drivePath(h.ID).then(
-        (p) => (typeof p === "string" ? p : null),
+        (p) => (typeof p === "string" && p.trim() ? p : null),
         () => null,
       ),
       new Promise<null>((r) => setTimeout(() => r(null), timeoutMs)),
     ]);
-    if (full == null) return h.IsDir ? { kind: "open-folder-by-id" } : { kind: "preview" };
+    if (found == null) return h.IsDir ? { kind: "open-folder-by-id" } : { kind: "preview" };
+    full = found;
   }
-  const path = full ?? "";
-  const cut = path.lastIndexOf("/");
-  return { kind: "browse", parent: cut > 0 ? path.slice(0, cut) : "", full: path };
+  if (h.IsDir) return { kind: "open-folder", path: full };
+  const cut = full.lastIndexOf("/");
+  return { kind: "show-in-folder", parent: cut > 0 ? full.slice(0, cut) : "", full };
 }

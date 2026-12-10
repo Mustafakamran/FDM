@@ -6,22 +6,23 @@ const file = { Name: "Tracker.pdf", Path: "Tracker.pdf", IsDir: false, ID: "X1" 
 const never = () => new Promise<string>(() => {});
 
 describe("where a search hit takes you", () => {
-  it("Drive: goes to the folder that holds it, found from its id", async () => {
-    expect(await locateHit(file, "drive", async () => "Clients/2026/Tracker.pdf")).toEqual({ kind: "browse", parent: "Clients/2026", full: "Clients/2026/Tracker.pdf" });
-    expect(await locateHit(folder, "drive", async () => "Wedding raw")).toEqual({ kind: "browse", parent: "", full: "Wedding raw" });
+  it("a folder opens itself", async () => {
+    expect(await locateHit(folder, "drive", async () => "Clients/Wedding raw")).toEqual({ kind: "open-folder", path: "Clients/Wedding raw" });
+    expect(await locateHit({ ...folder, Path: "/Work/Raw" }, "dropbox", never)).toEqual({ kind: "open-folder", path: "/Work/Raw" });
   });
 
-  it("Dropbox: its path is already real", async () => {
-    expect(await locateHit({ ...file, Path: "/Work/Tracker.pdf" }, "dropbox", never)).toEqual({ kind: "browse", parent: "/Work", full: "/Work/Tracker.pdf" });
+  it("a file opens the folder that holds it, to be flashed there", async () => {
+    expect(await locateHit(file, "drive", async () => "Clients/2026/Tracker.pdf")).toEqual({ kind: "show-in-folder", parent: "Clients/2026", full: "Clients/2026/Tracker.pdf" });
+    expect(await locateHit({ ...file, Path: "/Work/Tracker.pdf" }, "dropbox", never)).toEqual({ kind: "show-in-folder", parent: "/Work", full: "/Work/Tracker.pdf" });
   });
 
-  it("a Drive folder that can't be placed (error, empty answer or too slow) opens by its id", async () => {
+  it("a Drive folder Drive can't place (error, empty, too slow) opens by its id - never just the drive's root", async () => {
     expect(await locateHit(folder, "drive", async () => Promise.reject("nope"))).toEqual({ kind: "open-folder-by-id" });
-    expect(await locateHit(folder, "drive", async () => null as unknown as string)).toEqual({ kind: "open-folder-by-id" });
+    expect(await locateHit(folder, "drive", async () => "")).toEqual({ kind: "open-folder-by-id" });
     expect(await locateHit(folder, "drive", never, 20)).toEqual({ kind: "open-folder-by-id" });
   });
 
-  it("a Drive file that can't be placed is shown in preview instead of doing nothing", async () => {
-    expect(await locateHit(file, "drive", never, 20)).toEqual({ kind: "preview" });
+  it("a Drive file Drive can't place is shown in preview", async () => {
+    expect(await locateHit(file, "drive", async () => "", 20)).toEqual({ kind: "preview" });
   });
 });
