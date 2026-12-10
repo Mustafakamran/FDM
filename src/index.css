@@ -2475,3 +2475,16 @@ body.is-sorting * {
 .side .s-sub-row:last-child .acct-branch {
   border-color: var(--acc);
 }
+
+/* Files list: rows run edge to edge of the panel (square, no inset) - the table bleeds into the
+   scroller's side padding and gives that space back to the first / last cell. */
+.fl-bleed {
+  width: calc(100% + 2 * var(--bleed));
+  margin-inline: calc(-1 * var(--bleed));
+}
+.fl-bleed tr > :first-child {
+  padding-left: calc(var(--bleed) + 4px);
+}
+.fl-bleed tr > :last-child {
+  padding-right: var(--bleed);
+}

@@ -1545,7 +1545,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             {items.map((item, gi) => renderGrid(item, gi))}
           </div>
         )) : (
-          <table className="w-full table-fixed border-collapse text-sm">
+          <table
+            className="fl-bleed table-fixed border-collapse text-sm"
+            style={{ "--bleed": embedded ? "24px" : "12px" } as React.CSSProperties}
+          >
             <thead>
               <tr className="sticky top-0 z-10 bg-[var(--panel)] text-left text-[12.5px] text-[var(--mut)]">
                 <th className="w-9 py-2.5 pl-1"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={() => (allSelected ? useSelection.getState().clearAccount(account.id) : useSelection.getState().add(account.id, items.map((i) => ({ item: i, size: sizeOf(i) }))))} /></th>

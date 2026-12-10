@@ -273,7 +273,7 @@ const Row = memo(function Row({
       onClick={onSelect}
       onContextMenu={onContext}
       aria-rowindex={index + 1}
-      className={`group relative isolate mx-2 grid cursor-pointer select-none items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-[13px] transition-colors ${selected ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
+      className={`group relative isolate grid cursor-pointer select-none items-center gap-3 px-5 py-[9px] text-[13px] transition-colors ${selected ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
       style={{ gridTemplateColumns: COLS[density] }}
     >
       {fill && (
