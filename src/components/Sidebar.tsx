@@ -304,7 +304,7 @@ export function Sidebar() {
                     onClick={showDownloadHistory}
                     aria-label="Download history"
                     data-tip={collapsed ? "Download history" : undefined}
-                    className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                    className="acct-item s-sub-item flex h-[36px] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
                   >
                     <History size={14} className="shrink-0 text-[var(--mut)]" />
                     <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Download history</span>
@@ -314,7 +314,7 @@ export function Sidebar() {
                     onClick={showConnection}
                     aria-label="Connection"
                     data-tip={collapsed ? "Connection" : undefined}
-                    className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                    className="acct-item s-sub-item flex h-[36px] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
                   >
                     <Gauge size={14} className="shrink-0 text-[var(--mut)]" />
                     <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Connection</span>

@@ -2396,3 +2396,24 @@ body.is-sorting * {
     animation: none;
   }
 }
+
+/* Sub-rows under Home (Connection, Download history): beside the tree line when expanded; a
+   full-width, centred icon like every other rail item when collapsed. */
+.side .s-sub-item {
+  width: 100%;
+}
+.side:not([data-collapsed]) .s-sub-item {
+  width: calc(100% - 35px);
+}
+.side[data-collapsed] .s-sub-item {
+  justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0;
+}
+.side[data-collapsed] .s-sub-item > svg {
+  width: 17px;
+  height: 17px;
+}
+.side[data-collapsed] .s-sub-item > span {
+  display: none;
+}
