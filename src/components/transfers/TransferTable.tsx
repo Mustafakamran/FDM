@@ -27,7 +27,8 @@ async function extractHere(file: string) {
 import { SpeedGraph } from "../ui/SpeedGraph";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import type { TransferRow, TransferState } from "./row";
-import { carrySelection } from "./row";
+import { carrySelection, rowFill, panelRowFor } from "./row";
+import { PaneGlyph } from "../ui/PaneGlyph";
 
 /** Per-job stats the info panel can show when available (downloads only). */
 export interface RowStats {
@@ -38,8 +39,9 @@ export interface RowStats {
 
 interface TransferTableProps {
   rows: TransferRow[];
-  /** Show the right-hand details panel for a single selection (toggleable). */
+  /** Details panel expanded (true) or collapsed to a one-line strip (false). It's always there. */
   showDetails?: boolean;
+  onToggleDetails?: () => void;
   /** Live speed samples per jobId, for the info-panel graph. */
   speedHistory?: Record<number, number[]>;
   statsFor?: (jobId: number) => RowStats | undefined;
@@ -265,6 +267,7 @@ const Row = memo(function Row({
   const nameRef = useRef<HTMLSpanElement>(null);
   const cellRef = useRef<HTMLSpanElement>(null);
   const action = useActionMode(nameRef, cellRef);
+  const fill = rowFill(row);
   return (
     <div
       role="row"
@@ -275,9 +278,17 @@ const Row = memo(function Row({
       onClick={onSelect}
       onContextMenu={onContext}
       aria-rowindex={index + 1}
-      className={`group relative mx-2 grid cursor-pointer select-none items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-[13px] transition-colors ${selected ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
+      className={`group relative isolate mx-2 grid cursor-pointer select-none items-center gap-3 rounded-[var(--r-ctl)] px-3 py-[9px] text-[13px] transition-colors ${selected ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
       style={{ gridTemplateColumns: COLS[density] }}
     >
+      {fill && (
+        <span
+          aria-hidden
+          data-fill={fill.pct}
+          className={`tt-fill ${fill.live ? "is-live" : ""}`}
+          style={{ "--p": `${fill.pct}%`, "--c": STATE_COLOR[row.state] } as React.CSSProperties}
+        />
+      )}
       <input
         type="checkbox"
         aria-label={`Select ${row.name}`}
@@ -330,11 +341,45 @@ function fmtDur(ms: number): string {
   return `${h}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
+/** The details panel collapsed: one line about the same transfer - name, state, progress, speed -
+ *  and the button to open it again (the whole strip opens it). */
+function DetailsStrip({ row, onExpand }: { row: TransferRow; onExpand?: () => void }) {
+  const color = STATE_COLOR[row.state];
+  const active = row.state === "downloading" || row.state === "uploading";
+  const showBar = active || row.state === "paused";
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onExpand}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onExpand?.())}
+      aria-label="Expand details"
+      className="ui-panel flex h-[48px] w-full cursor-pointer items-center gap-3 px-[14px] transition-colors hover:bg-[var(--hover)]"
+    >
+      <FileIcon name={row.name} isDir={false} size={22} />
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ink)]">{row.name}</span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color }}>
+        <span className={`h-[7px] w-[7px] rounded-full ${active ? "animate-pulse" : ""}`} style={{ background: color }} />
+        {stateLabel(row)}
+      </span>
+      {showBar && (
+        <span className="hidden h-[4px] w-[120px] shrink-0 overflow-hidden rounded-full bg-[var(--well)] sm:block">
+          <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${row.pct}%`, background: color }} />
+        </span>
+      )}
+      {active && <span className="tnum w-[84px] shrink-0 text-right text-[12px] text-[var(--mut)]">{formatSpeed(row.speed)}</span>}
+      <span className="icon-btn shrink-0" aria-hidden>
+        <PaneGlyph side="bottom" open={false} />
+      </span>
+    </div>
+  );
+}
+
 /** Right-hand details panel for the selected transfer (mirrors the Files
  *  details panel): file, status, progress ring, live graph, facts, actions. */
 function InfoPanel({
-  row, samples, stats, actions, onRequestDelete,
-}: { row: TransferRow; samples: number[]; stats?: RowStats; actions: RowActions; onRequestDelete: (r: TransferRow) => void }) {
+  row, samples, stats, actions, onRequestDelete, onCollapse,
+}: { row: TransferRow; samples: number[]; stats?: RowStats; actions: RowActions; onRequestDelete: (r: TransferRow) => void; onCollapse?: () => void }) {
   const color = STATE_COLOR[row.state];
   const active = row.state === "downloading" || row.state === "uploading";
   const done = row.state === "completed" || row.state === "failed" || row.state === "cancelled";
@@ -388,6 +433,11 @@ function InfoPanel({
               </button>
             ))}
           </div>
+        )}
+        {onCollapse && (
+          <button onClick={onCollapse} aria-label="Collapse details" data-tip="Collapse details" className="icon-btn shrink-0">
+            <PaneGlyph side="bottom" open />
+          </button>
         )}
       </div>
 
@@ -507,7 +557,7 @@ function DeleteTransfersDialog({
   );
 }
 
-export function TransferTable({ rows, speedHistory, statsFor, showDetails = true, ...actions }: TransferTableProps) {
+export function TransferTable({ rows, speedHistory, statsFor, showDetails = true, onToggleDetails, ...actions }: TransferTableProps) {
   // Pointer-driven row hover (stays correct while the list scrolls under a
   // still cursor - WKWebView doesn't re-hit-test :hover on scroll).
   useRowHover();
@@ -531,11 +581,9 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
 
   const selectedRows = useMemo(() => rows.filter((r) => sel.has(r.id)), [rows, sel]);
   const single = sel.size === 1 ? selectedRows[0] : undefined;
-  const panelOpen = showDetails && !!single;
-  // The row the panel shows: the live selection, or the last one while it slides shut.
-  const lastPanelRow = useRef<TransferRow | undefined>(undefined);
-  if (single) lastPanelRow.current = rows.find((r) => r.id === single.id) ?? single;
-  const panelRow = single ?? lastPanelRow.current;
+  // The details panel is always there - about the selection, else the transfer that's running.
+  const panelRow = panelRowFor(rows, sel);
+  const panelOpen = showDetails;
 
   // ---- Click-drag (marquee) selection, like the file browser ----------------
   const listRef = useRef<HTMLDivElement>(null);
@@ -740,28 +788,46 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       )}
     </div>
 
-      {/* Details panel - slides open/closed (width + fade on the sidebar's
-          curve) instead of popping. Keeps the last row while it closes. */}
-      <div
-        aria-hidden={!panelOpen}
-        className="flex shrink-0 items-end overflow-hidden motion-reduce:!transition-none"
-        style={{
-          height: panelOpen ? 232 : 0,
-          marginTop: panelOpen ? 0 : -14,
-          opacity: panelOpen ? 1 : 0,
-          transition: "height 0.38s var(--side-ease), margin-top 0.38s var(--side-ease), opacity 0.24s ease",
-        }}
-      >
-        {panelRow && (
-          <InfoPanel
-            row={panelRow}
-            samples={(panelRow.jobId != null && speedHistory?.[panelRow.jobId]) || []}
-            stats={panelRow.jobId != null ? statsFor?.(panelRow.jobId) : undefined}
-            actions={actions}
-            onRequestDelete={setPendingDelete}
-          />
-        )}
-      </div>
+      {/* Details panel - always shown; collapses to a one-line strip (and back) on the sidebar's
+          curve, crossfading between the two. */}
+      {panelRow && (
+        <div
+          className="relative shrink-0 overflow-hidden motion-reduce:!transition-none"
+          style={{ height: panelOpen ? 232 : 48, transition: "height 0.38s var(--side-ease)" }}
+        >
+          <div
+            aria-hidden={!panelOpen}
+            inert={!panelOpen}
+            className="absolute inset-x-0 top-0"
+            style={{
+              opacity: panelOpen ? 1 : 0,
+              visibility: panelOpen ? "visible" : "hidden",
+              transition: panelOpen ? "opacity 0.22s ease 0.12s, visibility 0s" : "opacity 0.16s ease, visibility 0s linear 0.16s",
+            }}
+          >
+            <InfoPanel
+              row={panelRow}
+              samples={(panelRow.jobId != null && speedHistory?.[panelRow.jobId]) || []}
+              stats={panelRow.jobId != null ? statsFor?.(panelRow.jobId) : undefined}
+              actions={actions}
+              onRequestDelete={setPendingDelete}
+              onCollapse={onToggleDetails}
+            />
+          </div>
+          <div
+            aria-hidden={panelOpen}
+            inert={panelOpen}
+            className="absolute inset-x-0 top-0"
+            style={{
+              opacity: panelOpen ? 0 : 1,
+              visibility: panelOpen ? "hidden" : "visible",
+              transition: panelOpen ? "opacity 0.16s ease, visibility 0s linear 0.16s" : "opacity 0.22s ease 0.12s, visibility 0s",
+            }}
+          >
+            <DetailsStrip row={panelRow} onExpand={onToggleDetails} />
+          </div>
+        </div>
+      )}
 
       {menu && menuItems.length > 0 && (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />

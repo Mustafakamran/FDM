@@ -2099,3 +2099,45 @@ body.is-sorting * {
     animation: none;
   }
 }
+
+/* Transfers: each running row fills its background with its progress (TransferTable Row). A soft
+   wash in the state colour that deepens toward the leading edge, with a slow sheen while it moves. */
+.tt-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tt-fill::before,
+.tt-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--p);
+  border-radius: inherit;
+  transition: width 0.8s var(--ease-out);
+}
+.tt-fill::before {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 5%, transparent), color-mix(in srgb, var(--c) 17%, transparent));
+  box-shadow: inset -1.5px 0 0 color-mix(in srgb, var(--c) 45%, transparent);
+}
+.tt-fill.is-live::after {
+  background: linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--c) 16%, transparent) 50%, transparent 100%) no-repeat;
+  background-size: 160px 100%;
+  animation: tt-fill-sheen 2.2s linear infinite;
+}
+@keyframes tt-fill-sheen {
+  from {
+    background-position: -160px 0;
+  }
+  to {
+    background-position: calc(100% + 160px) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-fill.is-live::after {
+    animation: none;
+  }
+}

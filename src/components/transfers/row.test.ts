@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { queueForTab, carrySelection } from "./row";
+import { queueForTab, carrySelection, rowFill, panelRowFor, type TransferRow } from "./row";
 
 const q = (id: string, blocked = false) => ({ id, blocked, paused: blocked }) as never;
 
@@ -40,5 +40,38 @@ describe("carrySelection", () => {
     const sel = new Set(["j8"]);
     const rows = [row("j8", "b.mov")];
     expect(carrySelection(sel, rows, rows)).toBe(sel);
+  });
+});
+
+describe("row progress fill", () => {
+  const base = { pct: 40 } as TransferRow;
+  it("live rows fill to their progress and animate", () => {
+    expect(rowFill({ ...base, state: "downloading" })).toEqual({ pct: 40, live: true });
+    expect(rowFill({ ...base, state: "uploading" })).toEqual({ pct: 40, live: true });
+  });
+  it("paused rows keep their fill, still", () => {
+    expect(rowFill({ ...base, state: "paused" })).toEqual({ pct: 40, live: false });
+  });
+  it("no fill for finished, failed, queued, or rows that haven't started", () => {
+    expect(rowFill({ ...base, state: "completed" })).toBeNull();
+    expect(rowFill({ ...base, state: "failed" })).toBeNull();
+    expect(rowFill({ ...base, state: "queued" })).toBeNull();
+    expect(rowFill({ ...base, state: "downloading", pct: 0 })).toBeNull();
+  });
+});
+
+describe("which transfer the details panel shows", () => {
+  const r = (id: string, state: TransferRow["state"]) => ({ id, state }) as TransferRow;
+  const rows = [r("done", "completed"), r("dl", "downloading"), r("up", "uploading")];
+  it("the one you selected", () => {
+    expect(panelRowFor(rows, new Set(["up"]))?.id).toBe("up");
+  });
+  it("nothing (or several) selected: the first transfer that's running", () => {
+    expect(panelRowFor(rows, new Set())?.id).toBe("dl");
+    expect(panelRowFor(rows, new Set(["done", "up"]))?.id).toBe("dl");
+  });
+  it("nothing running: the top row; no rows: nothing", () => {
+    expect(panelRowFor([r("a", "completed"), r("b", "failed")], new Set())?.id).toBe("a");
+    expect(panelRowFor([], new Set())).toBeUndefined();
   });
 });

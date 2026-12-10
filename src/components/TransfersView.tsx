@@ -6,7 +6,6 @@ import type { Account } from "../lib/tauri/commands";
 import { useToasts } from "../store/toast";
 import { loadJson, saveJson } from "../lib/persisted";
 import { ArrowDownUp } from "lucide-react";
-import { PaneGlyph } from "./ui/PaneGlyph";
 import { useShallow } from "zustand/react/shallow";
 import { useApp, type TransferFilter } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -241,14 +240,6 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
             Clear history
           </Button>
         )}
-        <button
-          onClick={() => setShowDetails((v) => !v)}
-          aria-label={showDetails ? "Hide details" : "Show details"}
-          data-tip={showDetails ? "Hide details" : "Show details"}
-          className={`icon-btn ${showDetails ? "on" : ""}`}
-        >
-          <PaneGlyph side="bottom" open={showDetails} />
-        </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
@@ -270,6 +261,7 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
           <TransferTable
             rows={rows}
             showDetails={showDetails}
+            onToggleDetails={() => setShowDetails((v) => !v)}
             speedHistory={speedHistory}
             statsFor={statsFor}
             onPause={pause}
