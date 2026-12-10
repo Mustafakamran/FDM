@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { queueForTab, carrySelection, rowFill, panelRowFor, type TransferRow } from "./row";
+import { queueForTab, carrySelection, rowFill, panelRowFor, routeInfo, type TransferRow } from "./row";
 
 const q = (id: string, blocked = false) => ({ id, blocked, paused: blocked }) as never;
 
@@ -70,5 +70,32 @@ describe("which transfer the details panel shows", () => {
     expect(panelRowFor(rows, new Set())).toBeUndefined();
     expect(panelRowFor(rows, new Set(["done", "up"]))).toBeUndefined();
     expect(panelRowFor(rows, new Set(["gone"]))).toBeUndefined();
+  });
+});
+
+describe("connection details for the panel", () => {
+  const r = (accountId: string, extra: Partial<TransferRow> = {}) => ({ accountId, state: "downloading", ...extra }) as TransferRow;
+  const kv = (rows: { k: string; v: string }[]) => Object.fromEntries(rows.map((x) => [x.k, x.v]));
+
+  it("Google Drive and Dropbox: their API servers, over HTTPS, with FDM's parallel connections", () => {
+    expect(kv(routeInfo(r("drive_abc"), 6))).toMatchObject({ Server: "www.googleapis.com", Service: "Google Drive API", Protocol: "HTTPS", Connections: "6 parallel" });
+    expect(kv(routeInfo(r("teamdrive_x"), 4)).Server).toBe("www.googleapis.com");
+    expect(kv(routeInfo(r("dropbox_x"), 4))).toMatchObject({ Server: "content.dropboxapi.com", Service: "Dropbox API" });
+  });
+
+  it("web downloads: the host they come from", () => {
+    expect(kv(routeInfo(r("http", { remote: "https://cdn.example.com/a/b.zip" }), 8))).toMatchObject({ Server: "cdn.example.com", Protocol: "HTTPS", Connections: "8 parallel" });
+    expect(kv(routeInfo(r("http", { remote: "http://old.example.org/x" }), 8)).Protocol).toBe("HTTP");
+  });
+
+  it("video sites through yt-dlp, MEGA decrypted locally, torrents peer to peer", () => {
+    expect(kv(routeInfo(r("ytdlp", { remote: "https://www.youtube.com/watch?v=1" }), 4))).toMatchObject({ Server: "youtube.com", Service: "yt-dlp" });
+    expect(kv(routeInfo(r("mega"), 4))).toMatchObject({ Server: "mega.nz", Encryption: "AES-128, decrypted on this Mac" });
+    expect(kv(routeInfo(r("torrent", { peers: 12 }), 4))).toMatchObject({ Service: "BitTorrent", Peers: "12 connected" });
+    expect(kv(routeInfo(r("torrent"), 4)).Connections).toBeUndefined();
+  });
+
+  it("uploads don't claim download connections", () => {
+    expect(kv(routeInfo(r("dropbox_x", { upload: true, state: "uploading" }), 4)).Connections).toBeUndefined();
   });
 });

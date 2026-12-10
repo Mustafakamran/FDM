@@ -27,7 +27,8 @@ async function extractHere(file: string) {
 import { SpeedGraph } from "../ui/SpeedGraph";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import type { TransferRow, TransferState } from "./row";
-import { carrySelection, rowFill, panelRowFor } from "./row";
+import { carrySelection, rowFill, panelRowFor, routeInfo } from "./row";
+import { loadDlSettings } from "../../lib/dl-settings";
 import { PaneGlyph } from "../ui/PaneGlyph";
 
 /** Per-job stats the info panel can show when available (downloads only). */
@@ -326,6 +327,13 @@ const Row = memo(function Row({
   );
 });
 
+/** "8:41 PM", or "Tue 8:41 PM" when it isn't today. */
+function fmtClock(ms: number): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+}
+
 function fmtDur(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -338,7 +346,7 @@ function fmtDur(ms: number): string {
 /** The details panel with nothing selected: the same frame, empty. */
 function BlankPanel({ onCollapse }: { onCollapse?: () => void }) {
   return (
-    <div className="ui-panel relative flex h-[232px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
+    <div className="ui-panel relative flex h-[256px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
       {onCollapse && (
         <button onClick={onCollapse} aria-label="Collapse details" data-tip="Collapse details" className="icon-btn absolute right-[18px] top-[14px]">
           <PaneGlyph side="bottom" open />
@@ -415,22 +423,29 @@ function InfoPanel({
   const elapsedMs = done ? row.durationMs : liveElapsed;
   const avg = done ? row.avgSpeed : liveElapsed && liveElapsed > 0 ? row.bytes / (liveElapsed / 1000) : undefined;
   const peak = done ? row.peakSpeed : stats?.peakSpeed;
+  const startedAt = stats?.startedAt ?? (row.at && row.durationMs ? row.at - row.durationMs : undefined);
+  const ext = row.name.includes(".") ? row.name.slice(row.name.lastIndexOf(".") + 1).toUpperCase() : "";
+  const typeLabel = ext && ext.length <= 5 ? `${ext} file` : "";
   // Same actions as the row's right-click menu, minus the copy helpers.
   const buttons = buildMenu(row, actions, onRequestDelete).filter((m) => m.icon !== Copy);
   const facts: { k: string; v: string }[] = [
-    ...(row.accountId === "torrent" && row.peers != null && row.peers >= 0 ? [{ k: "Peers", v: String(row.peers) }] : []),
+    ...(startedAt ? [{ k: "Started", v: fmtClock(startedAt) }] : []),
+    ...(active && row.eta != null && row.eta > 0 && row.eta < 72 * 3600 ? [{ k: "Finishes", v: `around ${fmtClock(Date.now() + row.eta * 1000)}` }] : []),
+    ...(elapsedMs != null ? [{ k: done ? "Time taken" : "Running for", v: fmtDur(elapsedMs) }] : []),
     ...(avg ? [{ k: "Average speed", v: formatSpeed(avg) }] : []),
     ...(peak ? [{ k: "Peak speed", v: formatSpeed(peak) }] : []),
-    ...(elapsedMs != null ? [{ k: "Time taken", v: fmtDur(elapsedMs) }] : []),
+    ...(!completed && row.size > 0 ? [{ k: "Remaining", v: formatBytes(remaining) }] : []),
+    ...(typeLabel ? [{ k: "Type", v: typeLabel }] : []),
     { k: "Account", v: row.account },
     { k: row.upload ? "Uploaded from" : "Source", v: row.source },
     ...(row.dest ? [{ k: row.upload ? "Uploaded to" : "Saved to", v: row.dest }] : []),
-    ...(row.at ? [{ k: "Finished", v: new Date(row.at).toLocaleString() }] : []),
+    ...(row.at ? [{ k: "Finished", v: new Date(row.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }] : []),
   ];
   const eta = formatEta(row.eta);
+  const route = routeInfo(row, loadDlSettings().connections);
   return (
     // Bottom details panel: who + actions | progress and live graph | the facts.
-    <div className="ui-panel flex h-[232px] w-full flex-col gap-3 overflow-hidden px-[18px] py-[14px]">
+    <div className="ui-panel flex h-[256px] w-full flex-col gap-3 overflow-hidden px-[18px] py-[14px]">
       {/* 1 - the file, its state, and what you can do with it */}
       <div className="flex min-w-0 items-center gap-3">
         <FileIcon name={row.name} isDir={false} size={34} />
@@ -500,6 +515,17 @@ function InfoPanel({
               </div>
             </div>
           ) : null}
+        </div>
+        {/* Where it's coming from: server, service, protocol, connections / peers. */}
+        <div className="hidden w-[250px] shrink-0 flex-col justify-center gap-[4px] border-l border-[var(--line)] pl-4 lg:flex">
+          {route.map((f) => (
+            <div key={f.k} className="flex min-w-0 items-baseline gap-2 text-[12px]">
+              <span className="w-[78px] shrink-0 text-[var(--faint)]">{f.k}</span>
+              <span className="tnum select-text truncate text-[var(--ink)]" data-tip={f.v.length > 24 ? f.v : undefined}>
+                {f.v}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -819,7 +845,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       {rows.length > 0 && (
         <div
           className="relative shrink-0 overflow-hidden motion-reduce:!transition-none"
-          style={{ height: panelOpen ? 232 : 48, transition: "height 0.38s var(--side-ease)" }}
+          style={{ height: panelOpen ? 256 : 48, transition: "height 0.38s var(--side-ease)" }}
         >
           <div
             aria-hidden={!panelOpen}

@@ -44,6 +44,8 @@ export interface TransferRow {
   blockedKind?: BlockKind;
   /** A blocked transfer scheduled for automatic retry (transient failures). */
   autoRetry?: boolean;
+  /** Where it comes from, when that's a URL (web, video-site downloads). */
+  remote?: string;
   /** Live connected-peer count for torrent rows (-1/undefined = n/a). */
   peers?: number;
   /** Finished-at timestamp (history rows). */
@@ -99,6 +101,7 @@ export function jobRow(j: JobStatus, labelOf: LabelOf, item?: DownloadItem): Tra
     account: labelOf(j.accountId),
     upload: j.kind === "upload",
     peers: j.peers,
+    remote: remoteOf(item),
   };
 }
 
@@ -120,6 +123,7 @@ export function queueRow(q: QueueItem, position: number, labelOf: LabelOf): Tran
     source: sourceLabel(q.accountId, q.item, labelOf),
     account: `${labelOf(q.accountId)} · #${position}`,
     item: q.item,
+    remote: remoteOf(q.item),
     error: q.blockedError,
     blockedKind: q.blockedKind,
     autoRetry: !!q.nextRetryAt,
@@ -239,4 +243,73 @@ export function rowFill(row: TransferRow): { pct: number; live: boolean } | null
 export function panelRowFor(rows: TransferRow[], sel: Set<string>): TransferRow | undefined {
   if (sel.size !== 1) return undefined;
   return rows.find((r) => sel.has(r.id));
+}
+
+/** The URL an item is fetched from, for web-style sources (the id or path is the URL). */
+function remoteOf(item?: DownloadItem): string | undefined {
+  if (!item) return undefined;
+  const u = [item.id, item.path].find((x) => typeof x === "string" && /^https?:\/\//i.test(x));
+  return u;
+}
+
+function hostOf(url?: string): string {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Connection details for the details panel: which server, which service, how. `connections` is
+ *  FDM's parallel-connections-per-file setting (native downloads only). */
+export function routeInfo(row: TransferRow, connections: number): { k: string; v: string }[] {
+  const id = row.accountId;
+  const remoteHost = hostOf(row.remote);
+  const secure = !row.remote || /^https:/i.test(row.remote);
+  let server = "";
+  let service = "";
+  let protocol = secure ? "HTTPS" : "HTTP";
+  let encryption = "";
+  let parallel = !row.upload;
+  if (id.startsWith("drive") || id.startsWith("teamdrive")) {
+    server = "www.googleapis.com";
+    service = "Google Drive API";
+  } else if (id.startsWith("dropbox")) {
+    server = "content.dropboxapi.com";
+    service = "Dropbox API";
+  } else if (id === "mega") {
+    server = "mega.nz";
+    service = "MEGA";
+    encryption = "AES-128, decrypted on this Mac";
+  } else if (id === "torrent") {
+    server = "Peer to peer";
+    service = "BitTorrent";
+    protocol = "BitTorrent";
+    parallel = false;
+  } else if (id === "ytdlp") {
+    server = remoteHost || "Video site";
+    service = "yt-dlp";
+    parallel = false;
+  } else if (id === "wetransfer") {
+    server = remoteHost || "wetransfer.com";
+    service = "WeTransfer";
+  } else if (id === "filemail") {
+    server = remoteHost || "filemail.com";
+    service = "Filemail";
+  } else if (id === "frameio") {
+    server = remoteHost || "frame.io";
+    service = "Frame.io";
+  } else {
+    server = remoteHost || "Web";
+    service = "Direct download";
+  }
+  const out = [
+    { k: "Server", v: server },
+    { k: "Service", v: service },
+    { k: "Protocol", v: protocol },
+  ];
+  if (encryption) out.push({ k: "Encryption", v: encryption });
+  if (parallel && connections > 0) out.push({ k: "Connections", v: `${connections} parallel` });
+  if (id === "torrent" && row.peers != null && row.peers >= 0) out.push({ k: "Peers", v: `${row.peers} connected` });
+  return out;
 }
