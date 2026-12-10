@@ -70,10 +70,16 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
   return (
     <>
       <section className={`s-upd4 animate-pop is-${phase}`} aria-label="FDM update">
-        <div className="s-upd4-art" aria-hidden />
+        <div className="s-upd4-artbox" aria-hidden>
+          <div className="s-upd4-art" />
+        </div>
         <span className="s-upd4-ver tnum">FDM {version}</span>
         <div className="s-upd4-body">
+          {/* Folder tab: raised on the left, easing down into the body with an S-curve. */}
           <span className="s-upd4-tab" aria-hidden />
+          <svg className="s-upd4-curve" viewBox="0 0 30 14" preserveAspectRatio="none" aria-hidden>
+            <path d="M0 0 C 13 0, 15 14, 30 14 L 0 14 Z" />
+          </svg>
           <div className="relative text-[14px] font-semibold leading-tight text-white">{title}</div>
           <div className={`relative mt-[3px] line-clamp-2 text-[12px] leading-snug ${phase === "error" ? "text-[#ff8a8a]" : "text-white/55"}`} title={phase === "error" ? error : undefined}>
             {sub}

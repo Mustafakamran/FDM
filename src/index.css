@@ -2100,9 +2100,9 @@ body.is-sorting * {
   }
 }
 
-/* Transfers: each running row fills its background with its progress (TransferTable Row). A quiet
-   neutral wash (so it never reads as the pink selection) ending in a dithered "data pixel" edge in
-   the state colour; a slow neutral sheen runs through it while live. */
+/* Transfers: running rows show their progress (TransferTable Row) as a soft tint that fades out
+   toward its leading edge - no hard edge - and a thin glowing line along the bottom of the row.
+   A slow sheen runs through the line while it's live. */
 .tt-fill {
   position: absolute;
   inset: 0;
@@ -2110,41 +2110,38 @@ body.is-sorting * {
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
-  --edge-px: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%228%22%20y%3D%220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2212%22%20y%3D%220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2216%22%20y%3D%220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%220%22%20y%3D%224%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%228%22%20y%3D%224%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2216%22%20y%3D%224%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%220%22%20y%3D%228%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%224%22%20y%3D%228%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2212%22%20y%3D%228%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%220%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%224%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%228%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2220%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%220%22%20y%3D%2216%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%228%22%20y%3D%2216%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2212%22%20y%3D%2216%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%220%22%20y%3D%2220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%224%22%20y%3D%2220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%228%22%20y%3D%2220%22%20width%3D%224%22%20height%3D%224%22/%3E%3Crect%20x%3D%2216%22%20y%3D%2220%22%20width%3D%224%22%20height%3D%224%22/%3E%3C/svg%3E");
 }
-.tt-fill::before,
-.tt-fill::after {
+.tt-fill::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
   width: var(--p);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 3%, transparent), color-mix(in srgb, var(--c) 8%, transparent) 70%, transparent);
   transition: width 0.8s var(--ease-out);
-  -webkit-mask:
-    linear-gradient(#000, #000) left / calc(100% - 24px) 100% no-repeat,
-    var(--edge-px) right top / 24px 24px repeat-y;
-  mask:
-    linear-gradient(#000, #000) left / calc(100% - 24px) 100% no-repeat,
-    var(--edge-px) right top / 24px 24px repeat-y;
 }
-.tt-fill::before {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ink) 3%, transparent),
-    color-mix(in srgb, var(--ink) 7%, transparent) calc(100% - 24px),
-    color-mix(in srgb, var(--c) 26%, transparent) calc(100% - 24px)
-  );
+.tt-fill::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  bottom: 0;
+  height: 2px;
+  width: calc((100% - 24px) * var(--pn));
+  border-radius: 2px;
+  background: var(--c);
+  box-shadow: 0 0 8px 0 color-mix(in srgb, var(--c) 70%, transparent);
+  transition: width 0.8s var(--ease-out);
 }
 .tt-fill.is-live::after {
-  background: linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--ink) 7%, transparent) 50%, transparent 100%) no-repeat;
-  background-size: 160px 100%;
-  animation: tt-fill-sheen 2.2s linear infinite;
+  background: linear-gradient(90deg, var(--c) 0, color-mix(in srgb, var(--c) 40%, white) 50%, var(--c) 100%) no-repeat, var(--c);
+  background-size: 120px 100%, 100% 100%;
+  animation: tt-fill-sheen 1.8s linear infinite;
 }
 @keyframes tt-fill-sheen {
   from {
-    background-position: -160px 0;
+    background-position: -120px 0, 0 0;
   }
   to {
-    background-position: calc(100% + 160px) 0;
+    background-position: calc(100% + 120px) 0, 0 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2287,9 +2284,14 @@ body.is-sorting * {
   overflow: hidden;
   isolation: isolate;
 }
-.side .s-upd4-art {
-  height: 64px;
+.side .s-upd4-artbox {
+  height: 70px;
   border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.side .s-upd4-art {
+  width: 100%;
+  height: 100%;
   background:
     radial-gradient(35% 75% at 15% 45%, rgb(255 236 224 / 0.95) 0%, transparent 70%),
     radial-gradient(45% 90% at 55% 35%, color-mix(in srgb, var(--acc) 45%, #ff4d2e) 0%, transparent 72%),
@@ -2299,7 +2301,7 @@ body.is-sorting * {
     #7a1c0e;
   background-size: 160% 160%;
   filter: blur(6px) saturate(1.2);
-  transform: scale(1.15);
+  transform: scale(1.2);
   animation: s-upd4-drift 14s ease-in-out infinite alternate;
 }
 @keyframes s-upd4-drift {
@@ -2312,8 +2314,8 @@ body.is-sorting * {
 }
 .side .s-upd4-ver {
   position: absolute;
-  top: 13px;
-  right: 15px;
+  top: 14px;
+  right: 16px;
   max-width: 58%;
   text-align: right;
   font-size: 13px;
@@ -2325,30 +2327,29 @@ body.is-sorting * {
 .side .s-upd4-body {
   position: relative;
   margin-top: -14px;
-  padding: 12px 12px 12px;
+  padding: 10px 13px 13px;
   border-radius: 0 14px 14px 14px;
   background: var(--folder);
 }
-/* The folder tab: raised left part with a smooth S-curve down into the body. */
+/* The tab sits on top of the art band: left part full height, then an S-curve down to the
+   body's top edge (which is the bottom of the band). */
 .side .s-upd4-tab {
   position: absolute;
   left: 0;
-  top: -12px;
-  width: 54%;
-  height: 13px;
+  bottom: 100%;
+  width: 50%;
+  height: 22px;
   border-radius: 14px 0 0 0;
   background: var(--folder);
 }
-.side .s-upd4-tab::after {
-  content: "";
+.side .s-upd4-curve {
   position: absolute;
-  right: -18px;
-  top: 0;
-  width: 18px;
-  height: 13px;
-  background: var(--folder);
-  -webkit-mask: radial-gradient(18px 13px at 100% 0, transparent 98%, #000 100%);
-  mask: radial-gradient(18px 13px at 100% 0, transparent 98%, #000 100%);
+  left: 50%;
+  bottom: 100%;
+  width: 30px;
+  height: 22px;
+  margin-left: -1px;
+  fill: var(--folder);
 }
 .side .s-upd4-bar {
   margin-top: 12px;

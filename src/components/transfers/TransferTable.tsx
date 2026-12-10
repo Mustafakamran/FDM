@@ -181,10 +181,9 @@ function stateLabel(r: TransferRow): string {
   }
 }
 
-/** Status: coloured dot + label, with a thin progress rail for live/paused rows. */
+/** Status: coloured dot + label (progress is drawn across the whole row). */
 function StatusCell({ row, meta }: { row: TransferRow; meta?: string }) {
   const color = STATE_COLOR[row.state];
-  const showBar = row.state === "downloading" || row.state === "uploading" || row.state === "paused";
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1.5 text-[12.5px] font-medium" style={{ color: row.state === "completed" ? "var(--mut)" : color }}>
@@ -197,11 +196,6 @@ function StatusCell({ row, meta }: { row: TransferRow; meta?: string }) {
         )}
         <span className="truncate">{stateLabel(row)}</span>
       </div>
-      {showBar && (
-        <div className="mt-[6px] h-[3px] overflow-hidden rounded-full bg-[var(--well)]">
-          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${row.pct}%`, background: color }} />
-        </div>
-      )}
       {meta && <div className="tnum mt-[4px] truncate text-[11px] text-[var(--faint)]">{meta}</div>}
     </div>
   );
@@ -286,7 +280,7 @@ const Row = memo(function Row({
           aria-hidden
           data-fill={fill.pct}
           className={`tt-fill ${fill.live ? "is-live" : ""}`}
-          style={{ "--p": `${fill.pct}%`, "--c": STATE_COLOR[row.state] } as React.CSSProperties}
+          style={{ "--p": `${fill.pct}%`, "--pn": fill.pct / 100, "--c": STATE_COLOR[row.state] } as React.CSSProperties}
         />
       )}
       <input
