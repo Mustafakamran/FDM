@@ -1024,6 +1024,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [dragNames, setDragNames] = useState<string[]>([]);
   // Where an OS drag is (window coordinates) - the empty zone's paper plane follows it.
   const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
+  // Bumped when files are dropped on the empty folder - its scene plays the landing.
+  const [landTick, setLandTick] = useState(0);
   async function pickUpload(directory: boolean) {
     setUploadOpen(false);
     const paths = await pickOpen({
@@ -1114,6 +1116,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             setDragPoint(null);
             dropTargetRef.current = null; setDropTarget(null);
             if (tgt === null) return; // dropped outside the browser body
+            if (tgt === "") setLandTick((n) => n + 1);
             const paths = (pl.paths ?? []).filter((p): p is string => typeof p === "string");
             if (paths.length === 0) return;
             void useTransfers.getState().startUploads(account.id, paths, tgt === "" ? path : tgt);
@@ -1581,6 +1584,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 dragging={dropTarget === ""}
                 names={dragNames}
                 point={dragPoint}
+                landTick={landTick}
                 target={segments.length ? segments[segments.length - 1] : displayLabel}
                 onUploadFiles={() => void pickUpload(false)}
                 onUploadFolder={() => void pickUpload(true)}
@@ -2673,6 +2677,7 @@ function FileGridSkeleton() {
 function EmptyFolderDrop({
   dragging,
   point = null,
+  landTick = 0,
   names = [],
   target,
   onUploadFiles,
@@ -2681,6 +2686,7 @@ function EmptyFolderDrop({
 }: {
   dragging: boolean;
   point?: { x: number; y: number } | null;
+  landTick?: number;
   names?: string[];
   target: string;
   onUploadFiles: () => void;
@@ -2691,7 +2697,7 @@ function EmptyFolderDrop({
   const anchorRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={zoneRef} className={`empty-drop relative flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center ${dragging ? "is-drag" : ""}`}>
-      <UploadScene zoneRef={zoneRef} anchorRef={anchorRef} dragging={dragging} point={point} />
+      <UploadScene zoneRef={zoneRef} anchorRef={anchorRef} dragging={dragging} point={point} landTick={landTick} names={dragging ? names : []} />
       {/* where the package sits (the scene draws it there) */}
       <div ref={anchorRef} className="relative h-[150px] w-[240px] shrink-0" />
       <div>
