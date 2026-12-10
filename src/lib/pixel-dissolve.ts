@@ -32,38 +32,23 @@ export function dissolveSchedule(cols: number, rows: number, seed = 1): number[]
   return out;
 }
 
-/** SVG mask (data URL) of the blocks still showing at time t (0..1). Blocks about to go are
- *  half-transparent - the dithered edge. Horizontal runs are merged into one rect. */
-export function dissolveMask(schedule: number[], cols: number, rows: number, t: number): string {
-  const parts: string[] = [];
-  for (let r = 0; r < rows; r++) {
-    let c = 0;
-    while (c < cols) {
-      const v = schedule[r * cols + c];
-      if (v <= t) {
-        c++;
-        continue;
-      }
-      const edge = v - t < 0.08;
-      let end = c + 1;
-      while (end < cols) {
-        const w = schedule[r * cols + end];
-        if (w <= t || w - t < 0.08 !== edge) break;
-        end++;
-      }
-      parts.push(`<rect x="${c}" y="${r}" width="${end - c}" height="1"${edge ? ' fill-opacity=".45"' : ""}/>`);
-      c = end;
-    }
+/** The colour behind `el` once it's gone: the first ancestor with a non-transparent background. */
+export function backdropOf(el: HTMLElement): string {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const bg = getComputedStyle(n).backgroundColor;
+    if (bg && bg !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(bg)) return bg;
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" preserveAspectRatio="none" shape-rendering="crispEdges">${parts.join("")}</svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  return getComputedStyle(document.documentElement).getPropertyValue("--panel").trim() || "#000";
 }
 
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Dissolve `el` in place. Resolves when it's gone (and, with `collapse`, when its space has closed
- * up) - remove it from state then. Leaves the element invisible; the caller unmounts it.
+ * Dissolve `el` in place. A canvas laid exactly over it paints blocks in the backdrop colour as
+ * each one's moment comes (with a flash of accent just before - the "data" sparks), while the
+ * element jitters. No per-frame images, so it runs the same in WebKit (Tauri) as in Chrome.
+ * Resolves when it's gone (and, with `collapse`, when its space has closed up). Leaves the
+ * element invisible; the caller unmounts it.
  */
 export function pixelDissolve(el: HTMLElement, opts: { duration?: number; collapse?: boolean; delay?: number } = {}): Promise<void> {
   const { duration = 640, collapse = false, delay = 0 } = opts;
@@ -72,44 +57,78 @@ export function pixelDissolve(el: HTMLElement, opts: { duration?: number; collap
     return Promise.resolve();
   }
   const rect = el.getBoundingClientRect();
+  const ctx0 = document.createElement("canvas").getContext?.("2d");
+  if (!ctx0 || rect.width < 1 || rect.height < 1) {
+    el.style.opacity = "0";
+    return Promise.resolve();
+  }
   const cols = Math.max(1, Math.ceil(rect.width / BLOCK));
   const rows = Math.max(1, Math.ceil(rect.height / BLOCK));
   const schedule = dissolveSchedule(cols, rows, (Math.random() * 1e9) | 0);
+  const bg = backdropOf(el);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--acc").trim() || "#fff";
+
+  const dpr = window.devicePixelRatio || 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(rect.width * dpr);
+  canvas.height = Math.ceil(rect.height * dpr);
+  Object.assign(canvas.style, {
+    position: "fixed",
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    pointerEvents: "none",
+    zIndex: "2147483000",
+    imageRendering: "pixelated",
+  });
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(dpr, dpr);
   const s = el.style;
-  s.willChange = "mask-image, transform, filter";
-  s.setProperty("mask-size", "100% 100%");
-  s.setProperty("-webkit-mask-size", "100% 100%");
-  s.setProperty("mask-repeat", "no-repeat");
-  s.setProperty("-webkit-mask-repeat", "no-repeat");
 
   return new Promise((resolve) => {
     let start = 0;
     const frame = (now: number) => {
       if (!start) start = now;
       const t = Math.min(1, (now - start) / duration);
-      const mask = `url("${dissolveMask(schedule, cols, rows, t)}")`;
-      s.setProperty("mask-image", mask);
-      s.setProperty("-webkit-mask-image", mask);
-      // Glitch: stepped sideways jitter and a contrast spike that grows as it breaks up.
-      const jitter = t > 0.1 && t < 0.9 && Math.random() < 0.35 ? Math.round((Math.random() - 0.5) * 6) : 0;
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const v = schedule[r * cols + c];
+          if (v <= t) {
+            ctx.fillStyle = bg;
+          } else if (v - t < 0.07) {
+            // About to go: flicker accent / backdrop.
+            ctx.fillStyle = Math.random() < 0.5 ? accent : bg;
+            ctx.globalAlpha = 0.55;
+          } else continue;
+          ctx.fillRect(c * BLOCK, r * BLOCK, BLOCK, BLOCK);
+          ctx.globalAlpha = 1;
+        }
+      }
+      const jitter = t > 0.1 && t < 0.85 && Math.random() < 0.35 ? Math.round((Math.random() - 0.5) * 6) : 0;
       s.transform = `translateX(${jitter}px)`;
-      s.filter = `contrast(${1 + t * 0.6}) saturate(${1 + t})`;
       if (t < 1) {
         requestAnimationFrame(frame);
         return;
       }
       s.opacity = "0";
-      if (!collapse) return resolve();
-      const h = el.offsetHeight;
+      s.transform = "";
+      canvas.remove();
+      if (!collapse || typeof el.animate !== "function") return resolve();
+      const cs = getComputedStyle(el);
       const anim = el.animate(
         [
-          { height: `${h}px`, marginTop: getComputedStyle(el).marginTop, marginBottom: getComputedStyle(el).marginBottom },
+          { height: `${el.offsetHeight}px`, marginTop: cs.marginTop, marginBottom: cs.marginBottom },
           { height: "0px", marginTop: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" },
         ],
         { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" },
       );
       anim.onfinish = () => resolve();
     };
-    setTimeout(() => requestAnimationFrame(frame), delay);
+    setTimeout(() => {
+      document.body.append(canvas);
+      requestAnimationFrame(frame);
+    }, delay);
   });
 }

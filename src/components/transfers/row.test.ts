@@ -66,12 +66,9 @@ describe("which transfer the details panel shows", () => {
   it("the one you selected", () => {
     expect(panelRowFor(rows, new Set(["up"]))?.id).toBe("up");
   });
-  it("nothing (or several) selected: the first transfer that's running", () => {
-    expect(panelRowFor(rows, new Set())?.id).toBe("dl");
-    expect(panelRowFor(rows, new Set(["done", "up"]))?.id).toBe("dl");
-  });
-  it("nothing running: the top row; no rows: nothing", () => {
-    expect(panelRowFor([r("a", "completed"), r("b", "failed")], new Set())?.id).toBe("a");
-    expect(panelRowFor([], new Set())).toBeUndefined();
+  it("nothing, or several, selected: nothing (the panel stays blank)", () => {
+    expect(panelRowFor(rows, new Set())).toBeUndefined();
+    expect(panelRowFor(rows, new Set(["done", "up"]))).toBeUndefined();
+    expect(panelRowFor(rows, new Set(["gone"]))).toBeUndefined();
   });
 });

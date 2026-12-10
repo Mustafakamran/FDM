@@ -341,9 +341,39 @@ function fmtDur(ms: number): string {
   return `${h}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
+/** The details panel with nothing selected: the same frame, empty. */
+function BlankPanel({ onCollapse }: { onCollapse?: () => void }) {
+  return (
+    <div className="ui-panel relative flex h-[232px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
+      {onCollapse && (
+        <button onClick={onCollapse} aria-label="Collapse details" data-tip="Collapse details" className="icon-btn absolute right-[18px] top-[14px]">
+          <PaneGlyph side="bottom" open />
+        </button>
+      )}
+      <span className="text-[13px] text-[var(--faint)]">Select a transfer to see its details</span>
+    </div>
+  );
+}
+
 /** The details panel collapsed: one line about the same transfer - name, state, progress, speed -
  *  and the button to open it again (the whole strip opens it). */
-function DetailsStrip({ row, onExpand }: { row: TransferRow; onExpand?: () => void }) {
+function DetailsStrip({ row, onExpand }: { row?: TransferRow; onExpand?: () => void }) {
+  if (!row)
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onExpand}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onExpand?.())}
+        aria-label="Expand details"
+        className="ui-panel flex h-[48px] w-full cursor-pointer items-center gap-3 px-[14px] text-[12.5px] text-[var(--faint)] transition-colors hover:bg-[var(--hover)]"
+      >
+        <span className="flex-1">No transfer selected</span>
+        <span className="icon-btn shrink-0" aria-hidden>
+          <PaneGlyph side="bottom" open={false} />
+        </span>
+      </div>
+    );
   const color = STATE_COLOR[row.state];
   const active = row.state === "downloading" || row.state === "uploading";
   const showBar = active || row.state === "paused";
@@ -467,11 +497,13 @@ function InfoPanel({
           {active ? (
             <SpeedGraph samples={samples} height={64} speed={row.speed} peak={peak} />
           ) : row.error ? (
-            <div
-              className="flex h-full items-start gap-2 rounded-[var(--r-ctl)] p-2.5 text-[12.5px]"
-              style={{ color: row.state === "blocked" ? "var(--warn)" : "var(--err)", background: "color-mix(in srgb, currentColor 10%, transparent)" }}
-            >
-              <AlertCircle size={13} className="mt-0.5 shrink-0" /> <span className="line-clamp-3 min-w-0" data-tip={row.error}>{row.error}</span>
+            <div className="flex h-full items-center">
+              <div
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-[5px] text-[12px] font-medium"
+                style={{ color: row.state === "blocked" ? "var(--warn)" : "var(--err)", background: "color-mix(in srgb, currentColor 10%, transparent)" }}
+              >
+                <AlertCircle size={12} className="shrink-0" /> <span className="truncate" data-tip={row.error}>{row.error}</span>
+              </div>
             </div>
           ) : null}
         </div>
@@ -790,7 +822,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
 
       {/* Details panel - always shown; collapses to a one-line strip (and back) on the sidebar's
           curve, crossfading between the two. */}
-      {panelRow && (
+      {rows.length > 0 && (
         <div
           className="relative shrink-0 overflow-hidden motion-reduce:!transition-none"
           style={{ height: panelOpen ? 232 : 48, transition: "height 0.38s var(--side-ease)" }}
@@ -805,14 +837,18 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
               transition: panelOpen ? "opacity 0.22s ease 0.12s, visibility 0s" : "opacity 0.16s ease, visibility 0s linear 0.16s",
             }}
           >
-            <InfoPanel
-              row={panelRow}
-              samples={(panelRow.jobId != null && speedHistory?.[panelRow.jobId]) || []}
-              stats={panelRow.jobId != null ? statsFor?.(panelRow.jobId) : undefined}
-              actions={actions}
-              onRequestDelete={setPendingDelete}
-              onCollapse={onToggleDetails}
-            />
+            {panelRow ? (
+              <InfoPanel
+                row={panelRow}
+                samples={(panelRow.jobId != null && speedHistory?.[panelRow.jobId]) || []}
+                stats={panelRow.jobId != null ? statsFor?.(panelRow.jobId) : undefined}
+                actions={actions}
+                onRequestDelete={setPendingDelete}
+                onCollapse={onToggleDetails}
+              />
+            ) : (
+              <BlankPanel onCollapse={onToggleDetails} />
+            )}
           </div>
           <div
             aria-hidden={panelOpen}

@@ -91,6 +91,7 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
     saveRaw(VIEW_KEY, v);
   };
   const [hover, setHover] = useState<number | null>(null);
+  const [cursorY, setCursorY] = useState(H / 2);
 
   // Replay the entrance each time the view appears.
   const [shown, setShown] = useState(false);
@@ -127,19 +128,16 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
   const line = `M 0 ${pts[0][1]} L${monotonePath(pts).slice(1)} L ${w} ${pts[6][1]}`;
   const area = `${line} L ${w} ${H} L 0 ${H} Z`;
   const hd = hover != null ? days[hover] : null;
-  // The hover card sits above the day; when the day is too tall for that, it sits beside it.
-  const anchorY = hd ? (view === "line" ? pts[hover!][1] : y(hd.bytes)) : 0;
-  const beside = !!hd && anchorY - 78 < -8;
-  const besideLeft = hover != null && hover >= 4;
-  const tipStyle: React.CSSProperties = !hd
-    ? {}
-    : beside
-      ? {
-          left: besideLeft ? x(hover!) - colW / 2 + 2 : x(hover!) + colW / 2 - 2,
-          top: Math.max(0, anchorY),
-          transform: besideLeft ? "translateX(-100%)" : "none",
-        }
-      : { left: `clamp(76px, ${x(hover!)}px, calc(100% - 76px))`, top: anchorY - 78 };
+  // The hover card sits beside the hovered day (never over it) and follows the cursor up and down.
+  const half = Math.min(46, colW - 18) / 2;
+  const flip = hover != null && hover >= 4;
+  const tipX = hover == null ? 0 : flip ? x(hover) - half - 10 : x(hover) + half + 10;
+  const tipY = Math.min(H - 64, Math.max(-6, cursorY - 34));
+  const tipStyle: React.CSSProperties = {
+    left: 0,
+    top: 0,
+    transform: `translate(${tipX}px, ${tipY}px)${flip ? " translateX(-100%)" : ""}`,
+  };
 
   return (
     <div className="ui-card">
@@ -166,26 +164,23 @@ export function WeekChart({ history, now }: { history: { at: number; size: numbe
           </>
         }
       />
-      <div ref={plot} className="wk-plot relative" style={{ height: H }} onMouseLeave={() => setHover(null)}>
+      <div
+        ref={plot}
+        className="wk-plot relative"
+        style={{ height: H }}
+        onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => setCursorY(e.clientY - e.currentTarget.getBoundingClientRect().top)}
+      >
         {/* Hairlines at the middle and the baseline - exact values live in the hover card. */}
         {[0.5, 1].map((g) => (
           <div key={g} className="wk-grid" style={{ top: `${g * 100}%` }} />
         ))}
 
-        {/* The hovered day's column lights up behind either view. */}
-        <div className="pointer-events-none absolute inset-y-[-8px] flex w-full">
-          {days.map((d, i) => (
-            <div key={d.label} className="h-full flex-1 px-[4px]">
-              <div className="wk-col" style={{ opacity: hover === i ? 1 : 0 }} />
-            </div>
-          ))}
-        </div>
-
         {view === "bars" ? (
           <div data-view="bars" className="absolute inset-0 flex items-end">
             {days.map((d, i) => (
               <div key={d.label} className="relative flex h-full flex-1 items-end justify-center px-[9px]">
-                <div className="wk-track" />
+                <div className={`wk-track ${hover === i ? "is-hover" : ""}`} />
                 {d.bytes > 0 ? (
                   <div
                     className={`wk-bar ${d.today ? "is-today" : ""} ${hover === i ? "is-hover" : ""} ${hover != null && hover !== i ? "is-dim" : ""}`}

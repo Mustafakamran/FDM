@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dissolveSchedule, dissolveMask, pixelDissolve } from "./pixel-dissolve";
+import { dissolveSchedule, backdropOf, pixelDissolve } from "./pixel-dissolve";
 
 describe("pixel dissolve", () => {
   it("every block gets a moment in 0..1 to vanish, the same each time for the same seed", () => {
@@ -17,13 +17,17 @@ describe("pixel dissolve", () => {
     expect(colAvg(0)).toBeLessThan(colAvg(cols - 1));
   });
 
-  it("mask: whole at the start, empty at the end", () => {
-    const s = dissolveSchedule(10, 2, 1);
-    const full = dissolveMask(s, 10, 2, 0);
-    const none = dissolveMask(s, 10, 2, 1);
-    expect(full).toMatch(/^data:image\/svg\+xml,/);
-    expect(decodeURIComponent(full)).toContain("<rect");
-    expect(decodeURIComponent(none)).not.toContain("<rect");
+  it("paints over with whatever is behind the element (first non-transparent ancestor)", () => {
+    const outer = document.createElement("div");
+    outer.style.backgroundColor = "rgb(10, 20, 30)";
+    const mid = document.createElement("div");
+    const el = document.createElement("div");
+    el.style.backgroundColor = "rgb(200, 0, 0)"; // its own (hover/selected) colour goes with it
+    outer.append(mid);
+    mid.append(el);
+    document.body.append(outer);
+    expect(backdropOf(el)).toBe("rgb(10, 20, 30)");
+    outer.remove();
   });
 
   it("with reduced motion it finishes right away", async () => {

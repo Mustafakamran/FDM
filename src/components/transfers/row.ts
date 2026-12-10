@@ -234,12 +234,9 @@ export function rowFill(row: TransferRow): { pct: number; live: boolean } | null
   return { pct: Math.min(100, row.pct), live };
 }
 
-/** The transfer the (always-shown) details panel is about: the one you selected; otherwise the first
- *  one that's running; otherwise the top row. */
+/** The transfer the (always-shown) details panel is about: the one you selected. With nothing (or
+ *  several) selected the panel stays blank. */
 export function panelRowFor(rows: TransferRow[], sel: Set<string>): TransferRow | undefined {
-  if (sel.size === 1) {
-    const picked = rows.find((r) => sel.has(r.id));
-    if (picked) return picked;
-  }
-  return rows.find((r) => r.state === "downloading" || r.state === "uploading") ?? rows[0];
+  if (sel.size !== 1) return undefined;
+  return rows.find((r) => sel.has(r.id));
 }
