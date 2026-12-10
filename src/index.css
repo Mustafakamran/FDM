@@ -2488,3 +2488,36 @@ body.is-sorting * {
 .fl-bleed tr > :last-child {
   padding-right: var(--bleed);
 }
+
+/* BusyLine: a twinkling glyph and a shimmering phrase; each new phrase slides in. */
+.busy-text {
+  background: linear-gradient(90deg, var(--mut) 0 35%, var(--ink) 50%, var(--mut) 65% 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    busy-shimmer 1.8s linear infinite,
+    busy-in 0.32s var(--ease-out);
+}
+@keyframes busy-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@keyframes busy-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-text {
+    animation: none;
+    color: var(--mut);
+    background: none;
+  }
+}

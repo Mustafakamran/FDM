@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link2, Copy, Check, Loader2 } from "lucide-react";
+import { Link2, Copy, Check } from "lucide-react";
 import { driveShareLink, dropboxShareLink, type Account } from "../lib/tauri/commands";
 import type { RcItem } from "../lib/rc/browse";
+import { BusyLine } from "./ui/BusyLine";
 
 const W = 320; // flyout width
 
@@ -86,7 +87,7 @@ export function SharePopover({
             <p className="text-[12px] leading-relaxed text-[var(--error)]">{err}</p>
           ) : url == null ? (
             <div className="flex items-center gap-2 py-1 text-[12.5px] text-[var(--text-2)]">
-              <Loader2 size={14} className="animate-spin" /> Creating link…
+              <BusyLine kind="share" />
             </div>
           ) : (
             <div className="flex items-center gap-2">

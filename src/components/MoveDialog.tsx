@@ -9,6 +9,7 @@ import { moveItem } from "../lib/tauri/commands";
 import type { Account } from "../lib/tauri/commands";
 import type { RcItem } from "../lib/rc/browse";
 import { Button } from "./ui";
+import { BusyLine } from "./ui/BusyLine";
 
 /**
  * "Move to…" - a Google-Drive-style folder picker. Shows the account's folder
@@ -106,7 +107,7 @@ export function MoveDialog({ account, items, onClose, onMoved }: {
           <div>
             {isLoading ? (
               <div className="flex items-center gap-2 py-1.5 text-[11px] text-[var(--faint)]" style={{ paddingLeft: (depth + 1) * 16 + 10 }}>
-                <Loader2 size={12} className="animate-spin" /> Loading…
+                <BusyLine kind="load-folder" />
               </div>
             ) : kids.length === 0 ? (
               <div className="py-1 text-[11px] text-[var(--faint)]" style={{ paddingLeft: (depth + 1) * 16 + 10 }}>No subfolders</div>

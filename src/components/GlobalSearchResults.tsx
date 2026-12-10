@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, Play, Loader2, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft } from "lucide-react";
+import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSearch, type SearchScope } from "../store/search";
 import { type GlobalHit } from "../store/global-search";
@@ -19,6 +19,7 @@ import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { useScopedSearch } from "../lib/use-scoped-search";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
+import { BusyLine } from "./ui/BusyLine";
 
 /** `name` with the first case-insensitive match of `q` emphasised. */
 function Highlight({ name, q }: { name: string; q: string }) {
@@ -300,7 +301,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       {hasQuery && (
         <div className="flex items-center gap-2 px-4 pb-2 pt-1 text-[12.5px]">
           <span className="truncate text-[var(--mut)]">Searching {scopeLabel}</span>
-          {loading && <Loader2 size={13} className="shrink-0 animate-spin text-[var(--faint)]" />}
+          {loading && <BusyLine kind="search" className="shrink-0" />}
           <div className="seg ml-auto shrink-0">
             {available.map((sc) => {
               const m = SCOPE_META[sc];

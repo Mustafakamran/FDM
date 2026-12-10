@@ -44,6 +44,7 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { loadJson, saveJson } from "../lib/persisted";
 import { showError } from "../store/error-dialog";
+import { BusyLine } from "./ui/BusyLine";
 
 const SORT_KEY = "browse_sort";
 const GROUP_KEY = "browse_group";
@@ -1509,7 +1510,12 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         }}
       >
         {spinner && !(columns && folderView && !q.trim()) ? (
-          grid ? <FileGridSkeleton /> : <FileListSkeleton />
+          <>
+            <div className="px-1 pb-1 pt-2">
+              <BusyLine kind="load-folder" />
+            </div>
+            {grid ? <FileGridSkeleton /> : <FileListSkeleton />}
+          </>
         ) : serverState === "error" ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-sm text-[var(--mut)]">
             <AlertCircle size={18} className="text-[var(--err)]" /> Couldn’t search this account. Check the connection and try again.
@@ -1917,14 +1923,14 @@ function NewFolderInline({
       <div className="animate-item flex flex-col items-center gap-1.5 rounded-[var(--r-inner)] bg-[var(--accw)] px-2 pb-2.5 pt-3">
         <FileIcon name="" isDir size={56} />
         {input}
-        {busy && <Loader2 size={12} className="animate-spin text-[var(--mut)]" />}
+        {busy && <BusyLine kind="new-folder" className="text-[11.5px]" />}
       </div>
     );
   return (
     <div className="flex h-[30px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1.5 pr-2">
       <FileIcon name="" isDir size={26} />
       {input}
-      {busy && <Loader2 size={13} className="animate-spin text-[var(--mut)]" />}
+      {busy && <BusyLine kind="new-folder" />}
     </div>
   );
 }

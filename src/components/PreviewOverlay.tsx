@@ -17,6 +17,7 @@ import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { FeedbackButton } from "./ui/FeedbackButton";
 import { loadRaw, saveRaw } from "../lib/persisted";
+import { BusyLine } from "./ui/BusyLine";
 
 const NO_COMMENTS: never[] = [];
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
@@ -608,7 +609,7 @@ function ArchiveView({ name, localFile, onDownload }: { name: string; localFile:
         {err ? (
           <div className="px-4 py-6 text-center text-[12.5px] text-[var(--faint)]">{err}</div>
         ) : !entries ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-[12.5px] text-[var(--faint)]"><Loader2 size={15} className="animate-spin" /> Reading…</div>
+          <div className="flex items-center justify-center gap-2 py-10 text-[12.5px] text-[var(--faint)]"><BusyLine kind="preview" /></div>
         ) : (
           entries.filter((e) => !e.isDir).map((e) => {
             const eft = fileType(e.name.split("/").pop() || e.name, false);

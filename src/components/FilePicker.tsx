@@ -39,6 +39,7 @@ import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { formatBytes } from "../lib/format";
 import { loadRaw, saveRaw, loadJson, saveJson } from "../lib/persisted";
+import { BusyLine } from "./ui/BusyLine";
 
 interface Entry {
   name: string;
@@ -1003,7 +1004,7 @@ function Details({ entry, size, onCalc, count }: { entry: Entry; size?: SizeStat
             <Fact label="Size">
               {size === "busy" ? (
                 <span className="flex items-center gap-1.5 text-[var(--mut)]">
-                  <Loader2 size={12} className="animate-spin" /> Calculating…
+                  <BusyLine kind="size" />
                 </span>
               ) : size && size !== "err" ? (
                 formatBytes(size.bytes)
