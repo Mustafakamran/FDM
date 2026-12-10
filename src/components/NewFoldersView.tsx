@@ -1,7 +1,7 @@
 import { Dialog } from "./ui/Dialog";
 import { FolderIcon } from "./ui/FileIcon";
 import { useMemo, useState } from "react";
-import { FolderPlus, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
+import { FolderClock, Loader2, ChevronRight, ChevronDown, Download, Pause, Check, HardDrive, Link2, CheckCheck, X, Clock, ArrowDownAZ, ArrowDownWideNarrow, Users, FlaskConical } from "lucide-react";
 import { useApp } from "../store/app";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useNewFolders } from "../lib/use-new-folders";
@@ -247,7 +247,7 @@ export function NewFoldersView() {
 
       {listedCount === 0 ? (
         <EmptyState
-          icon={<FolderPlus size={20} />}
+          icon={<FolderClock size={20} />}
           title="No new folders"
           body="New client folders show up here."
         />

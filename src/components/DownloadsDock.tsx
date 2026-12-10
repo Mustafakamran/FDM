@@ -192,7 +192,7 @@ const Row = memo(function Row({ job, labelOf }: { job: JobStatus; labelOf: Label
       <>
         {formatBytes(job.bytes)} of {formatBytes(job.totalBytes || job.bytes)}
         {job.speed > 0 ? ` · ${formatSpeed(job.speed)}` : ""}
-        {job.eta != null ? ` · ${formatEta(job.eta)} left` : ""}
+        {formatEta(job.eta) !== "·" ? ` · ${formatEta(job.eta)} left` : ""}
         {isTorrent ? peerStr : ""}
       </>
     )

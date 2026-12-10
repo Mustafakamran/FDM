@@ -16,14 +16,18 @@ export function formatSpeed(bytesPerSec: number): string {
   return `${formatBytes(bytesPerSec)}/s`;
 }
 
-/** ETA seconds → "1h 02m", "3m 20s", "12s", or "-". */
+/** Past this, an ETA is noise (speed has collapsed after a network change): show nothing. */
+const MAX_ETA_SECONDS = 72 * 3600;
+
+/** ETA seconds → "1d 6h", "1h 02m", "3m 20s", "12s", or "·" when unknown or not believable. */
 export function formatEta(seconds: number | null): string {
-  if (seconds == null || seconds < 0 || !Number.isFinite(seconds)) return "·";
+  if (seconds == null || seconds < 0 || !Number.isFinite(seconds) || seconds > MAX_ETA_SECONDS) return "·";
   const s = Math.round(seconds);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
   const h = Math.floor(m / 60);
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
   return `${h}h ${String(m % 60).padStart(2, "0")}m`;
 }
 

@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./index.css";
 import { installUiHealth } from "./lib/ui-health";
 import { installAutoHideScrollbars } from "./lib/scrollbars";
+import { installContextMenuGuard } from "./lib/context-menu";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
 // Before anything else: heartbeat + error log + devtools shortcut, so they
@@ -12,6 +13,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 installUiHealth();
 // Scrollbars appear only while something scrolls (like macOS overlay scrollbars).
 installAutoHideScrollbars();
+// No web-view right-click menu (Reload / Inspect Element) outside text fields.
+installContextMenuGuard({ dev: import.meta.env.DEV });
 
 async function boot() {
   // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so

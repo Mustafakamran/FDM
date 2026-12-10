@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { MorphPopover } from "./ui/MorphPopover";
-import { X, FolderPlus, Bell, Check } from "lucide-react";
+import { X, FolderClock, Bell, Check } from "lucide-react";
 import { useNotifications } from "../store/notifications";
 import { useApp } from "../store/app";
 import { ProviderIcon } from "./icons";
@@ -88,7 +88,7 @@ export function NotificationsPanel() {
                         : { background: "var(--accw)", color: "var(--acc)" }
                     }
                   >
-                    {transfer ? <Check size={15} strokeWidth={2.75} /> : <FolderPlus size={15} />}
+                    {transfer ? <Check size={15} strokeWidth={2.75} /> : <FolderClock size={15} />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">{n.folderName}</div>

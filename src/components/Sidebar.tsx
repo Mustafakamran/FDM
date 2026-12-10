@@ -10,7 +10,7 @@ import {
   Trash2,
   Loader2,
   Link as LinkIcon,
-  FolderPlus,
+  FolderClock,
   HardDrive,
   MoreHorizontal,
   Pencil,
@@ -234,7 +234,7 @@ export function Sidebar() {
           </button>
         </div>
         <NavRow icon={<FolderOpen {...ICON} />} label="Files" active={view.kind === "browse"} collapsed={collapsed} onClick={goFiles} />
-        <NavRow icon={<FolderPlus {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
+        <NavRow icon={<FolderClock {...ICON} />} label="Recent Folders" active={view.kind === "new-folders"} collapsed={collapsed} onClick={showNewFolders} count={newFolderCount} />
         <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />
         <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links"} collapsed={collapsed} onClick={showLinks} count={linkCount} />
         {showNotion && (

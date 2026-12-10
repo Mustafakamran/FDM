@@ -386,7 +386,7 @@ function InfoPanel({
           <div className="min-w-0 leading-tight">
             <div className="tnum text-[15px] font-medium text-[var(--ink)]">{formatBytes(moved)}</div>
             <div className="tnum mt-1 text-[12px] text-[var(--mut)]">of {formatBytes(row.size)}{!completed && remaining > 0 ? ` · ${formatBytes(remaining)} left` : ""}</div>
-            {active && <div className="tnum mt-1 text-[12px] font-medium text-[var(--ink)]">{formatSpeed(row.speed)}{row.eta != null ? ` · ${formatEta(row.eta)}` : ""}</div>}
+            {active && <div className="tnum mt-1 text-[12px] font-medium text-[var(--ink)]">{formatSpeed(row.speed)}{formatEta(row.eta) !== "·" ? ` · ${formatEta(row.eta)}` : ""}</div>}
           </div>
         </div>
       </div>

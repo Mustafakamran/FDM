@@ -45,3 +45,14 @@ describe("formatEta", () => {
     expect(formatEta(3720)).toBe("1h 02m");
   });
 });
+
+describe("formatEta when the speed collapses", () => {
+  it("doesn't show absurd times like 200000h when the network stalls", () => {
+    expect(formatEta(720_000_000)).toBe("·");
+    expect(formatEta(100 * 3600)).toBe("·");
+  });
+  it("still shows long but believable times, with days past 24h", () => {
+    expect(formatEta(3 * 3600 + 120)).toBe("3h 02m");
+    expect(formatEta(30 * 3600)).toBe("1d 6h");
+  });
+});

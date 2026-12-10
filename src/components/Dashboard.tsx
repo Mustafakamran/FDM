@@ -6,7 +6,7 @@ import { useStorage } from "../store/storage";
 import { useTransfers } from "../store/transfers";
 import { useHistory } from "../store/history";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
-import { formatBytes, formatSpeed } from "../lib/format";
+import { formatBytes, formatSpeed, formatEta } from "../lib/format";
 import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
@@ -22,10 +22,8 @@ function greeting(d: Date) {
 }
 
 function etaText(sec: number) {
-  if (!isFinite(sec) || sec <= 0) return "";
-  if (sec < 60) return `${Math.round(sec)}s left`;
-  if (sec < 3600) return `${Math.round(sec / 60)}m left`;
-  return `${Math.floor(sec / 3600)}h ${Math.round((sec % 3600) / 60)}m left`;
+  const t = formatEta(sec > 0 ? sec : null);
+  return t === "·" ? "" : `${t} left`;
 }
 
 /** Home - TimerOS's dashboard structure on FDM's data. */
@@ -55,7 +53,6 @@ export function Dashboard() {
   const totalSpeed = active.reduce((s, j) => s + Math.max(0, j.speed), 0);
   const doneBytes = active.reduce((s, j) => s + j.bytes, 0);
   const totalBytes = active.reduce((s, j) => s + Math.max(j.totalBytes, j.bytes), 0);
-  const overall = totalBytes > 0 ? doneBytes / totalBytes : 0;
   const eta = totalSpeed > 0 ? (totalBytes - doneBytes) / totalSpeed : 0;
 
   const totalUsed = realAccounts.reduce((s, a) => s + (storage[a.id]?.used ?? 0), 0);
@@ -82,26 +79,8 @@ export function Dashboard() {
         }
       />
 
-      {/* Stat tiles - the hero (accent) tile is the live download. */}
-      <div className="grid grid-cols-3 gap-[14px] xl:grid-cols-5">
-        <Tile
-          accent
-          label="Downloading now"
-          value={totalSpeed > 0 ? formatSpeed(totalSpeed) : "Idle"}
-          onClick={() => showTransfers("downloading")}
-        >
-          <div className="mt-auto">
-            <div className="h-[6px] overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--onacc)_14%,transparent)]">
-              <div
-                className="h-full rounded-full bg-[var(--onacc)] transition-[width] duration-700 ease-[var(--ease-out)]"
-                style={{ width: `${Math.round(overall * 100)}%` }}
-              />
-            </div>
-            <div className="t-s mt-[7px] text-right">
-              {totalBytes > 0 ? `${formatBytes(doneBytes)} of ${formatBytes(totalBytes)}${eta ? ` · ${etaText(eta)}` : ""}` : "Nothing in progress"}
-            </div>
-          </div>
-        </Tile>
+      {/* Stat tiles. Live download speed lives in the Active transfers panel below (no duplicate tile). */}
+      <div className="grid grid-cols-2 gap-[14px] xl:grid-cols-4">
         <Tile
           label="Active transfers"
           value={<CountUp value={active.length + queued} />}
@@ -121,7 +100,7 @@ export function Dashboard() {
       {/* TimerOS dash grid: wide left column, narrow right column */}
       <div className="grid min-h-0 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-[14px]">
-          <ActiveTransfers jobs={active} onOpen={() => showTransfers()} />
+          <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
           <LastSevenDays history={ok} now={now} />
           <div className="ui-card">
             <CardHead title="Connection" sub="Your internet speed" className="mb-3" />
@@ -169,14 +148,18 @@ export function Dashboard() {
 
 type Job = ReturnType<typeof useTransfers.getState>["jobs"][number];
 
-function ActiveTransfers({ jobs, onOpen }: { jobs: Job[]; onOpen: () => void }) {
+function ActiveTransfers({ jobs, speed, eta, onOpen }: { jobs: Job[]; speed: number; eta: number; onOpen: () => void }) {
   const accounts = useApp((s) => s.accounts);
   const shown = jobs.slice(0, 4);
   return (
     <div className="ui-card">
       <CardHead
         title="Active transfers"
-        sub={jobs.length ? `${jobs.length} in progress across your accounts` : "Live progress across all accounts"}
+        sub={
+          jobs.length
+            ? `${jobs.length} in progress${speed > 0 ? ` · ${formatSpeed(speed)}` : ""}${etaText(eta) ? ` · ${etaText(eta)}` : ""}`
+            : "Live progress across all accounts"
+        }
         actions={
           <Button variant="secondary" onClick={onOpen}>
             View all <ArrowRight size={14} />
