@@ -30,7 +30,7 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
 
   if (collapsed) {
     const tip = phase === "ready" ? `FDM ${version} is ready - click to restart` : phase === "downloading" ? `Downloading FDM ${version} · ${pct}%` : `${title} · FDM ${version}`;
-    const R = 16;
+    const R = 17;
     const C = 2 * Math.PI * R;
     return (
       <>
@@ -41,9 +41,9 @@ export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
           onClick={phase === "ready" || phase === "error" ? restart : phase === "waiting" ? () => void downloadNow() : undefined}
         >
           {phase === "downloading" && (
-            <svg viewBox="0 0 36 36" className="s-upd3-ring" aria-hidden>
-              <circle cx="18" cy="18" r={R} className="track" />
-              <circle cx="18" cy="18" r={R} className="fill" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+            <svg viewBox="0 0 38 38" className="s-upd3-ring" aria-hidden>
+              <circle cx="19" cy="19" r={R} className="track" />
+              <circle cx="19" cy="19" r={R} className="fill" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
             </svg>
           )}
           <Icon size={15} className={phase === "installing" ? "animate-spin" : ""} />
