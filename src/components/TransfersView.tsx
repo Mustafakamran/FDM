@@ -17,7 +17,7 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import { SpeedGraph } from "./ui/SpeedGraph";
 import { TransferTable } from "./transfers/TransferTable";
 import { providerName } from "./icons";
-import { jobRow, queueRow, historyRow, uploadEntryRow, type TransferRow, type LabelOf } from "./transfers/row";
+import { jobRow, queueRow, queueForTab, historyRow, uploadEntryRow, type TransferRow, type LabelOf } from "./transfers/row";
 
 const FILTERS: { key: TransferFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -104,8 +104,10 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
   const itemByJob = new Map(inflight.map((i) => [i.jobId, i.item]));
   if (showDl) {
     for (const j of dlActive) rows.push(jobRow(j, labelOf, itemByJob.get(j.jobId)));
-    queue.forEach((q, i) => rows.push(queueRow(q, i + 1, labelOf)));
   }
+  // Queued downloads: ones that need attention belong to Failed (where they're counted).
+  const queuePos = new Map(queue.map((q, i) => [q.id, i + 1]));
+  for (const q of queueForTab(queue, filter)) rows.push(queueRow(q, queuePos.get(q.id)!, labelOf));
   if (showUp) {
     for (const u of upActive) rows.push(jobRow(u, labelOf));
   }
@@ -182,7 +184,7 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
   })();
   const counts: Record<TransferFilter, number> = {
     all: 0,
-    downloading: dlActive.length + queue.length,
+    downloading: dlActive.length + queueForTab(queue, "downloading").length,
     uploading: upActive.length,
     completed: completedCount,
     failed: failedCount,

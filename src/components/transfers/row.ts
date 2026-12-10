@@ -183,3 +183,15 @@ export function uploadHistoryRow(u: JobStatus, labelOf: LabelOf): TransferRow {
     upload: true,
   };
 }
+
+/**
+ * Which queued downloads a Transfers tab lists. One that needs attention (its automatic retries are
+ * used up) is a failure: it shows under Failed - where it's counted - and not under Downloading.
+ * All shows every queued download once.
+ */
+export function queueForTab(queue: QueueItem[], tab: "all" | "downloading" | "uploading" | "completed" | "failed"): QueueItem[] {
+  if (tab === "all") return queue;
+  if (tab === "downloading") return queue.filter((q) => !q.blocked);
+  if (tab === "failed") return queue.filter((q) => q.blocked);
+  return [];
+}
