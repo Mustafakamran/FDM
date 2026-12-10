@@ -45,7 +45,8 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { loadJson, saveJson } from "../lib/persisted";
 import { showError } from "../store/error-dialog";
-import { UploadScene } from "./ui/UploadScene";
+import { UploadScene, type Delivery } from "./ui/UploadScene";
+import { deliveryProgress } from "../lib/upload-delivery";
 import { BusyLine } from "./ui/BusyLine";
 
 const SORT_KEY = "browse_sort";
@@ -1019,13 +1020,36 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     !searching &&
     !account.id.startsWith("dropboxlink_") &&
     (account.provider === "drive" || account.provider === "dropbox");
-  const emptyDropShown = canUpload && emptyDropShownFor(items.length);
+  // Uploads into the empty folder play a delivery (see UploadScene): the scene stays up until the
+  // upload finishes and the plane has flown off, then the folder shows what arrived.
+  const [delivery, setDelivery] = useState<{ id: number; names: string[]; at: { x: number; y: number } | null; jobIds: number[] | null } | null>(null);
+  const uploadsAll = useTransfers((s) => s.uploads);
+  const deliveryState = deliveryProgress(delivery?.jobIds ?? null, uploadsAll);
+  useEffect(() => setDelivery(null), [account.id, path]);
+  useEffect(() => {
+    // A failed upload ends the show (its toast says what went wrong).
+    if (deliveryState.failed) setDelivery(null);
+  }, [deliveryState.failed]);
+  const emptyDropShown = canUpload && (emptyDropShownFor(items.length) || (delivery !== null && !q && section === "all"));
+  const emptyDropShownRef = useRef(emptyDropShown);
+  emptyDropShownRef.current = emptyDropShown;
+  /** Start uploads into this folder - as a delivery when it's the empty drop zone. */
+  function uploadHere(paths: string[], at: { x: number; y: number } | null) {
+    if (!emptyDropShownRef.current) {
+      void useTransfers.getState().startUploads(account.id, paths, path);
+      return;
+    }
+    const id = Date.now();
+    const names = paths.map((x) => x.split(/[\\/]/).filter(Boolean).pop() ?? x);
+    setDelivery({ id, names, at, jobIds: null });
+    void useTransfers.getState().startUploads(account.id, paths, path).then((created) =>
+      setDelivery((d) => (d && d.id === id ? (created.length ? { ...d, jobIds: created.map((c) => c.jobId) } : null) : d)),
+    );
+  }
+  const uploadHereRef = useRef(uploadHere);
+  uploadHereRef.current = uploadHere;
   // Names of the files/folders being dragged in from the OS (shown in the empty drop zone).
   const [dragNames, setDragNames] = useState<string[]>([]);
-  // Where an OS drag is (window coordinates) - the empty zone's paper plane follows it.
-  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
-  // Bumped when files are dropped on the empty folder - its scene plays the landing.
-  const [landTick, setLandTick] = useState(0);
   async function pickUpload(directory: boolean) {
     setUploadOpen(false);
     const paths = await pickOpen({
@@ -1037,7 +1061,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       purpose: "upload",
     });
     if (!paths) return;
-    void useTransfers.getState().startUploads(account.id, paths, path);
+    uploadHere(paths, null);
   }
 
   // OS drag-and-drop upload: drop files/folders onto the browser to upload them.
@@ -1056,7 +1080,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           const inApp = inAppDragRef.current; // an in-app move drag (vs external upload)
           if (pl.type === "leave") {
             setDragNames([]);
-            setDragPoint(null);
             dropTargetRef.current = null; setDropTarget(null);
             moveTargetRef.current = null; setMoveOver(null);
             return;
@@ -1088,7 +1111,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             }
             // Upload: folder under cursor, else the current folder (background).
             const inBody = !!(el && body && body.contains(el));
-            setDragPoint(inBody ? { x, y } : null);
             const tgt = inBody ? (folderPath ?? "") : null;
             if (tgt !== dropTargetRef.current) { dropTargetRef.current = tgt; setDropTarget(tgt); }
             return;
@@ -1113,13 +1135,18 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             }
             const tgt = dropTargetRef.current;
             setDragNames([]);
-            setDragPoint(null);
             dropTargetRef.current = null; setDropTarget(null);
             if (tgt === null) return; // dropped outside the browser body
-            if (tgt === "") setLandTick((n) => n + 1);
             const paths = (pl.paths ?? []).filter((p): p is string => typeof p === "string");
             if (paths.length === 0) return;
-            void useTransfers.getState().startUploads(account.id, paths, tgt === "" ? path : tgt);
+            if (tgt === "") {
+              const dpr = window.devicePixelRatio || 1;
+              const x = pl.position.x > window.innerWidth ? pl.position.x / dpr : pl.position.x;
+              const y = pl.position.y > window.innerHeight ? pl.position.y / dpr : pl.position.y;
+              uploadHereRef.current(paths, { x, y });
+              return;
+            }
+            void useTransfers.getState().startUploads(account.id, paths, tgt);
           }
         });
         if (disposed) unlisten(); else un = unlisten;
@@ -1572,7 +1599,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           // stay visible while a newly opened folder loads. Search/Recent/Starred
           // results always render as a flat list.
           <ColumnsView account={account} rootLabel={displayLabel} path={path} focusedPath={focused?.Path ?? null} selectedPaths={selected} folderSizeState={folderSizeState} dropTarget={dropTarget ?? moveOver} actions={rowActions} visitedSet={visitedSet} folderHasDownloads={folderHasDownloads} folderStatusMap={folderStatusMap} dlStatusMap={dlStatusMap} arrange={arrange} onMarquee={startMarquee} />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 || emptyDropShown ? (
           emptyDropShown ? (
             <div className="flex min-h-0 flex-1 flex-col p-3">
               {newFolder !== null && (
@@ -1583,8 +1610,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               <EmptyFolderDrop
                 dragging={dropTarget === ""}
                 names={dragNames}
-                point={dragPoint}
-                landTick={landTick}
+                delivery={delivery ? { id: delivery.id, names: delivery.names, at: delivery.at, done: deliveryState.done && !deliveryState.failed } : null}
+                progress={deliveryState}
+                onDelivered={() => setDelivery(null)}
                 target={segments.length ? segments[segments.length - 1] : displayLabel}
                 onUploadFiles={() => void pickUpload(false)}
                 onUploadFolder={() => void pickUpload(true)}
@@ -2676,8 +2704,9 @@ function FileGridSkeleton() {
  */
 function EmptyFolderDrop({
   dragging,
-  point = null,
-  landTick = 0,
+  delivery = null,
+  progress,
+  onDelivered,
   names = [],
   target,
   onUploadFiles,
@@ -2685,8 +2714,9 @@ function EmptyFolderDrop({
   onNewFolder,
 }: {
   dragging: boolean;
-  point?: { x: number; y: number } | null;
-  landTick?: number;
+  delivery?: Delivery | null;
+  progress?: { total: number; finished: number };
+  onDelivered?: () => void;
   names?: string[];
   target: string;
   onUploadFiles: () => void;
@@ -2697,18 +2727,36 @@ function EmptyFolderDrop({
   const anchorRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={zoneRef} className={`empty-drop relative flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center ${dragging ? "is-drag" : ""}`}>
-      <UploadScene zoneRef={zoneRef} anchorRef={anchorRef} dragging={dragging} point={point} landTick={landTick} names={dragging ? names : []} />
+      <UploadScene zoneRef={zoneRef} anchorRef={anchorRef} dragging={dragging} delivery={delivery} onDelivered={onDelivered} />
       {/* where the package sits (the scene draws it there) */}
       <div ref={anchorRef} className="relative h-[150px] w-[240px] shrink-0" />
       <div>
-        <div className="text-[15px] font-semibold text-[var(--ink)]">{dragging ? <>Drop to upload to <span className="text-[var(--acc)]">{target}</span></> : "This folder is empty"}</div>
+        <div className="text-[15px] font-semibold text-[var(--ink)]">
+          {delivery ? (
+            progress && progress.total > 0 && progress.finished === progress.total ? (
+              <>Uploaded to <span className="text-[var(--acc)]">{target}</span></>
+            ) : (
+              <>Uploading to <span className="text-[var(--acc)]">{target}</span></>
+            )
+          ) : dragging ? (
+            <>Drop to upload to <span className="text-[var(--acc)]">{target}</span></>
+          ) : (
+            "This folder is empty"
+          )}
+        </div>
         <div className="mt-1 text-[13px] text-[var(--mut)]">
-          {dragging ? (
+          {delivery ? (
+            progress && progress.total > 1 ? (
+              `${progress.finished} of ${progress.total} done`
+            ) : (
+              <span className="busy-text">{delivery.names.length === 1 ? delivery.names[0] : `${delivery.names.length} items`}</span>
+            )
+          ) : dragging ? (
             names.length > 0 ? (
               <span className="mt-2 inline-flex max-w-[520px] flex-wrap justify-center gap-1.5">
                 {names.slice(0, 3).map((n, i) => (
                   <span key={`${n}-${i}`} className="drag-chip" style={{ animationDelay: `${i * 60}ms` }}>
-                    <FileIcon name={n} isDir={!n.includes(".")} size={16} />
+                    <FileIcon name={n} isDir={!/\.[A-Za-z0-9]{1,8}$/.test(n)} size={16} />
                     <span className="truncate">{n}</span>
                   </span>
                 ))}
@@ -2727,7 +2775,7 @@ function EmptyFolderDrop({
           )}
         </div>
       </div>
-      <div className={`mt-6 transition-opacity duration-200 ${dragging ? "pointer-events-none opacity-0" : ""}`}>
+      <div className={`mt-6 transition-opacity duration-200 ${dragging || delivery ? "pointer-events-none opacity-0" : ""}`}>
         <div className="mb-2.5 text-[12px] text-[var(--faint)]">Other ways to get started</div>
         <div className="flex flex-wrap justify-center gap-2">
           <button onClick={onNewFolder} className="btn">

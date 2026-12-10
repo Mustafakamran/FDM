@@ -276,3 +276,17 @@ describe("refresh no-op short-circuit", () => {
     expect(JSON.parse(localStorage.getItem("download_inflight_v1")!)).toHaveLength(0);
   });
 });
+
+describe("startUploads", () => {
+  it("resolves with the upload jobs it started", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "upload_start" ? Promise.resolve([job({ jobId: 7, kind: "upload" }), job({ jobId: 8, kind: "upload" })]) : Promise.resolve([]),
+    );
+    const created = await useTransfers.getState().startUploads("drive_x", ["/a", "/b"], "Folder");
+    expect(created.map((j) => j.jobId)).toEqual([7, 8]);
+  });
+  it("resolves with nothing when the upload couldn't start", async () => {
+    invokeMock.mockImplementation((cmd: string) => (cmd === "upload_start" ? Promise.reject(new Error("nope")) : Promise.resolve([])));
+    expect(await useTransfers.getState().startUploads("drive_x", ["/a"], "Folder")).toEqual([]);
+  });
+});

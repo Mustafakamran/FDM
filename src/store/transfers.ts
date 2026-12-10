@@ -463,7 +463,8 @@ interface TransfersState {
   /** Queue a BitTorrent download from a local `.torrent` file path. */
   enqueueTorrentFile: (path: string, dest: string) => void;
   /** Upload local files/folders (absolute paths) into a remote folder. */
-  startUploads: (accountId: string, paths: string[], destPath: string) => Promise<void>;
+  /** Starts uploads; resolves with the jobs started (none if it couldn't start). */
+  startUploads: (accountId: string, paths: string[], destPath: string) => Promise<JobStatus[]>;
   /** Drop one upload from the strip (failed/cancelled entries linger until dismissed). */
   dismissUpload: (jobId: number) => void;
   removeQueued: (id: string) => void;
@@ -558,8 +559,10 @@ export const useTransfers = create<TransfersState>((set, get) => ({
         "success",
       );
       get().ensurePolling();
+      return created;
     } catch (e) {
       useToasts.getState().push(`Upload failed to start: ${e instanceof Error ? e.message : String(e)}`, "error");
+      return [];
     }
   },
 
