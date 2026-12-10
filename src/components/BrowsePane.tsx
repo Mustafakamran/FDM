@@ -47,6 +47,7 @@ import { loadJson, saveJson } from "../lib/persisted";
 import { showError } from "../store/error-dialog";
 import { UploadScene, type Delivery } from "./ui/UploadScene";
 import { deliveryProgress } from "../lib/upload-delivery";
+import { canWriteHere } from "../lib/drive-root";
 import { BusyLine } from "./ui/BusyLine";
 
 const SORT_KEY = "browse_sort";
@@ -1019,7 +1020,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     folderView &&
     !searching &&
     !account.id.startsWith("dropboxlink_") &&
-    (account.provider === "drive" || account.provider === "dropbox");
+    (account.provider === "drive" || account.provider === "dropbox") &&
+    canWriteHere(account, path);
+  // New folders: same rule (a Drive account's top level is "Shared with me" - see canWriteHere).
+  const canMakeFolder = folderView && !account.id.startsWith("dropboxlink_") && canWriteHere(account, path);
   // Uploads into the empty folder play a delivery (see UploadScene): the scene stays up until the
   // upload finishes and the plane has flown off, then the folder shows what arrived.
   const [delivery, setDelivery] = useState<{ id: number; names: string[]; at: { x: number; y: number } | null; jobIds: number[] | null } | null>(null);
@@ -1346,7 +1350,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         { g: "date" as const, label: "Date modified" }, { g: "size" as const, label: "Size" },
       ]).map(({ g, label }) => ({ label: groupBy === g ? `${label} ✓` : label, onClick: () => setGroupBy(g) })),
     });
-    if (folderView) out.push({ label: "New folder", icon: FolderPlus, separator: true, onClick: () => setNewFolder("untitled folder") });
+    if (canMakeFolder) out.push({ label: "New folder", icon: FolderPlus, separator: true, onClick: () => setNewFolder("untitled folder") });
     if (canUpload) {
       out.push({ label: "Upload files…", icon: FileUp, separator: out.length > 0, onClick: () => void pickUpload(false) });
       out.push({ label: "Upload folder…", icon: FolderUp, onClick: () => void pickUpload(true) });
@@ -1499,7 +1503,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         )}
 
         {/* New folder sits with Upload as the toolbar's accent actions. */}
-        {folderView && (
+        {canMakeFolder && (
           <button onClick={() => setNewFolder("untitled folder")} data-tip="New folder" aria-label="New folder" className="btn primary w-[34px] justify-center px-0">
             <FolderPlus size={16} />
           </button>
