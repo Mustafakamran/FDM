@@ -74,7 +74,7 @@ export function UrlDownload() {
     <div ref={wrapRef} className="relative">
       {/* React Bits Magnet: the main action leans toward the cursor as it comes near. */}
       <MagnetHover padding={36} magnetStrength={4} maxOffset={5} scale={1.02} disabled={open_}>
-        <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add a link">
+        <Button variant="download" onClick={() => setOpen((o) => !o)} data-tip="Add a link" data-spark>
           <Plus size={15} /> Add download
         </Button>
       </MagnetHover>
