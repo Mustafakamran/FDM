@@ -13,8 +13,8 @@ describe("ToastHost", () => {
     render(<ToastHost />);
     const stack = screen.getByRole("region", { name: "Notifications" });
     const items = within(stack).getAllByRole("status");
-    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("b.mov"), expect.stringContaining("a.mov")]);
-    expect(within(stack).queryByText("Queued x")).toBeNull(); // other messages stay bottom-right
+    // Every message uses the same stack, newest in front.
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("Queued x"), expect.stringContaining("b.mov"), expect.stringContaining("a.mov")]);
     expect(stack.getAttribute("data-expanded")).toBe("false");
     fireEvent.mouseEnter(stack);
     expect(stack.getAttribute("data-expanded")).toBe("true");

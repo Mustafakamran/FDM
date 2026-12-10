@@ -14,6 +14,7 @@ import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools 
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
+import { UpdateStatus } from "./UpdateStatus";
 import { useTheme, ACCENTS, type Accent } from "../store/theme";
 import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
@@ -492,44 +493,7 @@ export function SettingsView() {
 
           {tab === "updates" && (
             <Section title="Software update">
-              <Row
-                title={appVersion ? `FDM ${appVersion}` : "FDM"}
-                hint={
-                  updater.phase === "checking" ? (
-                    <span className="flex items-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin" /> Checking…
-                    </span>
-                  ) : updater.phase === "uptodate" ? (
-                    <span className="flex items-center gap-1.5 text-[var(--ok)]">
-                      <Check size={13} /> You're on the latest version.
-                    </span>
-                  ) : updater.phase === "available" ? (
-                    <span className="text-[var(--ink)]">Version {updater.version} is available.</span>
-                  ) : updater.phase === "downloading" ? (
-                    "Downloading update…"
-                  ) : updater.phase === "error" ? (
-                    <span className="text-[var(--err)]">{updater.error}</span>
-                  ) : (
-                    "FDM also checks automatically on launch."
-                  )
-                }
-              >
-                {updater.phase === "available" ? (
-                  <Button variant="primary" onClick={() => void updater.install()}>
-                    <Download size={15} /> Install &amp; restart
-                  </Button>
-                ) : (
-                  <FeedbackButton
-                    onAction={async () => {
-                      await updater.check(true);
-                      if (useUpdater.getState().phase === "error") throw new Error("check failed");
-                    }}
-                    disabled={updater.phase === "downloading"}
-                  >
-                    <RefreshCw size={15} /> Check for updates
-                  </FeedbackButton>
-                )}
-              </Row>
+              <UpdateStatus appVersion={appVersion} />
               <Row title="What's new" hint="See the welcome tour for the v3 design again.">
                 <Button variant="secondary" onClick={() => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT))}>
                   <CubeGlyph size={15} color="currentColor" /> Show

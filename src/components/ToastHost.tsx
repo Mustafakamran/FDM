@@ -9,30 +9,9 @@ const badge: Record<ToastType, { icon: React.ReactNode; cls: string }> = {
   info: { icon: <Info size={13} strokeWidth={2.5} />, cls: "bg-[var(--well)] text-[var(--ink)]" },
 };
 
+/** Every in-app message, Sonner-style, in one stack at the top centre (see TopStack). */
 export function ToastHost() {
-  const { toasts, dismiss } = useToasts();
-  const corner = toasts.filter((t) => t.placement !== "top");
-  return (
-    <>
-      <TopStack />
-      {corner.length > 0 && (
-        <div className="pointer-events-none fixed bottom-[74px] right-4 z-[260] flex flex-col items-end gap-2">
-          {corner.map((t) => (
-            <div
-              key={t.id}
-              className={`${t.leaving ? "animate-toast-out" : "animate-toast-in"} pointer-events-auto flex max-w-[420px] items-center gap-2.5 rounded-[var(--r-inner)] bg-[var(--raised)] py-2 pl-2.5 pr-2 text-[13.5px] text-[var(--ink)] shadow-[var(--shadow-pop)]`}
-            >
-              <span className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${badge[t.type].cls}`}>{badge[t.type].icon}</span>
-              <span className="min-w-0 flex-1">{t.message}</span>
-              <button className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]" onClick={() => dismiss(t.id)} aria-label="Dismiss">
-                <X size={12} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
+  return <TopStack />;
 }
 
 /** Height of one top notification + the gap between them when fanned out. */
@@ -42,14 +21,14 @@ const TOP_GAP = 8;
 const TOP_VISIBLE = 3;
 
 /**
- * Finished-transfer notifications, Sonner-style, at the top centre: newest in front, older ones
+ * In-app notifications, Sonner-style, at the top centre: newest in front, older ones
  * tucked behind it (a little smaller, a little lower), fanned out into a list on hover.
  */
 function TopStack() {
   const all = useToasts((s) => s.toasts);
   const dismiss = useToasts((s) => s.dismiss);
   const [expanded, setExpanded] = useState(false);
-  const items = all.filter((t) => t.placement === "top").reverse(); // newest first
+  const items = [...all].reverse(); // newest first
   if (items.length === 0) return null;
   return (
     <section
@@ -79,8 +58,14 @@ function TopStack() {
           >
             <span className={`grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full ${badge[t.type].cls}`}>{badge[t.type].icon}</span>
             <span className={`min-w-0 flex-1 ${!expanded && i > 0 ? "invisible" : ""}`}>
-              {t.title && <span className="block truncate text-[13px] font-semibold leading-tight">{t.title}</span>}
-              <span className="block truncate text-[12.5px] leading-snug text-[var(--mut)]">{t.message}</span>
+              {t.title ? (
+                <>
+                  <span className="block truncate text-[13px] font-semibold leading-tight">{t.title}</span>
+                  <span className="block truncate text-[12.5px] leading-snug text-[var(--mut)]">{t.message}</span>
+                </>
+              ) : (
+                <span className="line-clamp-2 block text-[13px] leading-snug text-[var(--ink)]">{t.message}</span>
+              )}
             </span>
             <button
               className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"

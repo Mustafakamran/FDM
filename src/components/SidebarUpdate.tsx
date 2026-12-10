@@ -1,130 +1,118 @@
-import { AlertCircle, ArrowDown, Check, RefreshCw, X } from "lucide-react";
+import { AlertCircle, Download, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
-import { FeedbackButton } from "./ui/FeedbackButton";
+import { useRestartForUpdate } from "./useRestartForUpdate";
 
 /**
- * Software-update card at the bottom of the sidebar. One element that follows
- * the sidebar: expanded it's a card (title, version, progress, actions);
- * collapsed it narrows to a single rail button whose ring shows the progress.
- * Its badge sits on the rail's icon line in both states, so only the width
- * animates (same rule as every other sidebar row - see .s-upd in index.css).
+ * The update card at the bottom of the sidebar. It shows up as soon as FDM finds an update and stays
+ * until you restart: waiting (while your transfers run - it won't steal their bandwidth), downloading
+ * (with progress), then Restart to update. Collapsed, it's the rail icon with a progress ring / dot.
  */
 export function SidebarUpdate({ collapsed }: { collapsed: boolean }) {
-  const { phase, version, downloaded, total, dismissed, error, install, dismiss } = useUpdater();
+  const { phase, version, error, downloaded, total, downloadNow } = useUpdater();
+  const { restart, dialog } = useRestartForUpdate();
 
-  const show = (phase === "available" && !dismissed) || phase === "downloading" || phase === "ready" || (phase === "error" && !!version);
+  const show = phase === "waiting" || phase === "downloading" || phase === "ready" || phase === "installing" || (phase === "error" && !!version);
   if (!show) return null;
 
-  const pct = total > 0 ? Math.min(100, (downloaded / total) * 100) : null;
-
+  const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
   const title =
-    phase === "available" ? "Update available" : phase === "downloading" ? "Downloading update" : phase === "ready" ? "Restarting…" : "Update failed";
-  const sub =
-    phase === "available"
-      ? `Version ${version}`
+    phase === "waiting"
+      ? "New update"
       : phase === "downloading"
-        ? total > 0
-          ? `${formatBytes(downloaded)} of ${formatBytes(total)}`
-          : `FDM ${version}`
-        : phase === "ready"
-          ? `Installing FDM ${version}`
-          : error || "Something went wrong";
-  const tip =
-    phase === "available"
-      ? `FDM ${version} available - click to install`
-      : phase === "downloading"
-        ? `Downloading FDM ${version}${pct !== null ? ` · ${Math.round(pct)}%` : ""}`
-        : phase === "ready"
+        ? "Downloading update"
+        : phase === "installing"
           ? "Restarting…"
-          : "Update failed - click to retry";
+          : phase === "error"
+            ? "Update didn't finish"
+            : "Update ready";
+  const Icon = phase === "installing" ? Loader2 : phase === "error" ? AlertCircle : phase === "waiting" || phase === "downloading" ? Download : Sparkles;
 
-  // Collapsed: the whole card is one button (install / retry); expanded the
-  // explicit buttons do that instead.
-  const railAction = collapsed && (phase === "available" || phase === "error") ? () => void install() : undefined;
+  if (collapsed) {
+    const tip = phase === "ready" ? `FDM ${version} is ready - click to restart` : phase === "downloading" ? `Downloading FDM ${version} · ${pct}%` : `${title} · FDM ${version}`;
+    const R = 16;
+    const C = 2 * Math.PI * R;
+    return (
+      <>
+        <button
+          className={`s-upd3-rail animate-pop ${phase === "ready" ? "is-ready" : ""}`}
+          data-tip={tip}
+          aria-label={tip}
+          onClick={phase === "ready" || phase === "error" ? restart : phase === "waiting" ? () => void downloadNow() : undefined}
+        >
+          {phase === "downloading" && (
+            <svg viewBox="0 0 36 36" className="s-upd3-ring" aria-hidden>
+              <circle cx="18" cy="18" r={R} className="track" />
+              <circle cx="18" cy="18" r={R} className="fill" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+            </svg>
+          )}
+          <Icon size={15} className={phase === "installing" ? "animate-spin" : ""} />
+          {phase === "ready" && <span className="s-upd3-dot" />}
+        </button>
+        {dialog}
+      </>
+    );
+  }
 
   return (
-    <div
-      className={`s-upd animate-pop ${collapsed ? "is-rail" : ""} ${railAction ? "cursor-pointer" : ""}`}
-      data-tip={collapsed ? tip : undefined}
-      onClick={railAction}
-      role={railAction ? "button" : undefined}
-      aria-label={railAction ? tip : undefined}
-    >
-      <div className="flex items-center gap-[10px]">
-        <Ring pct={phase === "downloading" ? pct : phase === "ready" ? 100 : null} spin={phase === "downloading" && pct === null}>
-          {phase === "available" ? (
-            <ArrowDown size={14} strokeWidth={2.4} />
-          ) : phase === "ready" ? (
-            <Check size={14} strokeWidth={2.4} />
-          ) : phase === "error" ? (
-            <AlertCircle size={14} />
-          ) : (
-            <span className="tnum text-[9px] font-semibold">{pct !== null ? Math.round(pct) : ""}</span>
-          )}
-        </Ring>
-        <div className="s-fade min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium leading-[17px] text-[var(--ink)]">{title}</div>
-          <div className={`tnum truncate text-[11.5px] leading-[15px] ${phase === "error" ? "text-[var(--err)]" : "text-[var(--mut)]"}`} title={sub}>
-            {sub}
-          </div>
+    <>
+      <section className={`s-upd3 animate-pop is-${phase}`} aria-label="FDM update">
+        <div className="flex items-center gap-[10px]">
+          <span className="s-upd3-ico">
+            <Icon size={16} className={phase === "installing" ? "animate-spin" : ""} />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">{title}</span>
+            <span className="tnum block truncate text-[11.5px] text-[var(--mut)]">FDM {version}</span>
+          </span>
         </div>
-        {phase === "available" && (
-          <button onClick={dismiss} aria-label="Later" data-tip="Later" className="s-fade grid h-6 w-6 shrink-0 place-items-center self-start rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]">
-            <X size={13} />
-          </button>
+
+        {phase === "waiting" && (
+          <>
+            <p className="s-upd3-note">Downloads after your transfers finish, so they keep full speed.</p>
+            <button className="s-upd3-btn is-quiet" onClick={() => void downloadNow()}>
+              <Download size={13} strokeWidth={2.3} /> Download now
+            </button>
+          </>
         )}
-      </div>
 
-      {/* Second line: progress bar while downloading, actions otherwise. Folds
-          away when the sidebar collapses. */}
-      <div className="s-upd-more">
-        <div>
-          {phase === "downloading" ? (
-            <div className="mt-2.5 h-[4px] overflow-hidden rounded-full bg-[var(--hover)]">
-              <div
-                className={`h-full rounded-full bg-[var(--acc)] transition-[width] duration-500 ${pct === null ? "animate-pulse" : ""}`}
-                style={{ width: `${pct ?? 30}%` }}
-              />
+        {phase === "downloading" && (
+          <div className="mt-[10px]">
+            <div className="s-upd3-bar" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+              <span style={{ width: `${Math.max(pct, 3)}%` }} />
             </div>
-          ) : (
-            <FeedbackButton
-              state={phase === "ready" ? "done" : undefined}
-              onAction={() => void install()}
-              className="mt-2.5 h-[30px] w-full text-[12.5px]"
-            >
-              <RefreshCw size={13} /> {phase === "ready" ? "Restarting" : phase === "error" ? "Try again" : "Install and restart"}
-            </FeedbackButton>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+            <div className="tnum mt-[6px] flex justify-between text-[11px] text-[var(--faint)]">
+              <span>{pct}%</span>
+              {total > 0 && (
+                <span>
+                  {formatBytes(downloaded)} of {formatBytes(total)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
-/** 26px badge with a progress ring (pct null = no ring, spin = indeterminate). */
-function Ring({ pct, spin, children }: { pct: number | null; spin?: boolean; children: React.ReactNode }) {
-  const R = 11.5;
-  const C = 2 * Math.PI * R;
-  const dash = spin ? C * 0.28 : pct === null ? 0 : (C * pct) / 100;
-  return (
-    <span className="s-ico relative grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-[var(--accw)] text-[var(--acc)]">
-      {(pct !== null || spin) && (
-        <svg viewBox="0 0 26 26" className={`absolute inset-0 -rotate-90 ${spin ? "animate-spin" : ""}`} aria-hidden>
-          <circle
-            cx="13"
-            cy="13"
-            r={R}
-            fill="none"
-            stroke="var(--acc)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeDasharray={`${dash} ${C}`}
-            style={{ transition: "stroke-dasharray 0.4s var(--ease-out)" }}
-          />
-        </svg>
-      )}
-      {children}
-    </span>
+        {phase === "ready" && (
+          <>
+            <p className="s-upd3-note">Downloaded. Restart FDM to finish updating.</p>
+            <button className="s-upd3-btn" onClick={restart}>
+              <RefreshCw size={13} strokeWidth={2.4} /> Restart to update
+            </button>
+          </>
+        )}
+
+        {phase === "error" && (
+          <>
+            <p className="s-upd3-note text-[var(--err)]" title={error}>
+              {error ? error.slice(0, 90) : "Something went wrong."}
+            </p>
+            <button className="s-upd3-btn is-quiet" onClick={restart}>
+              <RefreshCw size={13} strokeWidth={2.4} /> Try again
+            </button>
+          </>
+        )}
+      </section>
+      {dialog}
+    </>
   );
 }

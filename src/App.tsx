@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { AppShell } from "./components/AppShell";
@@ -75,34 +75,6 @@ export default function App() {
       void magnetUnlisten.then((un) => un());
     };
   }, [loadAccounts]);
-
-  // When the updater finds a NEW available version, nudge the user with a toast
-  // whose action installs it. Track the last-notified version so the same
-  // release doesn't re-toast on every poll. The sidebar update card stays as well.
-  const pushToast = useToasts((s) => s.push);
-  const notified = useRef<string>("");
-  useEffect(() => {
-    return useUpdater.subscribe((state, prev) => {
-      const becameAvailable = state.phase === "available" && prev.phase !== "available";
-      if (!becameAvailable) return;
-      const version = state.version;
-      if (!version || notified.current === version) return;
-      notified.current = version;
-      pushToast(
-        <span>
-          Update <span className="font-semibold">{version}</span> available ·{" "}
-          <button
-            onClick={() => void useUpdater.getState().install()}
-            className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline"
-          >
-            click to install
-          </button>
-        </span>,
-        "info",
-        8000,
-      );
-    });
-  }, [pushToast]);
 
   return <AppShell />;
 }

@@ -1224,40 +1224,6 @@ svg.lucide {
   border-radius: 6px;
 }
 
-/* Sidebar update card (SidebarUpdate). Badge on the rail icon line (11px
-   inset + 13px half badge = 24 = rail centre) in both states; only the width
-   animates, the text fades and the action row folds away when collapsed. */
-.side .s-upd {
-  flex: none;
-  margin-bottom: 4px;
-  padding: 9px 10px 10px 11px;
-  border-radius: var(--r-ctl);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--edge);
-  overflow: hidden;
-  white-space: nowrap;
-  transition: background 0.15s ease;
-}
-.side .s-upd.is-rail:hover {
-  background: var(--hover);
-}
-.side .s-upd-more {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition: grid-template-rows var(--side-dur) var(--side-ease), opacity 0.2s ease 0.08s;
-}
-.side .s-upd-more > div {
-  min-height: 0;
-  overflow: hidden;
-}
-.side[data-collapsed] .s-upd-more {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  pointer-events: none;
-  transition: grid-template-rows var(--side-dur) var(--side-ease), opacity 0.1s ease;
-}
-
 /* FeedbackButton: icon cell slides in on hover; spinner while working; a
    check draws in on success; a shake on failure. */
 .fb-btn {
@@ -1983,5 +1949,153 @@ body.is-sorting * {
   .speed-graph-pulse {
     animation: none;
     opacity: 0;
+  }
+}
+
+/* Sidebar update (SidebarUpdate): a card that appears as soon as an update is found and stays until
+   restart. Soft accent wash in the corner, icon tile, title + version, then the phase's body (note +
+   button, or a progress bar). Collapsed: a rail button with a progress ring / ready dot. */
+.side .s-upd3 {
+  flex: none;
+  position: relative;
+  margin: 0 2px 6px;
+  padding: 12px;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, var(--accw), transparent 62%),
+    var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  overflow: hidden;
+}
+.side .s-upd3-ico {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--accw);
+  color: var(--acc);
+}
+.side .s-upd3.is-ready .s-upd3-ico {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.side .s-upd3-note {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--mut);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.side .s-upd3-btn {
+  margin-top: 10px;
+  width: 100%;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: filter 0.15s ease, transform 0.15s var(--ease-out);
+}
+.side .s-upd3-btn:hover {
+  filter: brightness(1.08);
+}
+.side .s-upd3-btn:active {
+  transform: scale(0.98);
+}
+.side .s-upd3-btn.is-quiet {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.side .s-upd3-btn.is-quiet:hover {
+  filter: none;
+  background: var(--hover);
+}
+.side .s-upd3-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.side .s-upd3-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 70%, transparent), var(--acc));
+  transition: width 0.5s var(--ease-out);
+  position: relative;
+  overflow: hidden;
+}
+.side .s-upd3-bar > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  transform: translateX(-100%);
+  animation: s-upd3-sheen 1.6s ease-in-out infinite;
+}
+@keyframes s-upd3-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+.side .s-upd3-rail {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 auto 6px;
+  border-radius: 11px;
+  background: var(--accw);
+  color: var(--acc);
+}
+.side .s-upd3-rail.is-ready {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.side .s-upd3-ring {
+  position: absolute;
+  inset: -3px;
+  width: 42px;
+  height: 42px;
+  transform: rotate(-90deg);
+}
+.side .s-upd3-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+.side .s-upd3-ring .track {
+  stroke: var(--hover);
+}
+.side .s-upd3-ring .fill {
+  stroke: var(--acc);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s var(--ease-out);
+}
+.side .s-upd3-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok, #3ecf8e);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+@media (prefers-reduced-motion: reduce) {
+  .side .s-upd3-bar > span::after {
+    animation: none;
   }
 }
