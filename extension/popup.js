@@ -62,6 +62,7 @@ const $save = document.getElementById("save");
 const $test = document.getElementById("test");
 const $reveal = document.getElementById("reveal");
 const $intercept = document.getElementById("intercept");
+const $buttons = document.getElementById("buttons");
 const $status = document.getElementById("status");
 const $setup = document.getElementById("setup");
 const $summary = $setup.querySelector("summary");
@@ -110,11 +111,12 @@ function markPaired(paired) {
 // ---- Persisted config -------------------------------------------------------
 
 async function load() {
-  const { fdmToken = "", fdmPort = DEFAULT_PORT, fdmIntercept = true } =
-    await chrome.storage.local.get(["fdmToken", "fdmPort", "fdmIntercept"]);
+  const { fdmToken = "", fdmPort = DEFAULT_PORT } = await chrome.storage.local.get(["fdmToken", "fdmPort"]);
+  const settings = await FDMSettings.load();
   $token.value = fdmToken;
   $port.value = fdmPort || DEFAULT_PORT;
-  $intercept.checked = fdmIntercept !== false;
+  $intercept.checked = settings.intercept;
+  $buttons.checked = settings.buttons.enabled;
   const paired = !!fdmToken.trim();
   markPaired(paired);
   // Open the setup section only when there's nothing paired yet.
@@ -130,7 +132,7 @@ async function save() {
     fdmPort = DEFAULT_PORT;
     $port.value = DEFAULT_PORT;
   }
-  await chrome.storage.local.set({ fdmToken, fdmPort, fdmIntercept: !!$intercept.checked });
+  await chrome.storage.local.set({ fdmToken, fdmPort });
   markPaired(!!fdmToken);
 }
 
@@ -233,9 +235,15 @@ $reveal.addEventListener("click", () => {
   $token.type = $token.type === "password" ? "text" : "password";
 });
 
-$intercept.addEventListener("change", () => {
-  chrome.storage.local.set({ fdmIntercept: !!$intercept.checked });
-});
+// Quick switches - the same settings the Settings page edits.
+async function patchSettings(fn) {
+  const s = await FDMSettings.load();
+  fn(s);
+  await FDMSettings.save(s);
+}
+$intercept.addEventListener("change", () => patchSettings((s) => (s.intercept = !!$intercept.checked)));
+$buttons.addEventListener("change", () => patchSettings((s) => (s.buttons.enabled = !!$buttons.checked)));
+document.getElementById("open-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 // Save automatically when the popup closes, so a pasted token isn't lost.
 window.addEventListener("blur", save);

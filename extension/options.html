@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FDM Downloader settings</title>
+    <style>
+      /* Same FDM v3 tokens as the popup. */
+      :root {
+        --outer: #161616; --panel: #1f1f1f; --well: #292929; --raised: #303030;
+        --edge: rgba(255, 255, 255, 0.08); --edge-strong: rgba(255, 255, 255, 0.14);
+        --ink: #f3f3f3; --mut: #a1a1a1; --faint: #717171;
+        --acc: #f3f3f3; --onacc: #141414; --ok: #3ccf74;
+        --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px -14px rgba(0, 0, 0, 0.75);
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --outer: #ececec; --panel: #f8f8f8; --well: #eaeaea; --raised: #ffffff;
+          --edge: rgba(0, 0, 0, 0.1); --edge-strong: rgba(0, 0, 0, 0.16);
+          --ink: #1c1c1c; --mut: #6b6b6b; --faint: #9a9a9a;
+          --acc: #1c1c1c; --onacc: #ffffff; --ok: #16a34a;
+          --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 6px 20px -14px rgba(0, 0, 0, 0.22);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; background: var(--outer); color: var(--ink);
+        font: 13.5px/1.45 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 680px; margin: 0 auto; padding: 40px 20px 80px; }
+      header { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+      .logo { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--acc); color: var(--onacc); }
+      h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+      header p { margin: 1px 0 0; color: var(--mut); font-size: 13px; }
+      .saved { margin-left: auto; font-size: 12px; color: var(--ok); opacity: 0; transition: opacity 0.2s ease; }
+      .saved.on { opacity: 1; }
+
+      h2 { font-size: 13px; font-weight: 600; color: var(--mut); margin: 26px 4px 8px; }
+      .card { background: var(--panel); border-radius: 14px; box-shadow: var(--shadow-panel); overflow: hidden; }
+      .row { display: flex; align-items: center; gap: 16px; padding: 13px 16px; }
+      .row + .row, .row + .block, .block + .row, .block + .block { border-top: 1px solid var(--edge); }
+      .row .txt { flex: 1; min-width: 0; }
+      .t { font-weight: 550; }
+      .s { color: var(--mut); font-size: 12.5px; margin-top: 1px; }
+      .block { padding: 13px 16px 15px; }
+      .block .t { margin-bottom: 2px; }
+      .dim { opacity: 0.45; pointer-events: none; }
+
+      /* switch */
+      .switch { position: relative; width: 38px; height: 22px; flex: none; }
+      .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+      .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge-strong); transition: background 0.2s ease; cursor: pointer; }
+      .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--mut); transition: transform 0.25s var(--ease), background 0.2s ease; }
+      .switch input:checked + span { background: var(--acc); }
+      .switch input:checked + span::after { transform: translateX(16px); background: var(--onacc); }
+      .switch input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+      input[type="number"], textarea {
+        font: inherit; color: var(--ink); background: var(--well); border: 0; border-radius: 9px;
+        box-shadow: inset 0 0 0 1px var(--edge); outline: none;
+      }
+      input[type="number"] { width: 84px; height: 32px; padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+      textarea { width: 100%; min-height: 72px; margin-top: 10px; padding: 9px 11px; resize: vertical; font-size: 13px; }
+      input:focus, textarea:focus { box-shadow: inset 0 0 0 1.5px var(--acc); }
+      .unit { color: var(--mut); font-size: 12.5px; }
+      .size { display: flex; align-items: center; gap: 6px; }
+
+      .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+      .chip { all: unset; cursor: pointer; height: 30px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 550; background: var(--well); color: var(--mut); box-shadow: inset 0 0 0 1px var(--edge); transition: background 0.15s ease, color 0.15s ease; }
+      .chip[aria-pressed="true"] { background: var(--acc); color: var(--onacc); box-shadow: none; }
+      .chip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+      .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+      .quick span { color: var(--faint); font-size: 12px; margin-right: 2px; }
+      .quick button { all: unset; cursor: pointer; font-size: 12px; color: var(--mut); padding: 3px 9px; border-radius: 999px; background: var(--well); }
+      .quick button:hover { color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="logo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg>
+        </span>
+        <div>
+          <h1>FDM Downloader</h1>
+          <p>What FDM takes over in your browser, and where its buttons show up.</p>
+        </div>
+        <span class="saved" id="saved">Saved</span>
+      </header>
+
+      <h2>Browser downloads</h2>
+      <div class="card">
+        <div class="row">
+          <div class="txt">
+            <div class="t">Download with FDM</div>
+            <div class="s">When the browser starts a download, FDM takes it over instead.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="intercept" /><span></span></label>
+        </div>
+        <div class="row" data-needs="intercept">
+          <div class="txt">
+            <div class="t">Show the download dialog</div>
+            <div class="s">Check the name and pick a folder right in the browser - FDM stays in the background.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="showDialog" /><span></span></label>
+        </div>
+        <div class="row" data-needs="intercept">
+          <div class="txt">
+            <div class="t">Skip small files</div>
+            <div class="s">Files smaller than this download in the browser as usual.</div>
+          </div>
+          <div class="size"><input type="number" id="minSizeMB" min="0" step="1" /> <span class="unit">MB</span></div>
+        </div>
+        <div class="block" data-needs="intercept">
+          <div class="t">File types FDM takes over</div>
+          <div class="s">Turn a type off to leave it to the browser.</div>
+          <div class="chips" id="types"></div>
+        </div>
+        <div class="block" data-needs="intercept">
+          <div class="t">Never take over on these sites</div>
+          <div class="s">One site per line, like <b>example.com</b> (its subdomains count too).</div>
+          <textarea id="neverSites" spellcheck="false" placeholder="example.com"></textarea>
+        </div>
+      </div>
+
+      <h2>FDM buttons on pages</h2>
+      <div class="card">
+        <div class="row">
+          <div class="txt">
+            <div class="t">Show FDM buttons</div>
+            <div class="s">The download buttons drawn on videos, links and images.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="buttonsEnabled" /><span></span></label>
+        </div>
+        <div class="row" data-needs="buttonsEnabled">
+          <div class="txt"><div class="t">On videos</div><div class="s">Including the button in YouTube's player.</div></div>
+          <label class="switch"><input type="checkbox" id="btnVideo" /><span></span></label>
+        </div>
+        <div class="row" data-needs="buttonsEnabled">
+          <div class="txt"><div class="t">On download links</div><div class="s">Links to files like .zip, .mp4, .pdf.</div></div>
+          <label class="switch"><input type="checkbox" id="btnLink" /><span></span></label>
+        </div>
+        <div class="row" data-needs="buttonsEnabled">
+          <div class="txt"><div class="t">On images</div><div class="s">Large images only.</div></div>
+          <label class="switch"><input type="checkbox" id="btnImage" /><span></span></label>
+        </div>
+        <div class="row" data-needs="buttonsEnabled">
+          <div class="txt">
+            <div class="t">Ignore small videos and images</div>
+            <div class="s">No button on anything smaller - skips thumbnails and previews in feeds.</div>
+          </div>
+          <div class="size">
+            <input type="number" id="minW" min="0" step="10" /> <span class="unit">×</span>
+            <input type="number" id="minH" min="0" step="10" /> <span class="unit">px</span>
+          </div>
+        </div>
+        <div class="block" data-needs="buttonsEnabled">
+          <div class="t">Hide buttons on these sites</div>
+          <div class="s">One site per line.</div>
+          <textarea id="hiddenOn" spellcheck="false" placeholder="pinterest.com"></textarea>
+          <div class="quick" id="quick"><span>Add:</span></div>
+        </div>
+      </div>
+    </main>
+    <script src="settings.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

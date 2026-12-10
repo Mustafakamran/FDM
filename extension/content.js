@@ -62,10 +62,41 @@
   // Messaging
   // --------------------------------------------------------------------------
 
+  // Your settings (Settings page / popup), kept live.
+  let S = FDMSettings.normalize(null);
+  FDMSettings.load().then((v) => {
+    S = v;
+    applySettings();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes[FDMSettings.STORAGE_KEY]) {
+      S = FDMSettings.normalize(changes[FDMSettings.STORAGE_KEY].newValue);
+      applySettings();
+    }
+  });
+  const HOST = location.hostname;
+
+  /** Send to FDM - through FDM's dialog first when that's on. onResult gets { ok } or { cancelled }. */
   function send(url, kind, onResult) {
+    if (!S.showDialog) return sendNow({ url, kind }, onResult);
+    chrome.runtime.sendMessage({ type: "fdm:folders" }, (res) => {
+      void chrome.runtime.lastError;
+      const folders = (res && res.folders) || { default: "", recent: [] };
+      const filename = kind === "media" ? (document.title || HOST).slice(0, 120) : nameFromUrl(url);
+      openDialog({ url, filename, size: -1, host: new URL(url, location.href).hostname, folders, kind, noBrowser: true }).then((choice) => {
+        if (!choice || choice.action !== "download") {
+          if (typeof onResult === "function") onResult({ ok: false, cancelled: true });
+          return;
+        }
+        sendNow({ url, kind, filename: kind === "media" ? undefined : choice.filename, dest: choice.dest, prompt: choice.askInFdm }, onResult);
+      });
+    });
+  }
+
+  function sendNow({ url, kind, filename, dest, prompt }, onResult) {
     try {
       chrome.runtime.sendMessage(
-        { type: "fdm:send", url, kind, referrer: location.href },
+        { type: "fdm:send", url, kind, referrer: location.href, filename, dest, prompt },
         (res) => {
           // chrome.runtime.lastError is read to avoid "Unchecked runtime.lastError".
           const err = chrome.runtime.lastError;
@@ -165,6 +196,45 @@
     .fdm-tsub { margin-top: 2px; font-weight: 500; font-size: 11.5px; line-height: 1.25; color: var(--mut);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .fdm-tsub:empty { display: none; }
+
+    /* Download dialog over the page. */
+    .fdm-dlg-wrap {
+      position: fixed; inset: 0; display: grid; place-items: start center; padding-top: 14vh;
+      background: rgba(0,0,0,.28); pointer-events: auto; opacity: 0; transition: opacity .18s ease;
+      font-weight: 500;
+    }
+    .fdm-dlg-wrap.fdm-show { opacity: 1; }
+    .fdm-dlg {
+      width: min(440px, calc(100vw - 32px)); padding: 14px 16px 16px; border-radius: 16px;
+      color: var(--ink); background: var(--panel); box-shadow: var(--shadow), 0 30px 80px -20px rgba(0,0,0,.55);
+      transform: translateY(-8px) scale(.97); transition: transform .32s var(--ease);
+    }
+    .fdm-dlg-wrap.fdm-show .fdm-dlg { transform: none; }
+    .fdm-dlg-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .fdm-dlg-logo { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--acc); color: var(--onacc); }
+    .fdm-dlg-title { flex: 1; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+    .fdm-dlg-x { all: unset; cursor: pointer; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--mut); font-size: 12px; }
+    .fdm-dlg-x:hover { background: var(--well); color: var(--ink); }
+    .fdm-dlg-label { display: block; margin: 10px 0 5px; font-size: 11.5px; font-weight: 500; color: var(--mut); }
+    .fdm-dlg-name, .fdm-dlg-dest {
+      all: unset; box-sizing: border-box; display: block; width: 100%; height: 36px; padding: 0 11px;
+      border-radius: 10px; background: var(--well); color: var(--ink); font: 500 13px/36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      box-shadow: inset 0 0 0 1px var(--edge); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .fdm-dlg-name:focus, .fdm-dlg-dest:focus { box-shadow: inset 0 0 0 1.5px var(--acc); }
+    .fdm-dlg-name[readonly] { color: var(--mut); }
+    .fdm-dlg-dest { cursor: pointer; appearance: auto; -webkit-appearance: menulist; padding-right: 8px; }
+    .fdm-dlg-meta { margin-top: 6px; font-size: 11.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+    .fdm-dlg-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+    .fdm-dlg-gap { flex: 1; }
+    .fdm-dlg-btn, .fdm-dlg-ghost {
+      all: unset; cursor: pointer; height: 34px; padding: 0 14px; border-radius: 10px; font: 600 12.5px/34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--well); color: var(--ink);
+    }
+    .fdm-dlg-btn:hover { filter: brightness(1.08); }
+    .fdm-dlg-primary { background: var(--acc); color: var(--onacc); }
+    .fdm-dlg-ghost { background: transparent; color: var(--mut); padding: 0 6px; font-weight: 500; }
+    .fdm-dlg-ghost:hover { color: var(--ink); }
   `;
   shadow.appendChild(style);
 
@@ -288,7 +358,8 @@
     if (!img || img.tagName !== "IMG") return false;
     if (!imageUrl(img)) return false;
     const r = img.getBoundingClientRect();
-    return r.width >= MIN_IMG_W && r.height >= MIN_IMG_H;
+    if (r.width < MIN_IMG_W || r.height < MIN_IMG_H) return false;
+    return FDMSettings.buttonAllowed("image", { host: HOST, width: r.width, height: r.height }, S);
   }
 
   function positionButton(el) {
@@ -335,7 +406,7 @@
   function targetFromNode(node) {
     if (!node || !node.closest) return null;
     const anchor = node.closest("a[href]");
-    if (anchor && isDownloadableHref(anchor.href)) {
+    if (anchor && isDownloadableHref(anchor.href) && FDMSettings.buttonAllowed("link", { host: HOST }, S)) {
       return { el: anchor, url: anchor.href, kind: "file" };
     }
     const img = node.tagName === "IMG" ? node : node.closest("img");
@@ -386,6 +457,10 @@
     const { url, kind } = currentTarget;
     linkBtn.innerHTML = btnHTML("wait", "Sending");
     send(url, kind || "file", (res) => {
+      if (res && res.cancelled) {
+        linkBtn.innerHTML = btnHTML("down", "FDM");
+        return;
+      }
       if (res && res.ok) {
         linkBtn.classList.add("fdm-ok");
         linkBtn.innerHTML = btnHTML("ok", "Sent");
@@ -443,6 +518,10 @@
     const url = location.href;
     if (setLabel) setLabel("wait");
     send(url, "media", (res) => {
+      if (res && res.cancelled) {
+        if (setLabel) setLabel(null);
+        return;
+      }
       if (res && res.ok) {
         btn.classList.add("fdm-ok");
         if (setLabel) setLabel("ok");
@@ -500,7 +579,13 @@
   }
 
   function refreshYouTubeButton() {
-    // YouTube re-renders the player chrome on navigation; (re)inject if needed.
+    // YouTube re-renders the player chrome on navigation; (re)inject if needed - unless you
+    // turned video buttons off (or hid them on YouTube).
+    if (!FDMSettings.buttonAllowed("video", { host: HOST, width: 1e4, height: 1e4 }, S)) {
+      const b = document.getElementById(YT_BTN_ID);
+      if (b) b.remove();
+      return;
+    }
     buildYouTubeButton();
   }
 
@@ -511,9 +596,10 @@
 
   const tracked = new Map(); // video element -> { btn }
 
+  // Only videos big enough to be "the" video - not feed thumbnails / hover previews (Settings).
   function isSizedVideo(v) {
     const r = v.getBoundingClientRect();
-    return r.width >= 160 && r.height >= 90;
+    return FDMSettings.buttonAllowed("video", { host: HOST, width: r.width, height: r.height }, S);
   }
 
   function makeVideoButton(video) {
@@ -651,6 +737,137 @@
   });
   window.addEventListener("popstate", onMaybeChanged);
   window.addEventListener("fdm:locationchange", onMaybeChanged);
+
+  // Settings changed: hide the hover button and redo the video buttons.
+  function applySettings() {
+    if (!S.buttons.enabled && linkBtn) {
+      linkBtn.classList.remove("fdm-show");
+      currentTarget = null;
+    }
+    refreshMedia();
+  }
+
+  // ------------------------------------------------------------------------
+  // FDM's download dialog, over the page (IDM-style) - the app stays in the
+  // background. Opened by the worker for intercepted downloads / right-click,
+  // and by the on-page buttons.
+  // ------------------------------------------------------------------------
+
+  function fmtSize(n) {
+    if (!(n > 0)) return "";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (n >= 1024 && i < u.length - 1) {
+      n /= 1024;
+      i++;
+    }
+    return `${n.toFixed(i === 0 ? 0 : n < 10 ? 2 : 1)} ${u[i]}`;
+  }
+
+  function shortPath(p) {
+    const parts = String(p).split(/[\\/]/).filter(Boolean);
+    return parts.length > 2 ? "\u2026/" + parts.slice(-2).join("/") : p;
+  }
+
+  let dialogOpen = null;
+
+  function openDialog(info) {
+    if (dialogOpen) dialogOpen(null); // a newer download replaces an open dialog
+    mountHost();
+    return new Promise((resolve) => {
+      const media = info.kind === "media";
+      const wrap = document.createElement("div");
+      wrap.className = "fdm-dlg-wrap";
+      const folders = info.folders || { default: "", recent: [] };
+      const opts = [];
+      const seen = new Set();
+      const add = (value, label) => {
+        if (seen.has(value)) return;
+        seen.add(value);
+        opts.push(`<option value="${esc(value)}">${esc(label)}</option>`);
+      };
+      add(folders.default || "", folders.default ? `${shortPath(folders.default)} (default)` : "FDM's default folder");
+      (folders.recent || []).forEach((f) => f && add(f, shortPath(f)));
+      opts.push(`<option value="__ask__">Choose in FDM\u2026</option>`);
+      const meta = [fmtSize(info.size), info.host ? info.host.replace(/^www\./, "") : ""].filter(Boolean).join(" \u00b7 ");
+      wrap.innerHTML = `
+        <div class="fdm-dlg" role="dialog" aria-modal="true" aria-label="Download with FDM">
+          <div class="fdm-dlg-head">
+            <span class="fdm-dlg-logo">${ICON.down}</span>
+            <span class="fdm-dlg-title">${media ? "Download video with FDM" : "Download with FDM"}</span>
+            <button class="fdm-dlg-x" data-act="cancel" aria-label="Cancel"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <label class="fdm-dlg-label">${media ? "Video" : "File name"}</label>
+          <input class="fdm-dlg-name" ${media ? "readonly" : ""} spellcheck="false" />
+          <div class="fdm-dlg-meta">${esc(meta || (media ? "FDM names the file from the video title" : "Size shows once FDM starts"))}</div>
+          <label class="fdm-dlg-label">Save to</label>
+          <select class="fdm-dlg-dest">${opts.join("")}</select>
+          <div class="fdm-dlg-foot">
+            ${info.noBrowser ? "<span></span>" : '<button class="fdm-dlg-ghost" data-act="browser">Download with browser</button>'}
+            <span class="fdm-dlg-gap"></span>
+            <button class="fdm-dlg-btn" data-act="cancel">Cancel</button>
+            <button class="fdm-dlg-btn fdm-dlg-primary" data-act="download">Download</button>
+          </div>
+        </div>`;
+      layer.appendChild(wrap);
+      const nameEl = wrap.querySelector(".fdm-dlg-name");
+      const destEl = wrap.querySelector(".fdm-dlg-dest");
+      nameEl.value = info.filename || "";
+      requestAnimationFrame(() => {
+        wrap.classList.add("fdm-show");
+        nameEl.focus();
+        // Select the name without its extension, like a Save dialog.
+        const dot = nameEl.value.lastIndexOf(".");
+        if (!media) nameEl.setSelectionRange(0, dot > 0 ? dot : nameEl.value.length);
+      });
+
+      const done = (choice) => {
+        if (!dialogOpen) return;
+        dialogOpen = null;
+        document.removeEventListener("keydown", onKey, true);
+        wrap.classList.remove("fdm-show");
+        setTimeout(() => wrap.remove(), 220);
+        resolve(choice);
+      };
+      const act = (a) => {
+        if (a === "download") {
+          const v = destEl.value;
+          done({ action: "download", filename: nameEl.value.trim() || info.filename, dest: v && v !== "__ask__" ? v : undefined, askInFdm: v === "__ask__" });
+        } else if (a === "browser") done({ action: "browser", filename: nameEl.value.trim() || info.filename });
+        else done({ action: "cancel" });
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          act("cancel");
+        } else if (e.key === "Enter" && e.target && e.target.closest && !e.target.closest("select")) {
+          e.preventDefault();
+          e.stopPropagation();
+          act("download");
+        }
+      };
+      // Keys typed in the dialog stay in the dialog (pages like YouTube bind shortcuts).
+      wrap.addEventListener("keydown", (e) => e.stopPropagation());
+      document.addEventListener("keydown", onKey, true);
+      wrap.addEventListener("click", (e) => {
+        const b = e.target.closest && e.target.closest("[data-act]");
+        if (b) act(b.getAttribute("data-act"));
+        else if (e.target === wrap) act("cancel");
+      });
+      dialogOpen = done;
+    });
+  }
+
+  function esc(t) {
+    return String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || msg.type !== "fdm:dialog") return;
+    openDialog(msg).then(sendResponse);
+    return true; // answered when the user decides
+  });
 
   // --------------------------------------------------------------------------
   // Boot

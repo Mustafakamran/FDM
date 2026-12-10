@@ -173,6 +173,9 @@ struct IngestBody {
     ua: Option<String>,
     #[serde(default)]
     prompt: Option<bool>,
+    /// Folder already chosen in the extension's in-browser dialog (saves without asking again).
+    #[serde(default)]
+    dest: Option<String>,
 }
 
 fn header(k: &str, v: &str) -> Header {
@@ -326,6 +329,7 @@ fn handle(app: &AppHandle, version: &str, ext_version: &str, expected_token: &st
                     "cookie": parsed.cookie,
                     "ua": parsed.ua,
                     "prompt": parsed.prompt,
+                    "dest": parsed.dest,
                 }),
             );
             respond_json(req, 200, json!({ "ok": true }));
@@ -451,5 +455,12 @@ mod tests {
         assert_eq!(b.cookie.as_deref(), Some("a=1; b=2"));
         assert_eq!(b.ua.as_deref(), Some("Mozilla/5.0 Test"));
         assert_eq!(b.prompt, Some(true));
+    }
+
+    #[test]
+    fn ingest_body_carries_the_folder_chosen_in_the_browser() {
+        let b: IngestBody =
+            serde_json::from_str(r#"{"url":"https://x.test/f.bin","kind":"file","dest":"/Volumes/Footage"}"#).unwrap();
+        assert_eq!(b.dest.as_deref(), Some("/Volumes/Footage"));
     }
 }

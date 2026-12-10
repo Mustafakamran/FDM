@@ -44,6 +44,8 @@ export type IngestKind = "file" | "media";
  *    cookie/referer-gated direct links (mediafire/filecr/"save image as") work.
  *  - `prompt`    - force the native save dialog for this capture regardless of the
  *    `askWhereToSave` setting.
+ *  - `dest`      - the folder already chosen in the extension's in-browser dialog: used as-is,
+ *    without opening FDM or asking again.
  */
 export interface IngestPayload {
   url: string;
@@ -53,6 +55,7 @@ export interface IngestPayload {
   cookie?: string;
   ua?: string;
   prompt?: boolean;
+  dest?: string;
 }
 
 /**
@@ -176,7 +179,11 @@ export async function ingest(
   let dest = defaultFolder;
   let name = suggested;
 
-  if ((askWhere || payload.prompt) && !deps.saveDialog && !deps.folderDialog) {
+  if (payload.dest?.trim()) {
+    // Chosen in the browser dialog - nothing more to ask. Remember it for next time.
+    dest = payload.dest.trim();
+    useSavePrompt.getState().remember(dest);
+  } else if ((askWhere || payload.prompt) && !deps.saveDialog && !deps.folderDialog) {
     // In-app themed "Save download" dialog (not the native OS panel). Bring FDM
     // forward first - the capture came from the browser, so it's in the back.
     await focusMainWindow();

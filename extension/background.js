@@ -19,6 +19,8 @@
 //                   ua?, prompt? }
 //        header:  X-FDM-Token: <token>
 
+importScripts("settings.js");
+
 const DEFAULT_PORT = 53713;
 const DEFAULT_HOST = "127.0.0.1";
 
@@ -27,13 +29,10 @@ const DEFAULT_HOST = "127.0.0.1";
 // ----------------------------------------------------------------------------
 
 async function getConfig() {
-  const {
-    fdmToken = "",
-    fdmPort = DEFAULT_PORT,
-    fdmIntercept = true,
-  } = await chrome.storage.local.get(["fdmToken", "fdmPort", "fdmIntercept"]);
+  const { fdmToken = "", fdmPort = DEFAULT_PORT } = await chrome.storage.local.get(["fdmToken", "fdmPort"]);
   const port = Number(fdmPort) || DEFAULT_PORT;
-  return { token: fdmToken, port, intercept: fdmIntercept !== false };
+  const settings = await FDMSettings.load();
+  return { token: fdmToken, port, intercept: settings.intercept, settings };
 }
 
 function baseUrl(port) {
@@ -162,6 +161,7 @@ async function sendToFdm(payload) {
   if (payload.cookie) body.cookie = payload.cookie;
   if (payload.ua) body.ua = payload.ua;
   if (payload.prompt) body.prompt = true;
+  if (payload.dest) body.dest = payload.dest;
 
   try {
     const res = await fetch(`${baseUrl(port)}/fdm/ingest`, {
@@ -243,6 +243,97 @@ function filenameFromItem(item) {
   return undefined;
 }
 
+// URLs the user chose to "Download with browser" from FDM's dialog - let those through once.
+const bypass = new Set();
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch (_) {
+    return "";
+  }
+}
+
+/** Size from a HEAD request (bounded - never stalls a download for long). -1 if unknown. */
+async function headSize(url, ms = 1200) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const res = await fetch(url, { method: "HEAD", credentials: "include", signal: ctl.signal, redirect: "follow" });
+    const n = Number(res.headers.get("content-length"));
+    return Number.isFinite(n) && n > 0 ? n : -1;
+  } catch (_) {
+    return -1;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// FDM's save folders (default + recent), from /fdm/status - cached briefly.
+let folderCache = { default: "", recent: [] };
+let folderAt = 0;
+async function saveFolders() {
+  if (Date.now() - folderAt < 10000) return folderCache;
+  try {
+    const data = await statusFdm();
+    const f = data && data.transfers && data.transfers.folders;
+    if (f) folderCache = { default: f.default || "", recent: Array.isArray(f.recent) ? f.recent : [] };
+  } catch (_) {
+    /* older FDM without folders - the dialog falls back to "FDM's default folder" */
+  }
+  folderAt = Date.now();
+  return folderCache;
+}
+
+/**
+ * Show FDM's download dialog over the active tab and wait for the answer:
+ * { action: "download", filename, dest?, askInFdm? } | { action: "browser" } | { action: "cancel" },
+ * or null when no page can show it (browser pages, the Web Store…).
+ */
+async function askInPage(info) {
+  let tab;
+  try {
+    [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  } catch (_) {
+    return null;
+  }
+  if (!tab || tab.id == null) return null;
+  const msg = { type: "fdm:dialog", ...info };
+  try {
+    return await chrome.tabs.sendMessage(tab.id, msg);
+  } catch (_) {
+    // A tab opened before the extension was installed/updated has no content script - add it.
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["settings.js", "content.js"] });
+      return await chrome.tabs.sendMessage(tab.id, msg);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/** Act on the dialog's answer for a download FDM took over. */
+async function finishChoice(choice, payload) {
+  if (!choice || choice.action === "download") {
+    const res = await sendToFdm({
+      ...payload,
+      filename: (choice && choice.filename) || payload.filename,
+      dest: (choice && choice.dest) || undefined,
+      prompt: choice && choice.askInFdm ? true : undefined,
+    });
+    return res;
+  }
+  if (choice.action === "browser") {
+    bypass.add(payload.url);
+    try {
+      await chrome.downloads.download({ url: payload.url, filename: choice.filename || payload.filename || undefined });
+    } catch (_) {
+      await chrome.downloads.download({ url: payload.url });
+    }
+  }
+  return { ok: true };
+}
+
 // Returns true if the download was handed to FDM (so the caller must NOT let
 // Chrome continue). `item` here comes from onDeterminingFilename, so item.filename
 // is the REAL suggested name Chrome derived (Content-Disposition, else the URL) -
@@ -252,14 +343,24 @@ async function handleInterception(item) {
   const url = item.finalUrl || item.url;
   if (!isInterceptableUrl(url)) return false;
 
-  const { intercept } = await getConfig();
-  if (!intercept) return false;
+  // The user picked "Download with browser" in FDM's dialog for this one.
+  if (bypass.has(url) || bypass.has(item.url)) {
+    bypass.delete(url);
+    bypass.delete(item.url);
+    return false;
+  }
+
+  const { settings } = await getConfig();
+  const filename = filenameFromItem(item);
+  let size = item.fileSize > 0 ? item.fileSize : item.totalBytes > 0 ? item.totalBytes : -1;
+  if (size <= 0 && settings.intercept && settings.minSizeMB > 0) size = await headSize(url);
+  const pageHost = hostOf(item.referrer || "");
+  // Your filters: type, minimum size, excluded sites (and the master switch).
+  if (!FDMSettings.shouldIntercept({ url, filename, mime: item.mime, size, pageHost }, settings)) return false;
 
   // Only intercept if FDM is currently reachable. If it's NOT, do nothing and
   // let the browser download normally - we must never break downloads.
   if (!reachableCached()) {
-    // Cache may be cold on first run; do one synchronous-ish refresh attempt,
-    // but bounded so we don't stall the download if FDM is down.
     const ok = await Promise.race([
       refreshReachable(),
       new Promise((resolve) => setTimeout(() => resolve(false), 600)),
@@ -267,11 +368,9 @@ async function handleInterception(item) {
     if (!ok) return false;
   }
 
-  const filename = filenameFromItem(item);
-
   // Cancel + erase the Chrome download. Doing this from onDeterminingFilename
   // (which fires BEFORE Chrome's own Save dialog) means the browser never shows
-  // a second prompt - FDM is the only one that asks where to save.
+  // a second prompt.
   try {
     await chrome.downloads.cancel(item.id);
   } catch (_) {
@@ -285,18 +384,24 @@ async function handleInterception(item) {
 
   // Gather cookies + referrer + UA so cookie/referer-gated downloads succeed.
   const cookie = await cookieHeaderForUrl(url);
-  const res = await sendToFdm({
+  const payload = {
     url,
     kind: "file",
     filename,
     referrer: item.referrer || undefined,
     cookie: cookie || undefined,
     ua: navigator.userAgent,
-  });
+  };
 
-  if (res && res.ok) {
-    notify("Handed to FDM", `${filename || url} is downloading in FDM.`);
+  if (!settings.showDialog) {
+    await sendToFdm(payload);
+    return true;
   }
+
+  // IDM-style: FDM's dialog over the page - name, size, folder - without opening the app.
+  const [knownSize, folders] = await Promise.all([size > 0 ? size : headSize(url), saveFolders()]);
+  const choice = await askInPage({ url, filename: filename || FDMSettings.nameFromUrl(url), size: knownSize, host: hostOf(url), folders, kind: "file" });
+  await finishChoice(choice, payload);
   return true;
 }
 
@@ -338,6 +443,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           cookie: cookie || undefined,
           ua: navigator.userAgent,
           prompt: msg.prompt,
+          dest: msg.dest,
         });
       })().then(sendResponse);
       return true; // async
@@ -354,6 +460,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           lastPingAt = Date.now();
           sendResponse({ ok: false, error: String((err && err.message) || err) });
         });
+      return true; // async
+    }
+    case "fdm:folders": {
+      saveFolders().then((f) => sendResponse({ ok: true, folders: f }));
       return true; // async
     }
     case "fdm:status": {
@@ -397,7 +507,16 @@ function rebuildContextMenus() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
+  // 0.4 kept only an intercept on/off flag; carry it into the new settings once.
+  try {
+    const got = await chrome.storage.local.get(["fdmIntercept", FDMSettings.STORAGE_KEY]);
+    if (!got[FDMSettings.STORAGE_KEY] && got.fdmIntercept === false) {
+      await FDMSettings.save({ intercept: false });
+    }
+  } catch (_) {
+    /* ignore */
+  }
   rebuildContextMenus();
   refreshReachable();
 });
@@ -410,14 +529,13 @@ chrome.runtime.onStartup.addListener(() => {
 async function sendUrlWithCookies({ url, kind, referrer, filename }) {
   if (!url) return;
   const cookie = await cookieHeaderForUrl(url);
-  return sendToFdm({
-    url,
-    kind,
-    filename,
-    referrer,
-    cookie: cookie || undefined,
-    ua: navigator.userAgent,
-  });
+  const payload = { url, kind, filename, referrer, cookie: cookie || undefined, ua: navigator.userAgent };
+  const { settings } = await getConfig();
+  if (!settings.showDialog) return sendToFdm(payload);
+  // Same in-page dialog as intercepted downloads.
+  const [size, folders] = await Promise.all([kind === "file" ? headSize(url) : Promise.resolve(-1), saveFolders()]);
+  const choice = await askInPage({ url, filename: filename || FDMSettings.nameFromUrl(url), size, host: hostOf(url), folders, kind });
+  return finishChoice(choice, payload);
 }
 
 chrome.contextMenus &&

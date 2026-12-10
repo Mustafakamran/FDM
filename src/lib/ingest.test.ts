@@ -225,4 +225,17 @@ describe("ingest", () => {
     expect(enqueue).not.toHaveBeenCalled();
     expect(pushToast).not.toHaveBeenCalled();
   });
+
+  it("a folder chosen in the browser dialog is used as-is - no prompt, even with ask-where on", async () => {
+    const enqueue = vi.fn();
+    const saveDialog = vi.fn();
+    await ingest(
+      { url: "https://h/x.bin", kind: "file", filename: "Renamed.bin", dest: "/Volumes/Footage" },
+      { enqueue, pushToast: vi.fn(), dest: () => Promise.resolve("/Downloads"), askWhereToSave: () => true, saveDialog },
+    );
+    expect(saveDialog).not.toHaveBeenCalled();
+    const [, items, dest] = enqueue.mock.calls[0];
+    expect(dest).toBe("/Volumes/Footage");
+    expect(items[0].name).toBe("Renamed.bin");
+  });
 });

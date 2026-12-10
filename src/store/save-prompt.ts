@@ -30,6 +30,8 @@ interface SavePromptState {
   ask: (req: SaveRequest) => Promise<SaveChoice | null>;
   /** Close the open prompt with a result (null = cancelled). */
   finish: (choice: SaveChoice | null) => void;
+  /** Put a folder at the top of the recent list. */
+  remember: (dir: string) => void;
 }
 
 export const useSavePrompt = create<SavePromptState>((set, get) => ({
@@ -43,14 +45,16 @@ export const useSavePrompt = create<SavePromptState>((set, get) => ({
       set({ current: { ...req, resolve } });
     }),
 
+  remember: (dir) => {
+    const recent = [dir, ...get().recent.filter((d) => d !== dir)].slice(0, MAX_RECENT);
+    saveJson(RECENT_KEY, recent);
+    set({ recent });
+  },
+
   finish: (choice) => {
     const cur = get().current;
     if (!cur) return;
-    if (choice) {
-      const recent = [choice.dir, ...get().recent.filter((d) => d !== choice.dir)].slice(0, MAX_RECENT);
-      saveJson(RECENT_KEY, recent);
-      set({ recent });
-    }
+    if (choice) get().remember(choice.dir);
     set({ current: null });
     cur.resolve(choice);
   },

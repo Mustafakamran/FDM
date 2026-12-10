@@ -3,6 +3,17 @@
 A dependency-free Manifest V3 extension (Chrome / Edge / any Chromium browser)
 that sends download links straight to the **FDM** desktop app.
 
+- **Download dialog in the browser (IDM-style)**: when FDM takes over a download
+  (or you use an FDM button / right-click), a dialog opens over the page with the
+  file name (editable), size, site and a **Save to** folder (FDM's default and
+  recent folders, or "Choose in FDM…"). **Download** hands it to FDM without
+  bringing the app forward; **Download with browser** lets the browser have it;
+  **Cancel** drops it. Turn the dialog off in Settings to send straight to FDM.
+- **Settings page** (popup → Settings…, or the extension's Options): what FDM
+  takes over (on/off, minimum file size, file types, sites to leave alone) and
+  where its buttons appear (on/off, videos / links / images, a minimum video and
+  image size so feed thumbnails get no button, sites to hide them on).
+
 - **Intercept browser downloads (IDM-style)**: when a download starts and FDM is
   running, the extension cancels the browser download and hands it to FDM
   instead - together with the page's cookies, referrer and User-Agent so
@@ -64,7 +75,8 @@ port, **53713**:
 | Method | Path          | Purpose                                                            |
 | ------ | ------------- | ------------------------------------------------------------------ |
 | `GET`  | `/fdm/ping`   | Detect FDM + check it's reachable. Returns `{ ok:true, version }`. |
-| `POST` | `/fdm/ingest` | Accept a download. Body `{ url, kind:"file"\|"media", filename?, referrer?, cookie?, ua?, prompt? }`. |
+| `POST` | `/fdm/ingest` | Accept a download. Body `{ url, kind:"file"\|"media", filename?, referrer?, cookie?, ua?, prompt?, dest? }` - `dest` is the folder picked in the browser dialog. |
+| `GET`  | `/fdm/status` | Token-gated. Live transfers plus `folders: { default, recent[] }` for the dialog. |
 
 Every `POST /fdm/ingest` carries the header `X-FDM-Token: <token>`. FDM compares
 it (constant-time) against its stored token and returns **401** if it's wrong.
@@ -88,7 +100,9 @@ so the extension's background service worker can call the loopback server.
 | `manifest.json`  | MV3 manifest (permissions, content script, background worker, popup).      |
 | `background.js`  | Service worker: holds token+port, POSTs to FDM, context menus, badges.     |
 | `content.js`     | On-page UI: hover ⬇ buttons on direct links + large images, in-player/video buttons + toast (SPA-aware, shadow-DOM isolated, FDM dark theme). |
-| `popup.html` / `popup.js` | Pairing UI: token field, port, Save, Test connection.             |
+| `popup.html` / `popup.js` | Status, quick switches (take over downloads, page buttons), pairing. |
+| `options.html` / `options.js` | Settings page.                                                |
+| `settings.js`    | Settings defaults + filters, shared by the worker, content script and pages. |
 | `icons/`         | Toolbar / store icons (16/32/48/128) + `icon.svg` source.                  |
 
 ---
