@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useState } from "react";
-import { Loader2, X, Link as LinkIcon } from "lucide-react";
+import { Loader2, X } from "lucide-react";
+import { FolderLinkIcon } from "./icons";
 import { addDriveLink, addDropboxLink } from "../lib/tauri/commands";
 import { useApp } from "../store/app";
 import { useAccountMeta } from "../store/account-meta";
@@ -81,7 +82,7 @@ export function AddLinkDialog({ onClose }: { onClose: () => void }) {
       <div className="dlg-card animate-pop w-[460px] max-w-full p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-            <LinkIcon size={15} /> Add a shared link
+            <FolderLinkIcon size={15} /> Add a shared link
           </h2>
           <Button variant="ghost" onClick={onClose} aria-label="Close">
             <X size={16} />

@@ -18,3 +18,26 @@ export function NotionIcon({ size = 16, className, strokeWidth: _sw }: { size?: 
 export function providerName(provider: Provider): string {
   return provider === "drive" ? "Google Drive" : "Dropbox";
 }
+
+/** Shared Links: a folder with a chain link inside (lucide's folder outline + a small link). */
+export function FolderLinkIcon({ size = 16, strokeWidth = 2, className }: { size?: number; strokeWidth?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+      <path d="M10.5 15.5H9.75a2.25 2.25 0 0 1 0-4.5h.75" />
+      <path d="M13.5 11h.75a2.25 2.25 0 0 1 0 4.5h-.75" />
+      <path d="M10.25 13.25h3.5" />
+    </svg>
+  );
+}

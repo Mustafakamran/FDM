@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Trash2,
   Loader2,
-  Link as LinkIcon,
   FolderClock,
   Gauge,
   History,
@@ -33,7 +32,7 @@ import { useIndex, type IndexEntry } from "../store/index-store";
 import { useAccountOrder, orderAccounts } from "../store/account-order";
 import { MorphPopover } from "./ui/MorphPopover";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
-import { NotionIcon, ProviderIcon, providerName } from "./icons";
+import { FolderLinkIcon, NotionIcon, ProviderIcon, providerName } from "./icons";
 import { useSettings, notionReady } from "../store/settings";
 import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
 import { useProjects } from "../store/projects";
@@ -249,7 +248,7 @@ export function Sidebar() {
     shared: <NavRow icon={<HardDrive {...ICON} />} label="Shared Drives" active={view.kind === "shared"} collapsed={collapsed} onClick={showShared} />,
     links: (
       <>
-        <NavRow icon={<LinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links" || !!openLink} collapsed={collapsed} onClick={showLinks} count={linkCount} />
+        <NavRow icon={<FolderLinkIcon {...ICON} />} label="Shared Links" active={view.kind === "links" || !!openLink} collapsed={collapsed} onClick={showLinks} count={linkCount} />
         <div className={`s-fold ${openLink ? "open" : ""}`}>
           <div>
             <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">

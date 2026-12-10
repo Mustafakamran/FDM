@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, FolderOpen, Link as LinkIcon, Plus, Trash2 } from "lucide-react";
+import { Download, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { FolderLinkIcon } from "./icons";
 import { FolderIcon } from "./ui/FileIcon";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -58,7 +59,7 @@ export function LinksView() {
       />
 
       {links.length === 0 ? (
-        <EmptyState icon={<LinkIcon size={20} />} title="No shared links yet" body="Paste a Drive or Dropbox folder link to add one." />
+        <EmptyState icon={<FolderLinkIcon size={20} />} title="No shared links yet" body="Paste a Drive or Dropbox folder link to add one." />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-[14px]">
           {links.map((a) => {
