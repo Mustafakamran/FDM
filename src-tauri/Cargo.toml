@@ -46,6 +46,7 @@ tauri-plugin-updater = "2"
 # Local loopback streaming proxy (review player) + PDF byte decoding.
 tiny_http = "0.12"
 base64 = "0.22"
+minisign-verify = "0.2"
 aes = "0.8"
 # External drive listing (volume label / free space / removable) for Projects & Drives.
 sysinfo = { version = "0.33", default-features = false, features = ["disk"] }

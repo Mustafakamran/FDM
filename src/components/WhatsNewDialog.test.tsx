@@ -60,3 +60,19 @@ describe("What's new card in the sidebar", () => {
     expect(screen.queryByRole("button", { name: `What's new in ${RELEASE}` })).toBeNull();
   });
 });
+
+describe("interface update card", () => {
+  it("appears when a new interface is downloaded, and reloads into it", async () => {
+    const { useUiUpdate } = await import("../store/ui-update");
+    const { UiUpdateCard } = await import("./WhatsNewDialog");
+    const reload = vi.fn();
+    useUiUpdate.setState({ phase: "idle", reload } as never);
+    const { rerender } = render(<UiUpdateCard collapsed={false} />);
+    expect(screen.queryByRole("button", { name: "Reload to update" })).toBeNull();
+    act(() => useUiUpdate.setState({ phase: "ready", build: 9, notes: "Smoother charts" }));
+    rerender(<UiUpdateCard collapsed={false} />);
+    expect(screen.getByText("Smoother charts")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reload to update" }));
+    expect(reload).toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,81 @@
+name: ui-release
+
+# Instant UI update: build just the web UI, sign it with the app-update key, publish it.
+# Installed apps (3.2.1+) pick it up within ~30 min, install it in the background and offer
+# "Reload" - no installer. Only for changes that don't touch Rust; if the UI needs a new or
+# changed native command, bump ui-api.json and ship a full release instead.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "One line shown in the app (e.g. 'Smoother charts')"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the UI
+        run: |
+          BUILD=$(date +%s)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          UI_BUILD=$BUILD npm run build
+
+      - name: Pack and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          (cd dist && zip -qr ../ui.zip .)
+          npx tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ui.zip
+          test -s ui.zip.sig
+
+      - name: Write the manifest
+        env:
+          NOTES: ${{ github.event.inputs.notes }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const api = JSON.parse(fs.readFileSync("ui-api.json", "utf8")).api;
+            const build = Number(process.env.BUILD);
+            fs.writeFileSync("ui.json", JSON.stringify({
+              build, api,
+              url: `https://github.com/${process.env.REPO}/releases/download/ui-${build}/ui.zip`,
+              signature: fs.readFileSync("ui.zip.sig", "utf8").trim(),
+              notes: process.env.NOTES || "",
+              pub_date: new Date().toISOString(),
+            }, null, 2));
+          '
+          cat ui.json
+
+      - name: Publish (never as the "latest" release - app updates read that one)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          gh release create "ui-$BUILD" ui.zip ui.zip.sig ui.json \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "UI update $BUILD" --notes "${NOTES:-UI update}"
+          # The fixed channel the app reads: ui-channel/ui.json always points at the newest bundle.
+          gh release view ui-channel >/dev/null 2>&1 || \
+            gh release create ui-channel --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "UI channel" --notes "Points installed apps at the newest UI bundle. Don't delete."
+          gh release upload ui-channel ui.json --clobber

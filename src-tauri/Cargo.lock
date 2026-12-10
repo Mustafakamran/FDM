@@ -1592,6 +1592,7 @@ dependencies = [
  "aes",
  "base64 0.22.1",
  "keyring",
+ "minisign-verify",
  "rand 0.10.1",
  "reqwest",
  "serde",

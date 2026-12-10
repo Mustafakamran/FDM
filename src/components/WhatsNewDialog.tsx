@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowDownUp, Globe, History, Megaphone, RefreshCw, X } from "lucide-react";
+import { useUiUpdate } from "../store/ui-update";
 import { CubeGlyph } from "./ui/Logo";
 import { loadRaw, saveRaw } from "../lib/persisted";
 
@@ -156,6 +157,37 @@ export function WhatsNewCard({ collapsed }: { collapsed: boolean }) {
       </button>
       <button onClick={done} aria-label="Hide what's new" data-tip="Hide" className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--faint)] hover:bg-[var(--hover)] hover:text-[var(--ink)]">
         <X size={12} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A new interface was downloaded in the background (instant UI update): reload to switch to it.
+ * Takes a second - no installer, no restart.
+ */
+export function UiUpdateCard({ collapsed }: { collapsed: boolean }) {
+  const { phase, notes, reload } = useUiUpdate();
+  if (phase !== "ready") return null;
+  if (collapsed)
+    return (
+      <button className="s-new-rail animate-pop" onClick={reload} aria-label="Reload to update" data-tip="New interface ready - reload">
+        <RefreshCw size={15} />
+      </button>
+    );
+  return (
+    <div className="s-new animate-pop">
+      <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[9px] bg-[var(--accw)] text-[var(--acc)]">
+        <RefreshCw size={14} />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">Interface update ready</span>
+        <span className="block truncate text-[11.5px] text-[var(--mut)]" title={notes || undefined}>
+          {notes || "Reload to see it"}
+        </span>
+      </span>
+      <button onClick={reload} aria-label="Reload to update" className="btn primary h-[28px] shrink-0 px-3 text-[12px]">
+        Reload
       </button>
     </div>
   );

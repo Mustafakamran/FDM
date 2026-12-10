@@ -8,6 +8,7 @@ import { useToasts } from "./store/toast";
 import { useTransfers } from "./store/transfers";
 import { startWatching, stopWatching } from "./lib/watcher";
 import { startTransferSummary } from "./lib/transfer-summary";
+import { startUiUpdates } from "./store/ui-update";
 import { startIngestListener, resolveDest } from "./lib/ingest";
 
 /** Queue a magnet link (from the OS handler) into the default download folder. */
@@ -50,6 +51,9 @@ export default function App() {
     const stopIngest = startIngestListener();
     // Publish a live transfer summary for the extension popup (GET /fdm/status).
     const stopSummary = startTransferSummary();
+    // Instant UI updates: confirm this UI started, then look for newer ones (not in dev - there
+    // the UI comes from the dev server).
+    const stopUiUpdates = import.meta.env.DEV ? () => {} : startUiUpdates();
     // When the window is closed to the tray (Rust emits "app-hidden"), pause any
     // playing media - otherwise a review video keeps its audio going (and HLS
     // keeps transcoding) with no visible UI to stop it.
@@ -70,6 +74,7 @@ export default function App() {
       stopWatching();
       stopIngest();
       stopSummary();
+      stopUiUpdates();
       void readyUnlisten.then((un) => un());
       void hiddenUnlisten.then((un) => un());
       void magnetUnlisten.then((un) => un());

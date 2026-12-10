@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod ui_update;
 pub mod archive;
 pub mod bdm;
 pub mod cloudcopy;
@@ -268,6 +269,11 @@ pub fn run() {
         .manage(health::Heartbeat::default())
         .manage(health::FocusedSince::default())
         .invoke_handler(tauri::generate_handler![
+            ui_update::ui_update_status,
+            ui_update::ui_update_check,
+            ui_update::ui_update_install,
+            ui_update::ui_boot_ok,
+            ui_update::ui_update_reset,
             take_pending_magnets,
             archive::list_archive,
             archive::extract_archive,
@@ -563,7 +569,14 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build({
+            // Instant UI updates: an installed UI bundle (if any) is served in front of the
+            // built-in one - see ui_update.rs.
+            let mut ctx = tauri::generate_context!();
+            let embedded = ctx.set_assets(Box::new(ui_update::NoAssets));
+            ctx.set_assets(Box::new(ui_update::OverlayAssets::new(embedded)));
+            ctx
+        })
         .expect("error while building tauri application")
         .run(move |_app, _event| {
             // macOS: clicking the Dock icon while the window is hidden (closed to

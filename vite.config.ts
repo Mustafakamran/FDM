@@ -1,13 +1,31 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import uiApi from "./ui-api.json";
+
+/**
+ * Stamp each build with `ui-build.json` ({ build, api }) for instant UI updates: the app uses a
+ * downloaded UI bundle only if it's newer than the UI it shipped with and made for the same native
+ * API (see src-tauri/src/ui_update.rs). `UI_BUILD` (set by CI) or the build time in seconds.
+ */
+function uiBuildStamp() {
+  // @ts-expect-error process is a nodejs global
+  const build = Number(process.env.UI_BUILD) || Math.floor(Date.now() / 1000);
+  return {
+    name: "fdm-ui-build-stamp",
+    apply: "build" as const,
+    generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) {
+      this.emitFile({ type: "asset", fileName: "ui-build.json", source: JSON.stringify({ build, api: uiApi.api }) });
+    },
+  };
+}
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(async ({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), uiBuildStamp()],
 
   // DEV ONLY: route app imports of `@tauri-apps/api/core` through a shim whose
   // `invoke` can be answered by the dev mock-data toggle (src/dev/tauri-core-shim.ts).
