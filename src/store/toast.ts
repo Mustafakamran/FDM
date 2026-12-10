@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { create } from "zustand";
 import { useSettings } from "./settings";
 
-export type ToastType = "success" | "error" | "info";
+/** "loading": a spinner that stays until `update` turns it into the result. */
+export type ToastType = "success" | "error" | "info" | "loading";
 export interface Toast {
   id: number;
   message: ReactNode;
@@ -22,6 +23,8 @@ interface ToastState {
   /** Returns the id so callers can dismiss a long-lived toast early. */
   push: (message: ReactNode, type?: ToastType, ttl?: number, opts?: { placement?: "top"; title?: string }) => number;
   dismiss: (id: number) => void;
+  /** Turn a toast (usually a "loading" one) into its result; it then times out like any other. */
+  update: (id: number, message: ReactNode, type: ToastType, ttl?: number) => void;
 }
 
 const DEFAULT_TTL = 3200;
@@ -49,6 +52,10 @@ export const useToasts = create<ToastState>((set, get) => {
       return id;
     },
     dismiss: (id) => beginDismiss(id),
+    update: (id, message, type, ttl = DEFAULT_TTL) => {
+      set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, message, type } : t)) }));
+      if (ttl > 0) setTimeout(() => beginDismiss(id), ttl);
+    },
   };
 });
 

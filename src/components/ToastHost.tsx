@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, AlertCircle, Info, X } from "lucide-react";
+import { Check, AlertCircle, Info, Loader2, X } from "lucide-react";
 import { useToasts, type ToastType } from "../store/toast";
 
 // TimerOS toast: a compact capsule with a solid round status badge.
@@ -7,6 +7,7 @@ const badge: Record<ToastType, { icon: React.ReactNode; cls: string }> = {
   success: { icon: <Check size={13} strokeWidth={2.5} />, cls: "bg-[var(--acc)] text-[var(--onacc)]" },
   error: { icon: <AlertCircle size={13} strokeWidth={2.5} />, cls: "bg-[var(--err)] text-white" },
   info: { icon: <Info size={13} strokeWidth={2.5} />, cls: "bg-[var(--well)] text-[var(--ink)]" },
+  loading: { icon: <Loader2 size={13} strokeWidth={2.5} className="animate-spin" />, cls: "bg-[var(--well)] text-[var(--ink)]" },
 };
 
 /** Every in-app message, Sonner-style, in one stack at the top centre (see TopStack). */

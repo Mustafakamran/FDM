@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useToasts, announceTransferEnd } from "./toast";
 import { useSettings } from "./settings";
 
@@ -24,5 +24,21 @@ describe("finished-download pop-ups", () => {
     useSettings.setState({ completionPopups: false } as never);
     announceTransferEnd("done", "A001.R3D");
     expect(useToasts.getState().toasts).toEqual([]);
+  });
+});
+
+describe("loading toasts", () => {
+  it("stay until updated, then become the result and time out", () => {
+    vi.useFakeTimers();
+    useToasts.setState({ toasts: [] });
+    const id = useToasts.getState().push("Deleting a.png…", "loading", 0);
+    vi.advanceTimersByTime(10_000);
+    expect(useToasts.getState().toasts.find((t) => t.id === id)?.type).toBe("loading");
+    useToasts.getState().update(id, "Deleted a.png", "success");
+    const t = useToasts.getState().toasts.find((x) => x.id === id);
+    expect(t).toMatchObject({ message: "Deleted a.png", type: "success" });
+    vi.advanceTimersByTime(4000);
+    expect(useToasts.getState().toasts.find((x) => x.id === id)).toBeUndefined();
+    vi.useRealTimers();
   });
 });

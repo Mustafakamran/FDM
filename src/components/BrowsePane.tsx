@@ -576,6 +576,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     browse.hidePaths(acct.id, list.map((it) => it.Path));
     useSelection.getState().clearAccount(acct.id);
     setPendingDelete(null);
+    const label = list.length === 1 ? list[0].Name : `${list.length} items`;
+    const toasts = useToasts.getState();
+    const tid = toasts.push(`Deleting ${label}…`, "loading", 0);
     void (async () => {
       let ok = 0;
       const fails: string[] = [];
@@ -591,9 +594,12 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           fails.push(`${it.Name}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
-      const what = list.length === 1 ? list[0].Name : `${ok} item${ok > 1 ? "s" : ""}`;
-      if (ok) toast(`Deleted ${what} (moved to Trash)`, "success");
-      if (fails.length) toast(`Couldn't delete ${fails[0]}${fails.length > 1 ? ` (+${fails.length - 1} more)` : ""}`, "error");
+      const done = list.length === 1 ? list[0].Name : `${ok} item${ok > 1 ? "s" : ""}`;
+      if (fails.length === 0) toasts.update(tid, `Deleted ${done} (moved to Trash)`, "success");
+      else {
+        const why = `Couldn't delete ${fails[0]}${fails.length > 1 ? ` (+${fails.length - 1} more)` : ""}`;
+        toasts.update(tid, ok ? `Deleted ${done} · ${why}` : why, "error", 7000);
+      }
     })();
   }
   const reviewTarget = (i: RcItem): ReviewTarget => ({ path: i.Path, name: i.Name, fileId: i.ID ?? "", size: sizeOf(i), ext: extOf(i.Name), modTime: i.ModTime });
