@@ -11,7 +11,7 @@ import {
 import { loadDlSettings, toDownloadConfig } from "../lib/dl-settings";
 import { laneOf, type Lane } from "../lib/lane";
 import { useHistory, type JobStats } from "./history";
-import { useToasts } from "./toast";
+import { useToasts, announceTransferEnd } from "./toast";
 import { notifyTransferComplete } from "../lib/notify-complete";
 import { useNotifications } from "./notifications";
 
@@ -765,13 +765,13 @@ export const useTransfers = create<TransfersState>((set, get) => ({
       // binary) + chime.
       if (j.finished && j.success && !j.cancelled && !completeNotified.has(j.jobId)) {
         completeNotified.add(j.jobId);
-        useToasts.getState().push(`Download complete · ${j.name}`, "success");
+        announceTransferEnd("done", j.name);
         logActivity(j.jobId, j.name, j.accountId, j.dest, j.totalBytes || j.bytes, "download");
         notifyTransferComplete(j.name, "download");
       }
       if (j.finished && !j.success && !j.cancelled && !failedToasted.has(j.jobId)) {
         failedToasted.add(j.jobId);
-        useToasts.getState().push(`Download failed · ${j.name}: ${j.error || "unknown error"}`, "error");
+        announceTransferEnd("failed", j.name, j.error);
       }
     }
 

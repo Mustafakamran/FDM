@@ -37,6 +37,8 @@ export interface AppSettings {
   notionWriteBack: boolean;
   /** A Notion token has been saved to the keychain (the token itself never lives here). */
   notionTokenSet: boolean;
+  /** A notification at the top of the window when a download finishes or fails. */
+  completionPopups: boolean;
   /** Projects: where projects can be downloaded (PC name + folder), picked per project. */
   saveLocations: SaveLocation[];
   /** Projects: the location picked last time, pre-selected next time. */
@@ -56,6 +58,7 @@ const DEFAULTS: AppSettings = {
   autoCopy: false,
   notionWriteBack: true,
   notionTokenSet: false,
+  completionPopups: true,
   saveLocations: [],
   lastLocationId: "",
   postLocationNote: true,
@@ -81,6 +84,7 @@ interface SettingsState extends AppSettings {
   removeSaveLocation: (id: string) => void;
   setLastLocationId: (id: string) => void;
   setPostLocationNote: (v: boolean) => void;
+  setCompletionPopups: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set, get) => {
@@ -95,6 +99,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     autoCopy: s.autoCopy,
     notionWriteBack: s.notionWriteBack,
     notionTokenSet: s.notionTokenSet,
+    completionPopups: s.completionPopups,
     saveLocations: s.saveLocations,
     lastLocationId: s.lastLocationId,
     postLocationNote: s.postLocationNote,
@@ -127,6 +132,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     removeSaveLocation: (id) => persist({ saveLocations: get().saveLocations.filter((l) => l.id !== id) }),
     setLastLocationId: (lastLocationId) => persist({ lastLocationId }),
     setPostLocationNote: (postLocationNote) => persist({ postLocationNote }),
+    setCompletionPopups: (completionPopups) => persist({ completionPopups }),
   };
 });
 

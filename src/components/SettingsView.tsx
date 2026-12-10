@@ -156,6 +156,8 @@ export function SettingsView() {
   const setTheme = useTheme((s) => s.setTheme);
   const accent = useTheme((s) => s.accent);
   const highContrast = useTheme((s) => s.highContrast);
+  const completionPopups = useSettings((s) => s.completionPopups);
+  const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
   const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
   const [googleId, setGoogleId] = useState("");
@@ -468,6 +470,9 @@ export function SettingsView() {
             <Section title="When a transfer finishes">
               <Row title="Desktop notification" hint="A system notification for each finished download or upload.">
                 <Switch on={notify} onChange={setNotify} label="Desktop notification" />
+              </Row>
+              <Row title="Pop-up in FDM" hint="A notification at the top of the window when a download finishes or fails.">
+                <Switch on={completionPopups} onChange={setCompletionPopups} label="Pop-up in FDM" />
               </Row>
               <Row title="Completion chime" hint="Play a short sound when a transfer completes.">
                 <Switch on={sound} onChange={setSound} label="Completion chime" />

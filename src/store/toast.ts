@@ -1,11 +1,16 @@
 import type { ReactNode } from "react";
 import { create } from "zustand";
+import { useSettings } from "./settings";
 
 export type ToastType = "success" | "error" | "info";
 export interface Toast {
   id: number;
   message: ReactNode;
   type: ToastType;
+  /** "top": the stacked notifications at the top centre (finished transfers). Default: bottom right. */
+  placement?: "top";
+  /** A bold first line (top toasts); `message` is the line under it. */
+  title?: string;
   /** True during the exit animation, just before the toast is removed. */
   leaving?: boolean;
 }
@@ -15,7 +20,7 @@ let seq = 0;
 interface ToastState {
   toasts: Toast[];
   /** Returns the id so callers can dismiss a long-lived toast early. */
-  push: (message: ReactNode, type?: ToastType, ttl?: number) => number;
+  push: (message: ReactNode, type?: ToastType, ttl?: number, opts?: { placement?: "top"; title?: string }) => number;
   dismiss: (id: number) => void;
 }
 
@@ -31,7 +36,7 @@ export const useToasts = create<ToastState>((set, get) => {
   };
   return {
     toasts: [],
-    push: (message, type = "success", ttl = DEFAULT_TTL) => {
+    push: (message, type = "success", ttl = DEFAULT_TTL, opts) => {
       // Dedup identical string toasts still on screen (e.g. a background event
       // that fires more than once) - return the existing id instead of stacking.
       if (typeof message === "string") {
@@ -39,10 +44,24 @@ export const useToasts = create<ToastState>((set, get) => {
         if (dup) return dup.id;
       }
       const id = ++seq;
-      set((s) => ({ toasts: [...s.toasts, { id, message, type }] }));
+      set((s) => ({ toasts: [...s.toasts, { id, message, type, ...opts }] }));
       if (ttl > 0) setTimeout(() => beginDismiss(id), ttl);
       return id;
     },
     dismiss: (id) => beginDismiss(id),
   };
 });
+
+/** How long a finished-transfer notification stays at the top. */
+const TOP_TTL = 4500;
+
+/**
+ * Tell the user a download finished or failed: a notification at the top centre of the window
+ * (Settings → "Pop-up when a download finishes" turns these off).
+ */
+export function announceTransferEnd(outcome: "done" | "failed", name: string, error?: string) {
+  if (!useSettings.getState().completionPopups) return;
+  const toast = useToasts.getState().push;
+  if (outcome === "done") toast(name, "success", TOP_TTL, { placement: "top", title: "Download complete" });
+  else toast(`${name} · ${error || "unknown error"}`, "error", 7000, { placement: "top", title: "Download failed" });
+}

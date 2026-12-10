@@ -1917,3 +1917,32 @@ html.hc:not(.light)[data-accent="mono"] {
   --onacc: #000000; --accent-ink: #000000;
   --accw: rgba(255, 255, 255, 0.12); --accent-weak: rgba(255, 255, 255, 0.12); --accent-glow: rgba(255, 255, 255, 0.18);
 }
+
+/* Top notifications (finished transfers): each slides down and fades in; the stack
+   re-flows with the same curve when one arrives, leaves or the stack fans out. */
+@keyframes top-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.top-toast {
+  transform-origin: top center;
+  transition: transform 0.4s var(--ease-out), opacity 0.3s ease;
+  animation: top-toast-in 0.38s var(--ease-out) both;
+}
+.top-toast.is-leaving {
+  opacity: 0 !important;
+  translate: 0 -10px;
+  transition: opacity 0.2s ease, translate 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-toast {
+    animation: none;
+    transition: none;
+  }
+}
