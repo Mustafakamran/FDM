@@ -94,6 +94,16 @@ interface BrowseState {
   search: (account: Account, query: string) => void;
   /** Debounced, cached live "recent files" (Drive only). */
   recent: (account: Account) => void;
+
+  /** Paths being deleted, per account - hidden from every view until the delete settles. */
+  hidden: Record<string, string[]>;
+  /** Hide items now (a delete started); a hidden folder hides everything inside it. */
+  hidePaths: (accountId: string, paths: string[]) => void;
+  /** Show them again (the delete failed). */
+  unhidePaths: (accountId: string, paths: string[]) => void;
+  /** The delete went through: drop them from the cached `folder` listing and stop hiding them. */
+  forgetPaths: (accountId: string, folder: string, paths: string[]) => void;
+  isHidden: (accountId: string, path: string) => boolean;
 }
 
 export const useBrowse = create<BrowseState>((set, get) => ({
@@ -104,6 +114,24 @@ export const useBrowse = create<BrowseState>((set, get) => ({
   searchResults: {},
   searchLoading: {},
   searchErrors: {},
+  hidden: {},
+
+  hidePaths: (accountId, paths) =>
+    set((s) => ({ hidden: { ...s.hidden, [accountId]: [...new Set([...(s.hidden[accountId] ?? []), ...paths])] } })),
+  unhidePaths: (accountId, paths) =>
+    set((s) => ({ hidden: { ...s.hidden, [accountId]: (s.hidden[accountId] ?? []).filter((p) => !paths.includes(p)) } })),
+  forgetPaths: (accountId, folder, paths) => {
+    const k = key(accountId, folder);
+    const list = get().listings[k];
+    if (list) {
+      const next = list.filter((it) => !paths.includes(it.Path));
+      set((s) => ({ listings: { ...s.listings, [k]: next } }));
+      persistListing(k, next);
+    }
+    get().unhidePaths(accountId, paths);
+  },
+  isHidden: (accountId, path) =>
+    (get().hidden[accountId] ?? []).some((p) => path === p || path.startsWith(`${p}/`)),
 
   // `force` doesn't gate any fetch logic below - every call already refreshes
   // in the background regardless (this returns cached data instantly for

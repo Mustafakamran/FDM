@@ -40,3 +40,31 @@ describe("browse store", () => {
     expect(useBrowse.getState().errors[browseKey("drive_x", "bad")]).toMatch(/boom/);
   });
 });
+
+describe("pending removals (instant delete)", () => {
+  const it1 = { Name: "a.png", Path: "F/a.png", Size: 1, IsDir: false, ModTime: "", MimeType: "" };
+  const it2 = { Name: "b.png", Path: "F/b.png", Size: 1, IsDir: false, ModTime: "", MimeType: "" };
+
+  it("hides items right away and brings them back if the delete fails", () => {
+    useBrowse.getState().hidePaths("drive_x", ["F/a.png"]);
+    expect(useBrowse.getState().isHidden("drive_x", "F/a.png")).toBe(true);
+    expect(useBrowse.getState().isHidden("drive_x", "F/b.png")).toBe(false);
+    useBrowse.getState().unhidePaths("drive_x", ["F/a.png"]);
+    expect(useBrowse.getState().isHidden("drive_x", "F/a.png")).toBe(false);
+  });
+
+  it("hides what's inside a hidden folder too", () => {
+    useBrowse.getState().hidePaths("drive_x", ["F"]);
+    expect(useBrowse.getState().isHidden("drive_x", "F/a.png")).toBe(true);
+    expect(useBrowse.getState().isHidden("drive_x", "Fx")).toBe(false);
+    useBrowse.getState().unhidePaths("drive_x", ["F"]);
+  });
+
+  it("drops deleted items from the cached listing once the delete is done", () => {
+    useBrowse.setState({ listings: { [browseKey("drive_x", "F")]: [it1, it2] } });
+    useBrowse.getState().hidePaths("drive_x", ["F/a.png"]);
+    useBrowse.getState().forgetPaths("drive_x", "F", ["F/a.png"]);
+    expect(useBrowse.getState().listings[browseKey("drive_x", "F")]).toEqual([it2]);
+    expect(useBrowse.getState().isHidden("drive_x", "F/a.png")).toBe(false);
+  });
+});

@@ -565,27 +565,36 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       setCreatingFolder(false);
     }
   };
-  const [deleting, setDeleting] = useState(false);
-  async function confirmDelete() {
+  // Delete feels instant: the items vanish (and the dialog closes) right away while the real
+  // delete runs in the background. A toast says when it's done; anything that couldn't be
+  // deleted comes back.
+  function confirmDelete() {
     const list = pendingDelete;
     if (!list || list.length === 0) return;
-    setDeleting(true);
-    let ok = 0;
-    const fails: string[] = [];
-    for (const it of list) {
-      try {
-        await deleteItem(account.id, it.Path, it.IsDir);
-        dropPath(account.id, it.Path);
-        ok++;
-      } catch (e) {
-        fails.push(`${it.Name}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    useSelection.getState().clearAccount(account.id);
-    if (ok) toast(`Deleted ${ok} item${ok > 1 ? "s" : ""} (moved to Trash)`, "success");
-    if (fails.length) toast(`Delete failed: ${fails[0]}${fails.length > 1 ? ` (+${fails.length - 1} more)` : ""}`, "error");
-    setDeleting(false);
+    const acct = account;
+    const browse = useBrowse.getState();
+    browse.hidePaths(acct.id, list.map((it) => it.Path));
+    useSelection.getState().clearAccount(acct.id);
     setPendingDelete(null);
+    void (async () => {
+      let ok = 0;
+      const fails: string[] = [];
+      for (const it of list) {
+        try {
+          await deleteItem(acct.id, it.Path, it.IsDir);
+          dropPath(acct.id, it.Path);
+          const folder = it.Path.includes("/") ? it.Path.slice(0, it.Path.lastIndexOf("/")) : "";
+          useBrowse.getState().forgetPaths(acct.id, folder, [it.Path]);
+          ok++;
+        } catch (e) {
+          useBrowse.getState().unhidePaths(acct.id, [it.Path]);
+          fails.push(`${it.Name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      const what = list.length === 1 ? list[0].Name : `${ok} item${ok > 1 ? "s" : ""}`;
+      if (ok) toast(`Deleted ${what} (moved to Trash)`, "success");
+      if (fails.length) toast(`Couldn't delete ${fails[0]}${fails.length > 1 ? ` (+${fails.length - 1} more)` : ""}`, "error");
+    })();
   }
   const reviewTarget = (i: RcItem): ReviewTarget => ({ path: i.Path, name: i.Name, fileId: i.ID ?? "", size: sizeOf(i), ext: extOf(i.Name), modTime: i.ModTime });
 
@@ -823,6 +832,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     };
   }, [section, starred, account.id, indexReady, indexRev]);
 
+  const hidden = useBrowse((s) => s.hidden[account.id]);
   const base: RcItem[] = useMemo(() => {
     // Search + Recent are LIVE server-side queries (no crawl). Starred reads from
     // an index ONLY if one was already built on demand (never auto-crawled).
@@ -840,13 +850,15 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     // distinct files that share a name (Drive allows this) are kept - they're
     // real duplicates in the drive, not a listing artifact.
     const seen = new Set<string>();
+    const gone = (p: string) => !!hidden?.some((h) => p === h || p.startsWith(`${h}/`)); // being deleted
     return pick().filter((it) => {
+      if (gone(it.Path)) return false;
       const k = it.ID ? `id:${it.ID}` : `p:${it.Path}`;
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
-  }, [q, section, starredItems, indexItems, liveItems, serverItems]);
+  }, [q, section, starredItems, indexItems, liveItems, serverItems, hidden]);
 
   const items = useMemo(() => {
     return sortItems(base, sort, { sizeOf, dateOf, sizeKnown: sizeKnownOf });
@@ -1864,16 +1876,15 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       {pendingDelete && pendingDelete.length > 0 && (
         <Dialog
           onClose={() => setPendingDelete(null)}
-          busy={deleting}
           tone="danger"
           icon={<Trash2 size={17} />}
           title={`Delete ${pendingDelete.length === 1 ? pendingDelete[0].Name : `${pendingDelete.length} items`}?`}
           subtitle={<>From <span className="text-[var(--ink)]">{displayLabel}</span></>}
           footer={
             <>
-              <button className="btn" onClick={() => setPendingDelete(null)} disabled={deleting}>Cancel</button>
-              <button className="btn danger-solid" onClick={confirmDelete} disabled={deleting}>
-                {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete
+              <button className="btn" onClick={() => setPendingDelete(null)}>Cancel</button>
+              <button className="btn danger-solid" onClick={confirmDelete}>
+                <Trash2 size={15} /> Delete
               </button>
             </>
           }
@@ -2516,6 +2527,7 @@ function ColumnsView({
   onMarquee: (e: React.MouseEvent<HTMLDivElement>) => void;
 }) {
   const listings = useBrowse((s) => s.listings);
+  const hiddenCols = useBrowse((s) => s.hidden[account.id]);
   const segs = path ? path.split("/") : [];
   const prefixes: string[] = [];
   for (let i = 0; i <= segs.length; i++) prefixes.push(segs.slice(0, i).join("/"));
@@ -2532,7 +2544,9 @@ function ColumnsView({
   return (
     <div ref={scrollerRef} onMouseDown={onMarquee} data-testid="file-list" className="flex min-h-0 flex-1 overflow-x-auto">
       {prefixes.map((prefix, i) => {
-        const raw = listings[browseKey(account.id, prefix)];
+        const raw0 = listings[browseKey(account.id, prefix)];
+        // Items being deleted vanish at once (see confirmDelete).
+        const raw = raw0 && hiddenCols?.length ? raw0.filter((it) => !hiddenCols.some((h) => it.Path === h || it.Path.startsWith(`${h}/`))) : raw0;
         const groups = raw ? arrange(raw) : undefined;
         const list = groups ? groups.flatMap((g) => g.items) : undefined;
         const activeName = segs[i]; // the child descended into (undefined in the last column)
