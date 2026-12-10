@@ -1,0 +1,37 @@
+import { describe, it, expect } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { SpeedGraph, easeScale } from "./SpeedGraph";
+
+const MB = 1024 * 1024;
+
+describe("SpeedGraph", () => {
+  it("waits for at least two samples", () => {
+    render(<SpeedGraph samples={[1]} />);
+    expect(screen.getByText("Waiting for data…")).toBeTruthy();
+  });
+
+  it("draws a line and a soft fill under it, with a live dot at the end", () => {
+    const { container } = render(<SpeedGraph samples={[1 * MB, 3 * MB, 2 * MB]} />);
+    expect(container.querySelector("[data-part='line']")).toBeTruthy();
+    expect(container.querySelector("[data-part='area']")).toBeTruthy();
+    expect(container.querySelector("[data-part='head']")).toBeTruthy();
+  });
+
+  it("hovering shows the speed at that moment", () => {
+    const { container } = render(<SpeedGraph samples={[1 * MB, 3 * MB, 2 * MB]} />);
+    const el = container.firstElementChild as HTMLElement;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 56, right: 320, bottom: 56, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    fireEvent.mouseMove(el, { clientX: 319, clientY: 20 });
+    expect(screen.getByRole("tooltip").textContent).toMatch(/2.00 MB\/s/);
+    fireEvent.mouseLeave(el);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+describe("easeScale", () => {
+  it("glides the vertical scale toward a new peak instead of jumping", () => {
+    expect(easeScale(100, 200, 16)).toBeGreaterThan(100);
+    expect(easeScale(100, 200, 16)).toBeLessThan(200);
+    expect(easeScale(100, 200, 5000)).toBeCloseTo(200, 0);
+  });
+});

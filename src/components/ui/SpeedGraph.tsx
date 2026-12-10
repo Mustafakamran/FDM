@@ -1,8 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { formatSpeed } from "../../lib/format";
 
-/** Catmull-Rom spline → cubic-bezier path, so the speed curve is smooth rather
- *  than a chain of straight segments. */
+/** Slots across the graph (one per sample); constant so the curve never re-spaces as it fills. */
+const CAP = 40;
+
+/**
+ * The graph's vertical scale, eased toward `target` over `dtMs` (critically damped feel, ~250 ms
+ * half-life): a new peak lifts the ceiling smoothly instead of squashing the curve in one frame.
+ */
+export function easeScale(current: number, target: number, dtMs: number): number {
+  const k = 1 - Math.exp(-dtMs / 360);
+  return current + (target - current) * k;
+}
+
+/** Catmull-Rom spline → cubic bezier, so the curve is smooth rather than a chain of segments. */
 function smoothPath(p: readonly (readonly [number, number])[]): string {
   if (p.length < 2) return "";
   let d = `M ${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
@@ -15,16 +26,28 @@ function smoothPath(p: readonly (readonly [number, number])[]): string {
   return d;
 }
 
+/** The rolling buffer on a fixed grid: left-padded with the first sample while it fills. */
+function toBuffer(samples: number[]): number[] {
+  const n = samples.length;
+  return n >= CAP ? samples.slice(-CAP) : [...Array(CAP - n).fill(samples[0] ?? 0), ...samples];
+}
+
+/** Line + area paths for a buffer at width `w`, height `h` and vertical ceiling `top`. */
+function paths(buf: number[], w: number, h: number, top: number) {
+  const st = w / (buf.length - 1);
+  const y = (s: number) => h - 2 - (Math.max(0, s) / Math.max(1, top)) * (h - 10);
+  const pts: [number, number][] = buf.map((s, i) => [i * st, y(s)]);
+  pts.push([buf.length * st, y(buf[buf.length - 1])]); // one step past the edge, hidden by the drift
+  const line = smoothPath(pts);
+  const wide = buf.length * st;
+  return { line, area: `${line} L ${wide.toFixed(1)} ${h} L 0 ${h} Z`, step: st, headY: y(buf[buf.length - 1]) };
+}
+
 /**
- * Live speed graph - halftone. The area under a smooth speed curve is filled
- * with a round-dot pattern that fades upward (dense/solid at the base, sparse at
- * the curve), the "Claude effect" from v2.5.4, with a faint line tracing the
- * curve. To read as real-time rather than stepping once per poll, the whole graph
- * is drifted left continuously (requestAnimationFrame, transform only - no React
- * re-render per frame) between samples: each new sample shifts the rolling buffer
- * left by one step, and the drift is re-anchored so it lands exactly as the next
- * sample arrives, adapting to the observed poll cadence (EMA) so 1 s or 2 s polls
- * both look continuous.
+ * Live speed graph: a smooth line with a soft gradient fill and a gently pulsing live dot. Drawn
+ * imperatively each animation frame (no React re-render per frame): the curve drifts left
+ * continuously between samples so it reads as real time, and the vertical scale eases toward new
+ * peaks instead of jumping. Hovering shows the speed at that moment.
  */
 export function SpeedGraph({
   samples,
@@ -44,17 +67,22 @@ export function SpeedGraph({
   const uid = useId().replace(/[:]/g, "");
   const ref = useRef<HTMLDivElement>(null);
   const gRef = useRef<SVGGElement>(null);
+  const lineRef = useRef<SVGPathElement>(null);
+  const glowRef = useRef<SVGPathElement>(null);
+  const areaRef = useRef<SVGPathElement>(null);
+  const headRef = useRef<SVGGElement>(null);
   const [w, setW] = useState(320);
+  const [hoverX, setHoverX] = useState<number | null>(null);
 
-  // Scroll animation state, kept in refs so the RAF loop mutates the transform
-  // directly (no per-frame setState / path rebuild).
   const anchor = useRef(performance.now());
   const interval = useRef(1000);
-  const step = useRef(0);
+  const scale = useRef(0);
+  const latest = useRef({ samples, w, height });
+  latest.current = { samples, w, height };
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const measure = () => setW(Math.max(80, el.clientWidth));
     measure();
     const ro = new ResizeObserver(measure);
@@ -62,8 +90,7 @@ export function SpeedGraph({
     return () => ro.disconnect();
   }, []);
 
-  // Re-anchor on each new sample and learn the real poll interval (EMA), so the
-  // leftward drift finishes exactly as the next sample lands.
+  // Re-anchor the drift on each new sample and learn the real poll interval (EMA).
   const n = samples.length;
   const last = samples[n - 1] ?? 0;
   useEffect(() => {
@@ -75,9 +102,22 @@ export function SpeedGraph({
 
   useEffect(() => {
     let raf = 0;
-    const tick = () => {
-      const p = Math.min(1, (performance.now() - anchor.current) / interval.current);
-      if (gRef.current) gRef.current.setAttribute("transform", `translate(${(-p * step.current).toFixed(2)},0)`);
+    let prev = performance.now();
+    const tick = (now: number) => {
+      const { samples: s, w: width, height: h } = latest.current;
+      if (s.length >= 2) {
+        const buf = toBuffer(s);
+        const target = Math.max(...buf, 1) * 1.15;
+        scale.current = scale.current ? easeScale(scale.current, target, now - prev) : target;
+        const p = paths(buf, width, h, scale.current);
+        lineRef.current?.setAttribute("d", p.line);
+        glowRef.current?.setAttribute("d", p.line);
+        areaRef.current?.setAttribute("d", p.area);
+        headRef.current?.setAttribute("transform", `translate(${width - 3} ${p.headY.toFixed(1)})`);
+        const drift = Math.min(1, (now - anchor.current) / interval.current);
+        gRef.current?.setAttribute("transform", `translate(${(-drift * p.step).toFixed(2)},0)`);
+      }
+      prev = now;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -92,58 +132,66 @@ export function SpeedGraph({
     );
   }
 
-  const h = height;
-  // Fixed-width x-grid over a constant slot count, NOT the live sample count, so
-  // points don't re-space horizontally as the rolling buffer fills (1→CAP). That
-  // per-tick rescale is invisible under a solid fill but reads as jitter once the
-  // halftone dots sit on it. While the buffer is filling we left-pad with the
-  // first sample (a flat baseline the real data scrolls into), so the step stays
-  // constant and every tick just marches the curve left by exactly one step -
-  // which the drift animation slides smoothly.
-  const CAP = 40;
-  const buf = n >= CAP ? samples.slice(-CAP) : [...Array(CAP - n).fill(samples[0]), ...samples];
-  const m = buf.length;
-  const st = w / (m - 1);
-  step.current = st;
-  const max = Math.max(...samples, 1);
-  const y = (s: number) => h - 3 - (Math.max(0, s) / max) * (h - 11);
-  // Points on the fixed grid, plus one trailing duplicate a step beyond the edge
-  // so the left-drift never exposes a gap at the right.
-  const pts: [number, number][] = buf.map((s, i) => [i * st, y(s)]);
-  pts.push([m * st, y(last)]);
-  const wide = m * st; // covered width, including the trailing step
-  const line = smoothPath(pts);
-  const area = `${line} L ${wide.toFixed(1)} ${h} L 0 ${h} Z`;
+  // First paint (and tests) use the target scale; the animation loop takes over from there.
+  const buf = toBuffer(samples);
+  const initial = paths(buf, w, height, scale.current || Math.max(...buf, 1) * 1.15);
+  const hoverIdx = hoverX == null ? null : Math.min(buf.length - 1, Math.max(0, Math.round((hoverX / w) * (buf.length - 1))));
+  const hoverVal = hoverIdx == null ? null : buf[hoverIdx];
+  const agoS = hoverIdx == null ? 0 : Math.round(((buf.length - 1 - hoverIdx) * interval.current) / 1000);
 
   return (
-    <div ref={ref} style={{ height }} className="relative w-full overflow-hidden">
-      <svg width={w} height={h} className="block" shapeRendering="geometricPrecision">
+    <div
+      ref={ref}
+      style={{ height }}
+      className="speed-graph relative w-full overflow-hidden"
+      onMouseMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setHoverX(Math.min(r.width, Math.max(0, e.clientX - r.left)));
+      }}
+      onMouseLeave={() => setHoverX(null)}
+    >
+      <svg width={w} height={height} className="block overflow-visible" shapeRendering="geometricPrecision">
         <defs>
-          <pattern id={`dots-${uid}`} width={5} height={5} patternUnits="userSpaceOnUse">
-            <circle cx={2.5} cy={2.5} r={1.35} fill={color} />
-          </pattern>
-          {/* Vertical fade: solid at the base, sparse toward the curve. */}
-          <linearGradient id={`fade-${uid}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={h}>
-            <stop offset="0" stopColor="#fff" stopOpacity="0.14" />
-            <stop offset="0.65" stopColor="#fff" stopOpacity="0.7" />
-            <stop offset="1" stopColor="#fff" stopOpacity="1" />
+          <linearGradient id={`fill-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={color} stopOpacity="0.32" />
+            <stop offset="0.7" stopColor={color} stopOpacity="0.07" />
+            <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
-          {/* Mask authored in the same local coords as the dot rect, so the whole
-              group can be translated for the scroll without shifting the dots. */}
-          <mask id={`m-${uid}`} maskUnits="userSpaceOnUse" x="0" y="0" width={wide} height={h}>
-            <path d={area} fill={`url(#fade-${uid})`} />
-          </mask>
         </defs>
+        <line x1={0} x2={w} y1={height - 1} y2={height - 1} stroke="var(--edge)" strokeDasharray="2 4" />
         <g ref={gRef}>
-          <rect width={wide} height={h} fill={`url(#dots-${uid})`} mask={`url(#m-${uid})`} />
-          <path d={line} fill="none" stroke={color} strokeWidth={1.25} strokeOpacity={0.5} strokeLinejoin="round" strokeLinecap="round" />
+          <path ref={areaRef} data-part="area" d={initial.area} fill={`url(#fill-${uid})`} />
+          {/* A wide faint copy under the line = its soft glow. */}
+          <path ref={glowRef} d={initial.line} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.14} strokeLinejoin="round" strokeLinecap="round" />
+          <path
+            ref={lineRef}
+            data-part="line"
+            d={initial.line}
+            fill="none"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
         </g>
-        {/* Fixed leading dot at the right edge = the live head of the curve. */}
-        <circle cx={w - 1.5} cy={y(last)} r={2.4} fill={color} />
+        {hoverX != null && <line x1={hoverX} x2={hoverX} y1={0} y2={height} stroke="var(--edge-strong)" strokeDasharray="2 3" />}
+        {/* The live head of the curve, with a soft pulse. */}
+        <g ref={headRef} data-part="head" transform={`translate(${w - 3} ${initial.headY.toFixed(1)})`}>
+          <circle r={6} fill={color} className="speed-graph-pulse" />
+          <circle r={2.75} fill={color} />
+        </g>
       </svg>
-      {/* Overlay: current speed (left) and peak (right) - only when the caller
-          opts in by passing a live speed (keeps the speed-test graph clean). */}
-      {speed !== undefined && (
+      {hoverVal != null && hoverX != null && (
+        <div
+          role="tooltip"
+          className="tnum pointer-events-none absolute top-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)]"
+          style={{ left: `clamp(48px, ${hoverX}px, calc(100% - 48px))` }}
+        >
+          <span className="font-semibold">{formatSpeed(Math.max(0, hoverVal))}</span>
+          <span className="text-[var(--faint)]"> · {agoS <= 0 ? "now" : `${agoS}s ago`}</span>
+        </div>
+      )}
+      {speed !== undefined && hoverX == null && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-1.5 pt-0.5 text-[10px]">
           <span className="font-semibold" style={{ color }}>{formatSpeed(Math.max(0, speed))}</span>
           {peak ? <span className="text-[var(--faint)]">peak {formatSpeed(peak)}</span> : null}

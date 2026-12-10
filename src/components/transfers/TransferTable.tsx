@@ -330,18 +330,6 @@ function fmtDur(ms: number): string {
   return `${h}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
-/** One key/value line in the details panel. */
-function KV({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-[7px]">
-      <span className="shrink-0 text-[12.5px] text-[var(--mut)]">{label}</span>
-      <span className="tnum min-w-0 select-text truncate text-right text-[13px]" style={{ color: color ?? "var(--ink)" }} data-tip={typeof value === "string" && value.length > 28 ? value : undefined}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
 /** Right-hand details panel for the selected transfer (mirrors the Files
  *  details panel): file, status, progress ring, live graph, facts, actions. */
 function InfoPanel({
@@ -358,78 +346,98 @@ function InfoPanel({
   const elapsedMs = done ? row.durationMs : liveElapsed;
   const avg = done ? row.avgSpeed : liveElapsed && liveElapsed > 0 ? row.bytes / (liveElapsed / 1000) : undefined;
   const peak = done ? row.peakSpeed : stats?.peakSpeed;
-  const R = 26;
-  const C = 2 * Math.PI * R;
   // Same actions as the row's right-click menu, minus the copy helpers.
   const buttons = buildMenu(row, actions, onRequestDelete).filter((m) => m.icon !== Copy);
+  const facts: { k: string; v: string }[] = [
+    ...(row.accountId === "torrent" && row.peers != null && row.peers >= 0 ? [{ k: "Peers", v: String(row.peers) }] : []),
+    ...(avg ? [{ k: "Average speed", v: formatSpeed(avg) }] : []),
+    ...(peak ? [{ k: "Peak speed", v: formatSpeed(peak) }] : []),
+    ...(elapsedMs != null ? [{ k: "Time taken", v: fmtDur(elapsedMs) }] : []),
+    { k: "Account", v: row.account },
+    { k: row.upload ? "Uploaded from" : "Source", v: row.source },
+    ...(row.dest ? [{ k: row.upload ? "Uploaded to" : "Saved to", v: row.dest }] : []),
+    ...(row.at ? [{ k: "Finished", v: new Date(row.at).toLocaleString() }] : []),
+  ];
+  const eta = formatEta(row.eta);
   return (
-    // Bottom details panel: identity + progress | graph + facts | actions.
-    <div className="ui-panel flex h-[232px] w-full gap-5 overflow-hidden p-[18px]">
-      {/* 1 - file, status, progress */}
-      <div className="flex w-[290px] shrink-0 flex-col">
-        <div className="flex items-center gap-3">
-          <FileIcon name={row.name} isDir={false} size={40} />
-          <div className="min-w-0">
-            <div className="select-text truncate text-[15px] font-medium text-[var(--ink)]" data-tip={row.name}>{row.name}</div>
-            <div className="mt-1 inline-flex items-center rounded-full px-2 py-[2px] text-[11.5px] font-medium" style={{ color, background: "color-mix(in srgb, currentColor 12%, transparent)" }}>
-              {stateLabel(row)}
-            </div>
+    // Bottom details panel: who + actions | progress and live graph | the facts.
+    <div className="ui-panel flex h-[232px] w-full flex-col gap-3 overflow-hidden px-[18px] py-[14px]">
+      {/* 1 - the file, its state, and what you can do with it */}
+      <div className="flex min-w-0 items-center gap-3">
+        <FileIcon name={row.name} isDir={false} size={34} />
+        <div className="min-w-0 flex-1">
+          <div className="select-text truncate text-[14.5px] font-medium text-[var(--ink)]" data-tip={row.name}>{row.name}</div>
+          <div className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] font-medium" style={{ color }}>
+            <span className={`h-[7px] w-[7px] rounded-full ${active ? "animate-pulse" : ""}`} style={{ background: color }} />
+            {stateLabel(row)}
           </div>
         </div>
-        <div className="mt-auto flex items-center gap-4 rounded-[var(--r-inner)] bg-[var(--well)] p-3">
-          <div className="relative h-[64px] w-[64px] shrink-0">
-            <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-              <circle cx="32" cy="32" r={R} fill="none" stroke="var(--edge-strong)" strokeWidth="6" />
-              <circle cx="32" cy="32" r={R} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(C * pct) / 100} ${C}`} style={{ transition: "stroke-dasharray .6s var(--ease-out)" }} />
-            </svg>
-            <div className="tnum absolute inset-0 grid place-items-center text-[14px] font-semibold text-[var(--ink)]">{pct}%</div>
-          </div>
-          <div className="min-w-0 leading-tight">
-            <div className="tnum text-[15px] font-medium text-[var(--ink)]">{formatBytes(moved)}</div>
-            <div className="tnum mt-1 text-[12px] text-[var(--mut)]">of {formatBytes(row.size)}{!completed && remaining > 0 ? ` · ${formatBytes(remaining)} left` : ""}</div>
-            {active && <div className="tnum mt-1 text-[12px] font-medium text-[var(--ink)]">{formatSpeed(row.speed)}{formatEta(row.eta) !== "·" ? ` · ${formatEta(row.eta)}` : ""}</div>}
-          </div>
-        </div>
-      </div>
-
-      {/* 2 - live graph + facts */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {active && samples.length > 1 ? (
-          <div className="mb-2 h-[52px] shrink-0">
-            <SpeedGraph samples={samples} height={52} speed={row.speed} peak={peak} />
-          </div>
-        ) : null}
-        {row.error && (
-          <div className="mb-2 flex shrink-0 items-start gap-2 rounded-[var(--r-ctl)] p-2.5 text-[12.5px]" style={{ color: row.state === "blocked" ? "var(--warn)" : "var(--err)", background: "color-mix(in srgb, currentColor 10%, transparent)" }}>
-            <AlertCircle size={13} className="mt-0.5 shrink-0" /> <span className="min-w-0 truncate" data-tip={row.error}>{row.error}</span>
+        {buttons.length > 0 && (
+          <div className="flex shrink-0 items-center gap-0.5 rounded-[var(--r-ctl)] bg-[var(--well)] p-[3px]">
+            {buttons.map((b) => (
+              <button
+                key={b.label}
+                onClick={() => b.onClick?.()}
+                aria-label={b.label.replace("…", "")}
+                data-tip={b.label.replace("…", "")}
+                className={`grid h-[28px] w-[30px] place-items-center rounded-[var(--r-sm)] transition-colors ${
+                  b.danger ? "text-[var(--err)] hover:bg-[color-mix(in_srgb,var(--err)_14%,transparent)]" : "text-[var(--mut)] hover:bg-[var(--raised)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {b.icon && <b.icon size={15} />}
+              </button>
+            ))}
           </div>
         )}
-        <div className="grid min-h-0 grid-cols-2 gap-x-6 overflow-y-auto">
-          {row.accountId === "torrent" && row.peers != null && row.peers >= 0 && <KV label="Peers" value={String(row.peers)} />}
-          {avg ? <KV label="Average speed" value={formatSpeed(avg)} /> : null}
-          {peak ? <KV label="Peak speed" value={formatSpeed(peak)} /> : null}
-          {elapsedMs != null && <KV label="Time taken" value={fmtDur(elapsedMs)} />}
-          <KV label="Account" value={row.account} />
-          <KV label={row.upload ? "Uploaded from" : "Source"} value={row.source} />
-          {row.dest && <KV label={row.upload ? "Uploaded to" : "Saved to"} value={row.dest} />}
-          {row.at && <KV label="Finished" value={new Date(row.at).toLocaleString()} />}
+      </div>
+
+      {/* 2 - progress, with the live speed graph beside it while it runs */}
+      <div className="flex min-w-0 items-stretch gap-4">
+        <div className="flex w-[min(280px,40%)] shrink-0 flex-col justify-center">
+          <div className="tnum flex items-baseline justify-between gap-2">
+            <span className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{pct}%</span>
+            <span className="truncate text-[12px] text-[var(--mut)]">
+              {formatBytes(moved)} of {formatBytes(row.size)}
+            </span>
+          </div>
+          <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-[var(--well)]">
+            <div className="h-full rounded-full transition-[width] duration-700 ease-[var(--ease-out)]" style={{ width: `${pct}%`, background: color }} />
+          </div>
+          <div className="tnum mt-2 truncate text-[12px] text-[var(--mut)]">
+            {active
+              ? `${formatSpeed(row.speed)}${eta !== "·" ? ` · ${eta} left` : ""}`
+              : !completed && remaining > 0
+                ? `${formatBytes(remaining)} left`
+                : completed
+                  ? "Done"
+                  : ""}
+          </div>
+        </div>
+        <div className="min-w-0 flex-1">
+          {active ? (
+            <SpeedGraph samples={samples} height={64} speed={row.speed} peak={peak} />
+          ) : row.error ? (
+            <div
+              className="flex h-full items-start gap-2 rounded-[var(--r-ctl)] p-2.5 text-[12.5px]"
+              style={{ color: row.state === "blocked" ? "var(--warn)" : "var(--err)", background: "color-mix(in srgb, currentColor 10%, transparent)" }}
+            >
+              <AlertCircle size={13} className="mt-0.5 shrink-0" /> <span className="line-clamp-3 min-w-0" data-tip={row.error}>{row.error}</span>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* 3 - actions (same as the row menu) */}
-      {buttons.length > 0 && (
-        <div className="flex w-[220px] shrink-0 flex-col gap-[2px] overflow-y-auto rounded-[var(--r-inner)] bg-[var(--well)] p-1">
-          {buttons.map((b) => (
-            <button
-              key={b.label}
-              onClick={() => b.onClick?.()}
-              className={`menu-item h-[32px] shrink-0 ${b.danger ? "!text-[var(--err)] hover:!bg-[color-mix(in_srgb,var(--err)_12%,transparent)]" : ""}`}
-            >
-              {b.icon && <b.icon size={14} />} {b.label.replace("…", "")}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* 3 - the facts, reflowing to the width */}
+      <div className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] content-start gap-x-5 gap-y-1.5 overflow-y-auto border-t border-[var(--line)] pt-2.5">
+        {facts.map((f) => (
+          <div key={f.k} className="min-w-0">
+            <div className="text-[11px] text-[var(--faint)]">{f.k}</div>
+            <div className="tnum select-text truncate text-[12.5px] text-[var(--ink)]" data-tip={f.v.length > 26 ? f.v : undefined}>
+              {f.v}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

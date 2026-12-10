@@ -1962,3 +1962,26 @@ body.is-sorting * {
   cursor: grabbing !important;
   user-select: none !important;
 }
+
+/* Live speed graph (ui/SpeedGraph): a gentle pulse on the curve's live end. */
+@keyframes speed-pulse {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.speed-graph-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: speed-pulse 1.8s var(--ease-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .speed-graph-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}
