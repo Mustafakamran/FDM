@@ -270,6 +270,14 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         { name: "Start_Here_Mac.app", path: `${d}/Start_Here_Mac.app`, isDir: true, children: [] },
       ];
     }
+    case "speedtest_servers":
+      return [
+        { name: "Amsterdam, Netherlands (Clouvider)", server: "https://ams.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },
+        { name: "Frankfurt, Germany (Clouvider)", server: "https://fra.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },
+        { name: "New York, United States (Clouvider)", server: "https://nyc.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },
+        { name: "Karachi, Pakistan (Example ISP)", server: "https://khi.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },
+        { name: "Singapore, Singapore (Example)", server: "https://sg.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },
+      ];
     case "list_external_drives":
       return [
         { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2 * TB, free: 1.3 * TB },

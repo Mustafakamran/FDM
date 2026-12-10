@@ -23,6 +23,7 @@ import { NewFoldersView } from "./NewFoldersView";
 import { SharedDrivesView } from "./SharedDrivesView";
 import { SharedDriveDock } from "./SharedDriveDock";
 import { LinksView } from "./LinksView";
+import { ConnectionView } from "./ConnectionView";
 import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
@@ -121,6 +122,7 @@ export function AppShell() {
               {view.kind === "new-folders" && <NewFoldersView />}
               {view.kind === "shared" && <SharedDrivesView />}
               {view.kind === "links" && <LinksView />}
+              {view.kind === "connection" && <ConnectionView />}
               {view.kind === "projects" && <ProjectsView />}
               {view.kind === "drives" && <DrivesView />}
               {view.kind === "accounts" && <ConnectView />}

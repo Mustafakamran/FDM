@@ -11,6 +11,7 @@ import {
   Loader2,
   Link as LinkIcon,
   FolderClock,
+  Gauge,
   HardDrive,
   MoreHorizontal,
   Pencil,
@@ -64,7 +65,7 @@ function writeFlag(key: string, value: string) {
 }
 
 export function Sidebar() {
-  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showProjects, showDrives, setView } = useApp(
+  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showConnection, showProjects, showDrives, setView } = useApp(
     useShallow((s) => ({
       view: s.view,
       accounts: s.accounts,
@@ -75,6 +76,7 @@ export function Sidebar() {
       showNewFolders: s.showNewFolders,
       showShared: s.showShared,
       showLinks: s.showLinks,
+      showConnection: s.showConnection,
       showProjects: s.showProjects,
       showDrives: s.showDrives,
       setView: s.setView,
@@ -287,6 +289,26 @@ export function Sidebar() {
           <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
             <PaneGlyph side="left" open={!collapsed} />
           </button>
+        </div>
+        {/* Connection lives under Home: its row appears (on the same tree line as Accounts and
+            Drives) while the Connection screen is open. */}
+        <div className={`s-fold ${view.kind === "connection" ? "open" : ""}`}>
+          <div>
+            <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
+              <div className="acct-row">
+                <span className="acct-branch" aria-hidden />
+                <button
+                  onClick={showConnection}
+                  aria-label="Connection"
+                  data-tip={collapsed ? "Connection" : undefined}
+                  className="acct-item flex h-[36px] w-[calc(100%-35px)] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] bg-[var(--accw)] pl-[11px] pr-2 text-left"
+                >
+                  <Gauge size={14} className="shrink-0 text-[var(--mut)]" />
+                  <span className="truncate text-[12.5px] font-medium text-[var(--ink)]">Connection</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         {/* Everything between Home and Accounts can be dragged into the user's order. */}
         {sidebarOrder.map((id) => (

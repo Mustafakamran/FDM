@@ -28,8 +28,8 @@ function etaText(sec: number) {
 
 /** Home - TimerOS's dashboard structure on FDM's data. */
 export function Dashboard() {
-  const { accounts, showTransfers, showNewFolders, selectAccount } = useApp(
-    useShallow((s) => ({ accounts: s.accounts, showTransfers: s.showTransfers, showNewFolders: s.showNewFolders, selectAccount: s.selectAccount })),
+  const { accounts, showTransfers, showNewFolders, showConnection, selectAccount } = useApp(
+    useShallow((s) => ({ accounts: s.accounts, showTransfers: s.showTransfers, showNewFolders: s.showNewFolders, showConnection: s.showConnection, selectAccount: s.selectAccount })),
   );
   const storage = useStorage((s) => s.byAccount);
   const fetchStorage = useStorage((s) => s.fetch);
@@ -103,7 +103,16 @@ export function Dashboard() {
           <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
           <WeekChart history={ok} now={now} />
           <div className="ui-card">
-            <CardHead title="Connection" sub="Your internet speed" className="mb-3" />
+            <CardHead
+              title="Connection"
+              sub="Your internet speed"
+              className="mb-3"
+              actions={
+                <Button variant="secondary" onClick={() => showConnection()} aria-label="Open connection details">
+                  Details <ArrowRight size={14} />
+                </Button>
+              }
+            />
             <SpeedTestCard />
           </div>
         </div>

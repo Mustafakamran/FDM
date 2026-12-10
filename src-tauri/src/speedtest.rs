@@ -29,6 +29,66 @@ const UP_CHUNK: usize = 2_000_000;
 #[derive(Default)]
 pub struct SpeedTestState(pub Arc<AtomicBool>);
 
+/// A LibreSpeed test server (from the public list, camelCase like the list's JSON).
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibreServer {
+    pub name: String,
+    pub server: String,
+    #[serde(rename = "dlURL")]
+    pub dl_url: String,
+    #[serde(rename = "ulURL")]
+    pub ul_url: String,
+    #[serde(rename = "pingURL")]
+    pub ping_url: String,
+}
+
+/// Where a test downloads from, uploads to and pings.
+struct Endpoints {
+    down: String,
+    up: String,
+    ping: String,
+}
+
+/// Cloudflare's nearest edge when no server is chosen; otherwise the LibreSpeed server's own URLs
+/// (100 MB download chunks, re-requested for the whole window).
+fn endpoints_for(server: Option<&LibreServer>) -> Endpoints {
+    match server {
+        None => Endpoints { down: DOWN_URL.into(), up: UP_URL.into(), ping: "https://speed.cloudflare.com/__down?bytes=0".into() },
+        Some(s) => {
+            let mut base = s.server.trim().to_string();
+            if base.starts_with("//") {
+                base = format!("https:{base}");
+            }
+            if !base.ends_with('/') {
+                base.push('/');
+            }
+            let join = |p: &str| format!("{base}{}", p.trim_start_matches('/'));
+            Endpoints { down: format!("{}?ckSize=100", join(&s.dl_url)), up: join(&s.ul_url), ping: join(&s.ping_url) }
+        }
+    }
+}
+
+const LIBRESPEED_LIST: &str = "https://librespeed.org/backend-servers/servers.php";
+
+/// The public LibreSpeed server list (name like "Amsterdam, Netherlands (Clouvider)").
+#[tauri::command]
+pub async fn speedtest_servers() -> Result<Vec<LibreServer>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let c = client()?;
+        let list: Vec<LibreServer> = c
+            .get(LIBRESPEED_LIST)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .map_err(net_err)?
+            .json()
+            .map_err(|e| format!("Couldn't read the server list: {e}"))?;
+        Ok(list.into_iter().filter(|s| !s.server.is_empty()).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Aborted mid-run (an error/cancel event was already emitted).
 struct Aborted;
 
@@ -66,9 +126,10 @@ fn fetch_meta(c: &reqwest::blocking::Client) -> Option<(String, String, String)>
 }
 
 /// Ping: time-to-first-byte on a tiny request, before the throughput run.
-fn measure_ping_ms(c: &reqwest::blocking::Client) -> Option<f64> {
+fn measure_ping_ms(c: &reqwest::blocking::Client, url: &str) -> Option<f64> {
+    let _ = c.get(url).send(); // warm the connection so TLS setup isn't counted
     let start = Instant::now();
-    let resp = c.get("https://speed.cloudflare.com/__down?bytes=0").send().ok()?;
+    let resp = c.get(url).send().ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -87,7 +148,7 @@ fn emit_progress(app: &AppHandle, phase: &str, total: u64, elapsed: f64) {
 }
 
 /// Sustained download for the window. Returns (final mbps, peak mbps).
-fn run_download(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<AtomicBool>) -> Result<(f64, f64), Aborted> {
+fn run_download(app: &AppHandle, c: &reqwest::blocking::Client, url: &str, cancel: &Arc<AtomicBool>) -> Result<(f64, f64), Aborted> {
     let start = Instant::now();
     let mut total: u64 = 0;
     let mut peak: f64 = 0.0;
@@ -99,7 +160,7 @@ fn run_download(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<Ato
             let _ = app.emit("speedtest-cancelled", json!({}));
             return Err(Aborted);
         }
-        let mut resp = match c.get(DOWN_URL).send() {
+        let mut resp = match c.get(url).send() {
             Ok(r) if r.status().is_success() => r,
             Ok(r) => {
                 let _ = app.emit("speedtest-error", json!({ "error": format!("Speed test server returned {}", r.status()) }));
@@ -140,7 +201,7 @@ fn run_download(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<Ato
 }
 
 /// Sustained upload for the window via chunked POSTs. Returns (final, peak) mbps.
-fn run_upload(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<AtomicBool>) -> Result<(f64, f64), Aborted> {
+fn run_upload(app: &AppHandle, c: &reqwest::blocking::Client, url: &str, cancel: &Arc<AtomicBool>) -> Result<(f64, f64), Aborted> {
     let payload = vec![0u8; UP_CHUNK];
     let start = Instant::now();
     let mut total: u64 = 0;
@@ -153,7 +214,7 @@ fn run_upload(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<Atomi
             return Err(Aborted);
         }
         // Bound a single chunk so a very slow link can't hang the phase.
-        let resp = c.post(UP_URL).timeout(Duration::from_secs(30)).body(payload.clone()).send();
+        let resp = c.post(url).timeout(Duration::from_secs(30)).body(payload.clone()).send();
         match resp {
             Ok(r) if r.status().is_success() => {}
             Ok(r) => {
@@ -179,7 +240,8 @@ fn run_upload(app: &AppHandle, c: &reqwest::blocking::Client, cancel: &Arc<Atomi
     Ok((final_mbps, peak.max(final_mbps)))
 }
 
-fn run(app: &AppHandle, cancel: Arc<AtomicBool>) {
+fn run(app: &AppHandle, server: Option<LibreServer>, cancel: Arc<AtomicBool>) {
+    let ep = endpoints_for(server.as_ref());
     let client = match client() {
         Ok(c) => c,
         Err(e) => {
@@ -188,18 +250,25 @@ fn run(app: &AppHandle, cancel: Arc<AtomicBool>) {
         }
     };
 
-    if let Some((ip, loc, colo)) = fetch_meta(&client) {
-        let _ = app.emit("speedtest-meta", json!({ "clientIp": ip, "clientLoc": loc, "serverColo": colo }));
+    match &server {
+        None => {
+            if let Some((ip, loc, colo)) = fetch_meta(&client) {
+                let _ = app.emit("speedtest-meta", json!({ "clientIp": ip, "clientLoc": loc, "serverColo": colo }));
+            }
+        }
+        Some(s) => {
+            let _ = app.emit("speedtest-meta", json!({ "serverName": s.name }));
+        }
     }
 
-    let ping_ms = measure_ping_ms(&client);
+    let ping_ms = measure_ping_ms(&client, &ep.ping);
     let _ = app.emit("speedtest-ping", json!({ "pingMs": ping_ms }));
 
-    let (down, down_peak) = match run_download(app, &client, &cancel) {
+    let (down, down_peak) = match run_download(app, &client, &ep.down, &cancel) {
         Ok(v) => v,
         Err(Aborted) => return,
     };
-    let (up, up_peak) = match run_upload(app, &client, &cancel) {
+    let (up, up_peak) = match run_upload(app, &client, &ep.up, &cancel) {
         Ok(v) => v,
         Err(Aborted) => return,
     };
@@ -217,10 +286,10 @@ fn run(app: &AppHandle, cancel: Arc<AtomicBool>) {
 }
 
 #[tauri::command]
-pub fn start_speed_test(app: AppHandle, state: State<SpeedTestState>) -> Result<(), String> {
+pub fn start_speed_test(app: AppHandle, state: State<SpeedTestState>, server: Option<LibreServer>) -> Result<(), String> {
     state.0.store(false, Ordering::SeqCst);
     let cancel = state.0.clone();
-    std::thread::spawn(move || run(&app, cancel));
+    std::thread::spawn(move || run(&app, server, cancel));
     Ok(())
 }
 
@@ -228,4 +297,34 @@ pub fn start_speed_test(app: AppHandle, state: State<SpeedTestState>) -> Result<
 pub fn cancel_speed_test(state: State<SpeedTestState>) -> Result<(), String> {
     state.0.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_uses_cloudflare() {
+        let e = endpoints_for(None);
+        assert!(e.down.starts_with("https://speed.cloudflare.com/__down"));
+        assert_eq!(e.up, "https://speed.cloudflare.com/__up");
+    }
+
+    #[test]
+    fn a_librespeed_server_builds_its_own_urls() {
+        let s = LibreServer {
+            name: "Amsterdam".into(),
+            server: "https://ams.speedtest.example.net/backend".into(),
+            dl_url: "garbage.php".into(),
+            ul_url: "empty.php".into(),
+            ping_url: "empty.php".into(),
+        };
+        let e = endpoints_for(Some(&s));
+        assert_eq!(e.down, "https://ams.speedtest.example.net/backend/garbage.php?ckSize=100");
+        assert_eq!(e.up, "https://ams.speedtest.example.net/backend/empty.php");
+        assert_eq!(e.ping, "https://ams.speedtest.example.net/backend/empty.php");
+        // A protocol-relative server gets https.
+        let s2 = LibreServer { server: "//x.example/".into(), ..s };
+        assert_eq!(endpoints_for(Some(&s2)).up, "https://x.example/empty.php");
+    }
 }

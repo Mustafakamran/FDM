@@ -43,6 +43,8 @@ export type View =
   | { kind: "review"; accountId: string; target: ReviewTarget }
   // Dashboard / landing: at-a-glance stats (accounts, storage, downloads, files).
   | { kind: "home" }
+  // The connection speed test, full screen (opened from the Home card): server, live graph, history.
+  | { kind: "connection" }
   | { kind: "accounts" };
 
 export type DownloadFilter = "all" | "active" | "completed" | "failed";
@@ -110,6 +112,7 @@ interface AppState {
   showNewFolders: () => void;
   showShared: () => void;
   showLinks: () => void;
+  showConnection: () => void;
   showProjects: () => void;
   showDrives: (drivePath?: string, focus?: string) => void;
   /** Open the GENERAL / WEB DOWNLOADS view (secondary-lane http/ytdlp jobs). */
@@ -182,6 +185,7 @@ export const useApp = create<AppState>((set, get) => {
   showNewFolders: () => set((s) => navTo(s, { kind: "new-folders" })),
   showShared: () => set((s) => navTo(s, { kind: "shared" })),
   showLinks: () => set((s) => navTo(s, { kind: "links" })),
+  showConnection: () => set((s) => navTo(s, { kind: "connection" })),
   showProjects: () => set((s) => navTo(s, { kind: "projects" })),
   showDrives: (drivePath, focus) => set((s) => navTo(s, { kind: "drives", drivePath, focus })),
 
