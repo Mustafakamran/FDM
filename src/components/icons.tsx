@@ -19,7 +19,7 @@ export function providerName(provider: Provider): string {
   return provider === "drive" ? "Google Drive" : "Dropbox";
 }
 
-/** Shared Links: a folder with a chain link inside (lucide's folder outline + a small link). */
+/** Shared Links: a folder with a chain link at its corner (matches Recent Folders' folder-clock). */
 export function FolderLinkIcon({ size = 16, strokeWidth = 2, className }: { size?: number; strokeWidth?: number; className?: string }) {
   return (
     <svg
@@ -34,10 +34,12 @@ export function FolderLinkIcon({ size = 16, strokeWidth = 2, className }: { size
       className={className}
       aria-hidden
     >
-      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-      <path d="M10.5 15.5H9.75a2.25 2.25 0 0 1 0-4.5h.75" />
-      <path d="M13.5 11h.75a2.25 2.25 0 0 1 0 4.5h-.75" />
-      <path d="M10.25 13.25h3.5" />
+      {/* Same folder outline as Recent Folders' clock icon, open at the bottom-right… */}
+      <path d="M7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2" />
+      {/* …with a chain link sitting in that corner. */}
+      <path d="M14 20h-1.25a3 3 0 0 1 0-6H14" />
+      <path d="M18 14h1.25a3 3 0 0 1 0 6H18" />
+      <path d="M13.5 17h5" />
     </svg>
   );
 }
