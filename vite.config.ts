@@ -8,9 +8,11 @@ import uiApi from "./ui-api.json";
  * downloaded UI bundle only if it's newer than the UI it shipped with and made for the same native
  * API (see src-tauri/src/ui_update.rs). `UI_BUILD` (set by CI) or the build time in seconds.
  */
+// @ts-expect-error process is a nodejs global
+const UI_BUILD = Number(process.env.UI_BUILD) || Math.floor(Date.now() / 1000);
+
 function uiBuildStamp() {
-  // @ts-expect-error process is a nodejs global
-  const build = Number(process.env.UI_BUILD) || Math.floor(Date.now() / 1000);
+  const build = UI_BUILD;
   return {
     name: "fdm-ui-build-stamp",
     apply: "build" as const,
@@ -26,6 +28,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(async ({ command }) => ({
   plugins: [react(), uiBuildStamp()],
+  // The same stamp, readable by the app (Settings shows it - proves an instant UI update landed).
+  define: { __UI_BUILD__: JSON.stringify(UI_BUILD) },
 
   // DEV ONLY: route app imports of `@tauri-apps/api/core` through a shim whose
   // `invoke` can be answered by the dev mock-data toggle (src/dev/tauri-core-shim.ts).

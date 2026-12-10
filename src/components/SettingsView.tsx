@@ -3,6 +3,7 @@ import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moo
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
+import { UI_BUILD, formatUiBuild } from "../lib/ui-build";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
 import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
 import { Button, TextField } from "./ui";
@@ -404,7 +405,10 @@ export function SettingsView() {
             </div>
           </div>
         ))}
-        <div className="mt-auto px-3 pb-1 pt-3 text-[11.5px] text-[var(--faint)]">{appVersion ? `FDM ${appVersion}` : "FDM"}</div>
+        <div className="mt-auto px-3 pb-1 pt-3 text-[11.5px] text-[var(--faint)]">
+          {appVersion ? `FDM ${appVersion}` : "FDM"}
+          {formatUiBuild(UI_BUILD) && <span className="block">Interface {formatUiBuild(UI_BUILD)}</span>}
+        </div>
       </nav>
 
       {/* Right pane - the active section. */}
