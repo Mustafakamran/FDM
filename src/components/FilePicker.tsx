@@ -598,7 +598,8 @@ export function FilePickerDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center gap-3 px-2 pt-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-2 pt-1">
+          <div className="flex min-w-0 items-center gap-3">
           {mode === "save" && req.defaultName && <FileIcon name={req.defaultName} isDir={false} size={34} />}
           <div className="min-w-0 flex-1">
             <div className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--ink)]">{title}</div>
@@ -606,7 +607,13 @@ export function FilePickerDialog({
               {req.subtitle ?? (source ? `From ${source}` : mode === "save" ? "Pick a folder and a name" : mode === "folder" ? "Open a folder, then choose it" : "Select, then open")}
             </div>
           </div>
-          <button onClick={() => close(null)} aria-label="Close" data-tip="Cancel (Esc)" className="icon-btn">
+          </div>
+          {/* Filter, top centre. */}
+          <label className="flex h-[36px] w-[min(380px,34vw)] items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--well)] px-3">
+            <Search size={14} className="shrink-0 text-[var(--faint)]" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter this folder" aria-label="Filter" spellCheck={false} className="w-full bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none" />
+          </label>
+          <button onClick={() => close(null)} aria-label="Close" data-tip="Cancel (Esc)" className="icon-btn justify-self-end">
             <X size={16} />
           </button>
         </div>
@@ -663,10 +670,6 @@ export function FilePickerDialog({
                   </span>
                 ))}
               </div>
-              <label className="flex h-[32px] w-[180px] items-center gap-1.5 rounded-[var(--r-ctl)] bg-[var(--well)] px-2.5">
-                <Search size={13} className="shrink-0 text-[var(--faint)]" />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" spellCheck={false} className="w-full bg-transparent text-[12.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none" />
-              </label>
               <div className="seg ml-1">
                 {([
                   { m: "list" as const, Icon: ListIcon, label: "List" },
