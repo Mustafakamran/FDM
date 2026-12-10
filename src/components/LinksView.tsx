@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import { LibraryList, type LibraryGroup, type LibraryItem } from "./ui/LibraryList";
 import { FolderLinkIcon } from "./icons";
 import { FolderIcon } from "./ui/FileIcon";
 import { useApp } from "../store/app";
@@ -11,7 +12,6 @@ import type { Account } from "../lib/tauri/commands";
 import { ProviderIcon, providerName } from "./icons";
 import { Button, EmptyState, PageHeader } from "./ui";
 import { Dialog } from "./ui/Dialog";
-import { ContextMenu } from "./ui/ContextMenu";
 import { AddLinkDialog } from "./AddLinkDialog";
 
 /** True for a pasted share-link account (a Drive folder link or a Dropbox link). */
@@ -33,7 +33,6 @@ export function LinksView() {
   const meta = useAccountMeta((s) => s.byId);
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Account | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; a: Account } | null>(null);
 
   const links = accounts.filter((a) => isLinkAccount(a.id));
   const nameOf = (a: Account) => accountLabel(meta[a.id]?.label, a);
@@ -46,11 +45,52 @@ export function LinksView() {
     toast(`Queued ${nameOf(a)}`, "success");
   };
 
+  const item = (a: Account): LibraryItem => {
+    const name = nameOf(a);
+    const badge = (size: number, badgeSize: number) => (
+      <span className="relative inline-block">
+        <FolderIcon size={size} />
+        <span
+          className="absolute -bottom-1 -right-1.5 grid place-items-center rounded-full bg-[var(--panel)] shadow-[var(--shadow-ring)]"
+          style={{ width: badgeSize + 9, height: badgeSize + 9 }}
+        >
+          <ProviderIcon provider={a.provider} size={badgeSize} />
+        </span>
+      </span>
+    );
+    return {
+      id: a.id,
+      name,
+      icon: badge(26, 9),
+      bigIcon: badge(64, 14),
+      account: providerName(a.provider),
+      type: `${providerName(a.provider)} link`,
+      onOpen: () => selectAccount(a.id),
+      onDownload: () => void downloadAll(a),
+      onRemove: () => setRemoving(a),
+      removeLabel: "Remove link",
+    };
+  };
+  // Grouped by where the links live.
+  const groups: LibraryGroup[] = (["drive", "dropbox"] as const)
+    .map((p) => ({ p, list: links.filter((a) => a.provider === p) }))
+    .filter((g) => g.list.length > 0)
+    .map(({ p, list }) => ({
+      key: p,
+      label: `${providerName(p)} links`,
+      title: (
+        <span className="inline-flex items-center gap-1.5">
+          <ProviderIcon provider={p} size={12} /> {providerName(p)} links
+        </span>
+      ),
+      items: list.map(item),
+    }));
+
   return (
-    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-6 pl-1 pr-4 pt-3">
+    <div className="flex h-full flex-col gap-[14px] overflow-hidden pb-3 pl-1 pr-4 pt-3">
       <PageHeader
         title="Shared Links"
-        sub={links.length > 0 ? `${links.length} link${links.length === 1 ? "" : "s"} · open one to browse, or download it all` : "Drive and Dropbox folder links you've added."}
+        sub={links.length > 0 ? "Drive and Dropbox folder links - double-click to browse, or download everything in one" : "Drive and Dropbox folder links you've added."}
         actions={
           <Button variant="primary" onClick={() => setAddOpen(true)}>
             <Plus size={15} /> Add link
@@ -61,65 +101,7 @@ export function LinksView() {
       {links.length === 0 ? (
         <EmptyState icon={<FolderLinkIcon size={20} />} title="No shared links yet" body="Paste a Drive or Dropbox folder link to add one." />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-[14px]">
-          {links.map((a) => {
-            const name = nameOf(a);
-            return (
-              <article
-                key={a.id}
-                aria-label={name}
-                onDoubleClick={() => selectAccount(a.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ x: e.clientX, y: e.clientY, a });
-                }}
-                className="ui-card group flex flex-col gap-3 transition-shadow hover:shadow-[var(--shadow-pop)]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="relative">
-                    <FolderIcon size={46} />
-                    <span className="absolute -bottom-1 -right-1.5 grid h-[20px] w-[20px] place-items-center rounded-full bg-[var(--panel)] shadow-[var(--shadow-ring)]">
-                      <ProviderIcon provider={a.provider} size={11} />
-                    </span>
-                  </span>
-                  <button
-                    onClick={() => setRemoving(a)}
-                    aria-label={`Remove ${name}`}
-                    data-tip="Remove link"
-                    className="icon-btn h-[28px] w-[28px] opacity-0 transition-opacity hover:!text-[var(--err)] focus-visible:opacity-100 group-hover:opacity-100"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="line-clamp-2 text-[14.5px] font-medium leading-snug text-[var(--ink)]" title={name}>{name}</h3>
-                  <p className="mt-0.5 text-[12px] text-[var(--mut)]">{providerName(a.provider)} link</p>
-                </div>
-                <div className="mt-auto flex gap-2">
-                  <button className="btn primary flex-1 justify-center" onClick={() => void downloadAll(a)} aria-label={`Download ${name}`}>
-                    <Download size={14} /> Download
-                  </button>
-                  <button className="btn" onClick={() => selectAccount(a.id)} aria-label={`Open ${name}`} data-tip="Browse its files">
-                    <FolderOpen size={14} /> Open
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          items={[
-            { label: "Open", icon: FolderOpen, onClick: () => selectAccount(menu.a.id) },
-            { label: "Download everything", icon: Download, onClick: () => void downloadAll(menu.a) },
-            { label: "Remove link", icon: Trash2, danger: true, separator: true, onClick: () => setRemoving(menu.a) },
-          ]}
-        />
+        <LibraryList groups={groups} />
       )}
 
       {removing && (
