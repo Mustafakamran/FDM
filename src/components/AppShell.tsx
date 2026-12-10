@@ -28,7 +28,6 @@ import { DownloadHistoryView } from "./DownloadHistoryView";
 import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
-import { ClickSparks } from "./ui/Effects";
 import { TooltipLayer } from "./ui/Tooltip";
 
 export function AppShell() {
@@ -101,7 +100,6 @@ export function AppShell() {
     >
       <TopBar />
       <ToastHost />
-      <ClickSparks />
       <SavePrompt />
       <WhatsNewDialog />
       <FilePickerHost />
