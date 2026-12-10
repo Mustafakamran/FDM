@@ -155,6 +155,8 @@ export function SettingsView() {
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
   const accent = useTheme((s) => s.accent);
+  const highContrast = useTheme((s) => s.highContrast);
+  const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
   const [googleId, setGoogleId] = useState("");
   const [googleSecret, setGoogleSecret] = useState("");
@@ -438,6 +440,12 @@ export function SettingsView() {
                       </button>
                     ))}
                   </div>
+                </Row>
+                <Row
+                  title="High contrast"
+                  hint={theme === "dark" ? "Pitch-black background with brighter accents." : "Applies in dark mode: pitch-black background with brighter accents."}
+                >
+                  <Switch on={highContrast} onChange={setHighContrast} label="High contrast" />
                 </Row>
               </Section>
               <Section title="File browser">

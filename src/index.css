@@ -1857,3 +1857,63 @@ ul > li + li > .proj-more {
     animation: none;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   High contrast (Settings → Appearance), dark mode only: a pitch-black window
+   with near-black panels, crisper edges and text, and accents a step brighter
+   than the light-mode ones (white text on them) instead of the faded dark
+   theme's soft pastels. Last in the file so it wins over the presets above.
+   ───────────────────────────────────────────────────────────────────────── */
+html.hc:not(.light) {
+  --outer-flat: #000000;
+  --bg: #000000;
+  --win: #000000;
+  --panel: #0c0c0c;
+  --surface: #0c0c0c;
+  --well: #171717;
+  --raised: #1d1d1d;
+  --hover: rgba(255, 255, 255, 0.075);
+  --edge: rgba(255, 255, 255, 0.11);
+  --edge-strong: rgba(255, 255, 255, 0.2);
+  --line: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.09);
+  --ink: #ffffff;
+  --text: #ffffff;
+  --ink-soft: #e4e4e4;
+  --mut: #b4b4b4;
+  --text-2: #b4b4b4;
+  --faint: #868686;
+  --text-3: #868686;
+  --shadow-panel: 0 0 0 1px var(--edge), 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 8px 24px -14px rgba(0, 0, 0, 1);
+  --shadow-pop: 0 0 0 1px var(--edge-strong), 0 18px 48px -18px rgba(0, 0, 0, 1);
+}
+html.hc:not(.light)[data-accent="blue"] {
+  --acc: #3b82f6; --accent: #3b82f6; --acc-d: #60a5fa; --accent-hover: #60a5fa;
+  --onacc: #ffffff; --accent-ink: #ffffff;
+  --accw: rgba(59, 130, 246, 0.18); --accent-weak: rgba(59, 130, 246, 0.18); --accent-glow: rgba(59, 130, 246, 0.34);
+}
+html.hc:not(.light)[data-accent="purple"] {
+  --acc: #8b5cf6; --accent: #8b5cf6; --acc-d: #a78bfa; --accent-hover: #a78bfa;
+  --onacc: #ffffff; --accent-ink: #ffffff;
+  --accw: rgba(139, 92, 246, 0.18); --accent-weak: rgba(139, 92, 246, 0.18); --accent-glow: rgba(139, 92, 246, 0.34);
+}
+html.hc:not(.light)[data-accent="rose"] {
+  --acc: #f43f5e; --accent: #f43f5e; --acc-d: #fb7185; --accent-hover: #fb7185;
+  --onacc: #ffffff; --accent-ink: #ffffff;
+  --accw: rgba(244, 63, 94, 0.18); --accent-weak: rgba(244, 63, 94, 0.18); --accent-glow: rgba(244, 63, 94, 0.34);
+}
+html.hc:not(.light)[data-accent="orange"] {
+  --acc: #f97316; --accent: #f97316; --acc-d: #fb923c; --accent-hover: #fb923c;
+  --onacc: #ffffff; --accent-ink: #ffffff;
+  --accw: rgba(249, 115, 22, 0.18); --accent-weak: rgba(249, 115, 22, 0.18); --accent-glow: rgba(249, 115, 22, 0.34);
+}
+html.hc:not(.light)[data-accent="teal"] {
+  --acc: #14b8a6; --accent: #14b8a6; --acc-d: #2dd4bf; --accent-hover: #2dd4bf;
+  --onacc: #ffffff; --accent-ink: #ffffff;
+  --accw: rgba(20, 184, 166, 0.18); --accent-weak: rgba(20, 184, 166, 0.18); --accent-glow: rgba(20, 184, 166, 0.34);
+}
+html.hc:not(.light)[data-accent="mono"] {
+  --acc: #ffffff; --accent: #ffffff; --acc-d: #ffffff; --accent-hover: #ffffff;
+  --onacc: #000000; --accent-ink: #000000;
+  --accw: rgba(255, 255, 255, 0.12); --accent-weak: rgba(255, 255, 255, 0.12); --accent-glow: rgba(255, 255, 255, 0.18);
+}

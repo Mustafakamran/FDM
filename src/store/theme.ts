@@ -4,6 +4,7 @@ import { loadRaw, saveRaw } from "../lib/persisted";
 export type Theme = "dark" | "light";
 const THEME_KEY = "theme";
 const ACCENT_KEY = "accent";
+const HC_KEY = "high_contrast";
 
 /**
  * "Mono" is the app's original monochrome accent (near-black in light, near-
@@ -27,6 +28,19 @@ function applyAccent(a: Accent) {
   }
 }
 
+/** High contrast: dark mode on a pitch-black backdrop with brighter accents (`html.hc` in index.css). */
+function applyHighContrast(on: boolean) {
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("hc", on);
+  }
+}
+
+function loadHighContrast(): boolean {
+  const on = loadRaw(HC_KEY, "0") === "1";
+  applyHighContrast(on);
+  return on;
+}
+
 function loadTheme(): Theme {
   const t = loadRaw(THEME_KEY, "dark");
   const v: Theme = t === "light" ? "light" : "dark";
@@ -44,14 +58,17 @@ function loadAccent(): Accent {
 interface ThemeState {
   theme: Theme;
   accent: Accent;
+  highContrast: boolean;
   toggle: () => void;
   setTheme: (t: Theme) => void;
   setAccent: (a: Accent) => void;
+  setHighContrast: (on: boolean) => void;
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
   theme: loadTheme(),
   accent: loadAccent(),
+  highContrast: loadHighContrast(),
   toggle: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),
   setTheme: (t) => {
     saveRaw(THEME_KEY, t);
@@ -62,5 +79,10 @@ export const useTheme = create<ThemeState>((set, get) => ({
     saveRaw(ACCENT_KEY, a);
     applyAccent(a);
     set({ accent: a });
+  },
+  setHighContrast: (on) => {
+    saveRaw(HC_KEY, on ? "1" : "0");
+    applyHighContrast(on);
+    set({ highContrast: on });
   },
 }));
