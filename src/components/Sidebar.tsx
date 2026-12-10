@@ -247,7 +247,7 @@ export function Sidebar() {
           data-tip={collapsed ? "Drives" : undefined}
           aria-expanded={drivesFold}
           aria-label="Drives"
-          className={`s-row ${view.kind === "drives" && collapsed ? "on" : ""}`}
+          className={`s-row ${view.kind === "drives" && collapsed ? "on" : drivesFold && !collapsed ? "is-open" : ""}`}
         >
           <Usb {...ICON} />
           <span className="s-label s-fade">Drives</span>
@@ -333,7 +333,7 @@ export function Sidebar() {
           </div>
         ))}
         {/* Accounts: a fold-out group (TimerOS "Projects"). */}
-        <button onClick={toggleAccounts} data-tip={collapsed ? "Accounts" : undefined} aria-expanded={fold} className="s-row">
+        <button onClick={toggleAccounts} data-tip={collapsed ? "Accounts" : undefined} aria-expanded={fold} className={`s-row ${fold && !collapsed ? "is-open" : ""}`}>
           <Cloud {...ICON} />
           <span className="s-label s-fade">Accounts</span>
           <span className="chip s-fade">{orderedAccounts.length}</span>
