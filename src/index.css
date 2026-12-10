@@ -2454,3 +2454,24 @@ body.is-sorting * {
 .side .s-row.is-open:hover {
   background: color-mix(in srgb, var(--acc) 18%, transparent);
 }
+
+/* Tree lines under Accounts / Drives / Home: a light accent, a touch stronger than the old grey. */
+.side {
+  --tree-line: color-mix(in srgb, var(--acc) 45%, var(--edge-strong));
+}
+.side .acct-row::before,
+.side .acct-branch,
+.side .acct-branch::after {
+  background-color: var(--tree-line);
+}
+.side .acct-row:last-child .acct-branch {
+  background: none;
+  border-color: var(--tree-line);
+}
+.side .s-sub-row::before,
+.side .s-sub-row .acct-branch::after {
+  background-color: var(--acc);
+}
+.side .s-sub-row:last-child .acct-branch {
+  border-color: var(--acc);
+}
