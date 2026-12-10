@@ -1552,7 +1552,18 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           // results always render as a flat list.
           <ColumnsView account={account} rootLabel={displayLabel} path={path} focusedPath={focused?.Path ?? null} selectedPaths={selected} folderSizeState={folderSizeState} dropTarget={dropTarget ?? moveOver} actions={rowActions} visitedSet={visitedSet} folderHasDownloads={folderHasDownloads} folderStatusMap={folderStatusMap} dlStatusMap={dlStatusMap} arrange={arrange} onMarquee={startMarquee} />
         ) : items.length === 0 ? (
-          <div className="flex-1 px-6 pt-4"><BrowseEmptyState q={q} section={section} /></div>
+          !q && canUpload && section === "all" ? (
+            <div className="flex min-h-0 flex-1 flex-col p-3">
+              {newFolder !== null && (
+                <div className="mb-2">
+                  <NewFolderInline value={newFolder} busy={creatingFolder} problem={nameClash(items, newFolder)} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
+                </div>
+              )}
+              <EmptyFolderDrop onUploadFiles={() => void pickUpload(false)} onUploadFolder={() => void pickUpload(true)} onNewFolder={() => setNewFolder("untitled folder")} />
+            </div>
+          ) : (
+            <div className="flex-1 px-6 pt-4"><BrowseEmptyState q={q} section={section} /></div>
+          )
         ) : (
           <div ref={bodyRef} onMouseDown={startMarquee} className={`@container min-h-0 flex-1 overflow-auto pb-2 ${embedded ? "px-6" : "px-3"}`} data-testid="file-list">
           {grid ? (
@@ -2629,6 +2640,65 @@ function FileGridSkeleton() {
 }
 
 /** Friendly empty-state copy for the three empty cases (search / starred / folder). */
+/**
+ * An empty folder you can upload to: a dashed drop zone - drop files anywhere here, or pick them -
+ * with other ways to get started (new folder, upload files, upload a folder). Dropbox-style.
+ */
+function EmptyFolderDrop({ onUploadFiles, onUploadFolder, onNewFolder }: { onUploadFiles: () => void; onUploadFolder: () => void; onNewFolder: () => void }) {
+  return (
+    <div className="empty-drop flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+      <EmptyFolderArt />
+      <div>
+        <div className="text-[15px] font-semibold text-[var(--ink)]">This folder is empty</div>
+        <div className="mt-1 text-[13px] text-[var(--mut)]">
+          Drop anything here to{" "}
+          <button onClick={onUploadFiles} className="font-semibold text-[var(--ink)] underline decoration-[var(--edge-strong)] underline-offset-4 hover:decoration-[var(--ink)]">
+            upload
+          </button>
+        </div>
+      </div>
+      <div className="mt-6">
+        <div className="mb-2.5 text-[12px] text-[var(--faint)]">Other ways to get started</div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button onClick={onNewFolder} className="btn">
+            <FolderPlus size={14} /> Create a folder
+          </button>
+          <button onClick={onUploadFiles} className="btn">
+            <FileUp size={14} /> Upload files
+          </button>
+          <button onClick={onUploadFolder} className="btn">
+            <FolderUp size={14} /> Upload a folder
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Three loose sheets, tilted - the empty-folder illustration (theme + accent colours). */
+function EmptyFolderArt() {
+  return (
+    <svg width="132" height="104" viewBox="0 0 132 104" aria-hidden className="empty-art">
+      <g transform="rotate(-12 44 56)">
+        <rect x="18" y="14" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
+        <rect x="26" y="26" width="30" height="4" rx="2" fill="var(--edge-strong)" />
+        <rect x="26" y="34" width="22" height="4" rx="2" fill="var(--edge-strong)" />
+      </g>
+      <g transform="rotate(10 88 54)">
+        <rect x="62" y="12" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
+        <circle cx="88" cy="40" r="11" fill="color-mix(in srgb, var(--acc) 22%, transparent)" />
+        <path d="M84 36 L93 40 L84 44 Z" fill="var(--acc)" />
+      </g>
+      <g transform="rotate(-2 66 58)">
+        <rect x="40" y="20" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
+        <rect x="47" y="28" width="38" height="26" rx="4" fill="var(--acc)" opacity="0.85" />
+        <rect x="47" y="60" width="28" height="4" rx="2" fill="var(--edge-strong)" />
+        <rect x="47" y="68" width="20" height="4" rx="2" fill="var(--edge-strong)" />
+      </g>
+    </svg>
+  );
+}
+
 function BrowseEmptyState({ q, section }: { q: string; section: Section }) {
   const Icon = q ? FileSearch : section === "starred" ? Star : FolderOpen;
   const title = q ? "No matches" : section === "starred" ? "No starred items yet" : "This folder is empty";

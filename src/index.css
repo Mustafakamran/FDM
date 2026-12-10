@@ -2550,3 +2550,18 @@ body.is-sorting * {
   color: var(--acc);
   background: var(--accw);
 }
+
+/* Empty folder you can upload to (BrowsePane EmptyFolderDrop): a dashed drop zone. */
+.empty-drop {
+  border: 1.5px dashed color-mix(in srgb, var(--acc) 40%, var(--edge-strong));
+  border-radius: var(--r-inner);
+}
+.empty-art {
+  animation: empty-art-in 0.5s var(--ease-out) both;
+}
+@keyframes empty-art-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
