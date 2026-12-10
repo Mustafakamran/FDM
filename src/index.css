@@ -2417,3 +2417,31 @@ body.is-sorting * {
 .side[data-collapsed] .s-sub-item > span {
   display: none;
 }
+
+/* The line from Home to its open sub-screen is in the accent. Expanded: the tree trunk, elbow and
+   dot. Collapsed: a short vertical link from the Home button down to the sub icon. */
+.side .s-sub-row::before {
+  background: var(--acc);
+}
+.side .s-sub-row .acct-branch {
+  border-color: var(--acc) !important;
+}
+.side .s-sub-row .acct-branch::after {
+  background: var(--acc);
+}
+.side .s-sub-row::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  width: 2px;
+  height: 11px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--acc);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.side[data-collapsed] .s-sub-row::after {
+  opacity: 1;
+}

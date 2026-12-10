@@ -282,12 +282,14 @@ export function Sidebar() {
   const sidebarOrder = normalizeOrder(savedOrder, DEFAULT_SIDEBAR_ORDER.filter((k) => navItems[k] !== undefined));
   const sortable = useSortable(sidebarOrder, (next) => setSidebarOrder(next));
 
+  // Home stays lit while one of its own screens (Connection, Download history) is open.
+  const homeActive = view.kind === "home" || view.kind === "connection" || view.kind === "download-history";
   return (
     <aside data-collapsed={collapsed || undefined} onDoubleClick={onSidebarDblClick} className="side ui-panel flex shrink-0 flex-col">
       <nav className="flex flex-col gap-[2px]">
         {/* Home carries the collapse toggle at its right edge (TimerOS). */}
-        <div className={`s-row-wrap relative ${view.kind === "home" ? "on" : ""}`}>
-          <NavRow icon={<Home {...ICON} />} label="Home" active={view.kind === "home"} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
+        <div className={`s-row-wrap relative ${homeActive ? "on" : ""}`}>
+          <NavRow icon={<Home {...ICON} />} label="Home" active={homeActive} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
           <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
             <PaneGlyph side="left" open={!collapsed} />
           </button>
@@ -297,7 +299,7 @@ export function Sidebar() {
         <div className={`s-fold ${view.kind === "connection" || view.kind === "download-history" ? "open" : ""}`}>
           <div>
             <div className="acct-list flex flex-col gap-[2px] pb-1 pt-[2px]">
-              <div className="acct-row">
+              <div className="acct-row s-sub-row">
                 <span className="acct-branch" aria-hidden />
                 {view.kind === "download-history" ? (
                   <button
