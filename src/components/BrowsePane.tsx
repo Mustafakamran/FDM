@@ -1011,11 +1011,14 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // Upload local renders into the CURRENT folder. Editors connect their own
   // account and upload into a folder the owner shared with them (Editor
   // permission) - no credentials change hands. Dropbox links are read-only.
+  // An empty folder you can upload to shows its own drop zone (see EmptyFolderDrop).
+  const emptyDropShownFor = (n: number) => n === 0 && !q && section === "all";
   const canUpload =
     folderView &&
     !searching &&
     !account.id.startsWith("dropboxlink_") &&
     (account.provider === "drive" || account.provider === "dropbox");
+  const emptyDropShown = canUpload && emptyDropShownFor(items.length);
   async function pickUpload(directory: boolean) {
     setUploadOpen(false);
     const paths = await pickOpen({
@@ -1552,14 +1555,20 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           // results always render as a flat list.
           <ColumnsView account={account} rootLabel={displayLabel} path={path} focusedPath={focused?.Path ?? null} selectedPaths={selected} folderSizeState={folderSizeState} dropTarget={dropTarget ?? moveOver} actions={rowActions} visitedSet={visitedSet} folderHasDownloads={folderHasDownloads} folderStatusMap={folderStatusMap} dlStatusMap={dlStatusMap} arrange={arrange} onMarquee={startMarquee} />
         ) : items.length === 0 ? (
-          !q && canUpload && section === "all" ? (
+          emptyDropShown ? (
             <div className="flex min-h-0 flex-1 flex-col p-3">
               {newFolder !== null && (
                 <div className="mb-2">
                   <NewFolderInline value={newFolder} busy={creatingFolder} problem={nameClash(items, newFolder)} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
                 </div>
               )}
-              <EmptyFolderDrop onUploadFiles={() => void pickUpload(false)} onUploadFolder={() => void pickUpload(true)} onNewFolder={() => setNewFolder("untitled folder")} />
+              <EmptyFolderDrop
+                dragging={dropTarget === ""}
+                target={segments.length ? segments[segments.length - 1] : displayLabel}
+                onUploadFiles={() => void pickUpload(false)}
+                onUploadFolder={() => void pickUpload(true)}
+                onNewFolder={() => setNewFolder("untitled folder")}
+              />
             </div>
           ) : (
             <div className="flex-1 px-6 pt-4"><BrowseEmptyState q={q} section={section} /></div>
@@ -1673,7 +1682,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
         {/* Drop overlay - shown while dragging over the background (upload to the
             CURRENT folder). Hovering a folder row highlights that row instead. */}
-        {dropTarget === "" && (
+        {dropTarget === "" && !emptyDropShown && (
           <div className="animate-fade pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[var(--r-win)] border-2 border-dashed border-[var(--acc)] bg-[var(--accw)]">
             <div className="animate-pop flex items-center gap-2.5 rounded-[var(--r-inner)] bg-[var(--raised)] px-4 py-2.5 shadow-[var(--shadow-pop)]">
               <FileUp size={15} className="text-[var(--acc)]" />
@@ -2644,20 +2653,38 @@ function FileGridSkeleton() {
  * An empty folder you can upload to: a dashed drop zone - drop files anywhere here, or pick them -
  * with other ways to get started (new folder, upload files, upload a folder). Dropbox-style.
  */
-function EmptyFolderDrop({ onUploadFiles, onUploadFolder, onNewFolder }: { onUploadFiles: () => void; onUploadFolder: () => void; onNewFolder: () => void }) {
+function EmptyFolderDrop({
+  dragging,
+  target,
+  onUploadFiles,
+  onUploadFolder,
+  onNewFolder,
+}: {
+  dragging: boolean;
+  target: string;
+  onUploadFiles: () => void;
+  onUploadFolder: () => void;
+  onNewFolder: () => void;
+}) {
   return (
-    <div className="empty-drop flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+    <div className={`empty-drop flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center ${dragging ? "is-drag" : ""}`}>
       <EmptyFolderArt />
       <div>
-        <div className="text-[15px] font-semibold text-[var(--ink)]">This folder is empty</div>
+        <div className="text-[15px] font-semibold text-[var(--ink)]">{dragging ? <>Drop to upload to <span className="text-[var(--acc)]">{target}</span></> : "This folder is empty"}</div>
         <div className="mt-1 text-[13px] text-[var(--mut)]">
-          Drop anything here to{" "}
-          <button onClick={onUploadFiles} className="font-semibold text-[var(--ink)] underline decoration-[var(--edge-strong)] underline-offset-4 hover:decoration-[var(--ink)]">
-            upload
-          </button>
+          {dragging ? (
+            "Let go to start uploading"
+          ) : (
+            <>
+              Drop anything here to{" "}
+              <button onClick={onUploadFiles} className="font-semibold text-[var(--ink)] underline decoration-[var(--edge-strong)] underline-offset-4 hover:decoration-[var(--ink)]">
+                upload
+              </button>
+            </>
+          )}
         </div>
       </div>
-      <div className="mt-6">
+      <div className={`mt-6 transition-opacity duration-200 ${dragging ? "pointer-events-none opacity-0" : ""}`}>
         <div className="mb-2.5 text-[12px] text-[var(--faint)]">Other ways to get started</div>
         <div className="flex flex-wrap justify-center gap-2">
           <button onClick={onNewFolder} className="btn">
@@ -2679,17 +2706,17 @@ function EmptyFolderDrop({ onUploadFiles, onUploadFolder, onNewFolder }: { onUpl
 function EmptyFolderArt() {
   return (
     <svg width="132" height="104" viewBox="0 0 132 104" aria-hidden className="empty-art">
-      <g transform="rotate(-12 44 56)">
+      <g className="ea-left">
         <rect x="18" y="14" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
         <rect x="26" y="26" width="30" height="4" rx="2" fill="var(--edge-strong)" />
         <rect x="26" y="34" width="22" height="4" rx="2" fill="var(--edge-strong)" />
       </g>
-      <g transform="rotate(10 88 54)">
+      <g className="ea-right">
         <rect x="62" y="12" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
         <circle cx="88" cy="40" r="11" fill="color-mix(in srgb, var(--acc) 22%, transparent)" />
         <path d="M84 36 L93 40 L84 44 Z" fill="var(--acc)" />
       </g>
-      <g transform="rotate(-2 66 58)">
+      <g className="ea-mid">
         <rect x="40" y="20" width="52" height="70" rx="6" fill="var(--raised)" stroke="var(--edge-strong)" />
         <rect x="47" y="28" width="38" height="26" rx="4" fill="var(--acc)" opacity="0.85" />
         <rect x="47" y="60" width="28" height="4" rx="2" fill="var(--edge-strong)" />
