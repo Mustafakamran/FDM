@@ -6,9 +6,15 @@ import { useBrowse, browseKey, browseSearchKey } from "../store/browse";
 import { useGlobalSearch, type GlobalHit } from "../store/global-search";
 import { useIndex } from "../store/index-store";
 import type { Account } from "./tauri/commands";
+import { useDebounced } from "./use-debounced";
+
+/** How long typing has to pause before a search runs. */
+export const SEARCH_SETTLE_MS = 450;
 import type { RcItem } from "./rc/browse";
 
 export interface ScopedSearch {
+  /** The box has changed but the search hasn't run for it yet (waiting for typing to pause). */
+  typing?: boolean;
   /** The scope actually in effect (override if valid in this context, else default). */
   scope: SearchScope;
   /** Scopes that make sense right now, for the chip row (always includes "all"). */
@@ -48,7 +54,11 @@ function nameMatches(name: string, q: string): boolean {
  * drive root to "drive", anywhere else to "all"; the user can override per search.
  */
 export function useScopedSearch(): ScopedSearch {
-  const q = useSearch((s) => s.q).trim();
+  // Search once you've stopped typing (not on every keystroke).
+  const typed = useSearch((s) => s.q).trim();
+  const q = useDebounced(typed, SEARCH_SETTLE_MS);
+  // Still typing: the search hasn't run for what's in the box yet.
+  const typing = typed !== q;
   const scopeOverride = useSearch((s) => s.scopeOverride);
   const view = useApp((s) => s.view);
   const accounts = useApp((s) => s.accounts);
@@ -116,13 +126,14 @@ export function useScopedSearch(): ScopedSearch {
     return { hits: tag(direct, account), recursive: false };
   }, [scope, account, folderPath, q, subtree, folderListing]);
 
-  if (!q) return { scope, available, account, folderPath, hits: EMPTY, loading: false, folderRecursive: false };
+  if (!q) return { typing, scope, available, account, folderPath, hits: EMPTY, loading: false, folderRecursive: false };
 
   if (scope === "all") {
-    return { scope, available, hits: globalResults, loading: globalLoading, error: globalError, folderRecursive: false };
+    return { typing, scope, available, hits: globalResults, loading: globalLoading, error: globalError, folderRecursive: false };
   }
   if (scope === "drive") {
     return {
+      typing,
       scope,
       available,
       account,
@@ -133,5 +144,5 @@ export function useScopedSearch(): ScopedSearch {
     };
   }
   // folder
-  return { scope, available, account, folderPath, hits: folder.hits, loading: false, folderRecursive: folder.recursive };
+  return { typing, scope, available, account, folderPath, hits: folder.hits, loading: false, folderRecursive: folder.recursive };
 }

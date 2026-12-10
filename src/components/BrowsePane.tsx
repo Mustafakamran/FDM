@@ -39,6 +39,7 @@ import { computeVirtualRange, nextRowHeight } from "../lib/virtual-rows";
 import type { RcItem } from "../lib/rc/browse";
 import { createFolder } from "../lib/rc/browse";
 import { deleteItem, moveItem } from "../lib/tauri/commands";
+import { nameClash } from "../lib/folder-name";
 import type { Account, DownloadItem } from "../lib/tauri/commands";
 import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
@@ -123,6 +124,7 @@ const SECTION_TITLE: Record<Section, string> = {
 type FolderSizeState =
   | { kind: "known"; bytes: number }
   | { kind: "loading" }
+  | { kind: "indexing" }
   | { kind: "error" }
   | { kind: "unknown" };
 
@@ -133,6 +135,7 @@ function SizeCell({ item, folderSize, onCalcSize }: { item: RcItem; folderSize: 
   if (!item.IsDir) return <>{item.Size > 0 ? formatBytes(item.Size) : <span className="text-[var(--text-3)]">·</span>}</>;
   if (folderSize.kind === "known") return <>{folderSize.bytes > 0 ? formatBytes(folderSize.bytes) : <span className="text-[var(--text-3)]">·</span>}</>;
   if (folderSize.kind === "loading") return <Loader2 size={13} className="inline animate-spin text-[var(--text-3)]" />;
+  if (folderSize.kind === "indexing") return <BusyLine kind="index" className="max-w-full justify-end text-[11.5px]" />;
   return (
     <button
       onClick={() => onCalcSize(item.Path)}
@@ -458,7 +461,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // index aggregate gives an instant size. Shared ("Shared with me") folders are
   // NOT in the index and intentionally NOT auto-walked - they can be enormous or
   // not owned - so they read "unknown" until the user calculates one on demand.
+  // The folder being indexed right now (and anything inside it) shows that on its row.
+  const indexingPath = status === "crawling" ? entry?.targetPath : undefined;
   const folderSizeState = (p: string): FolderSizeState => {
+    if (indexingPath != null && (p === indexingPath || p.startsWith(`${indexingPath}/`))) return { kind: "indexing" };
     if (folderIndexed(p)) return { kind: "known", bytes: aggOf(p)?.size ?? 0 };
     const v = browseSizes[browseKey(account.id, p)];
     if (typeof v === "number") return { kind: "known", bytes: v };
@@ -533,6 +539,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [share, setShare] = useState<{ item: RcItem; anchor: { x: number; y: number } } | null>(null);
   const [moveItems, setMoveItems] = useState<RcItem[] | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [pendingNewName, setPendingNewName] = useState<string | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const submitNewFolder = async () => {
     const name = (newFolder ?? "").trim();
@@ -541,10 +548,13 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       setNewFolder(null);
       return;
     }
+    if (nameClash(items, name)) return; // the inline note says why
     setCreatingFolder(true);
     try {
       await createFolder(account, path, name);
       setNewFolder(null);
+      // Once it shows up in the listing, scroll to it and flash it.
+      setPendingNewName(name);
       await useBrowse.getState().ensure(account, path); // refresh so the new folder appears
     } catch (e) {
       useToasts.getState().push(`Couldn't create folder: ${e instanceof Error ? e.message : String(e)}`, "error");
@@ -930,6 +940,14 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
   // Consume a pending highlight for THIS folder: select the item, scroll it into
   // view, and flash it. Runs once the target is present in `items`.
+  // A folder we just created: hand it to the highlight below as soon as it's in the listing.
+  useEffect(() => {
+    if (!pendingNewName) return;
+    const it = items.find((i) => i.IsDir && i.Name === pendingNewName);
+    if (!it) return;
+    setPendingNewName(null);
+    useHighlight.getState().set(account.id, it.Path);
+  }, [items, pendingNewName, account.id]);
   const hlAccount = useHighlight((s) => s.accountId);
   const hlPath = useHighlight((s) => s.path);
   useEffect(() => {
@@ -941,8 +959,12 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     // Center the row in the viewport (list view is virtualized by scrollTop).
     if (!grid && bodyRef.current && rowHeight > 0) {
       const target = Math.max(0, idx * rowHeight - bodyRef.current.clientHeight / 2 + rowHeight);
-      bodyRef.current.scrollTop = target;
-      setScrollTop(target);
+      // Smooth: the scroll listener keeps the virtual window in step as it glides.
+      bodyRef.current.scrollTo({ top: target, behavior: "smooth" });
+    } else if (grid) {
+      requestAnimationFrame(() =>
+        bodyRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(it.Path)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      );
     }
     setBlinkPath(hlPath);
     useHighlight.getState().clear();
@@ -1546,7 +1568,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-1 py-2">
             {newFolder !== null && (
-              <NewFolderInline tile value={newFolder} busy={creatingFolder} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
+              <NewFolderInline tile value={newFolder} busy={creatingFolder} problem={nameClash(items, newFolder)} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
             )}
             {items.map((item, gi) => renderGrid(item, gi))}
           </div>
@@ -1584,7 +1606,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 <tr className="animate-item">
                   <td className="py-1.5 pl-1" />
                   <td colSpan={4} className="py-1.5">
-                    <NewFolderInline value={newFolder} busy={creatingFolder} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
+                    <NewFolderInline value={newFolder} busy={creatingFolder} problem={nameClash(items, newFolder)} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
                   </td>
                 </tr>
               )}
@@ -1887,9 +1909,12 @@ function NewFolderInline({
   onSubmit,
   onCancel,
   tile,
+  problem,
 }: {
   value: string;
   busy: boolean;
+  /** Why this name won't work (taken / bad character) - shown under it; Enter waits. */
+  problem?: string | null;
   onChange: (v: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -1908,29 +1933,56 @@ function NewFolderInline({
       spellCheck={false}
       aria-label="New folder name"
       onChange={(e) => onChange(e.target.value)}
-      onBlur={() => !busy && onSubmit()}
+      onBlur={() => !busy && !problem && onSubmit()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Enter") onSubmit();
+        if (e.key === "Enter" && !problem) onSubmit();
         else if (e.key === "Escape") onCancel();
       }}
+      aria-invalid={!!problem || undefined}
       onMouseDown={(e) => e.stopPropagation()}
-      className={`h-[26px] min-w-0 rounded-[6px] bg-[var(--raised)] px-2 text-[13px] text-[var(--ink)] shadow-[inset_0_0_0_1.5px_var(--acc)] outline-none ${tile ? "w-full text-center" : "w-[320px] max-w-full"}`}
+      className={`h-[26px] min-w-0 rounded-[6px] bg-[var(--raised)] px-2 text-[13px] text-[var(--ink)] outline-none ${problem ? "shadow-[inset_0_0_0_1.5px_var(--err)]" : "shadow-[inset_0_0_0_1.5px_var(--acc)]"} ${tile ? "w-full text-center" : "w-[320px] max-w-full"}`}
     />
+  );
+  // Mouse-down (not click) so the input doesn't blur - and submit - first.
+  const cancel = !busy && (
+    <button
+      type="button"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }}
+      aria-label="Cancel new folder"
+      data-tip="Cancel (Esc)"
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+    >
+      <X size={13} />
+    </button>
+  );
+  const note = problem && !busy && (
+    <span role="alert" className="truncate text-[11.5px] text-[var(--err)]">
+      {problem}
+    </span>
   );
   if (tile)
     return (
-      <div className="animate-item flex flex-col items-center gap-1.5 rounded-[var(--r-inner)] bg-[var(--accw)] px-2 pb-2.5 pt-3">
+      <div className="animate-item relative flex flex-col items-center gap-1.5 rounded-[var(--r-inner)] bg-[var(--accw)] px-2 pb-2.5 pt-3">
+        <span className="absolute right-1 top-1">{cancel}</span>
         <FileIcon name="" isDir size={56} />
         {input}
+        {note}
         {busy && <BusyLine kind="new-folder" className="text-[11.5px]" />}
       </div>
     );
   return (
-    <div className="flex h-[30px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1.5 pr-2">
+    <div className="flex h-[30px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1.5 pr-1">
       <FileIcon name="" isDir size={26} />
       {input}
+      {note}
       {busy && <BusyLine kind="new-folder" />}
+      <span className="flex-1" />
+      {cancel}
     </div>
   );
 }

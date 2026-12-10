@@ -20,6 +20,7 @@ import { useScopedSearch } from "../lib/use-scoped-search";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
 import { BusyLine } from "./ui/BusyLine";
+import { locateHit } from "../lib/locate-hit";
 
 /** `name` with the first case-insensitive match of `q` emphasised. */
 function Highlight({ name, q }: { name: string; q: string }) {
@@ -36,6 +37,9 @@ function Highlight({ name, q }: { name: string; q: string }) {
 }
 
 /** One search hit, tagged with its drive. */
+/** Identity of a hit across re-renders (for its "finding it…" state). */
+const hitKey = (h: GlobalHit) => `${h.AccountId}:${h.ID || h.Path}:${h.Name}`;
+
 function HitRow({
   hit,
   account,
@@ -47,7 +51,9 @@ function HitRow({
   onPreview,
   onReview,
   onDownload,
+  opening,
 }: {
+  opening?: boolean;
   hit: GlobalHit;
   account: Account | undefined;
   label: string;
@@ -85,6 +91,7 @@ function HitRow({
             {!hit.IsDir && hit.Size > 0 && <span className="tnum">· {formatBytes(hit.Size)}</span>}
             {hit.IsDir && <span>· Folder</span>}
           </span>
+          {opening && <BusyLine kind="search" className="mt-0.5 text-[11.5px]" />}
         </span>
       </button>
       <div className={`flex shrink-0 items-center gap-0.5 transition-opacity ${active ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
@@ -113,7 +120,9 @@ function HitRow({
 export function GlobalSearchResults({ onClose, attached }: { onClose: () => void; attached?: boolean }) {
   const q = useSearch((s) => s.q);
   const setScope = useSearch((s) => s.setScope);
-  const { scope, available, hits, loading, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  const { scope, available, hits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  // Typing counts as loading: the search runs once you pause.
+  const loading = searching || !!typing;
 
   const accounts = useApp((s) => s.accounts);
   const setView = useApp((s) => s.setView);
@@ -175,42 +184,41 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   // Go to WHERE a hit lives: open a folder hit; for a file hit, navigate to its
   // containing folder (its real path resolved from the id for Drive, whose search
   // returns only the bare name).
+  const [opening, setOpening] = useState<string | null>(null);
   const openLocation = async (h: GlobalHit) => {
-    if (!h.AccountId) return;
+    if (!h.AccountId || opening) return;
+    const accountId = h.AccountId;
     // A Drive folder-shortcut opens its target as an id-rooted linked folder.
     if (h.LinkFolderId) {
-      await openShortcutFolder(h.AccountId, h.Name, h.LinkFolderId);
+      await openShortcutFolder(accountId, h.Name, h.LinkFolderId);
       useSearch.getState().set("");
       onClose();
       return;
     }
-    const provider = acctById.get(h.AccountId)?.provider ?? h.Provider;
-    let full = h.Path;
+    const provider = acctById.get(accountId)?.provider ?? h.Provider;
+    // Finding a Drive item's folder can take a moment - show it's on the way.
+    setOpening(hitKey(h));
     try {
-      // driveFolderPath walks parents from any id (file or folder), so it yields
-      // the item's full account-relative path either way.
-      if (provider === "drive" && h.ID) full = await driveFolderPath(h.AccountId, h.ID);
-    } catch {
-      // A Drive folder we can't place by path (e.g. outside the walkable tree)
-      // still opens by id, as an id-rooted link.
-      if (provider === "drive" && h.IsDir && h.ID) {
-        await openShortcutFolder(h.AccountId, h.Name, h.ID);
+      const place = await locateHit(h, provider, (id) => driveFolderPath(accountId, id));
+      if (place.kind === "open-folder-by-id" && h.ID) {
+        await openShortcutFolder(accountId, h.Name, h.ID);
         useSearch.getState().set("");
         onClose();
-        return;
+      } else if (place.kind === "preview") {
+        toast(`Couldn’t find which folder “${h.Name}” is in - showing it instead`, "info");
+        preview(h);
+      } else if (place.kind === "browse") {
+        // Take the user TO the item: open the folder that holds it and flash + select it there.
+        useHighlight.getState().set(accountId, place.full);
+        useSearch.getState().set("");
+        setView({ kind: "browse", accountId, section: "all", path: place.parent });
+        onClose();
       }
-      toast(`Couldn’t locate “${h.Name}” on the drive`, "error");
-      return;
+    } catch (e) {
+      toast(`Couldn’t open “${h.Name}”: ${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setOpening(null);
     }
-    // Take the user TO the item: open the folder that contains it (file or
-    // folder alike) and flash + select the item there - don't open it.
-    const target = full.includes("/") ? full.slice(0, full.lastIndexOf("/")) : "";
-    // Flag the item so the browse view flashes + selects it once it lands there,
-    // so you can see exactly which file the search meant.
-    useHighlight.getState().set(h.AccountId, full);
-    useSearch.getState().set("");
-    setView({ kind: "browse", accountId: h.AccountId, section: "all", path: target });
-    onClose();
   };
   // Preview is a modal overlay that sits ON TOP of the search results, so unlike
   // review/openFolder it must NOT clear the query - closing the preview returns
@@ -402,6 +410,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
                         onPreview={preview}
                         onReview={review}
                         onDownload={download}
+                        opening={opening === hitKey(h)}
                       />
                     );
                   })}

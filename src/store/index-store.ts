@@ -48,6 +48,8 @@ export interface IndexEntry {
   /** What's currently being indexed: a single folder's name (per-folder index),
    *  or undefined for a whole-account crawl. Drives the indexing banner label. */
   target?: string;
+  /** Full path of the folder being indexed (per-folder index), so its row can show it. */
+  targetPath?: string;
 }
 
 /** Key of a folder slice in `slices`. */
@@ -147,7 +149,7 @@ export const useIndex = create<IndexState>((set, get) => {
           const prev = get().byAccount[id];
           const wasCrawling = prev?.status === "crawling";
           const target = prev?.target;
-          changed(id, { status: "ready", progress: blankProgress(), ready: true, error: undefined, target: undefined });
+          changed(id, { status: "ready", progress: blankProgress(), ready: true, error: undefined, target: undefined, targetPath: undefined });
           if (wasCrawling) {
             // Per-folder index → name that folder; whole-drive → total file count.
             const files = target ? 0 : (await indexSummary(id).catch(() => null))?.files ?? 0;
@@ -155,7 +157,7 @@ export const useIndex = create<IndexState>((set, get) => {
           }
         });
         await listen<{ accountId: string; error: string }>("index-error", (ev) => {
-          patch(ev.payload.accountId, { status: "error", error: ev.payload.error });
+          patch(ev.payload.accountId, { status: "error", error: ev.payload.error, targetPath: undefined });
         });
       } catch {
         /* no Tauri event runtime (e.g. unit tests) */
@@ -201,14 +203,16 @@ export const useIndex = create<IndexState>((set, get) => {
 
     indexFolder: async (account, folderPath) => {
       autoIndexCancelled.delete(account.id);
-      await ensureListeners();
-      // Keep the current index readable - the backend merges this subtree in.
+      // Show it at once (before any await) - the backend merges this subtree into the
+      // current index, which stays readable meanwhile.
       patch(account.id, {
         status: "crawling",
         progress: blankProgress(),
         error: undefined,
         target: folderPath.split("/").pop() || folderPath,
+        targetPath: folderPath,
       });
+      await ensureListeners();
       await indexFolder(account.id, folderPath).catch((e) => patch(account.id, { status: "error", error: String(e) }));
     },
 
@@ -218,7 +222,7 @@ export const useIndex = create<IndexState>((set, get) => {
       autoIndexCancelled.add(accountId);
       // Optimistically settle the UI; a final index-ready/index-error still lands if the crawl flushes.
       const cur = get().byAccount[accountId];
-      patch(accountId, { status: cur?.ready ? "ready" : "idle", progress: blankProgress() });
+      patch(accountId, { status: cur?.ready ? "ready" : "idle", progress: blankProgress(), targetPath: undefined });
       await indexCancel(accountId).catch(() => {});
     },
 
