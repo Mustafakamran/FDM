@@ -13,6 +13,7 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openInFileManager, revealPath, listArchive, extractArchive, type DownloadItem, type ArchiveEntry } from "../lib/tauri/commands";
 import { ReviewPlayer } from "./ReviewPlayer";
 import { ReviewPanel, useReviewComments } from "./ReviewPanel";
+import { dragWindow } from "../lib/window-drag";
 import { fileFacts, resolutionLabel, type FileFacts } from "../lib/file-facts";
 import { SharePopover } from "./SharePopover";
 import { FileIcon } from "./ui/FileIcon";
@@ -256,13 +257,13 @@ function PreviewBody() {
       <div className="group/stage relative min-w-0 flex-1">
         {/* Top bar - floats over the media; draggable, clears the traffic lights. */}
         <div
-          data-tauri-drag-region
+          onMouseDown={dragWindow}
           className={`absolute inset-x-0 top-0 z-20 flex h-[60px] select-none items-center gap-2 bg-gradient-to-b from-black/70 to-transparent pr-3 ${isMac ? "pl-[96px]" : "pl-3"}`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-white/10">
             <ft.Icon size={17} style={{ color: ft.color }} />
           </span>
-          <div className="min-w-0 flex-1" data-tauri-drag-region>
+          <div className="min-w-0 flex-1">
             <div className="truncate text-[13.5px] font-semibold leading-tight">{target.name}</div>
             <div className="tnum truncate text-[11.5px] text-white/55">
               {many ? `${index + 1} of ${list.length} · ` : ""}
@@ -462,7 +463,7 @@ function PreviewBody() {
       {/* Details sidebar */}
       <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
         <div className="flex h-full w-[var(--viewer-side)] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
-          <div className="flex h-[60px] shrink-0 items-center px-4" data-tauri-drag-region>
+          <div className="flex h-[60px] shrink-0 items-center px-4" onMouseDown={dragWindow}>
             <div className="seg viewer-seg" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
                 Details
