@@ -74,68 +74,28 @@ export function ReviewPanel({
   async function exportPdf() {
     setExporting(true);
     try {
-      const { jsPDF } = await import("jspdf");
-      const doc = new jsPDF({ unit: "pt", format: "a4" });
-      const pageW = doc.internal.pageSize.getWidth();
-      const pageH = doc.internal.pageSize.getHeight();
-      const margin = 40;
-      let y = margin;
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.text("FDM, Review notes", margin, y);
-      y += 22;
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.setTextColor(90);
-      doc.text(target.name, margin, y);
-      y += 14;
-      doc.text(`${displayLabel}${email ? "  ·  " + email : ""}`, margin, y);
-      y += 14;
-      doc.text(
-        `${review.status === "reviewed" ? "Reviewed" : "In review"}  ·  ${comments.length} comment${
-          comments.length === 1 ? "" : "s"
-        }  ·  ${new Date().toLocaleString()}`,
-        margin,
-        y,
-      );
-      y += 12;
-      doc.setDrawColor(220);
-      doc.line(margin, y, pageW - margin, y);
-      y += 18;
-      doc.setTextColor(20);
-
+      const { buildReviewPdf, pdfAccent } = await import("../lib/review-pdf");
       const video = videoRef.current;
       const canvas = document.createElement("canvas");
-      const imgW = pageW - margin * 2;
-
-      for (let i = 0; i < comments.length; i++) {
-        const c = comments[i];
-        const frame = video && isVideoFile ? await grabFrame(video, canvas, c.time) : null;
-        const imgH = frame ? imgW * (canvas.height / canvas.width) : 0;
-        const lines = doc.splitTextToSize(c.text, imgW);
-        const blockH = 18 + imgH + 8 + lines.length * 13 + 18;
-        if (y + blockH > pageH - margin) {
-          doc.addPage();
-          y = margin;
-        }
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.text(`${i + 1}.   ${timecode(c.time)}`, margin, y);
-        y += 14;
-        if (frame) {
-          doc.addImage(frame, "JPEG", margin, y, imgW, imgH);
-          y += imgH + 8;
-        }
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(10);
-        doc.text(lines, margin, y + 4);
-        y += lines.length * 13 + 18;
+      const notes = [];
+      for (const c of comments) {
+        const data = video && isVideoFile ? await grabFrame(video, canvas, c.time) : null;
+        notes.push({ time: c.time, text: c.text, frame: data ? { data, w: canvas.width, h: canvas.height } : null });
       }
-      if (comments.length === 0) {
-        doc.setFontSize(11);
-        doc.text("No comments recorded.", margin, y);
-      }
+      const accent = pdfAccent(getComputedStyle(document.documentElement).getPropertyValue("--acc"));
+      const provider = account?.provider === "dropbox" ? "Dropbox" : account?.provider === "drive" ? "Google Drive" : "";
+      const doc = buildReviewPdf({
+        fileName: target.name,
+        source: [provider, displayLabel].filter(Boolean).join(" · "),
+        email: email || undefined,
+        status: review.status === "reviewed" ? "reviewed" : "in_progress",
+        durationSec: video && Number.isFinite(video.duration) ? video.duration : undefined,
+        width: video?.videoWidth || undefined,
+        height: video?.videoHeight || undefined,
+        notes,
+        accent,
+        date: new Date(),
+      });
 
       const b64 = bufToBase64(doc.output("arraybuffer"));
       const fname = `${target.name.replace(/\.[^.]+$/, "")}, review.pdf`;
