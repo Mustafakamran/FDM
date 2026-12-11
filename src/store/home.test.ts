@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useHome, DEFAULT_LAYOUT, WIDGET_SIZES } from "./home";
 
 beforeEach(() => {
@@ -99,5 +99,15 @@ describe("remove fills the row", () => {
     expect(by["tile-recent"]).toMatchObject({ x: 4, w: 4 });
     expect(by["tile-today"]).toMatchObject({ x: 8, w: 4 });
     expect(by.week).toMatchObject({ y: 2, w: 12 });
+  });
+});
+
+describe("saved Home layouts", () => {
+  it("bring a widget saved below its minimum size up to it", async () => {
+    localStorage.setItem("home_v1", JSON.stringify({ items: [{ i: "connection", x: 0, y: 0, w: 4, h: 5 }] }));
+    vi.resetModules();
+    const fresh = await import("./home");
+    expect(fresh.useHome.getState().items[0]).toMatchObject({ i: "connection", h: fresh.WIDGET_SIZES.connection.minH });
+    expect(fresh.WIDGET_SIZES.connection.minH).toBe(6);
   });
 });

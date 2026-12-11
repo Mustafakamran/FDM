@@ -40,7 +40,7 @@ export const WIDGET_SIZES: Record<WidgetId, { w: number; h: number; minW: number
   "tile-today": { w: 3, h: 3, minW: 2, minH: 3 },
   transfers: { w: 8, h: 5, minW: 4, minH: 4 },
   week: { w: 8, h: 8, minW: 4, minH: 6 },
-  connection: { w: 8, h: 5, minW: 4, minH: 5 },
+  connection: { w: 8, h: 6, minW: 4, minH: 6 },
   storage: { w: 4, h: 8, minW: 3, minH: 6 },
   accounts: { w: 4, h: 10, minW: 3, minH: 5 },
   "recent-downloads": { w: 4, h: 7, minW: 3, minH: 5 },
@@ -64,7 +64,7 @@ export const DEFAULT_LAYOUT: HomeItem[] = [
   { i: "tile-today", x: 9, y: 0, w: 3, h: 3 },
   { i: "transfers", x: 0, y: 3, w: 8, h: 5 },
   { i: "week", x: 0, y: 8, w: 8, h: 8 },
-  { i: "connection", x: 0, y: 16, w: 8, h: 5 },
+  { i: "connection", x: 0, y: 16, w: 8, h: 6 },
   { i: "storage", x: 8, y: 3, w: 4, h: 8 },
   { i: "accounts", x: 8, y: 11, w: 4, h: 10 },
 ];
@@ -99,8 +99,14 @@ export function firstFit(items: HomeItem[], w: number, h: number): { x: number; 
   for (let y = 0; y <= bottom; y++) for (let x = 0; x + w <= COLS; x++) if (!hits(x, y)) return { x, y };
   return { x: 0, y: bottom };
 }
+// Saved sizes never go below a widget's current minimum (minimums can grow between versions).
 const clean = (items: HomeItem[]) =>
-  items.filter((i) => KNOWN.has(i.i)).map(({ i, x, y, w, h }) => ({ i, x, y, w, h }));
+  items
+    .filter((i) => KNOWN.has(i.i))
+    .map(({ i, x, y, w, h }) => {
+      const min = WIDGET_SIZES[i as WidgetId];
+      return { i, x, y, w: Math.max(w, min?.minW ?? 1), h: Math.max(h, min?.minH ?? 1) };
+    });
 
 function load(): Saved {
   const s = loadJson<Partial<Saved>>(KEY, {});

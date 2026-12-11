@@ -148,7 +148,7 @@ export function Dashboard() {
         return <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} fill />;
       case "connection":
         return (
-          <div className="ui-card overflow-y-auto">
+          <div className="ui-card flex min-h-0 flex-col overflow-hidden">
             <CardHead
               title="Connection"
               sub="Your internet speed"
@@ -159,7 +159,7 @@ export function Dashboard() {
                 </Button>
               }
             />
-            <SpeedTestCard />
+            <SpeedTestCard fill />
           </div>
         );
       case "storage":
