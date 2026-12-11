@@ -748,7 +748,7 @@ export function SnakeWidget() {
         {state !== "playing" && (
           <button onClick={start} className="snake-veil">
             <span className="text-[15px] font-semibold text-[var(--ink)]">{state === "over" ? `Game over · ${score}` : state === "paused" ? "Paused" : "Snake"}</span>
-            <span className="text-[12px] text-[var(--mut)]">{state === "paused" ? "Click or press Space to carry on" : "Click to play · arrow keys or WASD"}</span>
+            <span className="text-[12px] text-[var(--mut)]">{state === "paused" ? "Click to carry on" : "Click to play"}</span>
           </button>
         )}
       </div>

@@ -4445,3 +4445,19 @@ body.is-sorting * {
   margin: 5px 2px;
   background: var(--edge);
 }
+
+/* Last-7-days chart on a narrow Home card: drop the comparison chip, Details becomes an arrow,
+   so the title and its line keep their room. */
+.wk-card {
+  container-type: inline-size;
+}
+@container (max-width: 620px) {
+  .wk-card .wk-chip {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .wk-card .wk-details-label {
+    display: none;
+  }
+}
