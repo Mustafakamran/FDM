@@ -276,7 +276,11 @@ function TimelineCanvas({ tracks, duration, fps, tcStart }: { tracks: Track[]; d
       <div
         ref={scrollRef}
         className="proj-scroll"
-        onScroll={(e) => setView((v) => ({ ...v, x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop }))}
+        onScroll={(e) => {
+          // Read now: React clears currentTarget before a queued state update runs.
+          const { scrollLeft: x, scrollTop: y } = e.currentTarget;
+          setView((v) => ({ ...v, x, y }));
+        }}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >
