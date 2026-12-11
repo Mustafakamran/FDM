@@ -7,6 +7,7 @@ import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { useMediaSource } from "../lib/use-media-source";
 import { isArchive } from "../lib/review";
+import { listRemoteZip } from "../lib/zip-remote";
 import { fileType, projectApp } from "../lib/file-types";
 import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
@@ -433,7 +434,7 @@ function PreviewBody() {
               <LoadingOverlay label="Opening stream…" dark />
             )
           ) : isArchive(target.name) ? (
-            <ArchiveView name={target.name} localFile={localFile} onDownload={download} />
+            <ArchiveView name={target.name} localFile={localFile} url={url} onDownload={download} />
           ) : (
             <Fallback icon={FileQuestion} title="No in-app preview" body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`} onDownload={download} />
           )}
@@ -624,25 +625,38 @@ function NavArrow({ side, onClick }: { side: "left" | "right"; onClick: () => vo
 
 /** Archive preview: lists a local ZIP/RAR's contents and offers one-click extract.
  *  A cloud archive must be downloaded first (can't list without random access). */
-function ArchiveView({ name, localFile, onDownload }: { name: string; localFile: string | null; onDownload: () => unknown }) {
+function ArchiveView({ name, localFile, url, onDownload }: { name: string; localFile: string | null; url: string | null; onDownload: () => unknown }) {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // A zip still in the cloud is listed from its end; RAR / 7z need the file on disk.
+  const remoteZip = !localFile && /\.zip$/i.test(name);
 
   useEffect(() => {
-    if (!localFile) return;
     let alive = true;
     setEntries(null);
     setErr("");
-    listArchive(localFile).then((e) => alive && setEntries(e)).catch((e) => alive && setErr(String(e)));
-    return () => { alive = false; };
-  }, [localFile]);
+    if (localFile) {
+      listArchive(localFile).then((e) => alive && setEntries(e)).catch((e) => alive && setErr(String(e)));
+      return () => { alive = false; };
+    }
+    if (!remoteZip || !url) return;
+    const ac = new AbortController();
+    listRemoteZip(url, ac.signal)
+      .then((e) => alive && setEntries(e))
+      .catch((e) => alive && !ac.signal.aborted && setErr(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+      ac.abort();
+    };
+  }, [localFile, remoteZip, url]);
 
-  if (!localFile) {
+  if (!localFile && !remoteZip) {
     return <Fallback icon={FileArchive} title="Archive" body="Download it first - then FDM can list and extract it here." onDownload={onDownload} />;
   }
 
   const extract = async () => {
+    if (!localFile) return;
     setBusy(true);
     try {
       const out = await extractArchive(localFile);
@@ -663,11 +677,21 @@ function ArchiveView({ name, localFile, onDownload }: { name: string; localFile:
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--soft)]"><FileArchive size={18} className="text-[var(--mut)]" /></span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{name}</div>
-          <div className="text-[11.5px] text-[var(--faint)]">{entries ? `${fileCount} file${fileCount === 1 ? "" : "s"}` : err ? "Couldn’t read archive" : "Reading…"}</div>
+          <div className="text-[11.5px] text-[var(--faint)]">{entries
+                ? `${fileCount.toLocaleString()} file${fileCount === 1 ? "" : "s"} · ${formatBytes(entries.reduce((n, e) => n + e.size, 0))}${localFile ? "" : " · in the cloud"}`
+                : err
+                  ? "Couldn’t read archive"
+                  : "Reading…"}</div>
         </div>
-        <button onClick={() => void extract()} disabled={busy || !!err} className="flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90 disabled:opacity-50">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} {busy ? "Extracting…" : "Extract all"}
-        </button>
+        {localFile ? (
+          <button onClick={() => void extract()} disabled={busy || !!err} className="flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90 disabled:opacity-50">
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} {busy ? "Extracting…" : "Extract all"}
+          </button>
+        ) : (
+          <button onClick={() => void onDownload()} className="flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-[var(--acc)] bg-[var(--acc)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--onacc)] hover:opacity-90">
+            <Download size={14} /> Download
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {err ? (

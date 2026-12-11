@@ -56,9 +56,9 @@ export function isImage(name: string): boolean {
   const ext = extOf(name);
   return IMAGE.has(ext) || IMAGE_BEST_EFFORT.has(ext);
 }
-/** Anything that gets an in-app preview (video/image/audio/pdf, and documents - see doc-preview). */
+/** Anything that gets an in-app preview (video/image/audio/pdf, documents - see doc-preview - and archives, listed inside). */
 export function isPreviewable(name: string): boolean {
-  return isVideo(name) || isImage(name) || isAudio(name) || isPdf(name) || docKind(name) !== null;
+  return isVideo(name) || isImage(name) || isAudio(name) || isPdf(name) || docKind(name) !== null || isArchive(name);
 }
 
 /** UTF-8-safe base64url (no padding) - matches the Rust URL_SAFE_NO_PAD decoder. */

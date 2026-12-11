@@ -4136,6 +4136,40 @@ body.is-sorting * {
   line-height: 16px;
 }
 
+.star-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -5px;
+  z-index: 1;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--surface, var(--panel));
+  pointer-events: none;
+}
+.star-badge.beside-dot {
+  right: 9px;
+}
+.star-badge.beside-new {
+  right: 17px;
+}
+.star-badge.is-big {
+  bottom: 2px;
+  right: -3px;
+  width: 18px;
+  height: 18px;
+}
+.star-badge.is-big.beside-dot {
+  right: 12px;
+}
+.star-badge.is-big.beside-new {
+  right: 24px;
+}
+
 /* Audio viewer (AudioViewer): a full-width waveform over a quiet panel, controls underneath. */
 .audio-view {
   display: flex;

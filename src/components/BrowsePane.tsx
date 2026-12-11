@@ -940,6 +940,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       isDropTarget={item.IsDir && (item.Path === dropTarget || item.Path === moveOver)}
       blink={item.Path === blinkPath}
       isNew={isNewFolder(item)}
+      isStarred={starred.includes(item.Path)}
       pop={item.Path === popPath}
       vanish={vanishing.has(item.Path)}
       folderSize={folderSizeState(item.Path)}
@@ -2336,10 +2337,12 @@ const FileRow = memo(function FileRow({
     <span className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center">
       <FileIcon name={item.Name} isDir size={28} />
       {isNew ? <span className="new-badge">New</span> : <FolderBadge hasDownloads={hasDownloads} visited={visited} />}
+      {isStarred && <StarBadge beside={isNew ? "new" : hasDownloads || visited ? "dot" : undefined} />}
     </span>
   ) : (
-    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+    <span className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center">
       <FileIcon name={item.Name} isDir={false} size={32} />
+      {isStarred && <StarBadge />}
     </span>
   );
   const body = (
@@ -2348,7 +2351,6 @@ const FileRow = memo(function FileRow({
       <span className="min-w-0 flex-1">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
-          {isStarred && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--warn)]" />}
           {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-data-[hover]:opacity-100" />}
         </span>
         {/* Status/download badge sits on the sub-line (with the size/count) so it
@@ -2493,6 +2495,7 @@ const FileGridItem = memo(function FileGridItem({
   isDropTarget,
   blink,
   isNew,
+  isStarred,
   pop,
   vanish,
   folderSize,
@@ -2509,6 +2512,7 @@ const FileGridItem = memo(function FileGridItem({
   isDropTarget: boolean;
   blink: boolean;
   isNew?: boolean;
+  isStarred?: boolean;
   pop?: boolean;
   vanish?: boolean;
   folderSize: FolderSizeState;
@@ -2560,6 +2564,7 @@ const FileGridItem = memo(function FileGridItem({
         <span className={`relative flex h-[64px] w-[64px] items-center justify-center rounded-[var(--r-win)] transition-colors ${isSelected ? "bg-[var(--accw)]" : "group-data-[hover]:bg-[var(--soft)]"}`}>
           <FileIcon name={item.Name} isDir={item.IsDir} size={item.IsDir ? 46 : 50} />
           {isNew ? <span className="new-badge is-big">New</span> : item.IsDir && <FolderBadge hasDownloads={hasDownloads} visited={visited} />}
+          {isStarred && <StarBadge big beside={isNew ? "new" : item.IsDir && (hasDownloads || visited) ? "dot" : undefined} />}
         </span>
         {/* Name under the icon; selected name gets a macOS-style pill. */}
         <span className={`mt-0.5 line-clamp-2 max-w-full rounded-[var(--r-sm)] px-1.5 text-center text-[12.5px] leading-tight ${isSelected ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
@@ -2575,6 +2580,7 @@ const FileGridItem = memo(function FileGridItem({
   prev.isDropTarget === next.isDropTarget &&
   prev.blink === next.blink &&
   prev.isNew === next.isNew &&
+  prev.isStarred === next.isStarred &&
   prev.pop === next.pop &&
   prev.vanish === next.vanish &&
   prev.folderCount === next.folderCount &&
@@ -2585,6 +2591,18 @@ const FileGridItem = memo(function FileGridItem({
   prev.dl?.pct === next.dl?.pct &&
   prev.gridIndex === next.gridIndex &&
   folderSizeEqual(prev.folderSize, next.folderSize));
+
+/**
+ * A starred file or folder: a small star badge on the icon's bottom-right corner, like the New tag.
+ * When that corner already has the New tag or a folder dot, the star sits just to its left.
+ */
+function StarBadge({ big = false, beside }: { big?: boolean; beside?: "new" | "dot" }) {
+  return (
+    <span className={`star-badge ${big ? "is-big" : ""} ${beside ? `beside-${beside}` : ""}`} aria-label="Starred">
+      <Star size={big ? 10 : 8} fill="currentColor" strokeWidth={0} />
+    </span>
+  );
+}
 
 /** Shimmer placeholder rows shown while a folder/index loads, shaped like the
  *  file table so the transition to real rows reads as instant. */

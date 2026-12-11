@@ -66,9 +66,11 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
   const isPdfFile = isPdf(target.name);
   const doc = docKind(target.name);
   const playable = isPlayable(target.name);
-  const previewable = isImg || isVideoFile || isAudioFile || isPdfFile || doc !== null;
+  // A zip is listed from the cloud by reading its end (see zip-remote), so it needs a URL too.
+  const isZip = /\.zip$/i.test(target.name);
+  const previewable = isImg || isVideoFile || isAudioFile || isPdfFile || doc !== null || isZip;
   // These stream straight from the media proxy like an image (no HLS probe).
-  const directOnly = isImg || isAudioFile || isPdfFile || doc !== null;
+  const directOnly = isImg || isAudioFile || isPdfFile || doc !== null || isZip;
 
   const historyItems = useHistory((s) => s.items);
   const localDest = useMemo(
