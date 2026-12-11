@@ -69,7 +69,7 @@ export function Dashboard() {
   const providerLine = [drives && `${drives} Google Drive`, dropboxes && `${dropboxes} Dropbox`].filter(Boolean).join(" · ") || "No accounts yet";
 
   return (
-    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-0 pl-1 pr-4 pt-3">
+    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-4 pl-1 pr-4 pt-3">
       <PageHeader
         title={greeting(now)}
         sub={
@@ -99,10 +99,11 @@ export function Dashboard() {
       </div>
 
       {/* TimerOS dash grid: wide left column, narrow right column */}
-      <div className="grid min-h-0 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      {/* Fills the window: on a big screen the week chart and the Accounts card take the spare height. */}
+      <div className="grid flex-1 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-[14px]">
           <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
-          <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} />
+          <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} fill />
           <div className="ui-card">
             <CardHead
               title="Connection"
@@ -119,7 +120,7 @@ export function Dashboard() {
         </div>
         <div className="flex min-w-0 flex-col gap-[14px]">
           <StorageRing used={totalUsed} cap={totalCap} />
-          <div className="ui-card">
+          <div className="ui-card flex-1">
             <CardHead title="Accounts" sub="Storage across your connected clouds" className="mb-2" />
             <div className="flex flex-col">
               {realAccounts.length === 0 && <div className="py-6 text-center text-[13px] text-[var(--mut)]">Connect a Google Drive or Dropbox account to start.</div>}

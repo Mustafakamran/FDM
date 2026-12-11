@@ -64,6 +64,7 @@ export function WeekChart({
   days: span = 7,
   onDetails,
   height = DEFAULT_H,
+  fill = false,
 }: {
   history: { at: number; size: number }[];
   now: Date;
@@ -73,8 +74,11 @@ export function WeekChart({
   onDetails?: () => void;
   /** Plot height in px (compact on Download history, so its list gets the room). */
   height?: number;
+  /** Grow to fill the card's spare height (Home on a big window); `height` is the minimum. */
+  fill?: boolean;
 }) {
-  const H = height;
+  const [grownH, setGrownH] = useState(height);
+  const H = fill ? Math.max(height, grownH) : height;
   const start = useMemo(() => new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), [now]);
   const days: Day[] = useMemo(() => {
     return Array.from({ length: span }, (_, i) => {
@@ -130,7 +134,10 @@ export function WeekChart({
   useEffect(() => {
     const el = plot.current;
     if (!el) return;
-    const measure = () => setW(Math.max(200, el.clientWidth));
+    const measure = () => {
+      setW(Math.max(200, el.clientWidth));
+      setGrownH(Math.round(el.clientHeight));
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -160,7 +167,7 @@ export function WeekChart({
   };
 
   return (
-    <div className="ui-card">
+    <div className={`ui-card ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
       <CardHead
         title={`Last ${span} days`}
         sub={span === 7 ? `${formatBytes(total)} downloaded this week` : `${formatBytes(total)} downloaded in the last ${span} days`}
@@ -191,8 +198,8 @@ export function WeekChart({
       />
       <div
         ref={plot}
-        className="wk-plot relative"
-        style={{ height: H }}
+        className={`wk-plot relative ${fill ? "flex-1" : ""}`}
+        style={fill ? { minHeight: height } : { height: H }}
         onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => setCursorY(e.clientY - e.currentTarget.getBoundingClientRect().top)}
       >
