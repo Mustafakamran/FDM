@@ -1,3 +1,4 @@
+import { loadRaw, saveRaw } from "../../lib/persisted";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
@@ -360,9 +361,9 @@ function fmtDur(ms: number): string {
 }
 
 /** The details panel with nothing selected: the same frame, empty. */
-function BlankPanel({ onCollapse }: { onCollapse?: () => void }) {
+function BlankPanel({ onCollapse, height }: { onCollapse?: () => void; height: number }) {
   return (
-    <div className="ui-panel relative flex h-[232px] w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center">
+    <div className="ui-panel relative flex w-full flex-col items-center justify-center gap-1 px-[18px] py-[14px] text-center" style={{ height }}>
       {onCollapse && (
         <button onClick={onCollapse} aria-label="Collapse details" data-tip="Collapse details" className="icon-btn absolute right-[18px] top-[14px]">
           <PaneGlyph side="bottom" open />
@@ -607,15 +608,26 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
   // open/close slide still animates to the right height.
   const openRef = useRef<HTMLDivElement>(null);
   const [openH, setOpenH] = useState(232);
+  // The empty panel ("Select a transfer…") takes the details panel's height - remembered, so the
+  // bar is one size whether or not a transfer is selected.
+  const [infoH, setInfoH] = useState(() => Number(loadRaw("transfers_details_h_v1", "")) || 232);
+  const hasPanelRow = !!panelRow;
   useEffect(() => {
     const el = openRef.current;
     if (!el) return;
-    const measure = () => setOpenH(Math.max(232, Math.ceil(el.getBoundingClientRect().height)));
+    const measure = () => {
+      const h = Math.max(232, Math.ceil(el.getBoundingClientRect().height));
+      setOpenH(h);
+      if (hasPanelRow) {
+        setInfoH(h);
+        saveRaw("transfers_details_h_v1", String(h));
+      }
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [rows.length > 0]);
+  }, [rows.length > 0, hasPanelRow]);
 
   // ---- Click-drag (marquee) selection, like the file browser ----------------
   const listRef = useRef<HTMLDivElement>(null);
@@ -809,9 +821,24 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
         />
       )}
 
-      {/* With the details panel closed: a small "Details" button at the card's bottom-right opens it. */}
-      {!panelOpen && rows.length > 0 && onToggleDetails && (
-        <button className="btn absolute bottom-3 right-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)]" onClick={onToggleDetails} aria-label="Show details">
+      {/* With the details panel closed: a small "Details" button at the card's bottom-right opens it.
+          Always there, easing in once the panel has slid away and out as it opens (no pop). */}
+      {rows.length > 0 && onToggleDetails && (
+        <button
+          className="btn absolute bottom-3 right-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)] motion-reduce:!transition-none"
+          onClick={onToggleDetails}
+          aria-label="Show details"
+          aria-hidden={panelOpen}
+          tabIndex={panelOpen ? -1 : 0}
+          style={{
+            opacity: panelOpen ? 0 : 1,
+            transform: panelOpen ? "translateY(6px) scale(0.96)" : "none",
+            pointerEvents: panelOpen ? "none" : "auto",
+            transition: panelOpen
+              ? "opacity 0.14s ease, transform 0.14s ease"
+              : "opacity 0.24s ease 0.26s, transform 0.32s var(--ease-out) 0.26s",
+          }}
+        >
           <PaneGlyph side="bottom" open={false} /> Details
         </button>
       )}
@@ -857,7 +884,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
                 onCollapse={onToggleDetails}
               />
             ) : (
-              <BlankPanel onCollapse={onToggleDetails} />
+              <BlankPanel onCollapse={onToggleDetails} height={infoH} />
             )}
           </div>
         </div>
