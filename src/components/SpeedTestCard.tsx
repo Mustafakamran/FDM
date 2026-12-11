@@ -19,12 +19,22 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
   // the Download / Upload switch.
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const [layerH, setLayerH] = useState(graphHeight);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [rootW, setRootW] = useState(0);
   useEffect(() => {
     if (!fill || !layer) return;
     const ro = new ResizeObserver(() => setLayerH(Math.floor(layer.clientHeight)));
     ro.observe(layer);
     return () => ro.disconnect();
   }, [fill, layer]);
+  useEffect(() => {
+    if (!fill || !root) return;
+    const ro = new ResizeObserver(() => setRootW(root.clientWidth));
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [fill, root]);
+  // A wide Home card puts Upload and Ping up beside the big number, leaving the lower part to the line.
+  const statsUp = fill && rootW >= 520;
   const st = useSpeedTest();
   const running = st.status === "running";
   const ran = running || st.status === "done";
@@ -49,11 +59,18 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
     </div>
   );
 
+  const stats = (cls: string) => (
+    <div className={cls}>
+      <Stat icon={<ArrowUp size={13} />} label="Upload" value={st.up > 0 ? st.up.toFixed(1) : null} unit="Mbps" active={st.phase === "upload"} glass={fill} />
+      <Stat icon={<Gauge size={13} />} label="Ping" value={st.pingMs != null && st.pingMs > 0 ? st.pingMs.toFixed(0) : null} unit="ms" glass={fill} />
+    </div>
+  );
+
   return (
-    <div className={fill ? "relative flex min-h-0 flex-1 flex-col" : ""}>
+    <div ref={setRoot} className={fill ? "relative flex min-h-0 flex-1 flex-col" : ""}>
       {fill && ran && (
         // Out to the card's edges (past its 18px / 16px padding); the card clips it to its corners.
-        <div ref={setLayer} className="speed-bg pointer-events-none absolute -bottom-4 -left-[18px] -right-[18px] top-[27%] opacity-[0.45]" aria-hidden>
+        <div ref={setLayer} className={`speed-bg pointer-events-none absolute -bottom-4 -left-[18px] -right-[18px] opacity-[0.45] ${statsUp ? "top-[48%]" : "top-[27%]"}`} aria-hidden>
           {layerH > 0 && graph(layerH)}
         </div>
       )}
@@ -80,6 +97,7 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
             {downMB != null && ran ? `${downMB.toFixed(downMB < 10 ? 2 : 1)} MB/s` : st.status === "idle" ? "Download, upload and ping · about 15s" : " "}
           </div>
         </div>
+        {ran && statsUp && stats("relative ml-auto grid w-[min(280px,42%)] grid-cols-1 gap-1.5")}
         {running ? (
           <button onClick={() => void st.cancel()} className="btn shrink-0">
             Cancel
@@ -93,12 +111,7 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
 
       {st.status === "error" && <p className="mt-3 text-[12.5px] text-[var(--err)]">{st.error}</p>}
 
-      {ran && (
-        <div className="relative mt-4 grid shrink-0 grid-cols-2 gap-2">
-          <Stat icon={<ArrowUp size={13} />} label="Upload" value={st.up > 0 ? st.up.toFixed(1) : null} unit="Mbps" active={st.phase === "upload"} glass={fill} />
-          <Stat icon={<Gauge size={13} />} label="Ping" value={st.pingMs != null && st.pingMs > 0 ? st.pingMs.toFixed(0) : null} unit="ms" glass={fill} />
-        </div>
-      )}
+      {ran && !statsUp && stats("relative mt-4 grid shrink-0 grid-cols-2 gap-2")}
       {ran && !fill && toggle && <div className="mt-4 flex justify-end">{toggle}</div>}
       {fill ? <div className="min-h-0 flex-1" /> : ran && <div className="mt-3" style={{ height: graphHeight }}>{graph(graphHeight)}</div>}
 
