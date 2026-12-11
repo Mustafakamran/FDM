@@ -9,7 +9,7 @@ import { useIndex, sliceKey } from "../store/index-store";
 import { useBrowse, browseKey, browseSearchKey, browseRecentKey } from "../store/browse";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
-import { useStarred } from "../store/starred";
+import { starredList, useStarred } from "../store/starred";
 import { useSelection, totalSelectedCount, totalSelectedSize, selectedDriveCount, type SelectedItem } from "../store/selection";
 import { usePreview } from "../store/preview";
 import { useHighlight } from "../store/highlight";
@@ -218,7 +218,7 @@ interface RowActions {
   share: (item: RcItem, anchor: { x: number; y: number }) => void;
   indexFolder: (p: string) => void;
   calcSize: (p: string) => void;
-  toggleStar: (p: string) => void;
+  toggleStar: (item: RcItem) => void;
   deleteOne: (item: RcItem) => void;
   contextMenu: (x: number, y: number, item: RcItem) => void;
   /** In-app drag-to-move/copy. dragStart records the dragged item; dragOverFolder
@@ -858,18 +858,20 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [cursorPath, setCursorPath] = useState<string | null>(null);
   useEffect(() => setCursorPath(null), [path, account.id]);
 
-  // Starred items come from the backend index by path (no index → none).
+  // Starred: the details saved with each star, refreshed from the index when one is built.
   const [starredItems, setStarredItems] = useState<RcItem[]>(EMPTY);
   useEffect(() => {
-    if (section !== "starred" || !indexReady) {
+    if (section !== "starred") {
       setStarredItems(EMPTY);
       return;
     }
+    setStarredItems(starredList(account.id, starred, []));
+    if (!indexReady) return;
     let alive = true;
     void useIndex
       .getState()
       .loadItems(account.id, starred)
-      .then((r) => alive && setStarredItems(r));
+      .then((r) => alive && setStarredItems(starredList(account.id, starred, r)));
     return () => {
       alive = false;
     };
@@ -1394,7 +1396,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     share: (item, anchor) => setShare({ item, anchor }),
     indexFolder,
     calcSize,
-    toggleStar: (p) => toggleStar(account.id, p),
+    toggleStar: (item) => toggleStar(account.id, item.Path, item),
     deleteOne: (item) => setPendingDelete([item]),
     contextMenu: (x, y, item) => setMenu({ x, y, item }),
     dragStart: (item) => { draggedRef.current = item; inAppDragRef.current = true; useTransfers.getState().setDragActive(true); },
@@ -1419,7 +1421,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     share: (item, anchor) => actionsRef.current.share(item, anchor),
     indexFolder: (p) => actionsRef.current.indexFolder(p),
     calcSize: (p) => actionsRef.current.calcSize(p),
-    toggleStar: (p) => actionsRef.current.toggleStar(p),
+    toggleStar: (item) => actionsRef.current.toggleStar(item),
     deleteOne: (item) => actionsRef.current.deleteOne(item),
     contextMenu: (x, y, item) => actionsRef.current.contextMenu(x, y, item),
     dragStart: (item) => actionsRef.current.dragStart(item),
@@ -1455,7 +1457,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       out.push({ label: "Review", icon: Play, onClick: () => openReview(account.id, reviewTarget(item)) });
     }
     out.push({ label: "Download", icon: Download, onClick: () => void enqueueItems([item]) });
-    out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path) });
+    out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path, item) });
     if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
     out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
     if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
@@ -1995,7 +1997,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               )}
               {sel.length > 0 && (
                 <button
-                  onClick={() => sel.filter((i) => allStarred || !starred.includes(i.Path)).forEach((i) => toggleStar(account.id, i.Path))}
+                  onClick={() => sel.filter((i) => allStarred || !starred.includes(i.Path)).forEach((i) => toggleStar(account.id, i.Path, i))}
                   aria-label={allStarred ? "Unstar" : "Star"}
                   data-tip={allStarred ? "Unstar" : "Star"}
                   className={act}
@@ -2454,7 +2456,7 @@ const FileRow = memo(function FileRow({
               </RowAction>
             )}
             <RowAction
-              onClick={() => actions.toggleStar(item.Path)}
+              onClick={() => actions.toggleStar(item)}
               tip={isStarred ? "Unstar" : "Star"}
               label="Star"
               active={isStarred}
@@ -2680,7 +2682,7 @@ function PreviewPanel({
                 <Eye size={14} /> Review
               </button>
             )}
-            <button onClick={() => actions.toggleStar(item.Path)} className="btn flex-1">
+            <button onClick={() => actions.toggleStar(item)} className="btn flex-1">
               <Star size={14} fill={isStarred ? "currentColor" : "none"} className={isStarred ? "text-[var(--warn)]" : ""} /> Star
             </button>
           </div>
