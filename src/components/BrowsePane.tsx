@@ -57,6 +57,8 @@ const GROUP_KEY = "browse_group";
 const VIEW_KEY = "browse_view";
 const PREVIEW_KEY = "browse_preview";
 const EMPTY: RcItem[] = [];
+/** How long a deleted row's red flash + bounce-out runs before it leaves the list (.animate-vanish). */
+const VANISH_MS = 520;
 
 /** Replace the browser's default drag image (a snapshot of the whole row) with a
  *  compact name pill, so an in-app drag shows just what's being moved. */
@@ -323,6 +325,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const isNewFolder = (it: RcItem) => it.IsDir && newSet.has(it.Path) && !visitedSet.has(it.Path);
   // The folder just made: a short bounce + flash once it lands in the list.
   const [popPath, setPopPath] = useState<string | null>(null);
+  // Items being deleted: a red flash and a bounce-out before they leave the list.
+  const [vanishing, setVanishing] = useState<Set<string>>(() => new Set());
   const historyItems = useHistory((s) => s.items);
   const downloadedPaths = useMemo(() => {
     const set = new Set<string>();
@@ -588,13 +592,20 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     if (!list || list.length === 0) return;
     const acct = account;
     const browse = useBrowse.getState();
-    browse.hidePaths(acct.id, list.map((it) => it.Path));
+    // The rows flash red and bounce out, then leave the list (the real delete runs behind).
+    const paths = list.map((it) => it.Path);
+    setVanishing(new Set(paths));
+    window.setTimeout(() => {
+      browse.hidePaths(acct.id, paths);
+      setVanishing(new Set());
+    }, VANISH_MS);
     useSelection.getState().clearAccount(acct.id);
     setPendingDelete(null);
     const label = list.length === 1 ? list[0].Name : `${list.length} items`;
     const toasts = useToasts.getState();
     const tid = toasts.push(`Deleting ${label}…`, "loading", 0);
-    void (async () => {
+    // Start once the rows have bounced out, so a quick delete can't cut the animation short.
+    window.setTimeout(() => void (async () => {
       let ok = 0;
       const fails: string[] = [];
       for (const it of list) {
@@ -615,7 +626,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         const why = `Couldn't delete ${fails[0]}${fails.length > 1 ? ` (+${fails.length - 1} more)` : ""}`;
         toasts.update(tid, ok ? `Deleted ${done} · ${why}` : why, "error", 7000);
       }
-    })();
+    })(), VANISH_MS);
   }
   const reviewTarget = (i: RcItem): ReviewTarget => ({ path: i.Path, name: i.Name, fileId: i.ID ?? "", size: sizeOf(i), ext: extOf(i.Name), modTime: i.ModTime });
 
@@ -926,6 +937,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       blink={item.Path === blinkPath}
       isNew={isNewFolder(item)}
       pop={item.Path === popPath}
+      vanish={vanishing.has(item.Path)}
       folderSize={folderSizeState(item.Path)}
       folderCount={fileCountOf(item)}
       visited={item.IsDir && visitedSet.has(item.Path)}
@@ -944,6 +956,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       blink={item.Path === blinkPath}
       isNew={isNewFolder(item)}
       pop={item.Path === popPath}
+      vanish={vanishing.has(item.Path)}
       isStarred={starred.includes(item.Path)}
       dateStr={formatDate(dateOf(item))}
       folderSize={folderSizeState(item.Path)}
@@ -2259,6 +2272,7 @@ const FileRow = memo(function FileRow({
   blink,
   isNew,
   pop,
+  vanish,
   isStarred,
   dateStr,
   folderSize,
@@ -2279,6 +2293,8 @@ const FileRow = memo(function FileRow({
   isNew?: boolean;
   /** Just created: a little bounce and flash. */
   pop?: boolean;
+  /** Being deleted: red flash, bounce out. */
+  vanish?: boolean;
   isStarred: boolean;
   dateStr: string;
   folderSize: FolderSizeState;
@@ -2361,7 +2377,7 @@ const FileRow = memo(function FileRow({
       data-hoverable
       onMouseEnter={action.measure}
       onMouseMove={action.measure}
-      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"} ${pop ? "animate-new-pop" : ""}`}
+      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"} ${pop ? "animate-new-pop" : ""} ${vanish ? "animate-vanish" : ""}`}
     >
       <td data-selcol className="w-9 py-2.5 pl-1">
         <input
@@ -2393,7 +2409,7 @@ const FileRow = memo(function FileRow({
           </div>
         ) : (
           <div
-            className="absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
+            className="row-acts absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
             style={actionStyle(action)}
           >
             <ActionButtons />
@@ -2457,6 +2473,9 @@ const FileRow = memo(function FileRow({
   prev.isSelected === next.isSelected &&
   prev.isDropTarget === next.isDropTarget &&
   prev.blink === next.blink &&
+  prev.isNew === next.isNew &&
+  prev.pop === next.pop &&
+  prev.vanish === next.vanish &&
   prev.isStarred === next.isStarred &&
   prev.dateStr === next.dateStr &&
   prev.folderCount === next.folderCount &&
@@ -2477,6 +2496,7 @@ const FileGridItem = memo(function FileGridItem({
   blink,
   isNew,
   pop,
+  vanish,
   folderSize,
   folderCount,
   visited,
@@ -2492,6 +2512,7 @@ const FileGridItem = memo(function FileGridItem({
   blink: boolean;
   isNew?: boolean;
   pop?: boolean;
+  vanish?: boolean;
   folderSize: FolderSizeState;
   folderCount: number | undefined;
   visited: boolean;
@@ -2520,7 +2541,7 @@ const FileGridItem = memo(function FileGridItem({
       onContextMenu={(e) => { e.preventDefault(); actions.contextMenu(e.clientX, e.clientY, item); }}
       style={{ animationDelay: `${Math.min(gridIndex, 16) * 22}ms` }}
       data-hoverable
-      className={`animate-item group relative flex select-none flex-col items-center rounded-[var(--r-inner)] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""} ${pop ? "animate-new-pop" : ""}`}
+      className={`animate-item group relative flex select-none flex-col items-center rounded-[var(--r-inner)] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""} ${pop ? "animate-new-pop" : ""} ${vanish ? "animate-vanish" : ""}`}
     >
       <input
         type="checkbox"
@@ -2556,6 +2577,9 @@ const FileGridItem = memo(function FileGridItem({
   prev.isSelected === next.isSelected &&
   prev.isDropTarget === next.isDropTarget &&
   prev.blink === next.blink &&
+  prev.isNew === next.isNew &&
+  prev.pop === next.pop &&
+  prev.vanish === next.vanish &&
   prev.folderCount === next.folderCount &&
   prev.visited === next.visited &&
   prev.hasDownloads === next.hasDownloads &&

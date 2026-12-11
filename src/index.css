@@ -3847,3 +3847,57 @@ body.is-sorting * {
     animation: none;
   }
 }
+
+/* A deleted item: flashes red, gives a small upward bounce, then drops away and fades. */
+@keyframes vanish {
+  0% {
+    transform: translateY(0);
+    background-color: color-mix(in srgb, var(--err) 18%, transparent);
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(-4px);
+    background-color: color-mix(in srgb, var(--err) 22%, transparent);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(10px) scale(0.98);
+    background-color: color-mix(in srgb, var(--err) 10%, transparent);
+    opacity: 0;
+  }
+}
+.animate-vanish {
+  animation: vanish 0.52s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-vanish {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
+/* Row hover actions (list view): a lighter strip over the row, set off by a short divider at
+   each end - shorter than the row, like "| icons |". */
+.row-acts {
+  padding: 0 10px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}
+.row-acts::before,
+.row-acts::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--edge-strong);
+}
+.row-acts::before {
+  left: 0;
+}
+.row-acts::after {
+  right: 0;
+}
