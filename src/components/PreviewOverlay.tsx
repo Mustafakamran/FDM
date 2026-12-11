@@ -22,6 +22,7 @@ import { FeedbackButton } from "./ui/FeedbackButton";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { BusyLine } from "./ui/BusyLine";
 import { DocViewer } from "./DocViewer";
+import { AudioViewer } from "./AudioViewer";
 
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
@@ -373,23 +374,7 @@ function PreviewBody() {
             err ? (
               <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
             ) : url ? (
-              <div className="animate-fade flex w-full max-w-md flex-col items-center gap-5 rounded-[var(--r-win)] bg-white/[0.06] px-8 py-10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
-                <span className="flex h-20 w-20 items-center justify-center rounded-[var(--r-win)] bg-white/10">
-                  <ft.Icon size={38} style={{ color: ft.color }} />
-                </span>
-                <div className="w-full text-center">
-                  <div className="truncate text-[14px] font-semibold">{target.name}</div>
-                  <div className="mt-0.5 text-[11.5px] text-white/50">{formatBytes(target.size)}</div>
-                </div>
-                <audio
-                  src={url}
-                  controls
-                  autoPlay
-                  className="w-full"
-                  onLoadedMetadata={(e) => setDims({ w: 0, h: 0, dur: e.currentTarget.duration })}
-                  onError={() => setErr("The player couldn’t decode this audio. Download it to play in your app.")}
-                />
-              </div>
+              <AudioViewer key={url} url={url} size={target.size} onError={setErr} />
             ) : (
               <Spinner label="Opening…" />
             )

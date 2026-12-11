@@ -4136,3 +4136,92 @@ body.is-sorting * {
   font-size: 10px;
   line-height: 16px;
 }
+
+/* Audio viewer (AudioViewer): a full-width waveform over a quiet panel, controls underneath. */
+.audio-view {
+  display: flex;
+  width: 100%;
+  max-width: 1400px;
+  height: min(70vh, 640px);
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-win);
+  background: #141415;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.audio-wave {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  margin: 28px 28px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.audio-track {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.audio-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+}
+.audio-hover-time {
+  position: absolute;
+  top: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.audio-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 24px 20px;
+}
+.audio-play {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-right: 8px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  transition: transform 0.12s ease;
+}
+.audio-play:active {
+  transform: scale(0.94);
+}
+.audio-btn {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.audio-btn:hover,
+.audio-btn.is-on {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.audio-vol {
+  width: 90px;
+  accent-color: #fff;
+}
