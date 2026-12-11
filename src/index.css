@@ -3877,8 +3877,8 @@ body.is-sorting * {
   }
 }
 
-/* Row hover actions (list view): a lighter strip over the row, set off by a short divider at
-   each end - shorter than the row, like "| icons |". */
+/* Row hover actions (list view): a lighter strip over the row's full height, with a divider
+   down each end. */
 .row-acts {
   top: 0 !important;
   bottom: 0;
@@ -3893,10 +3893,9 @@ body.is-sorting * {
 .row-acts::after {
   content: "";
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   width: 1px;
-  height: 16px;
-  margin-top: -8px;
   background: var(--edge-strong);
 }
 .row-acts::before {
