@@ -208,10 +208,13 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Primary action. (Live transfer status lives in the floating Transfers drawer.) */}
-      <div className="flex shrink-0 items-center gap-2">
-        <UrlDownload />
-      </div>
+      {/* Primary action - Add download, on Home and Transfers only (elsewhere the page's own
+          actions lead). Live transfer status lives in the floating Transfers drawer. */}
+      {(view.kind === "home" || view.kind === "transfers") && (
+        <div className="flex shrink-0 items-center gap-2">
+          <UrlDownload />
+        </div>
+      )}
 
       {/* Icon actions - gapped so an open dropdown's tab never butts into its neighbour. */}
       <div className="ml-1 flex shrink-0 items-center gap-1.5">
