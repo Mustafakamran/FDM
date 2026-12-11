@@ -1538,30 +1538,33 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         <div className="px-5 pb-1 pt-4 text-[13.5px] text-[var(--mut)]">{crumbs}</div>
       ) : (
         <div className="min-w-0">
+          {/* Back / forward sit with the title, like a page's own navigation. */}
+          <div className="flex min-w-0 items-start gap-1.5">
+            <div className="-ml-1.5 flex h-[37px] shrink-0 items-center">
+              <button onClick={goBack} disabled={!canGoBack} aria-label="Back" data-tip="Back" className="icon-btn">
+                <ChevronLeft size={20} />
+              </button>
+              <button onClick={goForward} disabled={!canGoForward} aria-label="Forward" data-tip="Forward" className="icon-btn">
+                <ChevronRight size={20} />
+              </button>
+            </div>
+            <div className="min-w-0 flex-1">
           {/* Long folder names step the title down instead of shouting. */}
           <h1
-            className="page-h1 truncate"
+            className="page-h1 min-w-0 truncate"
             data-tip={String(crumbTitle).length > 28 ? String(crumbTitle) : undefined}
             style={{ fontSize: String(crumbTitle).length > 44 ? 22 : String(crumbTitle).length > 28 ? 26 : undefined }}
           >
             {crumbTitle}
           </h1>
           <div className="page-sub mt-[3px]">{crumbs}</div>
+            </div>
+          </div>
         </div>
       )}
 
       {/* Toolbar: history + section segments left; actions + view mode right. */}
       <div className={`browse-tb flex items-center gap-2 ${embedded ? "px-5 pb-3" : ""}`}>
-        {!embedded && (
-          <div className="flex shrink-0 items-center">
-            <button onClick={goBack} disabled={!canGoBack} aria-label="Back" data-tip="Back" className="icon-btn">
-              <ChevronLeft size={18} />
-            </button>
-            <button onClick={goForward} disabled={!canGoForward} aria-label="Forward" data-tip="Forward" className="icon-btn">
-              <ChevronRight size={18} />
-            </button>
-          </div>
-        )}
         {!embedded && !q.trim() && (
           <div className="seg">
             {/* "Shared with me" dropped - the Shared Drives screen covers it. */}
