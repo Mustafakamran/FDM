@@ -76,8 +76,9 @@ export function useScopedSearch(): ScopedSearch {
     return list;
   }, [inFolder, inDrive]);
 
-  const scope: SearchScope =
-    scopeOverride && available.includes(scopeOverride) ? scopeOverride : available[0];
+  // Search always covers every drive; the Drive filter in the results narrows it to one
+  // (and Find in folder covers the folder you're in). An explicit override still wins.
+  const scope: SearchScope = scopeOverride && available.includes(scopeOverride) ? scopeOverride : "all";
 
   // Fire the server-side searches for the active scope (both stores debounce +
   // cache internally, so re-runs are cheap).

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft, CalendarClock } from "lucide-react";
+import { Download, Eye, Play, AlertCircle, FileSearch, FolderSearch, HardDrive, Globe, CornerDownLeft, CalendarClock, Users, Asterisk, Folder, FileVideo, FileImage, FileAudio, FileText, FileArchive, Clock, CalendarDays, CalendarRange, Calendar, Infinity as InfinityIcon } from "lucide-react";
 import { useApp } from "../store/app";
-import { useSearch, type SearchScope } from "../store/search";
+import { useSearch } from "../store/search";
 import { type GlobalHit } from "../store/global-search";
 import { usePreview } from "../store/preview";
 import { useHighlight } from "../store/highlight";
@@ -17,7 +17,7 @@ import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { useScopedSearch } from "../lib/use-scoped-search";
-import { FilterMenu } from "./ui/FilterMenu";
+import { FilterMenu, type FilterOption } from "./ui/FilterMenu";
 import { applySearchFilters, activeFilterCount, KIND_LABEL, MODIFIED_LABEL, NO_FILTERS, type KindFilter, type ModifiedFilter } from "../lib/search-filters";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
@@ -121,8 +121,7 @@ function HitRow({
  *  which drive it lives on and opens/downloads against that drive directly. */
 export function GlobalSearchResults({ onClose, attached }: { onClose: () => void; attached?: boolean }) {
   const q = useSearch((s) => s.q);
-  const setScope = useSearch((s) => s.setScope);
-  const { scope, available, hits: rawHits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  const { scope, hits: rawHits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
   const filters = useSearch((s) => s.filters);
   const setFilters = useSearch((s) => s.setFilters);
   const hits = useMemo(() => applySearchFilters(rawHits, filters), [rawHits, filters]);
@@ -154,6 +153,20 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
     const a = acctById.get(id);
     return a ? accountLabel(meta[id]?.label, a) : id;
   };
+  // Drive filter: your drives under Google Drive / Dropbox with their logos; Shared Drives in a submenu.
+  const driveOptions = useMemo<FilterOption[]>(() => {
+    const own = accounts.filter((a) => !a.id.startsWith("drivelink_") && !a.id.startsWith("dropboxlink_"));
+    const opt = (a: Account, group?: string): FilterOption => ({ value: a.id, label: labelFor(a.id), group, icon: <ProviderIcon provider={a.provider as Provider} size={14} /> });
+    const shared = own.filter((a) => a.id.startsWith("teamdrive_"));
+    const out: FilterOption[] = [
+      { value: "", label: "All drives", icon: <Globe size={14} /> },
+      ...own.filter((a) => a.provider === "drive" && !a.id.startsWith("teamdrive_")).map((a) => opt(a, "Google Drive")),
+      ...own.filter((a) => a.provider === "dropbox").map((a) => opt(a, "Dropbox")),
+    ];
+    if (shared.length) out.push({ value: "__shared", label: "Shared Drives", group: "More", icon: <Users size={14} />, children: shared.map((a) => opt(a)) });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts, meta]);
   const results = hits;
 
   // Group hits by drive, then sort each group folders-first, then by name.
@@ -306,7 +319,13 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
 
   const folderName = folderPath ? folderPath.split("/").pop() : "";
   const scopeLabel =
-    scope === "folder" ? `in ${folderName || "this folder"}` : scope === "drive" ? `in ${labelFor(scopeAccount?.id)}` : "across all drives";
+    scope === "folder"
+      ? `in ${folderName || "this folder"}`
+      : scope === "drive"
+        ? `in ${labelFor(scopeAccount?.id)}`
+        : filters.accounts.length
+          ? `in ${labelFor(filters.accounts[0])}`
+          : "across all drives";
   const runCommand = (c: { run: () => void }) => {
     c.run();
     useSearch.getState().set(""); // a nav command dismisses the search
@@ -321,16 +340,6 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         <div className="flex items-center gap-2 px-4 pb-2 pt-1 text-[12.5px]">
           <span className="truncate text-[var(--mut)]">Searching {scopeLabel}</span>
           {loading && <BusyLine kind="search" className="shrink-0" />}
-          <div className="seg ml-auto shrink-0">
-            {available.map((sc) => {
-              const m = SCOPE_META[sc];
-              return (
-                <button key={sc} onClick={() => setScope(sc)} className={sc === scope ? "on" : ""}>
-                  <m.Icon size={12} /> {m.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       )}
 
@@ -343,7 +352,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
               on={filters.accounts.length > 0}
               value={filters.accounts[0] ?? ""}
               onChange={(v) => setFilters({ accounts: v ? [v] : [] })}
-              options={[["", "All drives"], ...accounts.filter((a) => !a.id.startsWith("drivelink_") && !a.id.startsWith("dropboxlink_")).map((a) => [a.id, `${a.provider === "dropbox" ? "Dropbox" : "Drive"} · ${labelFor(a.id)}`] as [string, string])]}
+              options={driveOptions}
             />
           )}
           <FilterMenu
@@ -352,7 +361,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
             on={filters.kind !== "all"}
             value={filters.kind}
             onChange={(v) => setFilters({ kind: v as KindFilter })}
-            options={(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => [k, KIND_LABEL[k]])}
+            options={(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => ({ value: k, label: KIND_LABEL[k], icon: KIND_ICON[k] }))}
           />
           <FilterMenu
             label="Modified"
@@ -360,7 +369,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
             on={filters.modified !== "any"}
             value={filters.modified}
             onChange={(v) => setFilters({ modified: v as ModifiedFilter })}
-            options={(Object.keys(MODIFIED_LABEL) as ModifiedFilter[]).map((k) => [k, MODIFIED_LABEL[k]])}
+            options={(Object.keys(MODIFIED_LABEL) as ModifiedFilter[]).map((k) => ({ value: k, label: MODIFIED_LABEL[k], icon: MODIFIED_ICON[k] }))}
           />
           {nFilters > 0 && (
             <button className="search-filter-clear" onClick={() => setFilters(NO_FILTERS)}>
@@ -491,9 +500,22 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   );
 }
 
-const SCOPE_META: Record<SearchScope, { label: string; Icon: typeof FolderOpen }> = {
-  folder: { label: "This folder", Icon: FolderOpen },
-  drive: { label: "This drive", Icon: HardDrive },
-  all: { label: "All drives", Icon: Globe },
+
+
+const KIND_ICON: Record<KindFilter, React.ReactNode> = {
+  all: <Asterisk size={14} />,
+  folder: <Folder size={14} />,
+  video: <FileVideo size={14} />,
+  image: <FileImage size={14} />,
+  audio: <FileAudio size={14} />,
+  document: <FileText size={14} />,
+  archive: <FileArchive size={14} />,
 };
 
+const MODIFIED_ICON: Record<ModifiedFilter, React.ReactNode> = {
+  any: <InfinityIcon size={14} />,
+  today: <Clock size={14} />,
+  "7d": <CalendarDays size={14} />,
+  "30d": <CalendarRange size={14} />,
+  year: <Calendar size={14} />,
+};
