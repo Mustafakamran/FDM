@@ -311,13 +311,18 @@ function PreviewBody() {
               )}
             </div>
           )}
-          <span className="mx-1 h-5 w-px bg-white/15" />
-          <GlassIcon onClick={toggleInfo} label={info ? "Hide details (I)" : "Show details (I)"} active={info}>
-            <PaneGlyph side="right" open={info} />
-          </GlassIcon>
-          <GlassIcon onClick={close} label="Close">
-            <X size={18} />
-          </GlassIcon>
+          {/* With the side panel open, its toggle and Close move into the panel's header. */}
+          {!info && (
+            <>
+              <span className="mx-1 h-5 w-px bg-white/15" />
+              <GlassIcon onClick={toggleInfo} label="Show details">
+                <PaneGlyph side="right" open={false} />
+              </GlassIcon>
+              <GlassIcon onClick={close} label="Close">
+                <X size={18} />
+              </GlassIcon>
+            </>
+          )}
         </div>
 
         {/* Media */}
@@ -459,8 +464,8 @@ function PreviewBody() {
       {/* Details sidebar */}
       <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
         <div className="flex h-full w-[var(--viewer-side)] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
-          <div className="flex h-[60px] shrink-0 items-center px-4" onMouseDown={dragWindow}>
-            <div className="seg viewer-seg" role="tablist" aria-label="Sidebar">
+          <div className="flex h-[60px] shrink-0 items-center gap-1.5 px-4" onMouseDown={dragWindow}>
+            <div className="seg viewer-seg min-w-0 flex-1" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
                 Details
               </button>
@@ -468,6 +473,12 @@ function PreviewBody() {
                 Review{comments.length ? <span className="tnum ml-1 opacity-60">{comments.length}</span> : null}
               </button>
             </div>
+            <button className="icon-btn shrink-0" onClick={toggleInfo} aria-label="Hide details" data-tip="Hide details" onMouseDown={(e) => e.stopPropagation()}>
+              <PaneGlyph side="right" open />
+            </button>
+            <button className="icon-btn shrink-0" onClick={close} aria-label="Close" data-tip="Close" onMouseDown={(e) => e.stopPropagation()}>
+              <X size={17} />
+            </button>
           </div>
           {tab === "review" ? (
             <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
