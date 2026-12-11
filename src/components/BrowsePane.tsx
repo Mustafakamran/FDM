@@ -1006,7 +1006,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // glide to it and flash it - nothing is hidden.
   const jumpIdxRef = useRef(-1);
   const typedRef = useRef({ buf: "", at: 0 });
-  const [findOpen, setFindOpen] = useState(false);
   const [findQ, setFindQ] = useState("");
   const [findAt, setFindAt] = useState(0);
   const findInputRef = useRef<HTMLInputElement>(null);
@@ -1031,14 +1030,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     jumpTo(findHits[next]);
   };
   const openFind = () => {
-    setFindOpen(true);
-    requestAnimationFrame(() => findInputRef.current?.select());
+    const el = findInputRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
   };
   const closeFind = () => {
-    setFindOpen(false);
     setFindQ("");
+    findInputRef.current?.blur();
   };
-  useEffect(() => setFindOpen(false), [path, account.id]);
+  useEffect(() => setFindQ(""), [path, account.id]);
   useEffect(() => {
     if (embedded) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1571,7 +1572,45 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             ))}
           </div>
         )}
-        <div className="flex-1" />
+        <div className="flex min-w-0 flex-1 justify-center px-2">
+        {!embedded && folderView && (
+            <div className={`find-bar ${findQ ? "has-text" : ""}`} role="search">
+              <TextSearch size={14} className="shrink-0 text-[var(--mut)]" />
+              <input
+                ref={findInputRef}
+                value={findQ}
+                onChange={(e) => setFindQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    stepFind(e.shiftKey ? -1 : 1);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeFind();
+                  }
+                }}
+                placeholder="Find in folder"
+                aria-label="Find in folder"
+              />
+              {!findQ && <kbd className="find-kbd">{isMacPlatform ? "⌘F" : "Ctrl F"}</kbd>}
+              <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">
+                {findQ.trim() ? (findHits.length ? `${findAt + 1} of ${findHits.length}` : "No match") : ""}
+              </span>
+              {findQ && (<>
+              <button className="icon-btn h-6 w-6" onClick={() => stepFind(-1)} disabled={!findHits.length} aria-label="Previous match" data-tip="Previous (Shift+Enter)">
+                <ChevronUp size={14} />
+              </button>
+              <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next (Enter)">
+                <ChevronDown size={14} />
+              </button>
+              <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close (Esc)">
+                <XIcon size={14} />
+              </button>
+              </>)}
+            </div>
+          )}
+        </div>
 
         {/* Upload local files/folders into the current folder (files land where
             you're looking). Hidden on read-only sources (Dropbox links). */}
@@ -1599,11 +1638,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         )}
 
         <div className="flex items-center gap-1.5">
-          {!embedded && items.length > 0 && (
-            <button onClick={() => (findOpen ? closeFind() : openFind())} data-tip={isMacPlatform ? "Find in folder (⌘F)" : "Find in folder (Ctrl+F)"} aria-label="Find in folder" className={`icon-btn ${findOpen ? "on" : ""}`}>
-              <TextSearch size={16} />
-            </button>
-          )}
           {/* Sorting lives in the list-view column headers; folders-first stays a toggle. */}
           <button
             onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
@@ -1677,41 +1711,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           setBgMenu({ x: e.clientX, y: e.clientY });
         }}
       >
-        {findOpen && !embedded && (
-          <div className="find-bar" role="search">
-            <TextSearch size={14} className="shrink-0 text-[var(--mut)]" />
-            <input
-              ref={findInputRef}
-              value={findQ}
-              onChange={(e) => setFindQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  stepFind(e.shiftKey ? -1 : 1);
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  closeFind();
-                }
-              }}
-              placeholder="Find in folder"
-              aria-label="Find in folder"
-              autoFocus
-            />
-            <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">
-              {findQ.trim() ? (findHits.length ? `${findAt + 1} of ${findHits.length}` : "No match") : ""}
-            </span>
-            <button className="icon-btn h-6 w-6" onClick={() => stepFind(-1)} disabled={!findHits.length} aria-label="Previous match" data-tip="Previous (Shift+Enter)">
-              <ChevronUp size={14} />
-            </button>
-            <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next (Enter)">
-              <ChevronDown size={14} />
-            </button>
-            <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close (Esc)">
-              <XIcon size={14} />
-            </button>
-          </div>
-        )}
         {spinner && !(columns && folderView && !q.trim()) ? (
           <>
             <div className="px-1 pb-1 pt-2">
