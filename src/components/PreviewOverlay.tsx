@@ -434,7 +434,7 @@ function PreviewBody() {
               <LoadingOverlay label="Opening stream…" dark />
             )
           ) : isArchive(target.name) ? (
-            <ArchiveView name={target.name} localFile={localFile} url={url} onDownload={download} />
+            <ArchiveView name={target.name} size={target.size} localFile={localFile} url={url} onDownload={download} />
           ) : (
             <Fallback icon={FileQuestion} title="No in-app preview" body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`} onDownload={download} />
           )}
@@ -625,7 +625,7 @@ function NavArrow({ side, onClick }: { side: "left" | "right"; onClick: () => vo
 
 /** Archive preview: lists a local ZIP/RAR's contents and offers one-click extract.
  *  A cloud archive must be downloaded first (can't list without random access). */
-function ArchiveView({ name, localFile, url, onDownload }: { name: string; localFile: string | null; url: string | null; onDownload: () => unknown }) {
+function ArchiveView({ name, size, localFile, url, onDownload }: { name: string; size: number; localFile: string | null; url: string | null; onDownload: () => unknown }) {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -642,14 +642,14 @@ function ArchiveView({ name, localFile, url, onDownload }: { name: string; local
     }
     if (!remoteZip || !url) return;
     const ac = new AbortController();
-    listRemoteZip(url, ac.signal)
+    listRemoteZip(url, ac.signal, size)
       .then((e) => alive && setEntries(e))
       .catch((e) => alive && !ac.signal.aborted && setErr(e instanceof Error ? e.message : String(e)));
     return () => {
       alive = false;
       ac.abort();
     };
-  }, [localFile, remoteZip, url]);
+  }, [localFile, remoteZip, url, size]);
 
   if (!localFile && !remoteZip) {
     return <Fallback icon={FileArchive} title="Archive" body="Download it first - then FDM can list and extract it here." onDownload={onDownload} />;

@@ -631,7 +631,10 @@ fn serve_dbx(app: &AppHandle, base: &str, url: &str, req: tiny_http::Request) {
         .with_header(header("Content-Type", &ctype))
         .with_header(header("Access-Control-Allow-Origin", "*"));
     if let Some(r) = range {
-        out = out.with_header(header("Content-Range", &r)).with_header(header("Accept-Ranges", "bytes"));
+        out = out
+            .with_header(header("Content-Range", &r))
+            .with_header(header("Accept-Ranges", "bytes"))
+            .with_header(header("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges"));
     }
     let _ = req.respond(out);
 }
@@ -663,7 +666,9 @@ fn serve(app: AppHandle, base: String, secret: String, req: tiny_http::Request) 
             .with_header(header("Content-Type", ctype))
             .with_header(header("Accept-Ranges", "bytes"))
             .with_header(header("Content-Range", &format!("bytes {start}-{end}/{total}")))
-            .with_header(header("Access-Control-Allow-Origin", "*")),
+            .with_header(header("Access-Control-Allow-Origin", "*"))
+            // The page is another origin: let it read the total size from Content-Range.
+            .with_header(header("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")),
         Err(e) => Response::from_string(e)
             .with_status_code(404)
             .with_header(header("Access-Control-Allow-Origin", "*")),

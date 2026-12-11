@@ -34,8 +34,9 @@ const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLengt
 const u64 = (v: DataView, o: number) => Number(v.getBigUint64(o, true));
 
 /** Entries in the zip at `url` (folders included, macOS junk left out), in directory order. */
-export async function listRemoteZip(url: string, signal: AbortSignal): Promise<ArchiveEntry[]> {
-  const { total } = await fetchRange(url, 0, 0, signal);
+export async function listRemoteZip(url: string, signal: AbortSignal, size?: number): Promise<ArchiveEntry[]> {
+  // The size from the listing when known (the media server's Content-Range is often unreadable).
+  const total = size && size > 0 ? size : (await fetchRange(url, 0, 0, signal)).total;
   const tailStart = Math.max(0, total - TAIL);
   const tail = await span(url, tailStart, total - 1, signal);
   const tv = view(tail);

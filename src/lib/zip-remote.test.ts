@@ -3,7 +3,7 @@ import { zipSync, strToU8 } from "fflate";
 import { listRemoteZip } from "./zip-remote";
 
 /** Serve `file` like the app's media server: 206 + Content-Range, at most `cap` bytes per reply. */
-function serve(file: Uint8Array, cap = 1 << 30) {
+function serve(file: Uint8Array, cap = 1 << 30, hideRange = false) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
     const r = (init?.headers as Record<string, string> | undefined)?.Range ?? "bytes=0-";
@@ -11,7 +11,7 @@ function serve(file: Uint8Array, cap = 1 << 30) {
     const [, a, b] = /bytes=(\d+)-(\d*)/.exec(r)!;
     const start = Number(a);
     const end = Math.min(file.length - 1, b ? Number(b) : file.length - 1, start + cap - 1);
-    return new Response(file.slice(start, end + 1), { status: 206, headers: { "Content-Range": `bytes ${start}-${end}/${file.length}` } });
+    return new Response(file.slice(start, end + 1), { status: 206, headers: hideRange ? {} : { "Content-Range": `bytes ${start}-${end}/${file.length}` } });
   });
   return calls;
 }
@@ -44,6 +44,13 @@ describe("listRemoteZip", () => {
     serve(zip64("Card 1/C0001.MP4", 6_000_000_000));
     const entries = await listRemoteZip("u", new AbortController().signal);
     expect(entries).toEqual([{ name: "Card 1/C0001.MP4", size: 6_000_000_000, isDir: false }]);
+  });
+
+  it("lists a zip when Content-Range is hidden (the app's media server), given the size", async () => {
+    const zip = zipSync({ "a.txt": strToU8("hi"), "b/c.mov": new Uint8Array(5000) });
+    serve(zip, 1 << 30, true);
+    const entries = await listRemoteZip("u", new AbortController().signal, zip.length);
+    expect(entries.map((e) => e.name)).toEqual(["a.txt", "b/c.mov"]);
   });
 
   it("says when a file isn't a zip", async () => {

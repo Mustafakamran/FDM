@@ -25,7 +25,7 @@ function wav(frames: number): Uint8Array {
 }
 
 /** Serve `file` like the app's media server: 206 + Content-Range, at most `cap` bytes per reply. */
-function serve(file: Uint8Array, cap = 1 << 30) {
+function serve(file: Uint8Array, cap = 1 << 30, hideRange = false) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
     const r = (init?.headers as Record<string, string> | undefined)?.Range ?? "bytes=0-";
@@ -35,7 +35,8 @@ function serve(file: Uint8Array, cap = 1 << 30) {
     const end = Math.min(file.length - 1, b ? Number(b) : file.length - 1, start + cap - 1);
     return new Response(file.slice(start, end + 1), {
       status: 206,
-      headers: { "Content-Range": `bytes ${start}-${end}/${file.length}` },
+      // In the app the media server is another origin, so the page can't read Content-Range.
+      headers: hideRange ? {} : { "Content-Range": `bytes ${start}-${end}/${file.length}` },
     });
   });
   return calls;
@@ -50,6 +51,13 @@ describe("fetchAll", () => {
     const got = await fetchAll("u", new AbortController().signal, 10_000);
     expect(got && Array.from(got)).toEqual(Array.from(file));
     expect(calls.length).toBe(3);
+  });
+
+  it("reads the whole file when Content-Range is hidden, given the size from the listing", async () => {
+    const file = new Uint8Array(2500).map((_, i) => i % 251);
+    serve(file, 1000, true);
+    const got = await fetchAll("u", new AbortController().signal, 10_000, file.length);
+    expect(got && got.length).toBe(2500);
   });
 
   it("gives up past the byte limit", async () => {
@@ -71,6 +79,14 @@ describe("pcmWave", () => {
     expect(last[19]).toBeCloseTo(1, 2);
     // header + 20 pieces of 1 KB, never the whole file
     expect(calls.length).toBe(21);
+  });
+
+  it("works when Content-Range is hidden, given the size", async () => {
+    const file = wav(200_000);
+    serve(file, 1 << 30, true);
+    const updates: (number | null)[][] = [];
+    expect(await pcmWave("u", new AbortController().signal, 20, 1024, (s) => updates.push(s), file.length)).toBe(true);
+    expect(updates[updates.length - 1][19]).toBeCloseTo(1, 2);
   });
 
   it("returns false for audio that isn't uncompressed PCM", async () => {

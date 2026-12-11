@@ -460,7 +460,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
                     const i = idx;
                     return (
                       <HitRow
-                        key={`${id}:${h.ID || h.Path}:${h.Name}`}
+                        key={`${id}:${h.ID ?? ""}:${h.Path}`} /* one item can show under two paths (shortcuts) */
                         hit={h}
                         account={acctById.get(id)}
                         label={labelFor(id)}

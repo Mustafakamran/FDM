@@ -65,7 +65,7 @@ export function DocViewer({
           if (!res.ok && res.status !== 206) throw new Error(`The file couldn't be read (${res.status}).`);
           buf = await res.arrayBuffer();
         } else {
-          const bytes = await fetchAll(url, ac.signal, Number.MAX_SAFE_INTEGER);
+          const bytes = await fetchAll(url, ac.signal, Number.MAX_SAFE_INTEGER, size);
           buf = (bytes ?? new Uint8Array()).buffer as ArrayBuffer;
         }
         if (kind === "text") {

@@ -60,7 +60,7 @@ export function AudioViewer({ url, name, size, onError }: { url: string; name: s
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     (async () => {
       try {
-        if (["wav", "wave", "aif", "aiff", "aifc"].includes(ext) && size > PIECES_FROM_BYTES && (await pcmWave(url, ac.signal, 360, 16 * 1024, onUpdate))) return;
+        if (["wav", "wave", "aif", "aiff", "aifc"].includes(ext) && size > PIECES_FROM_BYTES && (await pcmWave(url, ac.signal, 360, 16 * 1024, onUpdate, size))) return;
         if (ac.signal.aborted) return;
         if (["mp3", "aac"].includes(ext) && size > SLICE_FROM_BYTES) {
           const ctx = new Ctx();
@@ -73,7 +73,7 @@ export function AudioViewer({ url, name, size, onError }: { url: string; name: s
           if (ok || ac.signal.aborted) return;
           setSamples(null);
         }
-        const bytes = await fetchAll(url, ac.signal, WAVE_MAX_BYTES);
+        const bytes = await fetchAll(url, ac.signal, WAVE_MAX_BYTES, size);
         if (!bytes) {
           if (!ac.signal.aborted) setWaveState("none");
           return;
