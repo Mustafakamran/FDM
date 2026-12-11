@@ -2980,7 +2980,14 @@ body.is-sorting * {
 }
 
 /* Select mode (BrowsePane): checkboxes only while Select is on. */
+/* Collapse (not remove) the checkbox column: removing it leaves full-width rows such as the
+   "Folders · 5" header spanning a column that no longer exists, which adds a phantom column. */
 .not-selecting [data-selcol] {
+  width: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.not-selecting [data-selcol] > * {
   display: none;
 }
 /* With the checkbox column hidden, the Name column takes over the row's left inset. */
