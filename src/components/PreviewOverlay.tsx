@@ -15,7 +15,7 @@ import { ReviewPlayer } from "./ReviewPlayer";
 import { ReviewPanel, useReviewComments } from "./ReviewPanel";
 import { dragWindow } from "../lib/window-drag";
 import { fileFacts, resolutionLabel, type FileFacts } from "../lib/file-facts";
-import { SharePopover } from "./SharePopover";
+import { ShareDialog } from "./ShareDialog";
 import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { FeedbackButton } from "./ui/FeedbackButton";
@@ -249,7 +249,7 @@ function PreviewBody() {
     setMenuOpen(false);
     if (localFile) void revealPath(localFile);
   };
-  const canShare = account?.provider === "drive" || account?.provider === "dropbox";
+  const canShare = (account?.provider === "drive" || account?.provider === "dropbox") && !account?.id.startsWith("dropboxlink_");
   const folder = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
 
   return (
@@ -550,10 +550,10 @@ function PreviewBody() {
       </aside>
 
       {share && account && (
-        <SharePopover
+        <ShareDialog
           account={account}
-          item={{ Name: target.name, Path: target.path, Size: target.size, IsDir: false, ModTime: target.modTime ?? "", MimeType: "", ID: target.fileId || undefined }}
-          anchor={share}
+          item={{ path: target.path, id: target.fileId ?? "", isDir: false }}
+          name={target.name}
           onClose={() => setShare(null)}
         />
       )}

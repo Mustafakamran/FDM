@@ -4014,3 +4014,94 @@ body.is-sorting * {
   border-top: 1px solid var(--edge);
   overflow-x: auto;
 }
+
+/* Share dialog (ShareDialog). */
+.share-invite {
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+}
+.share-invite:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+.share-label {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.share-hint {
+  font-size: 12px;
+  color: var(--mut);
+}
+.share-hint.is-bad,
+.share-err {
+  color: var(--err);
+}
+.share-err {
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.share-people {
+  display: flex;
+  max-height: 260px;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.share-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 4px;
+}
+.share-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.share-pending {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--mut);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.share-general {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.share-gicon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--mut);
+}
+.share-gicon.is-open {
+  background: var(--accw);
+  color: var(--acc);
+}
+.share-general .filter-btn {
+  margin-left: -8px;
+  font-weight: 500;
+  color: var(--ink);
+}

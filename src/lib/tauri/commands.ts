@@ -340,3 +340,40 @@ export function openWebLink(url: string): Promise<void> {
   if (!/^https?:\/\//i.test(url.trim())) return Promise.resolve();
   return openInFileManager(url.trim());
 }
+
+// ---- Sharing (sharing.rs) ----------------------------------------------------------------------
+
+export type ShareRole = "owner" | "editor" | "commenter" | "viewer";
+export interface SharePerson {
+  id: string;
+  name: string;
+  email: string;
+  role: ShareRole;
+  pending: boolean;
+  isYou: boolean;
+}
+export interface ShareInfo {
+  people: SharePerson[];
+  link: { access: "restricted" | "anyone"; role: ShareRole; url: string };
+  canManage: boolean;
+  roles: ShareRole[];
+}
+export interface ShareItemRef {
+  path: string;
+  id: string;
+  isDir: boolean;
+}
+
+export function shareInfo(accountId: string, item: ShareItemRef): Promise<ShareInfo> {
+  return invoke<ShareInfo>("share_info", { accountId, item });
+}
+export function shareInvite(accountId: string, item: ShareItemRef, emails: string[], role: ShareRole, message: string, notify: boolean): Promise<ShareInfo> {
+  return invoke<ShareInfo>("share_invite", { accountId, item, emails, role, message, notify });
+}
+/** Change someone's role, or `"remove"` their access. */
+export function shareUpdate(accountId: string, item: ShareItemRef, personId: string, role: ShareRole | "remove"): Promise<ShareInfo> {
+  return invoke<ShareInfo>("share_update", { accountId, item, personId, role });
+}
+export function shareSetLink(accountId: string, item: ShareItemRef, access: "restricted" | "anyone", role: ShareRole): Promise<ShareInfo> {
+  return invoke<ShareInfo>("share_set_link", { accountId, item, access, role });
+}

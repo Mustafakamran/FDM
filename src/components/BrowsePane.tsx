@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
-import { CheckSquare, TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
+import { CheckSquare, TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, Users, X } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -33,6 +33,7 @@ import { StatusBadge } from "./ui/StatusBadge";
 import { DownloadBadge } from "./ui/DownloadBadge";
 import { useDownloadStatusMap, type DlStatus } from "../lib/download-status";
 import { SharePopover } from "./SharePopover";
+import { ShareDialog } from "./ShareDialog";
 import { MoveDialog } from "./MoveDialog";
 import { typeText, fileType } from "../lib/file-types";
 import { formatBytes, formatDate } from "../lib/format";
@@ -558,6 +559,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // `leaving` drives the macOS-style fade-out on release.
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; leaving?: boolean } | null>(null);
   const [share, setShare] = useState<{ item: RcItem; anchor: { x: number; y: number } } | null>(null);
+  // The full Share dialog (people, roles, link access) - Drive and Dropbox accounts.
+  const [shareFull, setShareFull] = useState<RcItem | null>(null);
+  const canShareFull = (account.provider === "drive" || account.provider === "dropbox") && !account.id.startsWith("dropboxlink_");
   const [moveItems, setMoveItems] = useState<RcItem[] | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [pendingNewName, setPendingNewName] = useState<string | null>(null);
@@ -1453,6 +1457,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path) });
     if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
     out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
+    if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
     out.push({ label: "Copy name", icon: Copy, onClick: () => void navigator.clipboard?.writeText(item.Name) });
     out.push({ label: "Delete", icon: Trash2, danger: true, separator: true, onClick: () => setPendingDelete([item]) });
     return out;
@@ -2123,6 +2128,14 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {bgMenu && <ContextMenu x={bgMenu.x} y={bgMenu.y} items={bgMenuItems()} onClose={() => setBgMenu(null)} />}
       {share && <SharePopover account={account} item={share.item} anchor={share.anchor} onClose={() => setShare(null)} />}
+      {shareFull && (
+        <ShareDialog
+          account={account}
+          item={{ path: shareFull.Path, id: shareFull.ID ?? "", isDir: shareFull.IsDir }}
+          name={shareFull.Name}
+          onClose={() => setShareFull(null)}
+        />
+      )}
       {moveItems && moveItems.length > 0 && <MoveDialog account={account} items={moveItems} onClose={() => setMoveItems(null)} onMoved={() => setMoveItems(null)} />}
     </div>
   );

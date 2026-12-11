@@ -80,6 +80,18 @@ function flatten(spec: Spec, prefix = ""): RcItem[] {
 const FLAT: Record<string, RcItem[]> = Object.fromEntries(Object.entries(TREES).map(([id, s]) => [id, flatten(s)]));
 // Any opened Shared Drive / folder link browses this sample tree.
 const TEAM_FLAT = flatten({ "Selects": { "Ceremony.mov": [12 * GB, 40], "Reception.mov": [18 * GB, 40] }, "Audio": { "Mix.wav": [900 * MB, 41] }, "Brief.pdf": [3 * MB, 60] });
+// Sharing (share_* commands): one sample item's access, changed in place by the dialog.
+const MOCK_SHARE = {
+  people: [
+    { id: "p1", name: "Mustafa", email: "mustafa@example.com", role: "owner", pending: false, isYou: true },
+    { id: "p2", name: "Rose Bennett", email: "rose@example.com", role: "editor", pending: false, isYou: false },
+    { id: "p3", name: "Cam Ortiz", email: "cam@example.com", role: "viewer", pending: false, isYou: false },
+  ],
+  link: { access: "restricted", role: "viewer", url: "https://drive.google.com/file/d/sample/view" },
+  canManage: true,
+  roles: ["viewer", "commenter", "editor"],
+};
+
 // My Drive (mydrive_*) browses its own sample tree.
 const MY_FLAT = flatten({ "Personal": { "Passport scan.pdf": [2 * MB, 300] }, "Templates": { "Invoice.docx": [80 * 1024, 120], "Brand guide.pdf": [14 * MB, 90] }, "Showreel 2026.mp4": [2.4 * GB, 20] });
 const flatFor = (id: string) =>
@@ -226,6 +238,19 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "account_recent":
       return (FLAT[String(args.accountId)] ?? []).filter((i) => !i.IsDir).slice(0, 12);
+    case "share_info":
+    case "share_invite":
+    case "share_update":
+    case "share_set_link": {
+      const s = MOCK_SHARE;
+      if (cmd === "share_invite") for (const e of (args.emails as string[]) ?? []) s.people.push({ id: e, name: e, email: e, role: String(args.role), pending: true, isYou: false });
+      if (cmd === "share_update") {
+        if (args.role === "remove") s.people = s.people.filter((p) => p.id !== args.personId);
+        else s.people = s.people.map((p) => (p.id === args.personId ? { ...p, role: String(args.role) } : p));
+      }
+      if (cmd === "share_set_link") s.link = { ...s.link, access: String(args.access), role: String(args.role) };
+      return JSON.parse(JSON.stringify(s));
+    }
     case "get_or_create_my_drive": {
       const base = String(args.baseAccountId);
       const a = { id: `my${base}`, provider: "drive", label: base.replace(/^drive_/, "") };
@@ -388,6 +413,10 @@ const MOCKED = new Set([
   "account_recent",
   "get_or_create_team_drive_link",
   "get_or_create_my_drive",
+  "share_info",
+  "share_invite",
+  "share_update",
+  "share_set_link",
   "get_or_create_drive_link",
   "list_shared_drives",
   // Mock account ids match real remote names - never let these touch rclone.

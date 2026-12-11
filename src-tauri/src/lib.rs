@@ -1,4 +1,5 @@
 pub mod accounts;
+mod sharing;
 pub mod ui_update;
 pub mod dropbox_player;
 pub mod file_facts;
@@ -327,6 +328,10 @@ pub fn run() {
             notify::notify_desktop,
             drive::drive_share_link,
             drive::dropbox_share_link,
+            sharing::share_info,
+            sharing::share_invite,
+            sharing::share_update,
+            sharing::share_set_link,
             dropbox_player::dropbox_fast_stream,
             file_facts::file_facts,
             index::index_start,
