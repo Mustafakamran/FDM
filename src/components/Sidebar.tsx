@@ -236,6 +236,9 @@ export function Sidebar() {
   const orderedDrives = useMemo(() => orderAccounts(extDrives.map((d) => ({ ...d, id: d.path })), driveOrder), [extDrives, driveOrder]);
   const driveIds = useMemo(() => orderedDrives.map((d) => d.id), [orderedDrives]);
   const driveSort = useSortable(driveIds, (next) => useAccountOrder.getState().setDriveOrder(next));
+  // Google Drive accounts open their sub-menu (My Drive / Shared with me) on click; you pick one.
+  const [openDrive, setOpenDrive] = useState<string | null>(null);
+  const toggleDrive = useCallback((id: string) => setOpenDrive((cur) => (cur === id ? null : id)), []);
   const fold = acctOpen && foldShown;
   // The open account (or its My Drive): the tree line from Accounts down to it is drawn in the accent.
   const activeAcctIdx = orderedAccounts.findIndex((a) => activeAccount === a.id || activeAccount === myDriveOf(a.id));
@@ -445,6 +448,8 @@ export function Sidebar() {
                 account={a}
                 path={i < activeAcctIdx ? "above" : i === activeAcctIdx ? "on" : undefined}
                 sortProps={acctSort.itemProps(a.id)}
+                expanded={openDrive === a.id}
+                onToggleDrive={toggleDrive}
                 isActive={activeAccount === a.id && !a.id.startsWith("drive_")}
                 drivePart={
                   !a.id.startsWith("drive_")
@@ -638,6 +643,8 @@ const AccountRow = memo(function AccountRow({
   drivePart,
   path,
   sortProps,
+  expanded,
+  onToggleDrive,
 }: {
   account: Account;
   isActive: boolean;
@@ -645,6 +652,9 @@ const AccountRow = memo(function AccountRow({
   drivePart?: "my" | "shared" | null;
   /** Where this row sits on the accent line to the open account. */
   path?: "above" | "on";
+  /** Google Drive: sub-menu opened by clicking the account (it also stays open while one is shown). */
+  expanded?: boolean;
+  onToggleDrive?: (id: string) => void;
   /** Drag-to-reorder wiring (useSortable). */
   sortProps?: ReturnType<ReturnType<typeof useSortable>["itemProps"]>;
   storage?: Storage;
@@ -658,7 +668,9 @@ const AccountRow = memo(function AccountRow({
   onToggleConfirm: (id: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
 }) {
-  const subOpen = drivePart === "my" || drivePart === "shared";
+  const isDrive = drivePart !== undefined;
+  const subOpen = !!expanded || drivePart === "my" || drivePart === "shared";
+  const press = () => (isDrive && onToggleDrive ? onToggleDrive(a.id) : onSelect(a.id));
   const indexing = ie && (ie.status === "crawling" || ie.status === "loading");
   const pct = st && st.total > 0 ? Math.min(100, Math.round((st.used / st.total) * 100)) : null;
   const idxPct = indexing && ie!.progress.total > 0 ? Math.round((ie!.progress.done / ie!.progress.total) * 100) : null;
@@ -680,8 +692,9 @@ const AccountRow = memo(function AccountRow({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => onSelect(a.id)}
-        onKeyDown={(e) => e.key === "Enter" && onSelect(a.id)}
+        onClick={press}
+        onKeyDown={(e) => e.key === "Enter" && press()}
+        aria-expanded={isDrive ? subOpen : undefined}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();

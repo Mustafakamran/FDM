@@ -10,7 +10,7 @@ describe("My Drive", () => {
   it("is the account's own files, listed plainly (not Shared with me)", () => {
     expect(myDriveOf("drive_work")).toBe("mydrive_work");
     expect(baseOfMyDrive("mydrive_work")).toBe("drive_work");
-    expect(buildFs(my)).toBe("mydrive_work:");
+    expect(buildFs(my)).toBe("mydrive_work,skip_shortcuts=true:");
     expect(buildFs(drive)).toBe("drive_work,shared_with_me=true:");
   });
   it("takes uploads and new folders at its top level; Shared with me's top level doesn't", () => {

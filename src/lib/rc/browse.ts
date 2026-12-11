@@ -31,8 +31,11 @@ export interface RcItem {
 export function buildFs(account: Account): string {
   // Drive links (folder id) and Shared-Drive links (team_drive) are rooted by
   // their config — list plainly, not "Shared with me".
-  // My Drive (mydrive_*) lists the account's own files plainly too.
-  if (account.id.startsWith("drivelink_") || account.id.startsWith("teamdrive_") || account.id.startsWith("mydrive_")) return `${account.id}:`;
+  // My Drive (mydrive_*): the account's own files. Shortcuts are skipped - resolving each one is a
+  // separate Google call (a My Drive full of them took minutes), and what they point to is
+  // shared content, which Shared with me already lists.
+  if (account.id.startsWith("mydrive_")) return `${account.id},skip_shortcuts=true:`;
+  if (account.id.startsWith("drivelink_") || account.id.startsWith("teamdrive_")) return `${account.id}:`;
   return account.provider === "drive"
     ? `${account.id},shared_with_me=true:`
     : `${account.id}:`;
