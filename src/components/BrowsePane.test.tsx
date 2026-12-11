@@ -71,6 +71,8 @@ describe("BrowsePane", () => {
     expect(within(list).queryByText("1000 B")).not.toBeNull();
     expect(within(list).queryByText("2.0 KB")).not.toBeNull();
 
+    // The selection bar belongs to Select mode.
+    fireEvent.click(screen.getByRole("button", { name: /^Select$/ }));
     fireEvent.click(screen.getByLabelText("Select a.mxf"));
     fireEvent.click(screen.getByLabelText("Select b.mxf"));
     expect(screen.queryByText(/2\.9 KB/)).not.toBeNull();
@@ -110,6 +112,7 @@ describe("BrowsePane", () => {
     pickFolderMock.mockResolvedValue("/Volumes/EXT");
     render(<BrowsePane account={account} section="all" path="" />);
     await screen.findByTestId("file-list");
+    fireEvent.click(screen.getByRole("button", { name: /^Select$/ }));
     fireEvent.click(screen.getByLabelText("Select a.mxf"));
     // Click the Download in the selection pill (the preview panel also has one).
     const pill = screen.getByText(/\bselected\b/).closest("div")!;
@@ -124,5 +127,16 @@ describe("BrowsePane", () => {
         }),
       );
     });
+  });
+});
+
+describe("Select mode", () => {
+  it("keeps the selection bar hidden until Select is on", async () => {
+    render(<BrowsePane account={account} section="all" path="" />);
+    await screen.findByTestId("file-list");
+    fireEvent.click(screen.getByLabelText("Select a.mxf"));
+    expect(screen.queryByText(/\bselected\b/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Select$/ }));
+    expect(screen.queryByText(/\bselected\b/)).not.toBeNull();
   });
 });
