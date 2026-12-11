@@ -16,6 +16,7 @@ import { useTheme } from "../store/theme";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { LogoMark } from "./ui/Logo";
 import { GlobalSearchResults } from "./GlobalSearchResults";
+import { DownloadsDock } from "./DownloadsDock";
 import { UrlDownload } from "./UrlDownload";
 
 const appWindow = getCurrentWindow();
@@ -166,6 +167,14 @@ export function TopBar() {
         )}
         <span className="truncate font-medium text-[var(--ink)]">{page}</span>
       </nav>
+
+      {/* Transfers: live status, opens the transfers card right here (not on the Transfers
+          screen, which shows its own table). */}
+      {view.kind !== "transfers" && (
+        <div className="ml-2 shrink-0">
+          <DownloadsDock />
+        </div>
+      )}
 
       {/* FDM's big search - a floating control on the backdrop */}
       <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center px-4">

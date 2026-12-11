@@ -472,25 +472,37 @@ export function DownloadsDock() {
 
   const showCard = expanded || cardMounted;
 
+  // Lives in the top bar: a "Transfers" button that grows down into the card (and back).
+  // The top-bar slot keeps the button's width (measured with it), even while the card is open.
+  const pillWRef = useRef(110);
+  if (!expanded && size) pillWRef.current = size.w;
+  const pillW = pillWRef.current;
   return (
+    <div className="relative h-[34px] shrink-0" style={{ width: pillW }}>
     <div
       ref={shellRef}
       data-transfer-drop
-      className={`fixed bottom-[26px] right-[28px] z-40 overflow-hidden bg-[var(--panel)] motion-reduce:!transition-none ${
-        dragActive ? "shadow-[inset_0_0_0_2px_var(--acc),var(--shadow-pop)]" : "shadow-[var(--shadow-pop)]"
+      className={`absolute left-0 top-0 z-50 overflow-hidden motion-reduce:!transition-none ${
+        expanded ? "bg-[var(--panel)]" : "bg-transparent hover:bg-[var(--hover)]"
+      } ${
+        dragActive
+          ? "shadow-[inset_0_0_0_2px_var(--acc),var(--shadow-pop)]"
+          : expanded
+            ? "shadow-[var(--shadow-pop)]"
+            : "shadow-[inset_0_0_0_1px_var(--edge-strong)]"
       }`}
       style={{
         width: size?.w,
         height: size?.h,
         visibility: size ? "visible" : "hidden",
-        borderRadius: "var(--r-win)",
-        transition: `width ${MORPH}, height ${MORPH}, border-radius ${MORPH}`,
+        borderRadius: expanded ? "var(--r-win)" : "var(--r-ctl)",
+        transition: `width ${MORPH}, height ${MORPH}, border-radius ${MORPH}, background-color 0.2s, box-shadow 0.2s`,
       }}
     >
       {/* Pill face */}
       <div
         ref={pillRef}
-        className="absolute bottom-0 right-0 w-max whitespace-nowrap"
+        className="absolute left-0 top-0 w-max whitespace-nowrap"
         style={{
           opacity: expanded ? 0 : 1,
           transition: expanded ? "opacity 0.12s" : "opacity 0.24s 0.14s",
@@ -500,12 +512,13 @@ export function DownloadsDock() {
         <button
           onClick={() => setOpen(true)}
           aria-label="Open transfers"
-          data-tip={pillLabel ? "Transfers" : "Transfers · idle"}
-          className={`flex h-[46px] items-center gap-2.5 transition-colors hover:bg-[var(--hover)] ${pillLabel ? "pl-[8px] pr-[16px]" : "w-[46px] justify-center"}`}
+          data-tip={pillLabel ? `Transfers · ${pillLabel}` : "Transfers · nothing running"}
+          className="flex h-[34px] items-center gap-2 pl-1.5 pr-3 text-[13px] font-medium text-[var(--ink)]"
         >
-          <PillRing pct={blockedCount > 0 ? null : aggPct} warn={blockedCount > 0} />
+          {pillLabel ? <PillRing pct={blockedCount > 0 ? null : aggPct} warn={blockedCount > 0} /> : <ArrowDownUp size={15} className="ml-1.5 text-[var(--mut)]" />}
+          <span>Transfers</span>
           {pillLabel && (
-            <span className={`tnum text-[13.5px] font-medium ${blockedCount > 0 ? "text-[var(--warn)]" : "text-[var(--ink)]"}`}>{pillLabel}</span>
+            <span className={`tnum text-[12.5px] ${blockedCount > 0 ? "text-[var(--warn)]" : "text-[var(--mut)]"}`}>{pillLabel}</span>
           )}
         </button>
       </div>
@@ -515,7 +528,7 @@ export function DownloadsDock() {
       {showCard && (
         <div
           ref={cardRef}
-          className="absolute bottom-0 right-0 flex max-h-[min(82vh,760px)] w-[min(480px,calc(100vw-56px))] flex-col"
+          className="absolute left-0 top-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col"
           style={{
             opacity: expanded ? 1 : 0,
             transition: expanded ? "opacity 0.26s 0.12s" : "opacity 0.1s",
@@ -607,6 +620,7 @@ export function DownloadsDock() {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

@@ -8,7 +8,6 @@ import { BrowsePane } from "./BrowsePane";
 import { TransfersView } from "./TransfersView";
 import { Dashboard } from "./Dashboard";
 import { ConnectView } from "./ConnectView";
-import { DownloadsDock } from "./DownloadsDock";
 import { IndexBanner } from "./IndexBanner";
 import { SavePrompt } from "./SavePrompt";
 import { WhatsNewDialog } from "./WhatsNewDialog";
@@ -137,9 +136,6 @@ export function AppShell() {
             {/* App-wide Shared Drive dock (tab rail + slide-over) - outside the
                 keyed screen so its tabs persist across navigation. */}
           </main>
-          {/* The Transfers screen shows its own progress table, so the dock would
-              duplicate it there - only float it over other screens. */}
-          {view.kind !== "transfers" && <DownloadsDock />}
           {/* Indexing status floats bottom-left, everywhere. */}
           <IndexBanner />
         </div>
