@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, X, Check, AlertCircle, AlertTriangle, RefreshCw, Ban, Clock, Pause, Play, Globe, ArrowDown, ArrowUp, ArrowDownUp, ExternalLink, Maximize2 } from "lucide-react";
+import { X, Check, AlertCircle, AlertTriangle, RefreshCw, Ban, Clock, Pause, Play, Globe, ArrowDown, ArrowUp, ArrowDownUp, ExternalLink, Maximize2 } from "lucide-react";
 import { useTransfers, type QueueItem, type BlockKind } from "../store/transfers";
 import { openInFileManager } from "../lib/tauri/commands";
 import { useHistory, type HistoryEntry } from "../store/history";
@@ -534,7 +534,7 @@ export function DownloadsDock() {
           {/* Header - title + live summary; open the full screen or close. */}
           {/* The "Transfers" button stays visible in the top-right corner, so the
               header leaves room for it and the controls sit to its left. */}
-          <div className="flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
+          <div className="mb-2.5 flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
             <div className="card-sub tnum min-w-0 flex-1 truncate">{summary}</div>
             <button
               onClick={() => {
@@ -546,9 +546,6 @@ export function DownloadsDock() {
               className="icon-btn"
             >
               <Maximize2 size={15} />
-            </button>
-            <button onClick={() => setOpen(false)} aria-label="Close transfers" data-tip="Close" className="icon-btn">
-              <ChevronDown size={18} />
             </button>
           </div>
 
