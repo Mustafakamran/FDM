@@ -310,6 +310,7 @@ pub fn run() {
             accounts::add_drive_link,
             accounts::get_or_create_drive_link,
             accounts::get_or_create_team_drive_link,
+            accounts::get_or_create_my_drive,
             accounts::list_shared_drives,
             dropbox::add_dropbox_link,
             download::start_download,

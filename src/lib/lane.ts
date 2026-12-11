@@ -33,5 +33,11 @@ export function laneOf(accountId: string): Lane {
  * storage counts (which would otherwise double-count the parent's quota).
  */
 export function isSharedLink(accountId: string): boolean {
-  return accountId.startsWith("teamdrive_") || accountId.startsWith("drivelink_");
+  // My Drive (mydrive_*) too: it's the parent account's own files under its login and quota,
+  // reached from the account's sub-menu in the sidebar.
+  return accountId.startsWith("teamdrive_") || accountId.startsWith("drivelink_") || accountId.startsWith("mydrive_");
 }
+
+/** A Google Drive account's My Drive id <-> the account id. */
+export const myDriveOf = (accountId: string) => `my${accountId}`;
+export const baseOfMyDrive = (accountId: string) => (accountId.startsWith("mydrive_") ? accountId.slice(2) : accountId);

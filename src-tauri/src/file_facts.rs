@@ -138,7 +138,7 @@ pub async fn file_facts(
             let has_link = links.and_then(|l| l.get("links").and_then(|a| a.as_array()).map(|a| !a.is_empty()));
             return Ok(from_dropbox(&meta, has_link));
         }
-        if account_id.starts_with("drive") || account_id.starts_with("teamdrive_") {
+        if account_id.starts_with("drive") || account_id.starts_with("teamdrive_") || account_id.starts_with("mydrive_") {
             // rclone reports a shortcut's id as "targetId\tshortcutId" - the target is the file.
             let id = file_id.split('\t').next().unwrap_or("").trim().to_string();
             if id.is_empty() {

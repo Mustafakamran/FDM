@@ -199,6 +199,11 @@ export function listSharedDrives(accountId: string): Promise<SharedDrive[]> {
 
 /** Open a Shared Drive (by team_drive id) as an id-rooted linked account, reusing
  *  an existing link to the same Shared Drive. */
+/** A Google Drive account's own My Drive, as a `mydrive_*` account (see accounts.rs). */
+export function getOrCreateMyDrive(baseAccountId: string): Promise<Account> {
+  return invoke<Account>("get_or_create_my_drive", { baseAccountId });
+}
+
 export function getOrCreateTeamDriveLink(baseAccountId: string, label: string, teamDriveId: string): Promise<Account> {
   return invoke<Account>("get_or_create_team_drive_link", { baseAccountId, label, teamDriveId });
 }

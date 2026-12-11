@@ -77,7 +77,10 @@ function flatten(spec: Spec, prefix = ""): RcItem[] {
 const FLAT: Record<string, RcItem[]> = Object.fromEntries(Object.entries(TREES).map(([id, s]) => [id, flatten(s)]));
 // Any opened Shared Drive / folder link browses this sample tree.
 const TEAM_FLAT = flatten({ "Selects": { "Ceremony.mov": [12 * GB, 40], "Reception.mov": [18 * GB, 40] }, "Audio": { "Mix.wav": [900 * MB, 41] }, "Brief.pdf": [3 * MB, 60] });
-const flatFor = (id: string) => FLAT[id] ?? (id.startsWith("teamdrive_") || id.startsWith("drivelink_") ? TEAM_FLAT : []);
+// My Drive (mydrive_*) browses its own sample tree.
+const MY_FLAT = flatten({ "Personal": { "Passport scan.pdf": [2 * MB, 300] }, "Templates": { "Invoice.docx": [80 * 1024, 120], "Brand guide.pdf": [14 * MB, 90] }, "Showreel 2026.mp4": [2.4 * GB, 20] });
+const flatFor = (id: string) =>
+  FLAT[id] ?? (id.startsWith("mydrive_") ? MY_FLAT : id.startsWith("teamdrive_") || id.startsWith("drivelink_") ? TEAM_FLAT : []);
 
 /** "drive_x,shared_with_me=true:" -> "drive_x" */
 const accountOf = (fs: unknown) => String(fs ?? "").split(/[,:]/)[0];
@@ -220,6 +223,12 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "account_recent":
       return (FLAT[String(args.accountId)] ?? []).filter((i) => !i.IsDir).slice(0, 12);
+    case "get_or_create_my_drive": {
+      const base = String(args.baseAccountId);
+      const a = { id: `my${base}`, provider: "drive", label: base.replace(/^drive_/, "") };
+      if (!ACCOUNTS.some((x) => x.id === a.id)) ACCOUNTS.push(a as (typeof ACCOUNTS)[number]);
+      return a;
+    }
     case "get_or_create_team_drive_link":
       return { id: `teamdrive_${String(args.teamDriveId)}`, provider: "drive", label: String(args.label ?? "Shared Drive") };
     case "get_or_create_drive_link":
@@ -375,6 +384,7 @@ const MOCKED = new Set([
   "search_all_accounts",
   "account_recent",
   "get_or_create_team_drive_link",
+  "get_or_create_my_drive",
   "get_or_create_drive_link",
   "list_shared_drives",
   // Mock account ids match real remote names - never let these touch rclone.

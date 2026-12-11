@@ -220,7 +220,7 @@ pub fn account_fs(account_id: &str) -> Result<String, String> {
     let acct = parse_remote(account_id).ok_or_else(|| format!("bad account id: {account_id}"))?;
     // Drive *links* (folder id) and Shared-Drive links (team_drive) are rooted by
     // their config — list them plainly, not via "Shared with me".
-    if account_id.starts_with("drivelink_") || account_id.starts_with("teamdrive_") {
+    if account_id.starts_with("drivelink_") || account_id.starts_with("teamdrive_") || account_id.starts_with("mydrive_") {
         return Ok(format!("{account_id}:"));
     }
     Ok(match acct.provider.as_str() {
@@ -243,6 +243,7 @@ pub fn index_fs(account_id: &str) -> Result<String, String> {
         return Ok(format!("{account_id}:"));
     }
     Ok(match acct.provider.as_str() {
+        // Covers mydrive_* too: My Drive, shortcuts skipped.
         "drive" => format!("{account_id},skip_shortcuts=true:"),
         _ => format!("{account_id}:"),
     })
@@ -818,6 +819,9 @@ mod tests {
         assert_eq!(account_fs("dropbox_y").unwrap(), "dropbox_y:");
         assert_eq!(account_fs("drivelink_client_a").unwrap(), "drivelink_client_a:");
         assert_eq!(account_fs("teamdrive_aloha").unwrap(), "teamdrive_aloha:");
+        // My Drive lists plainly (not "Shared with me"); its index skips shortcuts.
+        assert_eq!(account_fs("mydrive_x").unwrap(), "mydrive_x:");
+        assert_eq!(index_fs("mydrive_x").unwrap(), "mydrive_x,skip_shortcuts=true:");
         assert!(account_fs("bogus").is_err());
     }
 

@@ -1,7 +1,8 @@
-import { getOrCreateDriveLink, getOrCreateTeamDriveLink, removeAccount, type DownloadItem } from "./tauri/commands";
+import { getOrCreateDriveLink, getOrCreateMyDrive, getOrCreateTeamDriveLink, removeAccount, type DownloadItem } from "./tauri/commands";
 import { listFolder } from "./rc/browse";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
+import { useAccountMeta } from "../store/account-meta";
 import { useToasts } from "../store/toast";
 
 /**
@@ -63,6 +64,21 @@ export async function downloadViaSharedLink(baseAccountId: string, label: string
       await useApp.getState().loadAccounts().catch(() => {});
     }
     return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/**
+ * Open a Google Drive account's My Drive (its own files - the account's top level in FDM is
+ * "Shared with me"). Named "<account> · My Drive" wherever an account name shows.
+ */
+export async function openMyDrive(baseAccountId: string, baseName: string): Promise<void> {
+  try {
+    const acct = await getOrCreateMyDrive(baseAccountId);
+    useAccountMeta.getState().setLabel(acct.id, `${baseName} · My Drive`);
+    await useApp.getState().loadAccounts();
+    useApp.getState().setView({ kind: "browse", accountId: acct.id, section: "all", path: "" });
+  } catch (e) {
+    useToasts.getState().push(e instanceof Error ? e.message : String(e), "error", 6000, { title: "Couldn't open My Drive" });
   }
 }
 

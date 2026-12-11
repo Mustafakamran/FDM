@@ -81,7 +81,9 @@ pub fn parse_remote(remote: &str) -> Option<Account> {
         "drive" | "dropbox" => prefix,
         // `drivelink_*` (folder id) and `teamdrive_*` (Shared Drive) are both Drive
         // remotes rooted by their config; they list plainly, not via shared_with_me.
-        "drivelink" | "teamdrive" => "drive",
+        // `mydrive_*`: the account's own My Drive (FDM shows a Drive account's top level as
+        // "Shared with me"), a copy of the account's login listed plainly.
+        "drivelink" | "teamdrive" | "mydrive" => "drive",
         "dropboxlink" => "dropbox",
         _ => return None,
     };
@@ -220,6 +222,10 @@ pub async fn remove_account(app: AppHandle, state: tauri::State<'_, RcloneState>
         .ok_or_else(|| "rclone not started".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         rc_post(&conn, "config/delete", &serde_json::json!({ "name": id }))?;
+        // A Drive account takes its My Drive copy with it.
+        if id.starts_with("drive_") {
+            delete_remote(&conn, &my_drive_remote_name(&id));
+        }
         // Evict the removed remote's cached Fs so a same-named reconnect can't reuse it.
         reload_daemon(&app);
         Ok(())
@@ -596,10 +602,69 @@ pub async fn get_or_create_team_drive_link(
     .map_err(|e| e.to_string())?
 }
 
+/// The `mydrive_*` remote for a Google Drive account: My Drive with the account's own
+/// login. Reused if it exists (its token is refreshed from the account's, in case the
+/// account was reconnected), else created.
+pub fn my_drive_remote_name(base_account_id: &str) -> String {
+    format!("my{base_account_id}")
+}
+
+pub fn ensure_my_drive(conn: &RcConnection, base_account_id: &str) -> Result<Account, String> {
+    if !base_account_id.starts_with("drive_") {
+        return Err("My Drive needs a Google Drive account".into());
+    }
+    let dump = rc_post(conn, "config/dump", &serde_json::json!({}))?;
+    let (token, client_id, client_secret) =
+        crate::drive::remote_creds(&dump, base_account_id).ok_or_else(|| "no Drive credentials".to_string())?;
+    let remote = my_drive_remote_name(base_account_id);
+    if dump.get(&remote).is_some() {
+        rc_post(
+            conn,
+            "config/update",
+            &serde_json::json!({ "name": remote, "parameters": { "token": token }, "opt": { "nonInteractive": true } }),
+        )?;
+    } else {
+        // Same scope as the account, so uploads and new folders work here.
+        let scope = dump
+            .get(base_account_id)
+            .and_then(|c| c.get("scope"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("drive")
+            .to_string();
+        rc_post(
+            conn,
+            "config/create",
+            &serde_json::json!({
+                "name": remote,
+                "type": "drive",
+                "parameters": { "token": token, "client_id": client_id, "client_secret": client_secret, "scope": scope },
+                "opt": { "nonInteractive": true, "all": true }
+            }),
+        )?;
+    }
+    parse_remote(&remote).ok_or_else(|| format!("bad remote name: {remote}"))
+}
+
+/// Open a Google Drive account's My Drive (see `ensure_my_drive`).
+#[tauri::command]
+pub async fn get_or_create_my_drive(rclone: tauri::State<'_, RcloneState>, base_account_id: String) -> Result<Account, String> {
+    let conn = rclone
+        .connection
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| "rclone not started".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || ensure_my_drive(&conn, &base_account_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The base drive_* account whose token a link borrows: the given account if it's
 /// a real Drive account, else any connected `drive_*`.
 fn pick_drive_base(conn: &RcConnection, account_id: String) -> String {
-    if account_id.starts_with("drivelink_") {
+    if let Some(base) = account_id.strip_prefix("my").filter(|b| b.starts_with("drive_")) {
+        base.to_string()
+    } else if account_id.starts_with("drivelink_") {
         rc_post(conn, "config/dump", &serde_json::json!({}))
             .ok()
             .and_then(|d| d.as_object()?.keys().find(|k| k.starts_with("drive_")).cloned())
@@ -694,6 +759,9 @@ mod tests {
         assert_eq!(acct.label, "my_work");
 
         // A Shared-Drive link presents as a Drive account.
+        let my = parse_remote("mydrive_work").expect("mydrive parses");
+        assert_eq!(my.provider, "drive");
+        assert_eq!(my_drive_remote_name("drive_work"), "mydrive_work");
         let acct = parse_remote("teamdrive_aloha").expect("should parse");
         assert_eq!(acct.provider, "drive");
         assert_eq!(acct.label, "aloha");

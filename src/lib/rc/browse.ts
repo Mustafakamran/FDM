@@ -31,7 +31,8 @@ export interface RcItem {
 export function buildFs(account: Account): string {
   // Drive links (folder id) and Shared-Drive links (team_drive) are rooted by
   // their config — list plainly, not "Shared with me".
-  if (account.id.startsWith("drivelink_") || account.id.startsWith("teamdrive_")) return `${account.id}:`;
+  // My Drive (mydrive_*) lists the account's own files plainly too.
+  if (account.id.startsWith("drivelink_") || account.id.startsWith("teamdrive_") || account.id.startsWith("mydrive_")) return `${account.id}:`;
   return account.provider === "drive"
     ? `${account.id},shared_with_me=true:`
     : `${account.id}:`;

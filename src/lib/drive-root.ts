@@ -8,6 +8,6 @@ import type { Account } from "./tauri/commands";
  */
 export function canWriteHere(account: Pick<Account, "id" | "provider">, path: string): boolean {
   if (account.provider !== "drive") return true;
-  if (account.id.startsWith("teamdrive_") || account.id.startsWith("drivelink_")) return true;
+  if (account.id.startsWith("teamdrive_") || account.id.startsWith("drivelink_") || account.id.startsWith("mydrive_")) return true;
   return path !== "";
 }

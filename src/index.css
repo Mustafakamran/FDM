@@ -3655,3 +3655,87 @@ body.is-sorting * {
     display: none;
   }
 }
+
+/* Google Drive account sub-menu (My Drive / Shared with me): a second tree level that drops from
+   the account's icon (x = 50px), with the same ticks, elbow and dots as the Accounts tree. */
+.side .acct-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 4px;
+}
+.side .acct-sub-row {
+  position: relative;
+}
+.side .acct-sub-row::before {
+  content: "";
+  position: absolute;
+  left: 50px;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--tree-line);
+}
+.side .acct-sub-row:last-child::before {
+  bottom: auto;
+  height: 12px;
+}
+.side .acct-sub-branch {
+  position: absolute;
+  left: 50px;
+  top: 15.25px;
+  width: 7px;
+  height: 1.5px;
+  background: var(--tree-line);
+}
+.side .acct-sub-row:last-child .acct-sub-branch {
+  top: 10px;
+  width: 5.5px;
+  height: 7px;
+  background: none;
+  border-left: 1.5px solid var(--tree-line);
+  border-bottom: 1.5px solid var(--tree-line);
+  border-bottom-left-radius: 6px;
+}
+.side .acct-sub-branch::after {
+  content: "";
+  position: absolute;
+  right: -3.5px;
+  bottom: -1.25px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tree-line);
+}
+.side .acct-sub-item {
+  display: flex;
+  width: calc(100% - 62px);
+  height: 32px;
+  margin-left: 62px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.side .acct-sub-item > svg {
+  flex: none;
+}
+.side .acct-sub-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.side .acct-sub-item.on {
+  background: var(--accw);
+  color: var(--ink);
+  font-weight: 500;
+}
+.side .acct-sub-item.on > svg {
+  color: var(--acc);
+}
+.side[data-collapsed] .acct-sub {
+  display: none;
+}

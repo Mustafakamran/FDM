@@ -22,6 +22,8 @@ import {
   Cloud,
   ChevronDown,
   Usb,
+  UserRound,
+  Users,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
@@ -44,7 +46,8 @@ import { Skeleton } from "./ui";
 import { AddAccountDialog } from "./AddAccountDialog";
 import { formatBytes } from "../lib/format";
 import { useNewFolders } from "../lib/use-new-folders";
-import { isSharedLink } from "../lib/lane";
+import { isSharedLink, myDriveOf } from "../lib/lane";
+import { openMyDrive } from "../lib/drive-link";
 import type { Account, Provider } from "../lib/tauri/commands";
 
 const ICON = { size: 18 } as const;
@@ -427,7 +430,16 @@ export function Sidebar() {
               <AccountRow
                 key={a.id}
                 account={a}
-                isActive={activeAccount === a.id}
+                isActive={activeAccount === a.id && !a.id.startsWith("drive_")}
+                drivePart={
+                  !a.id.startsWith("drive_")
+                    ? undefined
+                    : activeAccount === a.id
+                      ? "shared"
+                      : activeAccount === myDriveOf(a.id)
+                        ? "my"
+                        : null
+                }
                 storage={storage[a.id]}
                 meta={meta[a.id]}
                 indexEntry={indexEntries[a.id]}
@@ -598,9 +610,12 @@ const AccountRow = memo(function AccountRow({
   onRetryEmail,
   onToggleConfirm,
   onMove,
+  drivePart,
 }: {
   account: Account;
   isActive: boolean;
+  /** Google Drive accounts: which of My Drive / Shared with me is open (null: neither). */
+  drivePart?: "my" | "shared" | null;
   storage?: Storage;
   meta?: Meta;
   indexEntry?: IndexEntry;
@@ -612,6 +627,7 @@ const AccountRow = memo(function AccountRow({
   onToggleConfirm: (id: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
 }) {
+  const subOpen = drivePart === "my" || drivePart === "shared";
   const indexing = ie && (ie.status === "crawling" || ie.status === "loading");
   const pct = st && st.total > 0 ? Math.min(100, Math.round((st.used / st.total) * 100)) : null;
   const idxPct = indexing && ie!.progress.total > 0 ? Math.round((ie!.progress.done / ie!.progress.total) * 100) : null;
@@ -732,6 +748,34 @@ const AccountRow = memo(function AccountRow({
             ] as MenuItem[]
           }
         />
+      )}
+
+      {/* Google Drive: My Drive and Shared with me, one level down, while the account is open. */}
+      {drivePart !== undefined && (
+        <div className={`s-fold ${subOpen ? "open" : ""}`}>
+          <div>
+            <div className="acct-sub" role="group" aria-label={`${name} folders`}>
+              {(
+                [
+                  { key: "my", label: "My Drive", Icon: UserRound, go: () => void openMyDrive(a.id, name) },
+                  { key: "shared", label: "Shared with me", Icon: Users, go: () => onSelect(a.id) },
+                ] as const
+              ).map(({ key, label, Icon, go }) => (
+                <div key={key} className="acct-sub-row">
+                  <span className="acct-sub-branch" aria-hidden />
+                  <button
+                    onClick={go}
+                    aria-current={drivePart === key ? "page" : undefined}
+                    className={`acct-sub-item ${drivePart === key ? "on" : ""}`}
+                  >
+                    <Icon size={14} />
+                    <span className="truncate">{label}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {confirming && (
