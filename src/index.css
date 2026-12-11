@@ -4461,3 +4461,7 @@ body.is-sorting * {
     display: none;
   }
 }
+/* The Home Connection card's background speed line: no pulsing head. */
+.speed-bg .speed-graph-pulse {
+  display: none;
+}

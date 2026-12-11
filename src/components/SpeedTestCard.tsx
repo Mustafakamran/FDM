@@ -14,23 +14,17 @@ export function phaseLabel(status: string, phase: string | null): string {
  * server it ran against. Shares its state with the full Connection screen.
  */
 export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?: number; fill?: boolean }) {
-  // Filling a Home card: the speed line takes the height left under the numbers. When that's too
-  // little (a short card) and the card is wide, it moves up beside the big number instead, so the
-  // line is always there; the server line stays at the bottom with the Download / Upload switch.
-  const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const [below, setBelow] = useState<HTMLDivElement | null>(null);
-  const [rootW, setRootW] = useState(0);
-  const [belowH, setBelowH] = useState(graphHeight);
+  // Filling a Home card: the speed line is a light layer behind everything, edge to edge across
+  // the card's lower part, so it shows at any card size; the server line stays at the bottom with
+  // the Download / Upload switch.
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+  const [layerH, setLayerH] = useState(graphHeight);
   useEffect(() => {
-    if (!fill || !root || !below) return;
-    const ro = new ResizeObserver(() => {
-      setRootW(root.clientWidth);
-      setBelowH(Math.floor(below.clientHeight));
-    });
-    ro.observe(root);
-    ro.observe(below);
+    if (!fill || !layer) return;
+    const ro = new ResizeObserver(() => setLayerH(Math.floor(layer.clientHeight)));
+    ro.observe(layer);
     return () => ro.disconnect();
-  }, [fill, root, below]);
+  }, [fill, layer]);
   const st = useSpeedTest();
   const running = st.status === "running";
   const ran = running || st.status === "done";
@@ -41,8 +35,6 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
   const activeHist = series === "upload" ? st.upHist : st.downHist;
   const serverName = st.server?.name ?? AUTO_SERVER;
 
-  const lineBelow = !fill || belowH >= (rootW >= 520 ? 44 : 24);
-  const lineBeside = fill && !lineBelow && rootW >= 300;
   const graph = (h: number) => (
     <SpeedGraph samples={activeHist} height={h} color="var(--acc)" format={(v) => `${v.toFixed(1)} Mbps`} seriesLabel={series === "upload" ? "Upload" : "Download"} />
   );
@@ -58,8 +50,14 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
   );
 
   return (
-    <div ref={setRoot} className={fill ? "flex min-h-0 flex-1 flex-col" : ""}>
-      <div className="flex shrink-0 items-start justify-between gap-4">
+    <div className={fill ? "relative flex min-h-0 flex-1 flex-col" : ""}>
+      {fill && ran && (
+        // Out to the card's edges (past its 18px / 16px padding); the card clips it to its corners.
+        <div ref={setLayer} className="speed-bg pointer-events-none absolute -bottom-4 -left-[18px] -right-[18px] top-[27%] opacity-[0.45]" aria-hidden>
+          {layerH > 0 && graph(layerH)}
+        </div>
+      )}
+      <div className="relative flex shrink-0 items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--mut)]">
             {running ? (
@@ -82,7 +80,6 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
             {downMB != null && ran ? `${downMB.toFixed(downMB < 10 ? 2 : 1)} MB/s` : st.status === "idle" ? "Download, upload and ping · about 15s" : " "}
           </div>
         </div>
-        {ran && lineBeside && <div className="mt-2 min-w-0 flex-1 self-center">{graph(64)}</div>}
         {running ? (
           <button onClick={() => void st.cancel()} className="btn shrink-0">
             Cancel
@@ -97,22 +94,15 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
       {st.status === "error" && <p className="mt-3 text-[12.5px] text-[var(--err)]">{st.error}</p>}
 
       {ran && (
-        <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
-          <Stat icon={<ArrowUp size={13} />} label="Upload" value={st.up > 0 ? st.up.toFixed(1) : null} unit="Mbps" active={st.phase === "upload"} />
-          <Stat icon={<Gauge size={13} />} label="Ping" value={st.pingMs != null && st.pingMs > 0 ? st.pingMs.toFixed(0) : null} unit="ms" />
+        <div className="relative mt-4 grid shrink-0 grid-cols-2 gap-2">
+          <Stat icon={<ArrowUp size={13} />} label="Upload" value={st.up > 0 ? st.up.toFixed(1) : null} unit="Mbps" active={st.phase === "upload"} glass={fill} />
+          <Stat icon={<Gauge size={13} />} label="Ping" value={st.pingMs != null && st.pingMs > 0 ? st.pingMs.toFixed(0) : null} unit="ms" glass={fill} />
         </div>
       )}
       {ran && !fill && toggle && <div className="mt-4 flex justify-end">{toggle}</div>}
-      {fill ? (
-        // Always present (empty when the line sits beside the number) so its height is measurable.
-        <div ref={setBelow} className="mt-3 min-h-0 flex-1">
-          {ran && lineBelow && belowH > 0 && graph(belowH)}
-        </div>
-      ) : (
-        ran && <div className="mt-3" style={{ height: graphHeight }}>{graph(graphHeight)}</div>
-      )}
+      {fill ? <div className="min-h-0 flex-1" /> : ran && <div className="mt-3" style={{ height: graphHeight }}>{graph(graphHeight)}</div>}
 
-      <div className={`flex shrink-0 items-center gap-3 ${fill ? "pt-3" : "mt-3"}`}>
+      <div className={`relative flex shrink-0 items-center gap-3 ${fill ? "pt-3" : "mt-3"}`}>
         <div
           className="tnum flex min-w-0 flex-1 items-center gap-1.5 truncate text-[12px] text-[var(--mut)]"
           data-tip={st.meta?.clientIp ? `Your IP ${st.meta.clientIp}${st.meta.clientLoc ? ` · ${st.meta.clientLoc}` : ""}` : undefined}
@@ -130,9 +120,11 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
 }
 
 /** Compact secondary metric pill (no borders - tone only). */
-export function Stat({ icon, label, value, unit, active }: { icon: React.ReactNode; label: string; value: string | null; unit: string; active?: boolean }) {
+export function Stat({ icon, label, value, unit, active, glass }: { icon: React.ReactNode; label: string; value: string | null; unit: string; active?: boolean; glass?: boolean }) {
+  // `glass`: see-through, so the speed line behind the Home card shows through the tile.
+  const bg = active ? "bg-[var(--accw)]" : glass ? "bg-[color-mix(in_srgb,var(--well)_55%,transparent)] backdrop-blur-[1px]" : "bg-[var(--well)]";
   return (
-    <div className={`flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-3 py-2.5 transition-colors ${active ? "bg-[var(--accw)]" : "bg-[var(--well)]"}`}>
+    <div className={`flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-3 py-2.5 transition-colors ${bg}`}>
       <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--mut)]">
         {icon} {label}
       </span>
