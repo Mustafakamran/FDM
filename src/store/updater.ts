@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { invoke } from "@tauri-apps/api/core";
+import { recordAppUpdate } from "../lib/changelog";
 import { useTransfers } from "./transfers";
 
 /**
@@ -142,6 +143,8 @@ export const useUpdater = create<UpdaterState>((set, get) => {
         // quit cleanup) - so a still-running rclone used to stay alive and locked.
         await invoke("prepare_for_update").catch(() => {});
         prepared = true;
+        // Remember this version's notes so What's new shows them after the restart.
+        recordAppUpdate(get().version, get().notes);
         await pending.install();
         await relaunch();
       } catch (e) {

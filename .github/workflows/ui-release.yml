@@ -33,6 +33,9 @@ jobs:
       - run: npm ci
 
       - name: Build the UI
+        env:
+          # Baked into the bundle so the app's What's new shows this update's notes.
+          UI_NOTES: ${{ github.event.inputs.notes }}
         run: |
           BUILD=$(date +%s)
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"

@@ -7,10 +7,10 @@ import { UI_BUILD, formatUiBuild } from "../lib/ui-build";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
 import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
 import { Button, TextField } from "./ui";
-import { LogoMark, CubeGlyph } from "./ui/Logo";
+import { LogoMark } from "./ui/Logo";
 import { NotionIcon as NotionMark } from "./icons";
 import { FeedbackButton } from "./ui/FeedbackButton";
-import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
+import { WhatsNewHistory } from "./WhatsNewDialog";
 import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools as toggleDevtoolsWindow } from "../lib/ui-health";
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
@@ -498,11 +498,11 @@ export function SettingsView() {
           {tab === "updates" && (
             <Section title="Software update">
               <UpdateStatus appVersion={appVersion} />
-              <Row title="What's new" hint="See the welcome tour for the v3 design again.">
-                <Button variant="secondary" onClick={() => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT))}>
-                  <CubeGlyph size={15} color="currentColor" /> Show
-                </Button>
-              </Row>
+            </Section>
+          )}
+          {tab === "updates" && (
+            <Section title="What's new">
+              <WhatsNewHistory />
             </Section>
           )}
 

@@ -22,6 +22,10 @@ function uiBuildStamp() {
   };
 }
 
+// This update's release notes (CI's `notes` input), shown in What's new after it installs.
+// @ts-expect-error process is a nodejs global
+const UI_NOTES: string = process.env.UI_NOTES || "";
+
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
@@ -29,7 +33,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async ({ command }) => ({
   plugins: [react(), uiBuildStamp()],
   // The same stamp, readable by the app (Settings shows it - proves an instant UI update landed).
-  define: { __UI_BUILD__: JSON.stringify(UI_BUILD) },
+  define: { __UI_BUILD__: JSON.stringify(UI_BUILD), __UI_NOTES__: JSON.stringify(UI_NOTES) },
 
   // DEV ONLY: route app imports of `@tauri-apps/api/core` through a shim whose
   // `invoke` can be answered by the dev mock-data toggle (src/dev/tauri-core-shim.ts).
