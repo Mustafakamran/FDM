@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Check, GripHorizontal, Minus, Plus, RotateCcw } from "lucide-react";
+import { Check, GripHorizontal, LayoutGrid, Minus, Plus, RotateCcw } from "lucide-react";
 import { useHome, WIDGET_SIZES, type HomeItem, type WidgetId } from "../../store/home";
-import { MorphPopover } from "../ui/MorphPopover";
+import { Dialog } from "../ui/Dialog";
 import { WIDGET_INFO } from "./HomeWidgets";
 
 const ROW_H = 36;
@@ -78,14 +78,10 @@ export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.
   );
 }
 
-/** Edit / Add widget / Reset / Done, for the Home header. */
+/** Edit / Widgets / Reset / Done, for the Home header. */
 export function HomeEditBar({ editing, setEditing, narrow }: { editing: boolean; setEditing: (v: boolean) => void; narrow: boolean }) {
-  const items = useHome((s) => s.items);
-  const add = useHome((s) => s.add);
   const reset = useHome((s) => s.reset);
-  const addRef = useRef<HTMLButtonElement>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const hidden = (Object.keys(WIDGET_SIZES) as WidgetId[]).filter((id) => !items.some((i) => i.i === id));
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   if (!editing)
     return (
@@ -95,35 +91,66 @@ export function HomeEditBar({ editing, setEditing, narrow }: { editing: boolean;
     );
   return (
     <div className="flex items-center gap-2">
-      <div className="relative">
-        <button ref={addRef} className="btn" onClick={() => setAddOpen((o) => !o)} disabled={hidden.length === 0}>
-          <Plus size={15} /> Add widget
-        </button>
-        <MorphPopover anchorRef={addRef} open={addOpen} onClose={() => setAddOpen(false)} width={290} className="p-2">
-          {hidden.map((id) => (
-            <button
-              key={id}
-              className="widget-pick"
-              onClick={() => {
-                add(id);
-                setAddOpen(false);
-              }}
-            >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--acc)]">{WIDGET_INFO[id]?.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-[var(--ink)]">{WIDGET_INFO[id]?.title ?? id}</span>
-                <span className="block truncate text-[11.5px] text-[var(--mut)]">{WIDGET_INFO[id]?.desc}</span>
-              </span>
-            </button>
-          ))}
-        </MorphPopover>
-      </div>
+      <button className="btn" onClick={() => setPickerOpen(true)}>
+        <LayoutGrid size={15} /> Widgets
+      </button>
       <button className="btn ghost" onClick={reset} data-tip="Back to the original Home layout">
         <RotateCcw size={14} /> Reset
       </button>
       <button className="btn primary" onClick={() => setEditing(false)}>
         <Check size={15} /> Done
       </button>
+      {pickerOpen && <WidgetsDialog onClose={() => setPickerOpen(false)} />}
     </div>
+  );
+}
+
+/** Every widget: what's on your Home (remove) and what you can add. */
+function WidgetsDialog({ onClose }: { onClose: () => void }) {
+  const items = useHome((s) => s.items);
+  const add = useHome((s) => s.add);
+  const remove = useHome((s) => s.remove);
+  const all = Object.keys(WIDGET_SIZES) as WidgetId[];
+  const on = all.filter((id) => items.some((i) => i.i === id));
+  const off = all.filter((id) => !items.some((i) => i.i === id));
+  const Row = ({ id, shown }: { id: WidgetId; shown: boolean }) => (
+    <div className="widget-row">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--acc)]">{WIDGET_INFO[id]?.icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium text-[var(--ink)]">{WIDGET_INFO[id]?.title ?? id}</span>
+        <span className="block truncate text-[11.5px] text-[var(--mut)]">{WIDGET_INFO[id]?.desc}</span>
+      </span>
+      {shown ? (
+        <button className="btn h-[28px] px-2.5 text-[12px]" onClick={() => remove(id)}>
+          <Minus size={13} /> Remove
+        </button>
+      ) : (
+        <button className="btn primary h-[28px] px-2.5 text-[12px]" onClick={() => add(id)}>
+          <Plus size={13} /> Add
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <Dialog onClose={onClose} title="Widgets" subtitle="Choose what Home shows. Drag and resize them on the page." icon={<LayoutGrid size={18} />} width={720} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
+      <div className="max-h-[60vh] overflow-y-auto pr-1">
+        <div className="widget-sec">On your Home · {on.length}</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {on.map((id) => (
+            <Row key={id} id={id} shown />
+          ))}
+        </div>
+        {off.length > 0 && (
+          <>
+            <div className="widget-sec mt-4">More widgets · {off.length}</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {off.map((id) => (
+                <Row key={id} id={id} shown={false} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
   );
 }

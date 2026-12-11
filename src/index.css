@@ -3153,19 +3153,21 @@ body.is-sorting * {
   100% { transform: rotate(-8deg) translateY(-2px); }
 }
 
-/* Add widget menu rows (HomeGrid): icon tile + title + one-line description. */
-.widget-pick {
+/* Widgets dialog (HomeGrid). */
+.widget-sec {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mut);
+}
+.widget-row {
   display: flex;
-  width: 100%;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px;
-  border-radius: var(--r-sm);
-  text-align: left;
-  transition: background-color 75ms;
+  padding: 8px;
+  border-radius: var(--r-inner);
+  background: var(--well);
 }
-.widget-pick:hover,
-.widget-pick:focus-visible {
-  background: var(--hover);
-  outline: none;
+.widget-row > span:first-child {
+  background: var(--raised);
 }
