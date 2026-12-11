@@ -1632,46 +1632,55 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
         {/* New folder sits with Upload as the toolbar's accent actions. */}
         {canMakeFolder && (
-          <button onClick={() => setNewFolder("untitled folder")} data-tip="New folder" aria-label="New folder" className="btn primary w-[34px] justify-center px-0">
-            <FolderPlus size={16} />
+          <button onClick={() => setNewFolder("untitled folder")} data-tip="New folder in this folder" aria-label="New folder" className="btn primary">
+            <FolderPlus size={15} /> <span className="hidden lg:inline">New folder</span>
           </button>
         )}
 
-        <div className="flex items-center gap-1.5">
-          {/* Sorting lives in the list-view column headers; folders-first stays a toggle. */}
+        {/* View options: folders first, grouping and re-index, tucked into one menu. */}
+        <div className="relative">
           <button
-            onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
-            data-tip="Folders first"
-            aria-label="Folders first"
-            className={`icon-btn ${sort.foldersFirst ? "on" : ""}`}
+            ref={groupBtnRef}
+            onClick={() => setGroupOpen((o) => !o)}
+            data-tip="View options"
+            aria-label="View options"
+            className={`icon-btn ${groupBy !== "none" || showCrawl ? "on" : ""}`}
           >
-            <FolderTree size={16} />
+            {showCrawl ? <RefreshCw size={16} className="animate-spin" /> : <MoreHorizontal size={16} />}
           </button>
-          {/* Group by - Type / Date / Size (or none). Applies to List + Grid. */}
-          <div className="relative">
-            <button ref={groupBtnRef} onClick={() => setGroupOpen((o) => !o)} data-tip="Group by" aria-label="Group by" className={`icon-btn ${groupBy !== "none" ? "on" : ""}`}>
-              <Layers size={16} />
+          <MorphPopover anchorRef={groupBtnRef} open={groupOpen} onClose={() => setGroupOpen(false)} width={220} className="p-2">
+            <button onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))} className="menu-item">
+              <FolderTree size={14} />
+              <span className="flex-1">Folders first</span>
+              {sort.foldersFirst && <Check size={13} className="text-[var(--acc)]" />}
             </button>
-            <MorphPopover anchorRef={groupBtnRef} open={groupOpen} onClose={() => setGroupOpen(false)} width={190} className="p-2.5">
-                  {([
-                    { g: "none" as const, label: "No grouping" },
-                    { g: "type" as const, label: "Type" },
-                    { g: "date" as const, label: "Date modified" },
-                    { g: "size" as const, label: "Size" },
-                  ]).map(({ g, label }) => (
-                    <button
-                      key={g}
-                      onClick={() => { setGroupBy(g); setGroupOpen(false); }}
-                      className="menu-item justify-between"
-                    >
-                      {label} {groupBy === g && <Check size={13} className="text-[var(--ink)]" />}
-                    </button>
-                  ))}
-                </MorphPopover>
-          </div>
-          <button className="icon-btn" onClick={() => useIndex.getState().recrawl(account)} disabled={showCrawl} aria-label="Re-index" data-tip="Re-index">
-            <RefreshCw size={16} className={showCrawl ? "animate-spin" : ""} />
-          </button>
+            <div className="mx-2 my-1.5 h-px bg-[var(--line)]" />
+            <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium text-[var(--faint)]">Group by</div>
+            {([
+              { g: "none" as const, label: "No grouping" },
+              { g: "type" as const, label: "Type" },
+              { g: "date" as const, label: "Date modified" },
+              { g: "size" as const, label: "Size" },
+            ]).map(({ g, label }) => (
+              <button key={g} onClick={() => setGroupBy(g)} className="menu-item">
+                <Layers size={14} className={groupBy === g ? "" : "opacity-0"} />
+                <span className="flex-1">{label}</span>
+                {groupBy === g && <Check size={13} className="text-[var(--acc)]" />}
+              </button>
+            ))}
+            <div className="mx-2 my-1.5 h-px bg-[var(--line)]" />
+            <button
+              className="menu-item"
+              disabled={showCrawl}
+              onClick={() => {
+                void useIndex.getState().recrawl(account);
+                setGroupOpen(false);
+              }}
+            >
+              <RefreshCw size={14} className={showCrawl ? "animate-spin" : ""} />
+              <span className="flex-1">{showCrawl ? "Re-indexing…" : "Re-index this drive"}</span>
+            </button>
+          </MorphPopover>
         </div>
 
         <div className="seg">
