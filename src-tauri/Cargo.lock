@@ -1663,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "google-drive-downloader"
-version = "3.2.3"
+version = "3.2.4"
 dependencies = [
  "aes",
  "base64 0.22.1",
