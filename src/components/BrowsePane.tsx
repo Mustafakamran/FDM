@@ -2353,7 +2353,6 @@ const FileRow = memo(function FileRow({
       <span className="min-w-0 flex-1">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
-          {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-data-[hover]:opacity-100" />}
         </span>
         {/* Status/download badge sits on the sub-line (with the size/count) so it
             never collides with the fixed hover actions in the Name column. */}
