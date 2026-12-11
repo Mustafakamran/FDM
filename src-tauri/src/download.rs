@@ -412,6 +412,8 @@ pub fn start_download(
     crate::transfer::set_bw_limit(bw_limit);
 
     let conn = connection(&rclone)?;
+    // Files downloaded here may later be previewed straight from disk (stream.rs).
+    crate::stream::allow_media_root(&app, &dest);
     let mut created = Vec::with_capacity(items.len());
     for item in items {
         let total = item.size.max(0);

@@ -435,6 +435,16 @@ fn media_url(base: &str, params: &HashMap<String, String>) -> String {
 /// cloud source (`acct`+`path`+`size`, ffmpeg reads via the `/media` proxy) or a
 /// local source (`local=<base64url abspath>`, ffmpeg reads the file directly).
 /// `media_base` is the loopback base used to build the cloud `/media` input URL.
+/// A local source must be a file inside a folder FDM downloaded into (see stream.rs).
+fn guard_local(app: &tauri::AppHandle, src: &HlsSource) -> Result<(), String> {
+    if let SourceInput::Local(p) = &src.input {
+        if !crate::stream::media_path_allowed(app, std::path::Path::new(p)) {
+            return Err("that file isn't in a download folder".into());
+        }
+    }
+    Ok(())
+}
+
 pub fn parse_source(query: &str, params: &HashMap<String, String>, media_base: &str) -> Result<HlsSource, String> {
     if let Some(local_b64) = params.get("local") {
         let path = String::from_utf8(
@@ -443,6 +453,10 @@ pub fn parse_source(query: &str, params: &HashMap<String, String>, media_base: &
                 .map_err(|e| format!("local b64: {e}"))?,
         )
         .map_err(|e| format!("local utf8: {e}"))?;
+        // A real absolute file path only: ffmpeg also reads "protocol:" inputs (concat:, http:...).
+        if !std::path::Path::new(&path).is_absolute() || path.contains("://") {
+            return Err("local source must be an absolute file path".into());
+        }
         return Ok(HlsSource {
             key: format!("local|{path}"),
             input: SourceInput::Local(path),
@@ -888,6 +902,7 @@ pub fn stream_mode(app: tauri::AppHandle, query: String) -> Result<String, Strin
         .ok_or_else(|| "stream server not started".to_string())?;
     let params = parse_query_params(&query);
     let src = parse_source(&query, &params, &media_base)?;
+    guard_local(&app, &src)?;
     let st = app.state::<HlsState>();
     Ok(match probe_source(&st.rt, &src) {
         Ok(p) if p.directly_playable() => "direct".into(),
@@ -1086,6 +1101,7 @@ pub fn handle(
     // Clone the Arc so prefetch threads share the *same* caches/semaphore.
     let rt = app.state::<HlsState>().rt.clone();
     let src = parse_source(query, &params, media_base)?;
+    guard_local(app, &src)?;
     let probe = probe_source(&rt, &src)?;
 
     match route {

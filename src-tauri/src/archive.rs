@@ -120,18 +120,48 @@ fn list_rar(p: &Path) -> Result<Vec<ArchiveEntry>, String> {
     Ok(out)
 }
 
+/// Where a RAR entry lands: always inside `out`.
+fn rar_target(out: &Path, rel: &str) -> std::path::PathBuf {
+    // Drop any drive prefix ("C:") so it can't become an absolute path on Windows.
+    let b = rel.as_bytes();
+    let rel = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' { &rel[2..] } else { rel };
+    crate::transfer::safe_join(out, rel)
+}
+
 fn extract_rar(p: &Path, out: &Path) -> Result<(), String> {
     let mut archive = unrar::Archive::new(p)
         .open_for_processing()
         .map_err(|e| format!("open rar: {e}"))?;
     while let Some(header) = archive.read_header().map_err(|e| format!("read rar header: {e}"))? {
         archive = if header.entry().is_file() {
-            header
-                .extract_with_base(out)
-                .map_err(|e| format!("extract rar: {e}"))?
+            // Decide each file's destination here rather than letting the bundled UnRAR join the
+            // entry name (older UnRAR on Windows can be steered outside `out`, CVE-2025-6218):
+            // every component is cleaned and ".." / absolute parts can't escape.
+            let rel = header.entry().filename.to_string_lossy().replace('\\', "/");
+            let target = rar_target(out, &rel);
+            if let Some(dir) = target.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("extract rar: {e}"))?;
+            }
+            header.extract_to(&target).map_err(|e| format!("extract rar: {e}"))?
         } else {
             header.skip().map_err(|e| format!("skip rar entry: {e}"))?
         };
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod rar_tests {
+    use super::*;
+
+    #[test]
+    fn rar_entries_cannot_escape_the_output_folder() {
+        let out = Path::new("/tmp/out");
+        assert!(rar_target(out, "../../etc/passwd").starts_with(out));
+        assert!(rar_target(out, "/etc/passwd").starts_with(out));
+        assert!(rar_target(out, "C:/Windows/evil.dll").starts_with(out));
+        assert_eq!(rar_target(out, "Card 1/C0001.MP4"), out.join("Card 1").join("C0001.MP4"));
+        // Colons inside names are kept (cleaned the usual way), only a leading drive goes.
+        assert!(rar_target(out, "10:17:26 Cam/a.mov").to_string_lossy().contains("10_17_26 Cam"));
+    }
 }

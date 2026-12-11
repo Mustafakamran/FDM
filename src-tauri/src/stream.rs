@@ -214,6 +214,64 @@ fn local_file_for(dest_root: &str, rel_path: &str) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
+// ---- Which local folders the media server may read -------------------------------------------
+//
+// The server serves local copies of files FDM downloaded. A request names the folder (`dest=`),
+// so without a check anyone holding the URL could read any file on the computer. Only folders FDM
+// has downloaded into are allowed (remembered across restarts), and the file's real location -
+// symlinks resolved - must sit inside one of them.
+
+fn roots_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("media-roots.json"))
+}
+
+fn roots(app: &AppHandle) -> &'static std::sync::Mutex<Vec<PathBuf>> {
+    static ROOTS: std::sync::OnceLock<std::sync::Mutex<Vec<PathBuf>>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| {
+        let list: Vec<PathBuf> = roots_file(app)
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        std::sync::Mutex::new(list)
+    })
+}
+
+/// A download is starting into `dest`: its files may be previewed from disk.
+pub fn allow_media_root(app: &AppHandle, dest: &str) {
+    if dest.trim().is_empty() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dest); // the download is about to create it anyway
+    let Ok(canon) = std::fs::canonicalize(dest) else { return };
+    let mut list = roots(app).lock().unwrap_or_else(|e| e.into_inner());
+    if list.iter().any(|r| canon.starts_with(r)) {
+        return;
+    }
+    list.retain(|r| !r.starts_with(&canon));
+    list.push(canon);
+    if let Some(f) = roots_file(app) {
+        let strs: Vec<String> = list.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(f, serde_json::to_string(&strs).unwrap_or_default());
+    }
+}
+
+/// `file` (already resolved under some folder) is inside a folder FDM downloaded into.
+pub fn media_path_allowed(app: &AppHandle, file: &Path) -> bool {
+    let Ok(real) = std::fs::canonicalize(file) else { return false };
+    let list = roots(app).lock().unwrap_or_else(|e| e.into_inner());
+    path_within(&real, &list)
+}
+
+fn path_within(real: &Path, roots: &[PathBuf]) -> bool {
+    roots.iter().any(|r| real.starts_with(r))
+}
+
 /// Read the inclusive byte range [start, end] from a local file.
 fn read_local_range(path: &Path, start: u64, end: u64) -> Result<Vec<u8>, String> {
     let mut f = File::open(path).map_err(|e| e.to_string())?;
@@ -445,7 +503,7 @@ fn build_response(
         .min(start + CHUNK - 1)
         .max(start);
 
-    if let Some(local_path) = local_file_for(&dest_root, &path) {
+    if let Some(local_path) = local_file_for(&dest_root, &path).filter(|p| media_path_allowed(app, p)) {
         let data = read_local_range(&local_path, start, end)?;
         return Ok((data, start, end, size, mime_for_ext(ext)));
     }
@@ -676,6 +734,14 @@ mod tests {
         assert_eq!(mime_for_ext("JPG"), "image/jpeg");
         assert_eq!(mime_for_ext("png"), "image/png");
         assert_eq!(mime_for_ext("heic"), "image/heic");
+    }
+
+    #[test]
+    fn media_reads_stay_inside_download_folders() {
+        let roots = vec![PathBuf::from("/Users/me/Downloads/FDM")];
+        assert!(path_within(Path::new("/Users/me/Downloads/FDM/Client/clip.mov"), &roots));
+        assert!(!path_within(Path::new("/Users/me/.ssh/id_rsa"), &roots));
+        assert!(!path_within(Path::new("/Users/me/Downloads/FDMx/file"), &roots));
     }
 
     #[test]
