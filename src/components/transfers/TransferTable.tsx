@@ -222,8 +222,15 @@ function StatusCell({ row, meta }: { row: TransferRow; meta?: string }) {
 /** Hover actions inside the Name cell - same look as the file browser's row
  *  actions (24px faint icons, accent on hover, danger red). Built from the row's
  *  menu so the right actions show for each state. */
+/** The hover actions a row shows (up to six, from its menu). */
+function rowActionItems(row: TransferRow, actions: RowActions, onRequestDelete: (r: TransferRow) => void) {
+  return buildMenu(row, actions, onRequestDelete).filter((m) => m.icon && m.icon !== Copy && m.icon !== FileArchive).slice(0, 6);
+}
+/** Width the hover icons take (24px buttons, 2px gaps, 8px padding): the text stops short of it. */
+const actionsWidth = (n: number) => n * 24 + Math.max(0, n - 1) * 2 + 8;
+
 function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected }: { row: TransferRow; actions: RowActions; onRequestDelete: (r: TransferRow) => void; mode: "fixed" | "inline" | "flyout"; left: number | null; selected: boolean }) {
-  const items = buildMenu(row, actions, onRequestDelete).filter((m) => m.icon && m.icon !== Copy && m.icon !== FileArchive).slice(0, 6);
+  const items = rowActionItems(row, actions, onRequestDelete);
   if (!items.length) return null;
   return (
     // Same placement logic as the file browser (useActionMode): a fixed spot
@@ -234,13 +241,12 @@ function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected 
         mode === "flyout"
           ? "absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
           : // Full row height with the row's backdrop (like the file list), so it never prints over the path.
-            // Icon-sized, at the end of the Name column, fading in over the text before it.
-            `row-acts is-over absolute right-0 hidden items-center gap-0.5 group-data-[hover]:flex ${selected ? "is-sel" : ""}`
+            // At the end of the Name column, on the row's own background; the name and path
+            // stop short of it while hovering (see the Name cell), so nothing runs underneath.
+            "absolute inset-y-0 right-0 z-10 hidden items-center gap-0.5 pl-2 group-data-[hover]:flex"
       }
       style={{
         ...(mode === "flyout" ? actionStyle({ left }) : {}),
-        // The row is padded 9px top and bottom (no lines between rows): the strip spans exactly that.
-        ...(mode === "flyout" ? {} : ({ "--ra-edge": "-9px" } as React.CSSProperties)),
         background: mode === "flyout" ? `linear-gradient(${selected ? "var(--accw)" : "var(--hover)"}, ${selected ? "var(--accw)" : "var(--hover)"}), var(--panel)` : undefined,
       }}
     >
@@ -322,7 +328,10 @@ const Row = memo(function Row({
             </span>
           )}
         </span>
-        <span className="min-w-0 leading-tight">
+        <span
+          className="min-w-0 leading-tight group-data-[hover]:[padding-right:var(--acts-w)]"
+          style={{ "--acts-w": `${action.mode === "flyout" ? 0 : actionsWidth(rowActionItems(row, actions, onRequestDelete).length)}px` } as React.CSSProperties}
+        >
           <span ref={nameRef} className="inline-block max-w-full truncate align-bottom font-medium text-[var(--ink)]">{row.name}</span>
           <span className="mt-[3px] block truncate text-[11.5px] text-[var(--faint)]" data-tip={row.error || row.source}>
             {row.state === "failed" && row.error ? <span className="text-[var(--err)]">{row.error}</span>
