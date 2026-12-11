@@ -3,12 +3,16 @@ import DOMPurify from "dompurify";
 import { docTooBig, isCodeLike, prettyJson, sheetRows, TEXT_BYTES, type DocKind } from "../lib/doc-preview";
 import { extOf } from "../lib/review";
 import { formatBytes } from "../lib/format";
+import type { Project } from "../lib/timeline/project";
+import { loadProject } from "../lib/timeline/load";
+import { ProjectView } from "./ProjectView";
 
 type Loaded =
   | { kind: "docx"; html: string }
   | { kind: "sheet"; sheets: { name: string; rows: string[][]; cols: number; moreRows: boolean; moreCols: boolean }[] }
   | { kind: "text"; text: string; cut: boolean }
-  | { kind: "font"; family: string };
+  | { kind: "font"; family: string }
+  | { kind: "project"; project: Project };
 
 /**
  * In-app viewer for documents: Word pages, spreadsheet / CSV tables, text and code, and font
@@ -61,6 +65,15 @@ export function DocViewer({
           // Cut short only when the read hit the limit (sizes in listings can be approximate).
           const cut = buf.byteLength >= TEXT_BYTES && size > buf.byteLength;
           setDoc({ kind, text: extOf(name) === "json" && !cut ? prettyJson(raw) : raw, cut });
+        } else if (kind === "project") {
+          try {
+            setDoc({ kind, project: await loadProject(name, buf.slice(0)) });
+          } catch (e) {
+            // A plain .xml that isn't a timeline: show it as text instead.
+            if (extOf(name) !== "xml") throw e;
+            const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf.slice(0, TEXT_BYTES));
+            setDoc({ kind: "text", text: raw, cut: buf.byteLength > TEXT_BYTES });
+          }
         } else if (kind === "docx") {
           const mammoth = await import("mammoth");
           const out = await mammoth.convertToHtml({ arrayBuffer: buf });
@@ -87,6 +100,7 @@ export function DocViewer({
   if (doc.kind === "docx") return <DocxPage html={doc.html} />;
   if (doc.kind === "sheet") return <SheetView sheets={doc.sheets} />;
   if (doc.kind === "font") return <FontSample family={doc.family} name={name} />;
+  if (doc.kind === "project") return <ProjectView project={doc.project} />;
   return <TextView text={doc.text} cut={doc.cut} mono={isCodeLike(name)} />;
 }
 

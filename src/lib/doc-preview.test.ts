@@ -12,6 +12,10 @@ describe("docKind", () => {
     expect(docKind("captions.srt")).toBe("text");
     expect(docKind("project.json")).toBe("text");
     expect(docKind("Brand.otf")).toBe("font");
+    expect(docKind("Wedding.drp")).toBe("project");
+    expect(docKind("Edit.prproj")).toBe("project");
+    expect(docKind("Cut.fcpxml")).toBe("project");
+    expect(docKind("export.xml")).toBe("project");
     expect(docKind("clip.mov")).toBeNull();
     expect(docKind("deck.pptx")).toBeNull();
   });

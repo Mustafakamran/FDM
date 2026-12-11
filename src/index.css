@@ -4245,3 +4245,124 @@ body.is-sorting * {
 .side .acct-row.path-on > .acct-item .acct-name {
   color: var(--acc);
 }
+
+/* Project timeline viewer (ProjectView): same panel as the sheet / document views. */
+.proj-view {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+}
+.proj-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.proj-app {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--mut);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.proj-head .filter-btn {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.proj-facts {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mut);
+}
+.proj-timeline {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+.proj-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.proj-canvas {
+  position: sticky;
+  top: 0;
+  left: 0;
+  display: block;
+}
+.proj-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+.proj-zbtn {
+  color: var(--mut) !important;
+}
+.proj-zbtn:hover {
+  background: var(--hover) !important;
+  color: var(--ink) !important;
+}
+.proj-tip {
+  position: absolute;
+  z-index: 3;
+  max-width: 280px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(20, 20, 22, 0.94);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.proj-media {
+  flex: none;
+  border-top: 1px solid var(--edge);
+}
+.proj-media.is-open {
+  max-height: 34%;
+  display: flex;
+  flex-direction: column;
+}
+.proj-media-toggle {
+  width: 100%;
+  padding: 9px 14px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.proj-media-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+.proj-media-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.proj-media-list li:hover {
+  background: var(--hover);
+}
+.proj-media-list li > :first-child {
+  max-width: 34%;
+}

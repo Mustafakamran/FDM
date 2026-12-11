@@ -25,6 +25,7 @@
     "@tauri-apps/plugin-shell": "^2.3.5",
     "@tauri-apps/plugin-updater": "^2.10.1",
     "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
     "hls.js": "^1.6.16",
     "jspdf": "^2.5.2",
     "lucide-react": "^1.21.0",
