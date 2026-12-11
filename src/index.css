@@ -4225,38 +4225,23 @@ body.is-sorting * {
   accent-color: #fff;
 }
 
-/* The open account (and its open My Drive / Shared with me) is underlined in the accent, at the
-   end of its lit tree line. */
-.side .acct-name {
-  /* Room below the text for the underline (the name clips overflow for its "..."), given back so
-     the row doesn't grow. */
-  padding-bottom: 4px;
-  margin-bottom: -4px;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-  transition: text-decoration-color 0.2s ease;
-}
-.side .acct-row.path-on > .acct-item .acct-name,
-.side .acct-sub-item.on .acct-name {
-  text-decoration-color: var(--acc);
-}
-
-/* Open group headers (Accounts, Drives): label and icon in the accent, label underlined. */
-.side .s-row.is-open {
+/* Open group headers (Accounts, Drives) and the open account / My Drive / Shared with me: no
+   tinted fill - the label and icon turn the accent. */
+.side .s-row.is-open,
+.side .acct-row.path-on > .acct-item,
+.side .acct-sub-item.on {
+  background: transparent;
   color: var(--acc);
 }
-.side .s-row.is-open > svg:first-child {
+.side .s-row.is-open:hover,
+.side .acct-row.path-on > .acct-item:hover,
+.side .acct-sub-item.on:hover {
+  background: var(--hover);
+}
+.side .s-row.is-open > svg:first-child,
+.side .acct-sub-item.on > svg {
   color: var(--acc);
 }
-.side .s-row .s-label {
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-  transition: text-decoration-color 0.2s ease;
-}
-.side .s-row.is-open .s-label {
-  text-decoration-color: var(--acc);
+.side .acct-row.path-on > .acct-item .acct-name {
+  color: var(--acc);
 }
