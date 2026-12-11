@@ -821,6 +821,13 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // has loaded the item, select it, scroll it into view, and flash it briefly so
   // you can see exactly which file the search meant.
   const [blinkPath, setBlinkPath] = useState<string | null>(null);
+  // Select mode: checkboxes and the selection bar show only while it's on (Select / Done).
+  const [selectMode, setSelectMode] = useState(false);
+  useEffect(() => setSelectMode(false), [path, account.id]);
+  // Outside Select mode, jumping to an item (type-to-jump, Find, a search result) highlights it
+  // without selecting it. Cleared when you select something or leave the folder.
+  const [cursorPath, setCursorPath] = useState<string | null>(null);
+  useEffect(() => setCursorPath(null), [path, account.id]);
 
   // Starred items come from the backend index by path (no index → none).
   const [starredItems, setStarredItems] = useState<RcItem[]>(EMPTY);
@@ -900,7 +907,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       key={item.ID ?? item.Path}
       item={item}
       gridIndex={gi}
-      isSelected={selected.has(item.Path)}
+      isSelected={selected.has(item.Path) || item.Path === cursorPath}
       isDropTarget={item.IsDir && (item.Path === dropTarget || item.Path === moveOver)}
       blink={item.Path === blinkPath}
       folderSize={folderSizeState(item.Path)}
@@ -916,7 +923,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     <FileRow
       key={item.ID ?? item.Path}
       item={item}
-      isSelected={selected.has(item.Path)}
+      isSelected={selected.has(item.Path) || item.Path === cursorPath}
       isDropTarget={item.IsDir && (item.Path === dropTarget || item.Path === moveOver)}
       blink={item.Path === blinkPath}
       isStarred={starred.includes(item.Path)}
@@ -977,9 +984,14 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     const idx = items.findIndex((i) => i.Path === hlPath);
     if (idx === -1) return; // not loaded yet - wait for items to fill in
     const it = items[idx];
-    // Jumping to an item selects just that item (search result, type-to-jump, Find).
-    useSelection.getState().clearAccount(account.id);
-    useSelection.getState().add(account.id, [{ item: it, size: sizeOf(it) }]);
+    // Jumping to an item (search result, type-to-jump, Find): in Select mode it becomes the
+    // selection; otherwise it's only highlighted.
+    if (selectMode) {
+      useSelection.getState().clearAccount(account.id);
+      useSelection.getState().add(account.id, [{ item: it, size: sizeOf(it) }]);
+    } else {
+      setCursorPath(it.Path);
+    }
     jumpIdxRef.current = idx;
     // Center the row in the viewport (list view is virtualized by scrollTop).
     if (!grid && bodyRef.current && rowHeight > 0) {
@@ -996,16 +1008,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     const t = setTimeout(() => setBlinkPath(null), 1800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hlAccount, hlPath, items, rowHeight, grid, account.id]);
+  }, [hlAccount, hlPath, items, rowHeight, grid, account.id, selectMode]);
+  useEffect(() => {
+    if (selected.size) setCursorPath(null);
+  }, [selected]);
 
   // ---- Finding things in this folder without filtering it ------------------------------
   // Type to jump: letters typed while the list has the keyboard land on the first name that
   // starts with them (repeat a letter to step through its matches). Find bar (⌘F / Ctrl+F):
   // every name containing the text, stepped with Enter / Shift+Enter. Both select the item,
   // glide to it and flash it - nothing is hidden.
-  // Select mode: checkboxes show only while it's on (the Select / Done button).
-  const [selectMode, setSelectMode] = useState(false);
-  useEffect(() => setSelectMode(false), [path, account.id]);
   const jumpIdxRef = useRef(-1);
   const typedRef = useRef({ buf: "", at: 0 });
   const [findQ, setFindQ] = useState("");
@@ -1641,25 +1653,31 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           </button>
         )}
 
+        {/* Select and the view options share one control, like the view switch beside them. */}
+        <div className="seg">
         {!embedded && folderView && items.length > 0 && (
           <button
-            onClick={() => setSelectMode((m) => !m)}
+            onClick={() => {
+              // Done: leave Select mode with nothing selected.
+              if (selectMode) useSelection.getState().clearAccount(account.id);
+              setSelectMode((m) => !m);
+            }}
             aria-pressed={selectMode}
-            data-tip={selectMode ? "Hide checkboxes" : "Show checkboxes to pick several items"}
-            className={`btn ${selectMode ? "select-on" : "ghost"}`}
+            data-tip={selectMode ? "Stop selecting" : "Pick several items"}
+            className={selectMode ? "on" : ""}
           >
-            <CheckSquare size={15} /> <span className="hidden lg:inline">{selectMode ? "Done" : "Select"}</span>
+            <CheckSquare size={14} /> <span className="hidden lg:inline">{selectMode ? "Done" : "Select"}</span>
           </button>
         )}
 
         {/* View options: folders first, grouping and re-index, tucked into one menu. */}
-        <div className="relative">
+        <div className="relative flex">
           <button
             ref={groupBtnRef}
             onClick={() => setGroupOpen((o) => !o)}
             data-tip="View options"
             aria-label="View options"
-            className={`icon-btn ${groupBy !== "none" || showCrawl ? "on" : ""}`}
+            className={`seg-btn ${groupOpen ? "on" : ""} ${groupBy !== "none" ? "text-[var(--acc)]" : ""}`}
           >
             {showCrawl ? <RefreshCw size={16} className="animate-spin" /> : <MoreHorizontal size={16} />}
           </button>
@@ -1696,6 +1714,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               <span className="flex-1">{showCrawl ? "Re-indexing…" : "Re-index this drive"}</span>
             </button>
           </MorphPopover>
+        </div>
         </div>
 
         <div className="seg">
@@ -1900,7 +1919,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
         {/* Floating selection bar - spans EVERY drive's selection; the bulk
             actions below apply to this drive's selected items. */}
-        {globalCount > 0 && (() => {
+        {globalCount > 0 && (selectMode || embedded) && (() => {
           // From the selection store, not `items`: in Columns view the selection lives
           // in deeper columns than the current path.
           const sel = Object.values(selectionForAccount ?? {}).map((e) => e.item);

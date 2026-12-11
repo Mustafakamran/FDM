@@ -522,6 +522,25 @@ html.light {
     color: var(--ink);
     box-shadow: var(--shadow-ring);
   }
+  /* An icon-only button nested in a segmented control (e.g. a menu trigger). */
+  .seg .seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 28px;
+    border-radius: var(--r-sm);
+    color: var(--mut);
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .seg .seg-btn:hover,
+  .seg .seg-btn.on {
+    color: var(--ink);
+  }
+  .seg .seg-btn.on {
+    background: var(--raised);
+    box-shadow: var(--shadow-ring);
+  }
 
   /* Count chip (sidebar counts, tab counts) */
   .chip {
@@ -3774,4 +3793,15 @@ body.is-sorting * {
 .side .acct-sub-branch,
 .side .acct-sub-branch::after {
   transition: background 0.25s ease, border-color 0.25s ease, opacity 0.2s ease;
+}
+
+/* Dragging an account or drive: it lifts on a raised surface; its tree lines step aside. */
+.side .acct-row[data-dragging] > .acct-item {
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  scale: 1.02;
+}
+.side .acct-row[data-dragging]::before,
+.side .acct-row[data-dragging] > .acct-branch {
+  opacity: 0;
 }

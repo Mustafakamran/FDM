@@ -229,6 +229,13 @@ export function Sidebar() {
     [orderedAccounts],
   );
 
+  // Drag to reorder accounts and drives, like the items above.
+  const acctIds = useMemo(() => orderedAccounts.map((a) => a.id), [orderedAccounts]);
+  const acctSort = useSortable(acctIds, (next) => useAccountOrder.getState().setOrder(next));
+  const driveOrder = useAccountOrder((s) => s.driveOrder);
+  const orderedDrives = useMemo(() => orderAccounts(extDrives.map((d) => ({ ...d, id: d.path })), driveOrder), [extDrives, driveOrder]);
+  const driveIds = useMemo(() => orderedDrives.map((d) => d.id), [orderedDrives]);
+  const driveSort = useSortable(driveIds, (next) => useAccountOrder.getState().setDriveOrder(next));
   const fold = acctOpen && foldShown;
   // The open account (or its My Drive): the tree line from Accounts down to it is drawn in the accent.
   const activeAcctIdx = orderedAccounts.findIndex((a) => activeAccount === a.id || activeAccount === myDriveOf(a.id));
@@ -333,14 +340,18 @@ export function Sidebar() {
               {extDrives.length === 0 ? (
                 <div className="py-2 pl-[38px] pr-3 text-[12px] text-[var(--faint)]">No drive connected</div>
               ) : (
-                extDrives.map((d) => (
-                  <DriveRow
-                    key={d.path}
-                    drive={d}
-                    active={view.kind === "drives" && (view.drivePath ?? extDrives[0].path) === d.path}
-                    onOpen={() => showDrives(d.path)}
-                  />
-                ))
+                (() => {
+                  const activeIdx = view.kind === "drives" ? orderedDrives.findIndex((d) => (view.drivePath ?? extDrives[0].path) === d.path) : -1;
+                  return orderedDrives.map((d, i) => (
+                    <DriveRow
+                      key={d.path}
+                      drive={d}
+                      path={i < activeIdx ? "above" : i === activeIdx ? "on" : undefined}
+                      sortProps={driveSort.itemProps(d.id)}
+                      onOpen={() => showDrives(d.path)}
+                    />
+                  ));
+                })()
               )}
             </div>
           </div>
@@ -433,6 +444,7 @@ export function Sidebar() {
                 key={a.id}
                 account={a}
                 path={i < activeAcctIdx ? "above" : i === activeAcctIdx ? "on" : undefined}
+                sortProps={acctSort.itemProps(a.id)}
                 isActive={activeAccount === a.id && !a.id.startsWith("drive_")}
                 drivePart={
                   !a.id.startsWith("drive_")
@@ -563,12 +575,22 @@ function shortBytes(n: number): string {
 }
 
 /** A connected external drive in the sidebar: same tree row as an account (name, used of total, ring). */
-function DriveRow({ drive: d, active, onOpen }: { drive: ExtDrive; active: boolean; onOpen: () => void }) {
+function DriveRow({
+  drive: d,
+  path,
+  sortProps,
+  onOpen,
+}: {
+  drive: ExtDrive;
+  path?: "above" | "on";
+  sortProps?: ReturnType<ReturnType<typeof useSortable>["itemProps"]>;
+  onOpen: () => void;
+}) {
   const used = Math.max(0, d.total - d.free);
   const pct = d.total > 0 ? Math.min(100, Math.round((used / d.total) * 100)) : null;
   const shown = useDriveName(d.name);
   return (
-    <div className="acct-row">
+    <div {...sortProps} className={`acct-row ${path ? `path-${path}` : ""}`}>
       <span className="acct-branch" aria-hidden />
       <div
         role="button"
@@ -578,7 +600,7 @@ function DriveRow({ drive: d, active, onOpen }: { drive: ExtDrive; active: boole
         aria-label={`${shown}, ${shortBytes(used)} of ${shortBytes(d.total)}`}
         data-tip={shown !== d.name ? `${d.name} · ${formatBytes(d.free)} free` : `${formatBytes(d.free)} free`}
         className={`acct-item flex h-[40px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 text-left transition-colors duration-150 ${
-          active ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"
+          path === "on" ? "is-open" : "hover:bg-[var(--hover)]"
         }`}
       >
         <span className="flex w-[18px] shrink-0 justify-center text-[var(--mut)]">
@@ -615,6 +637,7 @@ const AccountRow = memo(function AccountRow({
   onMove,
   drivePart,
   path,
+  sortProps,
 }: {
   account: Account;
   isActive: boolean;
@@ -622,6 +645,8 @@ const AccountRow = memo(function AccountRow({
   drivePart?: "my" | "shared" | null;
   /** Where this row sits on the accent line to the open account. */
   path?: "above" | "on";
+  /** Drag-to-reorder wiring (useSortable). */
+  sortProps?: ReturnType<ReturnType<typeof useSortable>["itemProps"]>;
   storage?: Storage;
   meta?: Meta;
   indexEntry?: IndexEntry;
@@ -649,7 +674,7 @@ const AccountRow = memo(function AccountRow({
   const tip = st && st.total > 0 ? `${m?.email ? m.email + " · " : ""}${formatBytes(st.used)} of ${formatBytes(st.total)}` : (m?.email ?? providerName(a.provider));
 
   return (
-    <div className={`acct-row ${path ? `path-${path}` : ""}`}>
+    <div {...sortProps} className={`acct-row ${path ? `path-${path}` : ""}`}>
       {/* Tree branch: tick (or the last row's rounded elbow) + dot. */}
       <span className="acct-branch" aria-hidden />
       <div

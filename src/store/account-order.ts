@@ -2,16 +2,31 @@ import { create } from "zustand";
 import { loadJson, saveJson } from "../lib/persisted";
 
 const KEY = "account_order_v1";
+const DRIVE_KEY = "drive_order_v1";
 
 interface AccountOrderState {
   /** Persisted account-id order for the sidebar. Ids not present sort to the end. */
   order: string[];
   /** Move an account up (-1) or down (+1) within the current full id list. */
   move: (id: string, dir: -1 | 1, allIds: string[]) => void;
+  /** Replace the order (drag-to-reorder). */
+  setOrder: (order: string[]) => void;
+  /** External drives' order (by mount path), same idea. */
+  driveOrder: string[];
+  setDriveOrder: (order: string[]) => void;
 }
 
 export const useAccountOrder = create<AccountOrderState>((set, get) => ({
   order: loadJson<string[]>(KEY, []),
+  driveOrder: loadJson<string[]>(DRIVE_KEY, []),
+  setOrder: (order) => {
+    saveJson(KEY, order);
+    set({ order });
+  },
+  setDriveOrder: (driveOrder) => {
+    saveJson(DRIVE_KEY, driveOrder);
+    set({ driveOrder });
+  },
 
   move: (id, dir, allIds) => {
     // Reconcile saved order with the live account list: keep known ids in their
