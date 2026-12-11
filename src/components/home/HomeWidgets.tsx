@@ -849,6 +849,7 @@ export function TicTacToeWidget() {
       }
       bodyClass="flex flex-col items-center justify-center gap-2"
     >
+      <div className="ttt-wrap">
       <div className="ttt-board">
         {board.map((c, i) => (
           <button
@@ -861,6 +862,7 @@ export function TicTacToeWidget() {
             {c && <TttMark mark={c} />}
           </button>
         ))}
+      </div>
       </div>
       <button className={`ttt-status ${result ? "is-over" : ""}`} onClick={result ? newRound : undefined} disabled={!result}>
         {status}
