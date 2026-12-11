@@ -272,6 +272,58 @@ fn path_within(real: &Path, roots: &[PathBuf]) -> bool {
     roots.iter().any(|r| real.starts_with(r))
 }
 
+// ---- Local files picked for review ------------------------------------------------------------
+//
+// Opening one of your own renders (File > Open, or dragging it in) allows that one file - its real
+// path, symlinks resolved - for this session. Nothing else on the computer becomes readable.
+
+fn local_files() -> &'static std::sync::Mutex<std::collections::HashSet<PathBuf>> {
+    static FILES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+/// Size and last-modified time of a local file opened for review.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMedia {
+    pub size: u64,
+    /// Seconds since the epoch, 0 when unknown.
+    pub modified: u64,
+}
+
+/// Allow `path` (an absolute path to an existing file the user picked) to be read by the media
+/// server, and report its size and date.
+pub(crate) fn allow_local_file(path: &str) -> Result<LocalMedia, String> {
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err("Pick a file on this computer.".into());
+    }
+    let real = std::fs::canonicalize(p).map_err(|_| "That file doesn't exist any more.".to_string())?;
+    let meta = std::fs::metadata(&real).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("That's a folder - pick a file.".into());
+    }
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    local_files().lock().unwrap_or_else(|e| e.into_inner()).insert(real);
+    Ok(LocalMedia { size: meta.len(), modified })
+}
+
+/// The file at `path` was allowed by [`allow_local_file`] (compared by its real path).
+fn local_file_allowed(path: &Path) -> Option<PathBuf> {
+    let real = std::fs::canonicalize(path).ok()?;
+    local_files().lock().unwrap_or_else(|e| e.into_inner()).contains(&real).then_some(real)
+}
+
+#[tauri::command]
+pub fn allow_local_media(path: String) -> Result<LocalMedia, String> {
+    allow_local_file(&path)
+}
+
 /// Read the inclusive byte range [start, end] from a local file.
 fn read_local_range(path: &Path, start: u64, end: u64) -> Result<Vec<u8>, String> {
     let mut f = File::open(path).map_err(|e| e.to_string())?;
@@ -479,6 +531,16 @@ fn build_response(
             }
         }
         return Err("zero size".into());
+    }
+    // A local file opened for review: read it straight from disk, if it was allowed.
+    if let Some(b64) = params.get("local").filter(|b| !b.is_empty()) {
+        let raw = String::from_utf8(URL_SAFE_NO_PAD.decode(b64).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let real = local_file_allowed(Path::new(&raw)).ok_or_else(|| "this file wasn't opened for review".to_string())?;
+        let (start, end_opt) = parse_range(range_hdr);
+        let start = start.min(size - 1);
+        let end = end_opt.unwrap_or(u64::MAX).min(size - 1).min(start + CHUNK - 1).max(start);
+        let data = read_local_range(&real, start, end)?;
+        return Ok((data, start, end, size, mime_for_ext(ext)));
     }
     let path_b64 = params.get("path").ok_or_else(|| "missing path".to_string())?;
     let path = String::from_utf8(URL_SAFE_NO_PAD.decode(path_b64).map_err(|e| e.to_string())?)
@@ -768,6 +830,27 @@ mod tests {
 
         assert!(local_file_for(root.to_str().unwrap(), "missing.mp4").is_none());
         assert!(local_file_for("", "clip.mp4").is_none());
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_a_picked_local_file_becomes_readable() {
+        let root = std::env::temp_dir().join(format!("fdm-stream-test-{}-local", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let picked = root.join("Render v2: final?.mov");
+        let other = root.join("secret.txt");
+        std::fs::write(&picked, b"0123456789").unwrap();
+        std::fs::write(&other, b"nope").unwrap();
+
+        assert!(local_file_allowed(&picked).is_none());
+        let info = allow_local_file(picked.to_str().unwrap()).unwrap();
+        assert_eq!(info.size, 10);
+        assert!(info.modified > 0);
+        assert!(local_file_allowed(&picked).is_some());
+        assert!(local_file_allowed(&other).is_none(), "a neighbouring file stays unreadable");
+        assert!(allow_local_file("relative/clip.mov").is_err());
+        assert!(allow_local_file(root.to_str().unwrap()).is_err(), "folders can't be allowed");
 
         std::fs::remove_dir_all(&root).ok();
     }

@@ -316,6 +316,7 @@ pub fn run() {
             open_in_file_manager,
             delete_download_files,
             stream::stream_base,
+            stream::allow_local_media,
             hls::stream_mode,
             ingest::ingest_token,
             ingest::set_transfer_summary,

@@ -271,6 +271,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return { enabled: false, portalUrl: "", machine: "", destRoot: "", hasKey: false, status: "" };
     case "start_hidden":
       return false;
+    case "allow_local_media":
+      return { size: 182_000_000, modified: Math.floor(Date.now() / 1000) - 3600 };
     case "stream_base":
       return "http://127.0.0.1:0";
     case "notion_list_projects": {

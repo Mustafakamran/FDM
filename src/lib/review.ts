@@ -79,7 +79,9 @@ function b64url(s: string): string {
  */
 export function sourceParams(accountId: string, t: ReviewTarget, localDest?: string): string {
   const dest = localDest ? `&dest=${b64url(localDest)}` : "";
-  return `acct=${accountId}&path=${b64url(t.path)}&fid=${t.fileId ?? ""}&size=${t.size}&ext=${t.ext}${dest}`;
+  // A file opened from this computer for review: the server reads exactly that path (once allowed).
+  const local = accountId === "local" ? `&local=${b64url(t.path)}` : "";
+  return `acct=${accountId}&path=${b64url(t.path)}&fid=${t.fileId ?? ""}&size=${t.size}&ext=${t.ext}${dest}${local}`;
 }
 
 /**

@@ -1,3 +1,6 @@
+import { Button } from "./ui";
+import { pickLocalFile } from "../lib/local-review";
+import { MonitorPlay } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -210,6 +213,15 @@ export function TopBar() {
           actions lead). Live transfer status lives in the floating Transfers drawer. */}
       {(view.kind === "home" || view.kind === "transfers") && (
         <div className="flex shrink-0 items-center gap-2">
+          {view.kind === "home" && (
+            <Button
+              variant="secondary"
+              onClick={() => void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"))}
+              data-tip="Review a render or file on this computer"
+            >
+              <MonitorPlay size={15} /> Review file
+            </Button>
+          )}
           <UrlDownload />
         </div>
       )}

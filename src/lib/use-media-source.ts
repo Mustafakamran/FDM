@@ -1,3 +1,4 @@
+import { LOCAL_ACCOUNT, localDir } from "./local-review";
 import { useEffect, useMemo, useState } from "react";
 import type { ReviewTarget } from "../store/app";
 import { useHistory } from "../store/history";
@@ -74,7 +75,11 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
 
   const historyItems = useHistory((s) => s.items);
   const localDest = useMemo(
-    () => historyItems.find((h) => h.status === "success" && h.accountId === accountId && h.item?.path === target.path)?.dest,
+    () =>
+      // A file opened from this computer: it's already local, in its own folder.
+      accountId === LOCAL_ACCOUNT
+        ? localDir(target.path)
+        : historyItems.find((h) => h.status === "success" && h.accountId === accountId && h.item?.path === target.path)?.dest,
     [historyItems, accountId, target.path],
   );
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal, Pause, Play, Square, RotateCcw, Grid3x3, ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, Plus, Star, Trophy, X } from "lucide-react";
+import { SlidersHorizontal, Pause, Play, Square, RotateCcw, Grid3x3, ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, FolderOpen, Plus, Star, Trophy, X } from "lucide-react";
 import { useHistory } from "../../store/history";
 import { useStarred } from "../../store/starred";
 import { useReview } from "../../store/review";
@@ -13,6 +13,8 @@ import { newGame, step, turn, type Dir, type Game } from "../../lib/snake";
 import { aiMove, winner, type Cell, type Level } from "../../lib/tictactoe";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { FileIcon } from "../ui/FileIcon";
+import { LOCAL_ACCOUNT, openLocalFile, pickLocalFile } from "../../lib/local-review";
+import { useToasts } from "../../store/toast";
 import { PlainPopover } from "../ui/PlainPopover";
 
 /** A Home widget's card: title row, then a body that fills the rest of its grid cell. */
@@ -134,13 +136,18 @@ export function ReviewQueueWidget() {
           const [acct, ...rest] = key.split("|");
           const path = rest.join("|");
           const last = r.comments.reduce((m, c) => Math.max(m, c.createdAt || 0), 0);
-          return { acct, path, name: path.split("/").pop() || path, count: r.comments.length, status: r.status, last };
+          return { acct, path, name: path.split(/[\\/]/).pop() || path, count: r.comments.length, status: r.status, last };
         })
-        .filter((r) => (r.count > 0 || r.status === "reviewed") && accounts.some((a) => a.id === r.acct))
+        .filter((r) => (r.count > 0 || r.status === "reviewed") && (r.acct === LOCAL_ACCOUNT || accounts.some((a) => a.id === r.acct)))
         .sort((a, b) => (a.status === b.status ? b.last - a.last : a.status === "in_progress" ? -1 : 1)),
     [byFile, accounts],
   );
   const open = (acct: string, path: string, name: string) => {
+    // A render on this computer: open it again from disk (it may have moved or been deleted).
+    if (acct === LOCAL_ACCOUNT) {
+      void openLocalFile(path).catch((err) => useToasts.getState().push(`Couldn't open ${name}: ${err instanceof Error ? err.message : String(err)}`, "error"));
+      return;
+    }
     // Dropbox files open by path; Drive files need their id, so land on the file in its folder.
     if (acct.startsWith("dropbox_")) {
       openReview(acct, { path, name, fileId: "", size: 0, ext: name.split(".").pop() ?? "" });
@@ -151,9 +158,23 @@ export function ReviewQueueWidget() {
   };
   const waiting = rows.filter((r) => r.status === "in_progress").length;
   return (
-    <WidgetCard title="Review queue" sub={rows.length ? `${waiting} in review · ${rows.length - waiting} reviewed` : "Files you've commented on"} bodyClass="overflow-y-auto">
+    <WidgetCard
+      title="Review queue"
+      sub={rows.length ? `${waiting} in review · ${rows.length - waiting} reviewed` : "Files you've commented on"}
+      actions={
+        <button
+          className="icon-btn"
+          aria-label="Review a file on this computer"
+          data-tip="Review a file on this computer"
+          onClick={() => void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"))}
+        >
+          <FolderOpen size={15} />
+        </button>
+      }
+      bodyClass="overflow-y-auto"
+    >
       {rows.length === 0 ? (
-        <Empty>Open a video's Review tab and add a comment - it shows up here.</Empty>
+        <Empty>Open a video's Review tab and add a comment - it shows up here. To review a render on this computer, open it from the folder button or drop it on Home.</Empty>
       ) : (
         <div className="flex flex-col">
           {rows.map((r) => (
@@ -163,6 +184,7 @@ export function ReviewQueueWidget() {
                 <span className="block truncate text-[13px] font-medium text-[var(--ink)]">{r.name}</span>
                 <span className="flex items-center gap-1 text-[11.5px] text-[var(--mut)]">
                   <MessageSquareText size={11} /> {r.count} note{r.count === 1 ? "" : "s"}
+                  {r.acct === LOCAL_ACCOUNT && <span className="truncate"> · on this computer</span>}
                 </span>
               </span>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${r.status === "reviewed" ? "bg-[var(--accw)] text-[var(--acc)]" : "bg-[var(--well)] text-[var(--mut)]"}`}>

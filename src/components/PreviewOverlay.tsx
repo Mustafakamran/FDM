@@ -7,6 +7,7 @@ import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { useMediaSource } from "../lib/use-media-source";
 import { isArchive } from "../lib/review";
+import { LOCAL_ACCOUNT, localDir } from "../lib/local-review";
 import { listRemoteZip } from "../lib/zip-remote";
 import { fileType, projectApp } from "../lib/file-types";
 import { formatBytes } from "../lib/format";
@@ -252,7 +253,8 @@ function PreviewBody() {
     if (localFile) void revealPath(localFile);
   };
   const canShare = (account?.provider === "drive" || account?.provider === "dropbox") && !account?.id.startsWith("dropboxlink_");
-  const folder = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
+  const isLocal = accountId === LOCAL_ACCOUNT;
+  const folder = isLocal ? localDir(target.path) : target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
 
   // The file facts, shown in the side panel and in the quick (i) card.
   const detailList = (
@@ -281,9 +283,9 @@ function PreviewBody() {
       {facts?.shared !== undefined && (
         <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
       )}
-      <InfoRow label="Account" value={account ? accountLabelOf(account) : accountId} />
-      <InfoRow label="Folder" value={folder ? `/${folder}` : "Top level"} mono />
-      {localFile && <InfoRow label="On this computer" value={localFile} mono />}
+      <InfoRow label={isLocal ? "Location" : "Account"} value={isLocal ? "This computer" : account ? accountLabelOf(account) : accountId} />
+      <InfoRow label="Folder" value={isLocal ? folder : folder ? `/${folder}` : "Top level"} mono />
+      {localFile && !isLocal && <InfoRow label="On this computer" value={localFile} mono />}
       {facts?.description && <InfoRow label="Description" value={facts.description} />}
     </dl>
   );
@@ -329,7 +331,7 @@ function PreviewBody() {
               <Link2 size={15} /> Share
             </GlassButton>
           )}
-          {!info && (
+          {!info && !isLocal && (
             <GlassButton onClick={() => void download()} tip={localDest ? "Download again" : "Download"}>
               <Download size={15} /> Download
             </GlassButton>
@@ -389,7 +391,7 @@ function PreviewBody() {
         <div className="absolute inset-0 flex items-center justify-center overflow-hidden px-6 pb-6 pt-[68px]">
           {isImg ? (
             err ? (
-              <Fallback icon={ft.Icon} title="Couldn’t load the image" body={err} onDownload={download} />
+              <Fallback icon={ft.Icon} title="Couldn’t load the image" body={err} onDownload={isLocal ? openExternal : download} local={isLocal} />
             ) : url ? (
               <div
                 ref={stageRef}
@@ -432,7 +434,7 @@ function PreviewBody() {
             )
           ) : isAudioFile ? (
             err ? (
-              <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
+              <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={isLocal ? openExternal : download} local={isLocal} />
             ) : url ? (
               <AudioViewer key={url} url={url} name={target.name} size={target.size} onError={setErr} />
             ) : (
@@ -440,7 +442,7 @@ function PreviewBody() {
             )
           ) : docKind ? (
             err ? (
-              <Fallback icon={ft.Icon} title="Couldn’t open this file" body={err} onDownload={download} />
+              <Fallback icon={ft.Icon} title="Couldn’t open this file" body={err} onDownload={isLocal ? openExternal : download} local={isLocal} />
             ) : url ? (
               <DocViewer
                 url={url}
@@ -448,14 +450,14 @@ function PreviewBody() {
                 size={target.size}
                 kind={docKind}
                 loading={<Spinner label="Opening…" />}
-                failed={(m) => <Fallback icon={ft.Icon} title="Couldn’t show this file" body={m} onDownload={download} />}
+                failed={(m) => <Fallback icon={ft.Icon} title="Couldn’t show this file" body={m} onDownload={isLocal ? openExternal : download} local={isLocal} />}
               />
             ) : (
               <Spinner label="Opening…" />
             )
           ) : isPdfFile ? (
             err ? (
-              <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={download} />
+              <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={isLocal ? openExternal : download} local={isLocal} />
             ) : url ? (
               <embed src={url} type="application/pdf" className="animate-fade h-full w-full max-w-5xl rounded-[var(--r-ctl)] bg-white" />
             ) : (
@@ -463,7 +465,7 @@ function PreviewBody() {
             )
           ) : isVideoFile ? (
             err ? (
-              <Fallback icon={ft.Icon} title="Couldn’t play this file" body={err} onDownload={download} />
+              <Fallback icon={ft.Icon} title="Couldn’t play this file" body={err} onDownload={isLocal ? openExternal : download} local={isLocal} />
             ) : url ? (
               <div className="relative flex h-full max-h-full w-full items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black">
                 <ReviewPlayer
@@ -487,9 +489,9 @@ function PreviewBody() {
               <LoadingOverlay label="Opening stream…" dark />
             )
           ) : isArchive(target.name) ? (
-            <ArchiveView name={target.name} size={target.size} localFile={localFile} url={url} onDownload={download} />
+            <ArchiveView name={target.name} size={target.size} localFile={localFile} url={url} onDownload={isLocal ? openExternal : download} />
           ) : (
-            <Fallback icon={FileQuestion} title="No in-app preview" body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`} onDownload={download} />
+            <Fallback icon={FileQuestion} title="No in-app preview" body={`.${target.ext || target.name.split(".").pop()} files can’t be previewed. Download to open.`} onDownload={isLocal ? openExternal : download} local={isLocal} />
           )}
         </div>
 
@@ -557,9 +559,11 @@ function PreviewBody() {
             {detailList}
 
             <div className="mt-4 flex flex-col gap-2">
-              <FeedbackButton onAction={download} className="w-full justify-center">
-                <Download size={15} /> {localDest ? "Download again" : "Download"}
-              </FeedbackButton>
+              {!isLocal && (
+                <FeedbackButton onAction={download} className="w-full justify-center">
+                  <Download size={15} /> {localDest ? "Download again" : "Download"}
+                </FeedbackButton>
+              )}
               {canShare && (
                 <button
                   onClick={(e) => {
@@ -790,14 +794,16 @@ function Spinner({ label }: { label: string }) {
   );
 }
 
-function Fallback({ icon: Icon, title, body, onDownload }: { icon: typeof Download; title: string; body: string; onDownload: () => unknown }) {
+function Fallback({ icon: Icon, title, body, onDownload, local = false }: { icon: typeof Download; title: string; body: string; onDownload: () => unknown; local?: boolean }) {
+  // A file from this computer isn't downloaded - it's offered to its own app instead.
+  const text = local ? body.replace(/\s*Download (it|to|first)[^.]*\./i, " Open it in its app instead.") : body;
   return (
     <div className="flex max-w-md flex-col items-center gap-3 rounded-[var(--r-win)] bg-[var(--panel)] px-10 py-12 text-center text-[var(--ink)] shadow-[var(--shadow)]">
       <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-win)] bg-[var(--soft)]"><Icon size={30} className="text-[var(--mut)]" /></span>
       <div className="text-[15px] font-semibold">{title}</div>
-      <div className="text-[13px] leading-relaxed text-[var(--faint)]">{body}</div>
+      <div className="text-[13px] leading-relaxed text-[var(--faint)]">{text}</div>
       <FeedbackButton onAction={onDownload} className="mt-2">
-        <Download size={14} /> Download
+        {local ? <ExternalLink size={14} /> : <Download size={14} />} {local ? "Open in default app" : "Download"}
       </FeedbackButton>
     </div>
   );

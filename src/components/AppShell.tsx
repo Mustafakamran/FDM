@@ -1,3 +1,5 @@
+import { pickLocalFile } from "../lib/local-review";
+import { useToasts } from "../store/toast";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
@@ -58,6 +60,12 @@ export function AppShell() {
     const onKey = (e: KeyboardEvent) => {
       // Don't hijack Option/Alt+← word-navigation inside text fields.
       if (isEditable(e.target)) return;
+      // Cmd/Ctrl+O: review a file on this computer (a render, a still, a PDF).
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "o" || e.key === "O")) {
+        e.preventDefault();
+        void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"));
+        return;
+      }
       if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         back();
