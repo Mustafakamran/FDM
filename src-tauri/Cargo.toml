@@ -50,6 +50,7 @@ minisign-verify = "0.2"
 aes = "0.8"
 # External drive listing (volume label / free space / removable) for Projects & Drives.
 sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
+tauri-plugin-clipboard-manager = "2"
 
 # keyring is per-target: each OS needs its own native credential-store backend.
 # Without a native feature, keyring v3 silently falls back to an in-memory MOCK

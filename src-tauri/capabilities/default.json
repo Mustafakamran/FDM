@@ -20,6 +20,7 @@
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
     "dialog:allow-open",
+    "clipboard-manager:allow-write-text",
     "dialog:allow-save",
     "notification:default",
     "updater:default",

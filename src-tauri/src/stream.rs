@@ -128,6 +128,60 @@ fn parse_range(h: Option<&str>) -> (u64, Option<u64>) {
     (start, end)
 }
 
+/// The export format for a Google Doc/Sheet/Slide that rclone listed with this extension.
+fn export_mime(ext: &str) -> Option<&'static str> {
+    Some(match ext.to_ascii_lowercase().as_str() {
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "pdf" => "application/pdf",
+        "csv" => "text/csv",
+        "txt" => "text/plain",
+        "html" => "text/html",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => return None,
+    })
+}
+
+/// Export a Google-native file (Docs/Sheets/Slides/Drawings) through the Drive API.
+fn export_google_file(app: &AppHandle, acct: &str, fid: &str, mime: &str) -> Result<Vec<u8>, String> {
+    let conn = app
+        .state::<RcloneState>()
+        .connection
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| "rclone not started".to_string())?;
+    let state = app.state::<StreamState>();
+    let (token_acct, _) = provider::token_account(app, acct);
+    // The mime types are plain ASCII with '/', '.', '+' and '-' - only '+' needs escaping.
+    let url = format!("https://www.googleapis.com/drive/v3/files/{fid}/export?mimeType={}", mime.replace('+', "%2B"));
+    let mut force = false;
+    loop {
+        let token = cached_token(&state, &conn, provider::Kind::Drive, &token_acct, force)?;
+        let resp = state
+            .client
+            .get(&url)
+            .bearer_auth(&token)
+            .send()
+            .map_err(|e| e.to_string())?;
+        let status = resp.status();
+        if status.as_u16() == 401 && !force {
+            force = true;
+            continue;
+        }
+        if !status.is_success() {
+            let body = resp.text().unwrap_or_default();
+            return Err(format!("Google couldn't convert this file ({status}): {}", body.chars().take(200).collect::<String>()));
+        }
+        return resp.bytes().map(|b| b.to_vec()).map_err(|e| e.to_string());
+    }
+}
+
 fn mime_for_ext(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
         "mp4" | "m4v" => "video/mp4",
@@ -352,7 +406,20 @@ fn build_response(
         .get("size")
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| "missing size".to_string())?;
+    // Google Docs / Sheets / Slides list as 0 bytes (rclone names them .docx/.xlsx/...): they
+    // have no file to fetch, so ask Drive to export one in that format instead.
     if size == 0 {
+        if let (provider::Kind::Drive, Some(mime)) = (provider::kind_of(acct), export_mime(ext)) {
+            let fid = fid.split('\t').next().unwrap_or("").trim();
+            if !fid.is_empty() {
+                let data = export_google_file(app, acct, fid, mime)?;
+                let total = data.len() as u64;
+                if total == 0 {
+                    return Err("empty export".into());
+                }
+                return Ok((data, 0, total - 1, total, mime));
+            }
+        }
         return Err("zero size".into());
     }
     let path_b64 = params.get("path").ok_or_else(|| "missing path".to_string())?;
@@ -570,6 +637,14 @@ pub fn start_stream_server(app: &AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn google_files_export_in_the_listed_format() {
+        assert!(export_mime("DOCX").unwrap().contains("wordprocessingml"));
+        assert!(export_mime("xlsx").unwrap().contains("spreadsheetml"));
+        assert_eq!(export_mime("pdf"), Some("application/pdf"));
+        assert_eq!(export_mime("mov"), None);
+    }
 
     #[test]
     fn parses_range_variants() {

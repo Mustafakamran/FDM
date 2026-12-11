@@ -4,6 +4,7 @@ import { Link2, Copy, Check } from "lucide-react";
 import { driveShareLink, dropboxShareLink, type Account } from "../lib/tauri/commands";
 import type { RcItem } from "../lib/rc/browse";
 import { BusyLine } from "./ui/BusyLine";
+import { copyText } from "../lib/clipboard";
 
 const W = 320; // flyout width
 
@@ -32,7 +33,16 @@ export function SharePopover({
           ? driveShareLink(account.id, item.ID)
           : Promise.reject(new Error("This item has no Drive id to share."))
         : dropboxShareLink(account.id, item.Path);
-    p.then((u) => alive && setUrl(u)).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
+    p.then((u) => {
+      if (!alive) return;
+      setUrl(u);
+      // Copy as soon as the link exists - that's what the button was pressed for.
+      copyText(u)
+        .then(() => alive && setCopied(true))
+        .catch(() => {
+          /* clipboard unavailable without a fresh click - the Copy button still works */
+        });
+    }).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
     return () => { alive = false; };
   }, [account, item]);
 
@@ -59,9 +69,8 @@ export function SharePopover({
   const copy = async () => {
     if (!url) return;
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
     } catch {
       setErr("Couldn’t write to the clipboard.");
     }
@@ -78,7 +87,7 @@ export function SharePopover({
       >
         <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-[var(--text)]">
           <Link2 size={14} className="shrink-0 text-[var(--accent)]" />
-          <span className="shrink-0">Copy link</span>
+          <span className="shrink-0">{copied ? "Link copied" : "Copy link"}</span>
           <span className="truncate font-normal text-[var(--text-3)]">· {item.Name}</span>
         </div>
 
