@@ -4465,3 +4465,7 @@ body.is-sorting * {
 .speed-bg .speed-graph-pulse {
   display: none;
 }
+/* Only the line is faint; its hover tooltip stays at full strength. */
+.speed-bg svg {
+  opacity: 0.45;
+}

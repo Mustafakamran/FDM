@@ -70,7 +70,8 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
     <div ref={setRoot} className={fill ? "relative flex min-h-0 flex-1 flex-col" : ""}>
       {fill && ran && (
         // Out to the card's edges (past its 18px / 16px padding); the card clips it to its corners.
-        <div ref={setLayer} className={`speed-bg pointer-events-none absolute -bottom-4 -left-[18px] -right-[18px] opacity-[0.45] ${statsUp ? "top-[48%]" : "top-[27%]"}`} aria-hidden>
+        // It still answers hover (its tooltip) wherever nothing sits on top of it.
+        <div ref={setLayer} className={`speed-bg absolute -bottom-4 -left-[18px] -right-[18px] ${statsUp ? "top-[48%]" : "top-[27%]"}`}>
           {layerH > 0 && activeHist.length > 1 && graph(layerH)}
         </div>
       )}
