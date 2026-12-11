@@ -400,9 +400,9 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
                   onClick={() => runCommand(c)}
                   className="search-row flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-2.5 py-[7px] text-left"
                 >
-                  <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--mut)] shadow-[inset_0_0_0_1px_var(--edge)]">{c.icon}</span>
+                  <span className="search-ico">{c.icon}</span>
                   <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--ink)]">{c.label}</span>
-                  {c.hint && <kbd className="search-kbd">{c.hint}</kbd>}
+                  {c.hint && <span className="search-hint">{c.hint}</span>}
                 </button>
               );
             })}
