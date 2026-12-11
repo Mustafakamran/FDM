@@ -144,6 +144,11 @@ export function SpeedGraph({
   const hoverIdx = hoverX == null ? null : Math.min(buf.length - 1, Math.max(0, Math.round((hoverX / w) * (buf.length - 1))));
   const hoverVal = hoverIdx == null ? null : buf[hoverIdx];
   const agoS = hoverIdx == null ? 0 : Math.round(((buf.length - 1 - hoverIdx) * interval.current) / 1000);
+  // Where the line is at the hovered moment (same scale as the drawn curve): the tooltip and a dot
+  // sit on it - above the point, or below it when the point is near the top.
+  const topScale = scale.current || Math.max(...buf, 1) * 1.15;
+  const hoverY = hoverVal == null ? 0 : height - 2 - (Math.max(0, hoverVal) / Math.max(1, topScale)) * (height - 10);
+  const tipTop = hoverY >= 34 ? hoverY - 30 : Math.min(height - 24, hoverY + 10);
 
   return (
     <div
@@ -181,6 +186,7 @@ export function SpeedGraph({
           />
         </g>
         {hoverX != null && <line x1={hoverX} x2={hoverX} y1={0} y2={height} stroke="var(--edge-strong)" strokeDasharray="2 3" />}
+        {hoverX != null && hoverVal != null && <circle data-part="hover-dot" cx={hoverX} cy={hoverY} r={3.25} fill={color} stroke="var(--raised)" strokeWidth={1.5} />}
         {/* The live head of the curve, with a soft pulse. */}
         <g ref={headRef} data-part="head" transform={`translate(${w - 3} ${initial.headY.toFixed(1)})`}>
           <circle r={6} fill={color} className="speed-graph-pulse" />
@@ -190,8 +196,8 @@ export function SpeedGraph({
       {hoverVal != null && hoverX != null && (
         <div
           role="tooltip"
-          className="tnum pointer-events-none absolute top-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)]"
-          style={{ left: `clamp(76px, ${hoverX}px, calc(100% - 76px))` }}
+          className="tnum pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)]"
+          style={{ left: `clamp(76px, ${hoverX}px, calc(100% - 76px))`, top: Math.max(2, tipTop) }}
         >
           <span className="font-semibold">{format(Math.max(0, hoverVal))}</span>
           <span className="text-[var(--faint)]"> · {seriesLabel ?? (agoS <= 0 ? "now" : `${agoS}s ago`)}</span>

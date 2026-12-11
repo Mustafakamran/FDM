@@ -45,4 +45,18 @@ describe("easeScale", () => {
     expect(easeScale(100, 200, 16)).toBeLessThan(200);
     expect(easeScale(100, 200, 5000)).toBeCloseTo(200, 0);
   });
+
+  it("puts the hover tooltip on the line - higher for a faster moment", () => {
+    const { container } = render(<SpeedGraph samples={[1 * MB, 1 * MB, 1 * MB, 9 * MB]} height={160} />);
+    const el = container.firstElementChild as HTMLElement;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 160, right: 320, bottom: 160, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const topAt = (x: number) => {
+      fireEvent.mouseMove(el, { clientX: x, clientY: 20 });
+      return parseFloat((screen.getByRole("tooltip") as HTMLElement).style.top);
+    };
+    const slow = topAt(1);
+    const fast = topAt(319);
+    expect(fast).toBeLessThan(slow);
+    expect(container.querySelector("[data-part='hover-dot']")).toBeTruthy();
+  });
 });
