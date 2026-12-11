@@ -613,7 +613,7 @@ export function FilePickerDialog({
             <Search size={14} className="shrink-0 text-[var(--faint)]" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter this folder" aria-label="Filter" spellCheck={false} className="w-full bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none" />
           </label>
-          <button onClick={() => close(null)} aria-label="Close" data-tip="Cancel (Esc)" className="icon-btn justify-self-end">
+          <button onClick={() => close(null)} aria-label="Close" data-tip="Cancel" className="icon-btn justify-self-end">
             <X size={16} />
           </button>
         </div>
@@ -864,7 +864,7 @@ export function FilePickerDialog({
                       ? "Select one or more folders"
                       : exts
                         ? `Select a ${exts.map((x) => `.${x}`).join(" / ")} file`
-                        : "Select files (⌘/Ctrl or Shift for several)"}
+                        : "Select files"}
             </div>
           )}
           {existing && <span className="shrink-0 text-[12px] text-[var(--warn)]">Replaces the existing file</span>}

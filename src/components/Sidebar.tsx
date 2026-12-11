@@ -356,7 +356,7 @@ export function Sidebar() {
         {/* Home carries the collapse toggle at its right edge (TimerOS). */}
         <div className={`s-row-wrap relative ${homeActive ? "on" : ""}`}>
           <NavRow icon={<Home {...ICON} />} label="Home" active={homeActive} collapsed={collapsed} onClick={() => setView({ kind: "home" })} />
-          <button onClick={toggleCollapsed} data-tip="Collapse sidebar  ⌘\" aria-label="Collapse sidebar" className="s-tg">
+          <button onClick={toggleCollapsed} data-tip="Collapse sidebar" aria-label="Collapse sidebar" className="s-tg">
             <PaneGlyph side="left" open={!collapsed} />
           </button>
         </div>
@@ -451,7 +451,7 @@ export function Sidebar() {
       <SidebarUpdate collapsed={collapsed} />
 
       {/* Rail toggle grows in above the bottom row when collapsed. */}
-      <button onClick={toggleCollapsed} data-tip="Expand sidebar  ⌘\" aria-label="Expand sidebar" className="s-row s-rail">
+      <button onClick={toggleCollapsed} data-tip="Expand sidebar" aria-label="Expand sidebar" className="s-row s-rail">
         <PaneGlyph side="left" open={!collapsed} size={19} />
       </button>
 

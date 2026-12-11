@@ -398,7 +398,7 @@ export function SettingsView() {
                     aria-current={on ? "page" : undefined}
                     className={`flex h-[36px] w-full items-center gap-[10px] rounded-[var(--r-ctl)] px-3 text-left text-[13.5px] ${on ? "bg-[var(--acc)] text-[var(--onacc)] shadow-[var(--shadow-panel)]" : "text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
                   >
-                    <it.icon size={16} className={on ? "text-[var(--onacc)]" : "text-[var(--mut)]"} /> {it.label}
+                    <it.icon size={18} /> {it.label}
                   </button>
                 );
               })}

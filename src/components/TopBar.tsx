@@ -196,11 +196,7 @@ export function TopBar() {
                 <button onClick={() => setQ("")} aria-label="Clear search" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]">
                   <X size={13} />
                 </button>
-              ) : (
-                <button onClick={() => requestFocus()} aria-label="Focus search" className="search-kbd shrink-0">
-                  {isMac ? "⌘K" : "Ctrl K"}
-                </button>
-              )}
+              ) : null}
             </div>
             <div className="search-body">
               <div>{resultsMounted && <GlobalSearchResults onClose={() => setOpen(false)} attached />}</div>
@@ -235,9 +231,9 @@ export function TopBar() {
           aria-label="Activity"
           data-tip="Activity"
           aria-expanded={activityOpen}
-          className={`icon-btn relative h-[34px] w-[34px] rounded-[var(--r-ctl)] ${activityOpen ? "on" : ""}`}
+          className={`icon-btn tb-icon relative h-[34px] w-[34px] rounded-[var(--r-ctl)] ${activityOpen ? "on" : ""}`}
         >
-          <Bell size={17} />
+          <Bell size={18} />
           {unread > 0 && (
             <span
               key={unread}
@@ -251,12 +247,12 @@ export function TopBar() {
           onClick={(e) => switchThemeWithReveal(e.currentTarget, theme === "dark" ? "light" : "dark", setTheme)}
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           data-tip={theme === "dark" ? "Light theme" : "Dark theme"}
-          className="icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)]"
+          className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]"
         >
           <ThemeGlyph dark={theme === "dark"} />
         </button>
-        <button onClick={openSettings} aria-label="Settings" data-tip="Settings" className="icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)]">
-          <SettingsIcon size={17} />
+        <button onClick={openSettings} aria-label="Settings" data-tip="Settings" className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]">
+          <SettingsIcon size={18} />
         </button>
 
         {/* Custom window controls on Windows/Linux; macOS uses its native
@@ -362,9 +358,9 @@ function DevMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-label="Dev menu"
         data-tip="Dev"
-        className={`icon-btn h-[34px] w-[34px] rounded-[var(--r-ctl)] ${mockOn ? "on" : ""}`}
+        className={`icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)] ${mockOn ? "on" : ""}`}
       >
-        <FlaskConical size={16} />
+        <FlaskConical size={18} />
       </button>
       <MorphPopover anchorRef={btnRef} open={open} onClose={() => setOpen(false)} width={220} className="p-2.5">
         <button

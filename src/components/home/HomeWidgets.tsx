@@ -677,11 +677,11 @@ export function SnakeWidget() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (state === "playing" ? setState("paused") : start())}
                 aria-label={state === "playing" ? "Pause" : "Resume"}
-                data-tip={state === "playing" ? "Pause (Space)" : "Resume (Space)"}
+                data-tip={state === "playing" ? "Pause" : "Resume"}
               >
                 {state === "playing" ? <Pause size={15} /> : <Play size={15} />}
               </button>
-              <button className="icon-btn h-7 w-7" onMouseDown={(e) => e.preventDefault()} onClick={stop} aria-label="Stop game" data-tip="Stop (Esc)">
+              <button className="icon-btn h-7 w-7" onMouseDown={(e) => e.preventDefault()} onClick={stop} aria-label="Stop game" data-tip="Stop">
                 <Square size={13} />
               </button>
             </>

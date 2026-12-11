@@ -20,7 +20,7 @@ export function providerName(provider: Provider): string {
 }
 
 /** Shared Links: a folder with a chain link at its corner (matches Recent Folders' folder-clock). */
-export function FolderLinkIcon({ size = 16, strokeWidth = 2, className }: { size?: number; strokeWidth?: number; className?: string }) {
+export function FolderLinkIcon({ size = 16, strokeWidth = 1.75, className }: { size?: number; strokeWidth?: number; className?: string }) {
   return (
     <svg
       width={size}

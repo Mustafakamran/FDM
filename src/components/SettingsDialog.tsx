@@ -30,7 +30,7 @@ export function SettingsDialog() {
         <button
           onClick={closeSettings}
           aria-label="Close settings"
-          data-tip="Close (Esc)"
+          data-tip="Close"
           className="icon-btn absolute right-3 top-3 z-10"
         >
           <X size={16} />

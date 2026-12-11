@@ -482,20 +482,12 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         )}
       </div>
 
-      {/* Key hints */}
-      <div className="flex items-center gap-3 border-t border-[var(--line)] px-4 py-2 text-[11.5px] text-[var(--mut)]">
-        <span className="flex items-center gap-1">
-          <kbd className="search-kbd">↑</kbd>
-          <kbd className="search-kbd">↓</kbd> to move
-        </span>
-        <span className="flex items-center gap-1">
-          <kbd className="search-kbd">↵</kbd> to open
-        </span>
-        <span className="flex items-center gap-1">
-          <kbd className="search-kbd">esc</kbd> to close
-        </span>
-        {hasQuery && results.length > 0 && <span className="tnum ml-auto">{results.length} result{results.length === 1 ? "" : "s"}</span>}
-      </div>
+      {/* Result count (no key hints). */}
+      {hasQuery && results.length > 0 && (
+        <div className="tnum border-t border-[var(--line)] px-4 py-2 text-right text-[11.5px] text-[var(--mut)]">
+          {results.length} result{results.length === 1 ? "" : "s"}
+        </div>
+      )}
     </div>
   );
 }

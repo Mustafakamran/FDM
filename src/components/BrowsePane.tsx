@@ -55,7 +55,6 @@ const SORT_KEY = "browse_sort";
 const GROUP_KEY = "browse_group";
 const VIEW_KEY = "browse_view";
 const PREVIEW_KEY = "browse_preview";
-const isMacPlatform = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 const EMPTY: RcItem[] = [];
 
 /** Replace the browser's default drag image (a snapshot of the whole row) with a
@@ -1599,7 +1598,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 placeholder="Find in folder"
                 aria-label="Find in folder"
               />
-              {!findQ && <kbd className="find-kbd">{isMacPlatform ? "⌘F" : "Ctrl F"}</kbd>}
               <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">
                 {findQ.trim() ? (findHits.length ? `${findAt + 1} of ${findHits.length}` : "No match") : ""}
               </span>
@@ -1610,7 +1608,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next (Enter)">
                 <ChevronDown size={14} />
               </button>
-              <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close (Esc)">
+              <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close">
                 <XIcon size={14} />
               </button>
               </>)}
@@ -2180,7 +2178,7 @@ function NewFolderInline({
         onCancel();
       }}
       aria-label="Cancel new folder"
-      data-tip="Cancel (Esc)"
+      data-tip="Cancel"
       className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
     >
       <X size={13} />

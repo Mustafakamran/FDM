@@ -488,6 +488,10 @@ html.light {
   .icon-btn:disabled {
     opacity: 0.35;
   }
+  /* Top bar actions rest at the same shade as the sidebar and Settings menus. */
+  .icon-btn.tb-icon:not(:hover):not(.on) {
+    color: var(--ink-soft);
+  }
 
   /* Segmented control: recessed track + raised active segment */
   .seg {

@@ -102,13 +102,7 @@ export function UrlDownload() {
                 <button onClick={() => setUrl("")} aria-label="Clear" className="icon-btn h-7 w-7 text-[var(--mut)]">
                   <X size={14} />
                 </button>
-              ) : (
-                // A hint, not a clipboard read: reading the clipboard from the
-                // page makes macOS WebKit pop its own "Paste" permission bubble.
-                <span className="mr-1.5 rounded-[6px] bg-[var(--raised)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--mut)] shadow-[var(--shadow-ring)]">
-                  {navigator.platform.toLowerCase().includes("mac") ? "⌘V" : "Ctrl V"}
-                </span>
-              )}
+              ) : null}
             </div>
 
             {/* What the link was recognised as */}

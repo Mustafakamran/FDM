@@ -318,7 +318,7 @@ function PreviewBody() {
           <GlassIcon onClick={toggleInfo} label={info ? "Hide details (I)" : "Show details (I)"} active={info}>
             <PaneGlyph side="right" open={info} />
           </GlassIcon>
-          <GlassIcon onClick={close} label="Close (Esc)">
+          <GlassIcon onClick={close} label="Close">
             <X size={18} />
           </GlassIcon>
         </div>

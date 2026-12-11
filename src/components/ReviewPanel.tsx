@@ -194,7 +194,7 @@ export function ReviewPanel({
               (e.target as HTMLTextAreaElement).blur();
             }
           }}
-          placeholder="Type a review note… (⌘/Ctrl+Enter to add)"
+          placeholder="Type a review note…"
           rows={3}
           aria-label="Review note"
           className="focus-accent w-full resize-none rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)]"

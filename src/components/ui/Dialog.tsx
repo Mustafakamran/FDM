@@ -68,7 +68,7 @@ export function Dialog({
             <h2 className="text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink)]">{title}</h2>
             {subtitle && <div className="mt-0.5 text-[12.5px] leading-snug text-[var(--mut)]">{subtitle}</div>}
           </div>
-          <button onClick={() => !busy && onClose()} aria-label="Close" data-tip="Close (Esc)" className="icon-btn -mr-1.5 -mt-1 shrink-0">
+          <button onClick={() => !busy && onClose()} aria-label="Close" data-tip="Close" className="icon-btn -mr-1.5 -mt-1 shrink-0">
             <X size={16} />
           </button>
         </div>
