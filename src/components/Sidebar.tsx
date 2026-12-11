@@ -239,6 +239,12 @@ export function Sidebar() {
   // Google Drive accounts open their sub-menu (My Drive / Shared with me) on click; you pick one.
   const [openDrive, setOpenDrive] = useState<string | null>(null);
   const toggleDrive = useCallback((id: string) => setOpenDrive((cur) => (cur === id ? null : id)), []);
+  // Arriving in an account's My Drive / Shared with me from elsewhere opens its sub-menu once;
+  // after that only clicking the account opens or closes it.
+  const activeDriveBase = activeAccount?.startsWith("mydrive_") ? activeAccount.slice(2) : activeAccount?.startsWith("drive_") ? activeAccount : null;
+  useEffect(() => {
+    if (activeDriveBase) setOpenDrive(activeDriveBase);
+  }, [activeDriveBase]);
   const fold = acctOpen && foldShown;
   // The open account (or its My Drive): the tree line from Accounts down to it is drawn in the accent.
   const activeAcctIdx = orderedAccounts.findIndex((a) => activeAccount === a.id || activeAccount === myDriveOf(a.id));
@@ -669,7 +675,7 @@ const AccountRow = memo(function AccountRow({
   onMove: (id: string, dir: -1 | 1) => void;
 }) {
   const isDrive = drivePart !== undefined;
-  const subOpen = !!expanded || drivePart === "my" || drivePart === "shared";
+  const subOpen = !!expanded;
   const press = () => (isDrive && onToggleDrive ? onToggleDrive(a.id) : onSelect(a.id));
   const indexing = ie && (ie.status === "crawling" || ie.status === "loading");
   const pct = st && st.total > 0 ? Math.min(100, Math.round((st.used / st.total) * 100)) : null;
