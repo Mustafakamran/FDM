@@ -1349,6 +1349,15 @@ svg.lucide {
 .viewer-info.open {
   width: var(--viewer-side);
 }
+/* The sidebar's Details / Review switch spans its top, two equal halves. */
+.seg.viewer-seg {
+  display: flex;
+  width: 100%;
+}
+.seg.viewer-seg > button {
+  flex: 1;
+  justify-content: center;
+}
 /* Switching Details <-> Review: same sidebar, the content glides in. */
 .viewer-tab {
   animation: viewer-tab-in 0.24s var(--ease-out) both;

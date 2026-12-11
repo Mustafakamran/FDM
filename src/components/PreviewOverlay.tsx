@@ -462,8 +462,8 @@ function PreviewBody() {
       {/* Details sidebar */}
       <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
         <div className="flex h-full w-[var(--viewer-side)] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
-          <div className="flex h-[60px] shrink-0 items-center gap-2 px-4" data-tauri-drag-region>
-            <div className="seg" role="tablist" aria-label="Sidebar">
+          <div className="flex h-[60px] shrink-0 items-center px-4" data-tauri-drag-region>
+            <div className="seg viewer-seg" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
                 Details
               </button>
@@ -471,10 +471,6 @@ function PreviewBody() {
                 Review{comments.length ? <span className="tnum ml-1 opacity-60">{comments.length}</span> : null}
               </button>
             </div>
-            <span className="flex-1" />
-            <button onClick={toggleInfo} aria-label="Hide sidebar" className="icon-btn">
-              <X size={15} />
-            </button>
           </div>
           {tab === "review" ? (
             <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
