@@ -373,55 +373,6 @@ function BlankPanel({ onCollapse }: { onCollapse?: () => void }) {
   );
 }
 
-/** The details panel collapsed: one line about the same transfer - name, state, progress, speed -
- *  and the button to open it again (the whole strip opens it). */
-function DetailsStrip({ row, onExpand }: { row?: TransferRow; onExpand?: () => void }) {
-  if (!row)
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onExpand}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onExpand?.())}
-        aria-label="Expand details"
-        className="ui-panel flex h-[48px] w-full cursor-pointer items-center gap-3 px-[14px] text-[12.5px] text-[var(--faint)] transition-colors hover:bg-[var(--hover)]"
-      >
-        <span className="flex-1">No transfer selected</span>
-        <span className="icon-btn shrink-0" aria-hidden>
-          <PaneGlyph side="bottom" open={false} />
-        </span>
-      </div>
-    );
-  const color = STATE_COLOR[row.state];
-  const active = row.state === "downloading" || row.state === "uploading";
-  const showBar = active || row.state === "paused";
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onExpand}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onExpand?.())}
-      aria-label="Expand details"
-      className="ui-panel flex h-[48px] w-full cursor-pointer items-center gap-3 px-[14px] transition-colors hover:bg-[var(--hover)]"
-    >
-      <FileIcon name={row.name} isDir={false} size={22} />
-      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ink)]">{row.name}</span>
-      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color }}>
-        <span className={`h-[7px] w-[7px] rounded-full ${active ? "animate-pulse" : ""}`} style={{ background: color }} />
-        {stateLabel(row)}
-      </span>
-      {showBar && (
-        <span className="hidden h-[4px] w-[120px] shrink-0 overflow-hidden rounded-full bg-[var(--well)] sm:block">
-          <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${row.pct}%`, background: color }} />
-        </span>
-      )}
-      {active && <span className="tnum w-[84px] shrink-0 text-right text-[12px] text-[var(--mut)]">{formatSpeed(row.speed)}</span>}
-      <span className="icon-btn shrink-0" aria-hidden>
-        <PaneGlyph side="bottom" open={false} />
-      </span>
-    </div>
-  );
-}
 
 /** Right-hand details panel for the selected transfer (mirrors the Files
  *  details panel): file, status, progress ring, live graph, facts, actions. */
@@ -830,7 +781,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       </div>
 
       {/* Rows */}
-      <div ref={listRef} onMouseDown={startMarquee} className="min-h-0 flex-1 select-none overflow-auto py-1">
+      <div ref={listRef} onMouseDown={startMarquee} className={`min-h-0 flex-1 select-none overflow-auto pt-1 ${!panelOpen && onToggleDetails ? "pb-12" : "pb-1"}`}>
         {rows.map((r, i) => (
           <Row
             key={r.id}
@@ -858,6 +809,13 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
         />
       )}
 
+      {/* With the details panel closed: a small "Details" button at the card's bottom-left opens it. */}
+      {!panelOpen && rows.length > 0 && onToggleDetails && (
+        <button className="btn absolute bottom-3 left-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)]" onClick={onToggleDetails} aria-label="Show details">
+          <PaneGlyph side="bottom" open={false} /> Details
+        </button>
+      )}
+
       {/* Floating selection pill (same pattern as the file browser). */}
       {sel.size > 0 && (
         <SelectionPill
@@ -869,23 +827,25 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       )}
     </div>
 
-      {/* Details panel - always shown; collapses to a one-line strip (and back) on the sidebar's
-          curve, crossfading between the two. */}
+      {/* Details panel: slides up from below the list when opened, and away completely when
+          closed (the "Details" button on the list card brings it back). One element, no crossfade. */}
       {rows.length > 0 && (
+        // 1px of room on every side (offset by -1px margins) so the clip for the slide doesn't shave
+        // the card's 1px border ring; closed, it also takes back the gap above it.
         <div
-          className="relative shrink-0 overflow-hidden motion-reduce:!transition-none"
-          style={{ height: panelOpen ? openH : 48, transition: "height 0.38s var(--side-ease)" }}
+          className="relative -mx-px -mb-px shrink-0 overflow-hidden motion-reduce:!transition-none"
+          style={{
+            height: panelOpen ? openH + 2 : 0,
+            marginTop: panelOpen ? -1 : -15,
+            transition: "height 0.38s var(--side-ease), margin-top 0.38s var(--side-ease)",
+          }}
         >
           <div
             ref={openRef}
             aria-hidden={!panelOpen}
             inert={!panelOpen}
-            className="absolute inset-x-0 top-0"
-            style={{
-              opacity: panelOpen ? 1 : 0,
-              visibility: panelOpen ? "visible" : "hidden",
-              transition: panelOpen ? "opacity 0.22s ease 0.12s, visibility 0s" : "opacity 0.16s ease, visibility 0s linear 0.16s",
-            }}
+            className="absolute inset-x-px top-px"
+            style={{ opacity: panelOpen ? 1 : 0, transition: "opacity 0.24s ease" }}
           >
             {panelRow ? (
               <InfoPanel
@@ -899,18 +859,6 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
             ) : (
               <BlankPanel onCollapse={onToggleDetails} />
             )}
-          </div>
-          <div
-            aria-hidden={panelOpen}
-            inert={panelOpen}
-            className="absolute inset-x-0 top-0"
-            style={{
-              opacity: panelOpen ? 0 : 1,
-              visibility: panelOpen ? "hidden" : "visible",
-              transition: panelOpen ? "opacity 0.16s ease, visibility 0s linear 0.16s" : "opacity 0.22s ease 0.12s, visibility 0s",
-            }}
-          >
-            <DetailsStrip row={panelRow} onExpand={onToggleDetails} />
           </div>
         </div>
       )}

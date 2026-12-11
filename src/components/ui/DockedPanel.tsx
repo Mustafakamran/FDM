@@ -43,10 +43,13 @@ export function DockedPanel({
   return (
     <div
       aria-hidden={!open}
-      className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ${className}`}
+      // 1px of room on every side (offset by -1px margins) so the clip for the slide doesn't shave
+      // the panel's 1px border ring.
+      className={`-my-px flex min-h-0 shrink-0 overflow-hidden p-px motion-reduce:!transition-none ${className}`}
       style={{
-        width: entered ? width : 0,
-        marginLeft: entered ? 0 : -14,
+        width: entered ? width + 2 : 0,
+        marginLeft: entered ? -1 : -14,
+        marginRight: -1,
         opacity: entered ? 1 : 0,
         transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
       }}
