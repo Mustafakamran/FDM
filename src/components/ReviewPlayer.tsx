@@ -47,9 +47,11 @@ interface Props {
   onDuration: (d: number) => void;
   onTime: (t: number) => void;
   onError: () => void;
+  /** Playing Dropbox's own stream: shows a small "Dropbox stream" badge with "Play original". */
+  dropbox?: { onOriginal: () => void };
 }
 
-export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError }: Props) {
+export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError, dropbox }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -344,6 +346,15 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       onPointerMove={flashControls}
       onMouseLeave={() => playing && setShow(false)}
     >
+      {dropbox && (
+        <div className={`dbx-badge ${show || !playing ? "is-lifted" : ""}`}>
+          <DropboxMark />
+          <span>Dropbox stream</span>
+          <button onClick={dropbox.onOriginal} data-tip="Play the original file - full quality, slower to start">
+            Play original
+          </button>
+        </div>
+      )}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       {/* src is attached imperatively (hls.js or fallback) by the source effect. */}
       <video
@@ -587,5 +598,14 @@ function Ctrl({ onClick, label, children }: { onClick: () => void; label: string
     >
       {children}
     </button>
+  );
+}
+
+/** Dropbox's mark (the open box), small, in the badge colour. */
+function DropboxMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden fill="currentColor">
+      <path d="M6 2 0 5.9l6 3.9 6-3.9zm12 0-6 3.9 6 3.9 6-3.9zM0 13.7l6 3.9 6-3.9-6-3.9zm18-3.9-6 3.9 6 3.9 6-3.9zM6 18.9l6 3.9 6-3.9-6-3.9z" />
+    </svg>
   );
 }

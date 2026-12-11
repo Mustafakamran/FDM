@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod ui_update;
+pub mod dropbox_player;
 pub mod archive;
 pub mod bdm;
 pub mod cloudcopy;
@@ -255,6 +256,7 @@ pub fn run() {
         .manage(StartHidden::default())
         .manage(Revealed::default())
         .manage(RcloneState::default())
+        .manage(dropbox_player::DbxStreamCache::default())
         .manage(torrent::TorrentState::default())
         .manage(PendingMagnets::default())
         .manage(JobsState::default())
@@ -322,6 +324,7 @@ pub fn run() {
             notify::notify_desktop,
             drive::drive_share_link,
             drive::dropbox_share_link,
+            dropbox_player::dropbox_fast_stream,
             index::index_start,
             index::index_load,
             index::index_recrawl,

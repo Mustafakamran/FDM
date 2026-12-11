@@ -156,6 +156,14 @@ export function driveShareLink(accountId: string, fileId: string): Promise<strin
 }
 
 /** Create/fetch a Dropbox shared link URL for a path (rclone path, no leading slash). */
+/**
+ * Dropbox's ready-made stream for a video in a connected Dropbox account (adaptive, up to
+ * 1080p), relayed through the loopback server - or null when there isn't one.
+ */
+export function dropboxFastStream(accountId: string, path: string): Promise<string | null> {
+  return invoke<string | null>("dropbox_fast_stream", { accountId, path });
+}
+
 export function dropboxShareLink(accountId: string, path: string): Promise<string> {
   return invoke<string>("dropbox_share_link", { accountId, path });
 }

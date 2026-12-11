@@ -70,7 +70,7 @@ function PreviewBody() {
   const [share, setShare] = useState<{ x: number; y: number } | null>(null);
   const [info, setInfo] = useState(() => loadRaw(INFO_KEY, "1") === "1");
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
-  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest } = useMediaSource(accountId, target);
+  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
   const toggleInfo = () =>
@@ -253,6 +253,7 @@ function PreviewBody() {
             </div>
           </div>
 
+
           {isVideoFile && (
             <GlassButton onClick={toReview} tip="Open in the reviewer">
               <MessageSquarePlus size={15} /> Review
@@ -385,6 +386,7 @@ function PreviewBody() {
                   hlsSrc={hlsUrl}
                   noCors={noCors}
                   comments={NO_COMMENTS}
+                  dropbox={fast ? { onOriginal: playOriginal } : undefined}
                   duration={0}
                   onDuration={() => {}}
                   onTime={() => {}}

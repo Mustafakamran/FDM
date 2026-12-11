@@ -449,8 +449,75 @@ fn serve_hls(app: &AppHandle, base: &str, secret: &str, url: &str, req: tiny_htt
     }
 }
 
+/// Relay Dropbox's ready-made stream (`/{secret}/dbx?u=<base64url upstream>`): fetch the
+/// playlist or segment from Dropbox's preview CDN, pointing playlist URIs back at this relay.
+/// See `dropbox_player`. Only `*.previews.dropboxusercontent.com` is ever fetched.
+fn serve_dbx(app: &AppHandle, base: &str, url: &str, req: tiny_http::Request) {
+    let fail = |req: tiny_http::Request, code: u16, msg: String| {
+        let _ = req.respond(
+            Response::from_string(msg)
+                .with_status_code(code)
+                .with_header(header("Access-Control-Allow-Origin", "*")),
+        );
+    };
+    let query = url.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let Some(upstream) = crate::dropbox_player::upstream_from_query(query) else {
+        return fail(req, 400, "bad dbx url".into());
+    };
+    let state = app.state::<StreamState>();
+    let mut get = state.client.get(&upstream).header("User-Agent", crate::dropbox_player::BROWSER_UA);
+    if let Some(r) = req.headers().iter().find(|h| h.field.equiv("Range")) {
+        get = get.header("Range", r.value.as_str());
+    }
+    let resp = match get.send() {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => return fail(req, 502, format!("dropbox {}", r.status())),
+        Err(e) => return fail(req, 502, e.to_string()),
+    };
+    let status = resp.status().as_u16();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    let range = resp.headers().get("content-range").and_then(|v| v.to_str().ok()).map(String::from);
+    let is_playlist = ctype.contains("mpegurl") || upstream.contains("/p/hls_playlist/") || upstream.contains("/p/hls_master_playlist/");
+    if is_playlist {
+        let text = match resp.text() {
+            Ok(t) => t,
+            Err(e) => return fail(req, 502, e.to_string()),
+        };
+        let body = crate::dropbox_player::rewrite_playlist(&text, &upstream, base);
+        let _ = req.respond(
+            Response::from_string(body)
+                .with_status_code(200)
+                .with_header(header("Content-Type", "application/vnd.apple.mpegurl"))
+                .with_header(header("Access-Control-Allow-Origin", "*")),
+        );
+        return;
+    }
+    let bytes = match resp.bytes() {
+        Ok(b) => b,
+        Err(e) => return fail(req, 502, e.to_string()),
+    };
+    let mut out = Response::from_data(bytes.to_vec())
+        .with_status_code(status)
+        .with_header(header("Content-Type", &ctype))
+        .with_header(header("Access-Control-Allow-Origin", "*"));
+    if let Some(r) = range {
+        out = out.with_header(header("Content-Range", &r)).with_header(header("Accept-Ranges", "bytes"));
+    }
+    let _ = req.respond(out);
+}
+
 fn serve(app: AppHandle, base: String, secret: String, req: tiny_http::Request) {
     let url = req.url().to_string();
+
+    if url.starts_with(&format!("/{secret}/dbx?")) {
+        serve_dbx(&app, &base, &url, req);
+        return;
+    }
 
     // Dispatch HLS requests; the legacy /media path below is unchanged (it is both
     // the legacy player source and the ffmpeg cloud input).

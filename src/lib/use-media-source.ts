@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReviewTarget } from "../store/app";
 import { useHistory } from "../store/history";
-import { streamMode } from "./tauri/commands";
+import { dropboxFastStream, streamMode } from "./tauri/commands";
 import { hlsMasterUrl, isAudio, isImage, isPdf, isPlayable, isVideo, sourceParams, streamUrl } from "./review";
 
 /**
@@ -34,6 +34,10 @@ export interface MediaSource {
   setErr: (s: string) => void;
   /** The local copy's folder if this exact file was already downloaded. */
   localDest: string | undefined;
+  /** Playing Dropbox's own ready-made stream (fast, up to 1080p) rather than the original. */
+  fast: boolean;
+  /** Switch from Dropbox's stream to the original file (full quality). */
+  playOriginal: () => void;
 }
 
 /**
@@ -72,6 +76,8 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
   const [hlsUrl, setHlsUrl] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [diag, setDiag] = useState("");
+  const [fast, setFast] = useState(false);
+  const [original, setOriginal] = useState(false);
 
   useEffect(() => {
     if (!previewable) return;
@@ -80,6 +86,7 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
     setHlsUrl(null);
     setErr("");
     setDiag("");
+    setFast(false);
 
     (async () => {
       try {
@@ -89,6 +96,18 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
         // Images/audio/PDF play/render straight from the direct URL; only video
         // needs the codec probe + possible HLS transcode below.
         if (directOnly) return;
+
+        // Dropbox videos: play Dropbox's own ready-made stream when it has one - starts at
+        // once, seeks in about a second (the original stays the fallback and "Play original").
+        if (!original && !localDest && accountId.startsWith("dropbox_")) {
+          const dbx = await dropboxFastStream(accountId, target.path).catch(() => null);
+          if (!alive) return;
+          if (dbx) {
+            setHlsUrl(dbx);
+            setFast(true);
+            return;
+          }
+        }
 
         // Decide direct vs transcoded (HLS), matching how Drive/Dropbox web
         // preview a clip:
@@ -133,7 +152,7 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
     return () => {
       alive = false;
     };
-  }, [accountId, target, previewable, directOnly, playable, localDest]);
+  }, [accountId, target, previewable, directOnly, playable, localDest, original]);
 
-  return { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, previewable, diag, err, setErr, localDest };
+  return { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, previewable, diag, err, setErr, localDest, fast, playOriginal: () => setOriginal(true) };
 }

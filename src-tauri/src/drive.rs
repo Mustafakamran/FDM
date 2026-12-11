@@ -318,52 +318,56 @@ pub async fn dropbox_share_link(
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "rclone not started".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let access = dropbox_access_token(&conn, &account_id)?;
-        let dbx_path = if path.starts_with('/') { path.clone() } else { format!("/{path}") };
-        let client = reqwest::blocking::Client::new();
-        // Try to create a link.
-        let create = client
-            .post("https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings")
-            .bearer_auth(&access)
-            .header("Content-Type", "application/json")
-            .body(serde_json::json!({ "path": dbx_path }).to_string())
-            .send()
-            .map_err(|e| e.to_string())?;
-        if create.status().is_success() {
-            let text = create.text().map_err(|e| e.to_string())?;
-            let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            return v
-                .get("url")
-                .and_then(|x| x.as_str())
-                .map(String::from)
-                .ok_or_else(|| "Dropbox: no url in create_shared_link response".to_string());
-        }
-        // Link already exists (409) or other — look up the existing one.
-        let list = client
-            .post("https://api.dropboxapi.com/2/sharing/list_shared_links")
-            .bearer_auth(&access)
-            .header("Content-Type", "application/json")
-            .body(serde_json::json!({ "path": dbx_path, "direct_only": true }).to_string())
-            .send()
-            .map_err(|e| e.to_string())?;
-        if !list.status().is_success() {
-            let status = list.status();
-            let body = list.text().unwrap_or_default();
-            return Err(format!("dropbox share {status}: {}", body.chars().take(200).collect::<String>()));
-        }
-        let text = list.text().map_err(|e| e.to_string())?;
-        let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        v.get("links")
-            .and_then(|l| l.as_array())
-            .and_then(|a| a.first())
-            .and_then(|x| x.get("url"))
-            .and_then(|x| x.as_str())
-            .map(String::from)
-            .ok_or_else(|| "No Dropbox share link available for this item.".to_string())
-    })
+    tauri::async_runtime::spawn_blocking(move || dropbox_link_for(&conn, &account_id, &path))
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The file's Dropbox share link: its existing one, or a new one (kept). `path` is the rclone
+/// path (no leading slash). Shared by "Copy link" and the fast Dropbox player.
+pub fn dropbox_link_for(conn: &RcConnection, account_id: &str, path: &str) -> Result<String, String> {
+    let access = dropbox_access_token(conn, account_id)?;
+    let dbx_path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
+    let client = reqwest::blocking::Client::new();
+    // Try to create a link.
+    let create = client
+        .post("https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings")
+        .bearer_auth(&access)
+        .header("Content-Type", "application/json")
+        .body(serde_json::json!({ "path": dbx_path }).to_string())
+        .send()
+        .map_err(|e| e.to_string())?;
+    if create.status().is_success() {
+        let text = create.text().map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        return v
+            .get("url")
+            .and_then(|x| x.as_str())
+            .map(String::from)
+            .ok_or_else(|| "Dropbox: no url in create_shared_link response".to_string());
+    }
+    // Link already exists (409) or other — look up the existing one.
+    let list = client
+        .post("https://api.dropboxapi.com/2/sharing/list_shared_links")
+        .bearer_auth(&access)
+        .header("Content-Type", "application/json")
+        .body(serde_json::json!({ "path": dbx_path, "direct_only": true }).to_string())
+        .send()
+        .map_err(|e| e.to_string())?;
+    if !list.status().is_success() {
+        let status = list.status();
+        let body = list.text().unwrap_or_default();
+        return Err(format!("dropbox share {status}: {}", body.chars().take(200).collect::<String>()));
+    }
+    let text = list.text().map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    v.get("links")
+        .and_then(|l| l.as_array())
+        .and_then(|a| a.first())
+        .and_then(|x| x.get("url"))
+        .and_then(|x| x.as_str())
+        .map(String::from)
+        .ok_or_else(|| "No Dropbox share link available for this item.".to_string())
 }
 
 /// The Drive account's email via the native about endpoint (rclone doesn't

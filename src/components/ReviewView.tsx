@@ -35,7 +35,7 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
 
   // Source resolution (direct vs JIT-transcode, local-first, image vs video) is
   // shared with the lightweight preview overlay via this hook.
-  const { url, hlsUrl, isImg, isVideoFile, err, setErr, diag } = useMediaSource(accountId, target);
+  const { url, hlsUrl, isImg, isVideoFile, err, setErr, diag, fast, playOriginal } = useMediaSource(accountId, target);
   const parent = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
   const stampTime = locked ? lockedTime : curTime;
 
@@ -210,6 +210,7 @@ export function ReviewView({ accountId, target }: { accountId: string; target: R
                 {url ? (
                   <ReviewPlayer
                     videoRef={videoRef}
+                    dropbox={fast ? { onOriginal: playOriginal } : undefined}
                     src={url}
                     hlsSrc={hlsUrl}
                     noCors={noCors}
