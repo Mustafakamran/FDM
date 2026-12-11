@@ -17,7 +17,6 @@ import { useTheme } from "../store/theme";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { LogoMark } from "./ui/Logo";
 import { GlobalSearchResults } from "./GlobalSearchResults";
-import { DownloadsDock } from "./DownloadsDock";
 import { UrlDownload } from "./UrlDownload";
 
 const appWindow = getCurrentWindow();
@@ -206,13 +205,6 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Transfers: live status; opens the transfers card from here (not on the Transfers
-          screen, which shows its own table). */}
-      {view.kind !== "transfers" && (
-        <div className="shrink-0">
-          <DownloadsDock />
-        </div>
-      )}
 
       {/* Primary action - Add download, on Home and Transfers only (elsewhere the page's own
           actions lead). Live transfer status lives in the floating Transfers drawer. */}

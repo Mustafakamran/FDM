@@ -478,18 +478,16 @@ export function DownloadsDock() {
   if (!expanded && size) pillWRef.current = size.w;
   const pillW = pillWRef.current;
   return (
-    <div className="relative h-[34px] shrink-0" style={{ width: pillW }}>
+    <div className="fixed bottom-5 right-5 z-[60] h-[34px]" style={{ width: pillW }}>
     <div
       ref={shellRef}
       data-transfer-drop
-      className={`absolute right-0 top-0 z-[60] overflow-hidden motion-reduce:!transition-none ${
-        expanded ? "bg-[var(--panel)]" : "bg-transparent hover:bg-[var(--hover)]"
+      className={`absolute bottom-0 right-0 overflow-hidden motion-reduce:!transition-none ${
+        expanded ? "bg-[var(--panel)]" : "bg-[var(--raised)] hover:bg-[var(--panel)]"
       } ${
         dragActive
           ? "shadow-[inset_0_0_0_2px_var(--acc),var(--shadow-pop)]"
-          : expanded
-            ? "shadow-[var(--shadow-pop)]"
-            : "shadow-[inset_0_0_0_1px_var(--edge-strong)]"
+          : "shadow-[var(--shadow-pop)]"
       }`}
       style={{
         width: size?.w,
@@ -502,7 +500,7 @@ export function DownloadsDock() {
       {/* Pill face */}
       <div
         ref={pillRef}
-        className="absolute right-0 top-0 z-[1] w-max whitespace-nowrap"
+        className="absolute bottom-0 right-0 z-[1] w-max whitespace-nowrap"
       >
         <button
           onClick={() => setOpen((o) => !o)}
@@ -524,7 +522,7 @@ export function DownloadsDock() {
       {showCard && (
         <div
           ref={cardRef}
-          className="absolute right-0 top-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col"
+          className="absolute bottom-0 right-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col pt-3"
           style={{
             opacity: expanded ? 1 : 0,
             transition: expanded ? "opacity 0.26s 0.12s" : "opacity 0.1s",
@@ -532,9 +530,9 @@ export function DownloadsDock() {
           }}
         >
           {/* Header - title + live summary; open the full screen or close. */}
-          {/* The "Transfers" button stays visible in the top-right corner, so the
-              header leaves room for it and the controls sit to its left. */}
-          <div className="mb-2.5 flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
+          {/* Sits along the bottom: the "Transfers" pill stays in the bottom-right corner,
+              so this row leaves room for it and the controls sit to its left. */}
+          <div className="order-last mt-1 flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
             <div className="card-sub tnum min-w-0 flex-1 truncate">{summary}</div>
             <button
               onClick={() => {

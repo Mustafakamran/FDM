@@ -26,6 +26,7 @@ import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
 import { TooltipLayer } from "./ui/Tooltip";
+import { DownloadsDock } from "./DownloadsDock";
 
 export function AppShell() {
   const { view, accounts } = useApp(useShallow((s) => ({ view: s.view, accounts: s.accounts })));
@@ -105,6 +106,9 @@ export function AppShell() {
       <SettingsDialog />
       <PreviewOverlay />
       <TooltipLayer />
+      {/* Transfers: a floating pill in the bottom-right corner that grows into the card (not on the
+          Transfers screen, which shows its own table). */}
+      {view.kind !== "transfers" && <DownloadsDock />}
 
       {/* v3 shell (TimerOS): the sidebar is the only framed panel; screens draw
           their own cards straight on the window backdrop. */}
