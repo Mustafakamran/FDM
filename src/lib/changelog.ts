@@ -60,7 +60,7 @@ export function noteItems(raw: string): string[] {
 /** "Search filters: drive, type" -> a title and the rest; plain sentences are all title. */
 export function splitItem(s: string): { title: string; body: string } {
   const i = s.indexOf(": ");
-  if (i > 0 && i <= 32) {
+  if (i > 0 && i <= 40) {
     const body = s.slice(i + 2).trim();
     return { title: s.slice(0, i).trim(), body: body.charAt(0).toUpperCase() + body.slice(1) };
   }

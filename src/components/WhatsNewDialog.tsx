@@ -6,6 +6,9 @@ import {
   Gamepad2,
   Globe,
   History,
+  Keyboard,
+  Shapes,
+  ChevronDown,
   LayoutGrid,
   PieChart,
   PlayCircle,
@@ -23,20 +26,23 @@ import { dayLabel, loadChangelog, splitItem, syncChangelog, takeUnseen, type Cha
 export const SHOW_WHATS_NEW_EVENT = "fdm:show-whats-new";
 
 /** A fitting icon for a change, from its wording. */
+// Matched against the change's title, most specific first.
 const ICONS: [RegExp, LucideIcon][] = [
+  [/history|connection/i, History],
+  [/browser|extension/i, Globe],
+  [/update|version|what's new/i, RefreshCw],
   [/game|dice|snake|tic-tac/i, Gamepad2],
   [/home|widget|greeting/i, LayoutGrid],
   [/search|filter/i, Search],
-  [/storage|ring|space/i, PieChart],
-  [/viewer|preview|video|play/i, PlayCircle],
+  [/storage|ring/i, PieChart],
+  [/viewer|preview|video/i, PlayCircle],
+  [/icon/i, Shapes],
+  [/shortcut|key/i, Keyboard],
   [/transfer|download|upload/i, ArrowDownUp],
   [/file|folder/i, Folder],
-  [/update|version/i, RefreshCw],
-  [/browser|extension/i, Globe],
-  [/history|connection/i, History],
 ];
-function iconFor(text: string): LucideIcon {
-  return ICONS.find(([re]) => re.test(text))?.[1] ?? Sparkles;
+function iconFor(title: string): LucideIcon {
+  return ICONS.find(([re]) => re.test(title))?.[1] ?? Sparkles;
 }
 
 function entryName(e: ChangeEntry): string {
@@ -52,7 +58,7 @@ export function ChangeItems({ entry, animate = false }: { entry: ChangeEntry; an
     <ul className="wn-items">
       {entry.items.map((raw, i) => {
         const { title, body } = splitItem(raw);
-        const Icon = iconFor(raw);
+        const Icon = iconFor(title);
         return (
           <li key={raw} className={animate ? "animate-item" : ""} style={animate ? { animationDelay: `${80 + i * 40}ms` } : undefined}>
             <span className="wn-icon">
@@ -187,12 +193,13 @@ export function WhatsNewHistory() {
           <div key={e.id} className={`wn-hist ${isOpen ? "is-open" : ""}`}>
             <button className="wn-hist-row" onClick={() => setOpenId(isOpen ? "" : e.id)} aria-expanded={isOpen}>
               <span className="wn-rail-name">{entryName(e)}</span>
-              <span className="wn-rail-when">
+              <span className="wn-rail-when ml-auto">
                 {entryWhen(e)} · {e.items.length} {e.items.length === 1 ? "change" : "changes"}
               </span>
+              <ChevronDown size={15} className="wn-hist-chev" />
             </button>
             {isOpen && (
-              <div className="px-3 pb-3">
+              <div className="pb-2">
                 <ChangeItems entry={e} />
               </div>
             )}
