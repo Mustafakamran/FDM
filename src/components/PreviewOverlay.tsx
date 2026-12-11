@@ -232,6 +232,8 @@ function PreviewBody() {
     };
   }, [url, hlsUrl, noCors, isVideoFile]);
   const localFile = localDest ? joinPath(localDest, target.name) : null;
+  const [quick, setQuick] = useState(false);
+  useEffect(() => setQuick(false), [target.path, info]);
 
   const download = async () => {
     setMenuOpen(false);
@@ -251,6 +253,40 @@ function PreviewBody() {
   };
   const canShare = (account?.provider === "drive" || account?.provider === "dropbox") && !account?.id.startsWith("dropboxlink_");
   const folder = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
+
+  // The file facts, shown in the side panel and in the quick (i) card.
+  const detailList = (
+    <dl className="mt-4 flex flex-col">
+      <InfoRow label="Size" value={formatBytes(target.size)} />
+      <InfoRow label="Type" value={target.ext ? `${target.ext.toUpperCase()} file` : "File"} />
+      {(() => {
+        const w = facts?.width || dims?.w || 0;
+        const h = facts?.height || dims?.h || 0;
+        return w > 0 && h > 0 ? <InfoRow label="Resolution" value={resolutionLabel(w, h)} /> : null;
+      })()}
+      {(() => {
+        const d = facts?.durationSec || (dims?.dur && Number.isFinite(dims.dur) ? dims.dur : 0);
+        return d ? <InfoRow label="Duration" value={fmtDur(d)} /> : null;
+      })()}
+      {facts?.camera && <InfoRow label="Camera" value={facts.camera} />}
+      {facts?.location && <InfoRow label="Location shot" value={facts.location} mono />}
+      {/* One date: when it last changed (or, without that, when it was made). */}
+      {target.modTime ? (
+        <InfoRow label="Modified" value={fmtWhen(target.modTime)} />
+      ) : facts?.created || facts?.takenAt ? (
+        <InfoRow label="Date" value={fmtWhenLoose((facts.created || facts.takenAt)!)} />
+      ) : null}
+      {facts?.modifiedBy && <InfoRow label="Modified by" value={facts.modifiedBy} />}
+      {facts?.owner && <InfoRow label="Owner" value={facts.owner} />}
+      {facts?.shared !== undefined && (
+        <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
+      )}
+      <InfoRow label="Account" value={account ? accountLabelOf(account) : accountId} />
+      <InfoRow label="Folder" value={folder ? `/${folder}` : "Top level"} mono />
+      {localFile && <InfoRow label="On this computer" value={localFile} mono />}
+      {facts?.description && <InfoRow label="Description" value={facts.description} />}
+    </dl>
+  );
 
   return (
     <div className="viewer animate-fade fixed inset-0 z-[120] flex bg-[#0d0d0e] text-white">
@@ -318,8 +354,29 @@ function PreviewBody() {
           {!info && (
             <>
               <span className="mx-1 h-5 w-px bg-white/15" />
-              <GlassIcon onClick={toggleInfo} label="Details">
-                <Info size={17} />
+              <div className="relative">
+                <GlassIcon onClick={() => setQuick((q) => !q)} label="Quick details" active={quick}>
+                  <Info size={17} />
+                </GlassIcon>
+                {quick && (
+                  <>
+                    <div className="fixed inset-0 z-0" onClick={() => setQuick(false)} />
+                    {/* A light card of the file's facts, without opening the side panel. */}
+                    <div className="animate-pop absolute right-0 z-10 mt-2 w-[320px] rounded-[var(--r-win)] bg-[var(--raised)] px-4 pb-2 pt-3 text-[var(--ink)] shadow-[var(--shadow-pop)]">
+                      <div className="flex items-center gap-2.5">
+                        <FileIcon name={target.name} isDir={false} size={30} />
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold">{target.name}</div>
+                          <div className="text-[11.5px] text-[var(--mut)]">{ft.label}</div>
+                        </div>
+                      </div>
+                      <div className="max-h-[60vh] overflow-y-auto [&>dl]:mt-2">{detailList}</div>
+                    </div>
+                  </>
+                )}
+              </div>
+              <GlassIcon onClick={toggleInfo} label="Show side panel">
+                <PaneGlyph side="right" open={false} />
               </GlassIcon>
               <GlassIcon onClick={close} label="Close">
                 <X size={18} />
@@ -467,8 +524,11 @@ function PreviewBody() {
       {/* Details sidebar */}
       <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
         <div className="flex h-full w-[var(--viewer-side)] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
-          <div className="flex h-[60px] shrink-0 items-center gap-1.5 px-4" onMouseDown={dragWindow}>
-            <div className="seg viewer-seg min-w-0 flex-1" role="tablist" aria-label="Sidebar">
+          <div className="flex h-[60px] shrink-0 items-center gap-2 px-3" onMouseDown={dragWindow}>
+            <button className="icon-btn shrink-0" onClick={toggleInfo} aria-label="Hide side panel" data-tip="Hide side panel" onMouseDown={(e) => e.stopPropagation()}>
+              <PaneGlyph side="right" open />
+            </button>
+            <div className="seg viewer-seg mx-auto min-w-0 max-w-[230px] flex-1" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
                 Details
               </button>
@@ -476,9 +536,6 @@ function PreviewBody() {
                 Review{comments.length ? <span className="tnum ml-1 opacity-60">{comments.length}</span> : null}
               </button>
             </div>
-            <button className="icon-btn shrink-0" onClick={toggleInfo} aria-label="Hide details" data-tip="Hide details" onMouseDown={(e) => e.stopPropagation()}>
-              <PaneGlyph side="right" open />
-            </button>
             <button className="icon-btn shrink-0" onClick={close} aria-label="Close" data-tip="Close" onMouseDown={(e) => e.stopPropagation()}>
               <X size={17} />
             </button>
@@ -497,36 +554,7 @@ function PreviewBody() {
               </div>
             </div>
 
-            <dl className="mt-4 flex flex-col">
-              <InfoRow label="Size" value={formatBytes(target.size)} />
-              <InfoRow label="Type" value={target.ext ? `${target.ext.toUpperCase()} file` : "File"} />
-              {(() => {
-                const w = facts?.width || dims?.w || 0;
-                const h = facts?.height || dims?.h || 0;
-                return w > 0 && h > 0 ? <InfoRow label="Resolution" value={resolutionLabel(w, h)} /> : null;
-              })()}
-              {(() => {
-                const d = facts?.durationSec || (dims?.dur && Number.isFinite(dims.dur) ? dims.dur : 0);
-                return d ? <InfoRow label="Duration" value={fmtDur(d)} /> : null;
-              })()}
-              {facts?.camera && <InfoRow label="Camera" value={facts.camera} />}
-              {facts?.location && <InfoRow label="Location shot" value={facts.location} mono />}
-              {/* One date: when it last changed (or, without that, when it was made). */}
-              {target.modTime ? (
-                <InfoRow label="Modified" value={fmtWhen(target.modTime)} />
-              ) : facts?.created || facts?.takenAt ? (
-                <InfoRow label="Date" value={fmtWhenLoose((facts.created || facts.takenAt)!)} />
-              ) : null}
-              {facts?.modifiedBy && <InfoRow label="Modified by" value={facts.modifiedBy} />}
-              {facts?.owner && <InfoRow label="Owner" value={facts.owner} />}
-              {facts?.shared !== undefined && (
-                <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
-              )}
-              <InfoRow label="Account" value={account ? accountLabelOf(account) : accountId} />
-              <InfoRow label="Folder" value={folder ? `/${folder}` : "Top level"} mono />
-              {localFile && <InfoRow label="On this computer" value={localFile} mono />}
-              {facts?.description && <InfoRow label="Description" value={facts.description} />}
-            </dl>
+            {detailList}
 
             <div className="mt-4 flex flex-col gap-2">
               <FeedbackButton onAction={download} className="w-full justify-center">
