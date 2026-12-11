@@ -2405,29 +2405,15 @@ const FileRow = memo(function FileRow({
         <div className="flex min-w-0 items-center gap-3">
           {nameCell}
         </div>
-        {/* Hover actions - 3 states from useActionMode (fixed / inline-shift /
-            flyout). All share the same measured horizontal `left`; flyout lifts
-            above the row with a merged tab background. */}
-        {action.mode === "flyout" ? (
-          <div
-            className="absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
-            style={{
-              ...actionStyle(action),
-              // The row tints are translucent; layer them over the solid panel so
-              // the row above never shows through the lifted tab.
-              background: `linear-gradient(${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}, ${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}), var(--panel)`,
-            }}
-          >
-            <ActionButtons />
-          </div>
-        ) : (
-          <div
-            className="row-acts absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
-            style={actionStyle(action)}
-          >
-            <ActionButtons />
-          </div>
-        )}
+        {/* Hover actions - placed by useActionMode (fixed / inline-shift / over a long name). */}
+        {/* Always on the row itself; when the name runs under it, the strip turns solid and
+            fades in from the left over the name's tail. */}
+        <div
+          className={`row-acts absolute inset-y-0 hidden items-center gap-0.5 group-data-[hover]:flex ${action.mode === "flyout" ? "is-over" : ""} ${isSelected || isDropTarget ? "is-sel" : ""}`}
+          style={actionStyle(action)}
+        >
+          <ActionButtons />
+        </div>
       </td>
       <td className="hidden whitespace-nowrap py-2 text-[var(--text-3)] lg:table-cell">{dateStr}</td>
       <td className="tnum whitespace-nowrap py-2 text-right text-[var(--text-2)]">

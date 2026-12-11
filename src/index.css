@@ -3880,12 +3880,7 @@ body.is-sorting * {
 /* Row hover actions (list view): a lighter strip over the row's full height. Kept under the
    sticky column header (z 10) so a row scrolled beneath it never draws on top. */
 .row-acts {
-  top: 0 !important;
-  bottom: 0;
-  height: auto;
-  translate: none !important;
-  transform: none !important;
-  z-index: 1 !important;
+  z-index: 1;
   padding: 0 12px;
   border-radius: 0;
   background: color-mix(in srgb, var(--panel) 72%, transparent);
@@ -4104,4 +4099,15 @@ body.is-sorting * {
   margin-left: -8px;
   font-weight: 500;
   color: var(--ink);
+}
+
+/* Over a long name: solid (the row's hover / selected tint on the panel), fading in from the left. */
+.row-acts.is-over {
+  background: linear-gradient(var(--hover), var(--hover)), var(--panel);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22px);
+  padding-left: 26px;
+}
+.row-acts.is-over.is-sel {
+  background: linear-gradient(var(--accw), var(--accw)), var(--panel);
 }
