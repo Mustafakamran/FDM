@@ -618,7 +618,7 @@ function DriveRow({
           <HardDrive size={14} />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[12.5px] font-medium text-[var(--ink)]">{shown}</div>
+          <div className="acct-name truncate text-[12.5px] font-medium text-[var(--ink)]">{shown}</div>
           <div className="tnum mt-[1px] truncate text-[11px] text-[var(--mut)]">
             {shortBytes(used)} of {shortBytes(d.total)}
           </div>
@@ -731,7 +731,7 @@ const AccountRow = memo(function AccountRow({
             />
           ) : (
             <>
-              <div className="truncate text-[12.5px] font-medium text-[var(--ink)]">{name}</div>
+              <div className="acct-name truncate text-[12.5px] font-medium text-[var(--ink)]">{name}</div>
               <div className="tnum mt-[1px] truncate text-[11px] text-[var(--mut)]">
                 {indexing
                   ? `Indexing${idxPct != null ? ` · ${idxPct}%` : "…"}`
@@ -822,7 +822,7 @@ const AccountRow = memo(function AccountRow({
                     className={`acct-sub-item ${drivePart === key ? "on" : ""}`}
                   >
                     <Icon size={14} />
-                    <span className="truncate">{label}</span>
+                    <span className="acct-name truncate">{label}</span>
                   </button>
                 </div>
               ))}

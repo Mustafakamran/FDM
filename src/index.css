@@ -4224,3 +4224,39 @@ body.is-sorting * {
   width: 90px;
   accent-color: #fff;
 }
+
+/* The open account (and its open My Drive / Shared with me) is underlined in the accent, at the
+   end of its lit tree line. */
+.side .acct-name {
+  /* Room below the text for the underline (the name clips overflow for its "..."), given back so
+     the row doesn't grow. */
+  padding-bottom: 4px;
+  margin-bottom: -4px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s ease;
+}
+.side .acct-row.path-on > .acct-item .acct-name,
+.side .acct-sub-item.on .acct-name {
+  text-decoration-color: var(--acc);
+}
+
+/* Open group headers (Accounts, Drives): label and icon in the accent, label underlined. */
+.side .s-row.is-open {
+  color: var(--acc);
+}
+.side .s-row.is-open > svg:first-child {
+  color: var(--acc);
+}
+.side .s-row .s-label {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.2s ease;
+}
+.side .s-row.is-open .s-label {
+  text-decoration-color: var(--acc);
+}
