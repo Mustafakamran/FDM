@@ -809,9 +809,9 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
         />
       )}
 
-      {/* With the details panel closed: a small "Details" button at the card's bottom-left opens it. */}
+      {/* With the details panel closed: a small "Details" button at the card's bottom-right opens it. */}
       {!panelOpen && rows.length > 0 && onToggleDetails && (
-        <button className="btn absolute bottom-3 left-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)]" onClick={onToggleDetails} aria-label="Show details">
+        <button className="btn absolute bottom-3 right-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)]" onClick={onToggleDetails} aria-label="Show details">
           <PaneGlyph side="bottom" open={false} /> Details
         </button>
       )}
