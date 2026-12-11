@@ -271,9 +271,11 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
             onForceStart={forceStart}
             onResumeFailed={(r) => { if (r.item) { enqueue(r.accountId, [r.item], r.dest); if (r.jobId != null) removeEntry(r.jobId); } }}
             onGoToSource={(r) => {
-              const parent = r.source.includes("/") ? r.source.split("/").slice(0, -1).join("/") : "";
+              // An upload: its cloud folder. A download: the folder it came from.
+              const parent = r.upload ? r.dest.replace(/^\/+|\/+$/g, "") : r.source.includes("/") ? r.source.split("/").slice(0, -1).join("/") : "";
               setView({ kind: "browse", accountId: r.accountId, section: "all", path: parent });
             }}
+            onReupload={(r, localPath) => void useTransfers.getState().startUploads(r.accountId, [localPath], r.dest)}
             onOpenDest={(r) => { void openInFileManager(r.dest); }}
             canCopyLink={canCopyLink}
             onCopyLink={(r) => void copyLink(r)}

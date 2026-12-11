@@ -8,6 +8,9 @@ import { formatBytes, formatSpeed, formatEta } from "../../lib/format";
 import { laneOf } from "../../lib/lane";
 import { isArchive } from "../../lib/review";
 import { openInFileManager, extractArchive, revealPath } from "../../lib/tauri/commands";
+import { uploadSource } from "../../store/upload-sources";
+
+const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 import { useToasts } from "../../store/toast";
 
 /** Join a folder + leaf with the folder's own separator (handles Windows paths). */
@@ -62,6 +65,8 @@ interface TransferTableProps {
   canCopyLink?: (row: TransferRow) => boolean;
   /** Remove the transfer; `withFiles` also deletes its files from disk. */
   onDelete?: (row: TransferRow, withFiles: boolean) => void;
+  /** Upload the original file again (a failed / cancelled upload). */
+  onReupload?: (row: TransferRow, localPath: string) => void;
 }
 
 type RowActions = Omit<TransferTableProps, "rows" | "speedHistory" | "statsFor">;
@@ -83,12 +88,23 @@ function buildMenu(row: TransferRow, a: RowActions, onRequestDelete: (r: Transfe
     if (row.state === "paused" && a.onResumeQueued) items.push({ label: "Resume", icon: Play, onClick: () => a.onResumeQueued!(row.queueId!) });
     if (row.state === "blocked" && !row.autoRetry && a.onResumeQueued) items.push({ label: "Retry", icon: RotateCcw, onClick: () => a.onResumeQueued!(row.queueId!) });
   }
+  // Uploads: the original file on this computer (remembered when the upload started).
+  const original = row.upload ? uploadSource(row.accountId, row.dest, row.name) : undefined;
+  if (row.upload && original && (row.state === "failed" || row.state === "cancelled") && a.onReupload) {
+    items.push({ label: "Upload again", icon: RotateCcw, onClick: () => a.onReupload!(row, original) });
+  }
+  if (row.upload && original) {
+    items.push({ label: "Open file", icon: ExternalLink, separator: items.length > 0, onClick: () => void openInFileManager(original) });
+    items.push({ label: IS_MAC ? "Show in Finder" : "Show in Explorer", icon: FolderOpen, onClick: () => void revealPath(original) });
+  }
   if (done && row.item && a.onResumeFailed) {
     items.push({ label: row.state === "failed" ? "Retry" : "Download again", icon: RotateCcw, onClick: () => a.onResumeFailed!(row) });
   }
   // Navigate to source (in-app, Drive/Dropbox only) and open the local
   // destination in the OS file manager.
   const primary = !row.upload && laneOf(row.accountId) === "primary";
+  // An upload's cloud folder (Drive / Dropbox) - open it in FDM.
+  const toCloud = row.upload && laneOf(row.accountId) === "primary" && row.state !== "failed";
   // A finished download → open the actual file in its default app.
   if (row.state === "completed" && !row.upload && row.dest && row.name) {
     items.push({ label: "Open file", icon: ExternalLink, separator: items.length > 0, onClick: () => void openInFileManager(joinPath(row.dest, row.name)) });
@@ -97,9 +113,10 @@ function buildMenu(row: TransferRow, a: RowActions, onRequestDelete: (r: Transfe
     }
   }
   if (a.onGoToSource && primary) items.push({ label: "Go to source folder", icon: FolderSymlink, separator: items.length > 0 && row.state !== "completed", onClick: () => a.onGoToSource!(row) });
+  if (a.onGoToSource && toCloud) items.push({ label: "Go to uploaded folder", icon: FolderSymlink, onClick: () => a.onGoToSource!(row) });
   if (a.onOpenDest && !row.upload && row.dest) items.push({ label: "Open destination folder", icon: FolderOpen, separator: items.length > 0 && !primary && row.state !== "completed", onClick: () => a.onOpenDest!(row) });
   if (a.onCopyLink && a.canCopyLink?.(row)) items.push({ label: "Copy link", icon: Link2, separator: true, onClick: () => a.onCopyLink!(row) });
-  items.push({ label: "Copy source", icon: Copy, separator: !(a.onCopyLink && a.canCopyLink?.(row)), onClick: () => copy(row.source) });
+  items.push({ label: "Copy source", icon: Copy, separator: !(a.onCopyLink && a.canCopyLink?.(row)), onClick: () => copy(original ?? row.source) });
   items.push({ label: "Copy destination", icon: Copy, onClick: () => copy(row.dest) });
   if (a.onDelete) items.push({ label: "Delete…", icon: Trash2, danger: true, separator: true, onClick: () => onRequestDelete(row) });
   return items;
@@ -216,10 +233,14 @@ function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected 
       className={
         mode === "flyout"
           ? "absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
-          : "absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
+          : // Full row height with the row's backdrop (like the file list), so it never prints over the path.
+            // Icon-sized, at the end of the Name column, fading in over the text before it.
+            `row-acts is-over absolute right-0 hidden items-center gap-0.5 group-data-[hover]:flex ${selected ? "is-sel" : ""}`
       }
       style={{
-        ...actionStyle({ left }),
+        ...(mode === "flyout" ? actionStyle({ left }) : {}),
+        // The row is padded 9px top and bottom (no lines between rows): the strip spans exactly that.
+        ...(mode === "flyout" ? {} : ({ "--ra-edge": "-9px" } as React.CSSProperties)),
         background: mode === "flyout" ? `linear-gradient(${selected ? "var(--accw)" : "var(--hover)"}, ${selected ? "var(--accw)" : "var(--hover)"}), var(--panel)` : undefined,
       }}
     >

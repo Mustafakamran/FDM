@@ -1,3 +1,4 @@
+import { rememberUploadSources } from "./upload-sources";
 import { create } from "zustand";
 import {
   startDownload,
@@ -553,6 +554,7 @@ export const useTransfers = create<TransfersState>((set, get) => ({
   startUploads: async (accountId, paths, destPath) => {
     try {
       const created = await startUpload(accountId, paths, destPath);
+      rememberUploadSources(accountId, destPath, created.map((c) => ({ name: c.name })), paths);
       set({ uploads: [...get().uploads, ...created] });
       useToasts.getState().push(
         `Uploading ${created.length} item${created.length === 1 ? "" : "s"}`,
