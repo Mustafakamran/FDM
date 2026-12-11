@@ -1116,9 +1116,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     canWriteHere(account, path);
   // New folders: same rule (a Drive account's top level is "Shared with me" - see canWriteHere).
   const canMakeFolder = folderView && !account.id.startsWith("dropboxlink_") && canWriteHere(account, path);
-  // A Drive account's top level: show Upload / New folder greyed out with the reason, rather
-  // than hiding them (people looked for them here).
-  const writeLockedHere = folderView && !searching && account.provider === "drive" && !canWriteHere(account, path);
   // Uploads into the empty folder play a delivery (see UploadScene): the scene stays up until the
   // upload finishes and the plane has flown off, then the folder shows what arrived.
   const [delivery, setDelivery] = useState<{ id: number; names: string[]; at: { x: number; y: number } | null; jobIds: number[] | null } | null>(null);
@@ -1635,20 +1632,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                   </button>
                 </MorphPopover>
           </div>
-        )}
-
-        {writeLockedHere && (
-          <span
-            className="flex items-center gap-2"
-            data-tip="This top level is Shared with me, where Google Drive can't add files. Open a folder to upload or make one."
-          >
-            <button disabled className="btn primary pointer-events-none" aria-label="Upload (open a folder first)">
-              <Upload size={15} /> Upload <ChevronDown size={13} className="opacity-70" />
-            </button>
-            <button disabled className="btn primary pointer-events-none" aria-label="New folder (open a folder first)">
-              <FolderPlus size={15} /> <span className="hidden lg:inline">New folder</span>
-            </button>
-          </span>
         )}
 
         {/* New folder sits with Upload as the toolbar's accent actions. */}

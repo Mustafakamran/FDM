@@ -230,6 +230,8 @@ export function Sidebar() {
   );
 
   const fold = acctOpen && foldShown;
+  // The open account (or its My Drive): the tree line from Accounts down to it is drawn in the accent.
+  const activeAcctIdx = orderedAccounts.findIndex((a) => activeAccount === a.id || activeAccount === myDriveOf(a.id));
   const drivesFold = drivesOpen && foldShown;
 
   // A Shared Link folder that's open: it shows as a row under Shared Links (like accounts under
@@ -426,10 +428,11 @@ export function Sidebar() {
                 ? <div className="px-4 py-4 text-[12.5px] text-[var(--mut)]">No accounts yet. Connect Google Drive or Dropbox below.</div>
                 : null}
 
-            {orderedAccounts.map((a) => (
+            {orderedAccounts.map((a, i) => (
               <AccountRow
                 key={a.id}
                 account={a}
+                path={i < activeAcctIdx ? "above" : i === activeAcctIdx ? "on" : undefined}
                 isActive={activeAccount === a.id && !a.id.startsWith("drive_")}
                 drivePart={
                   !a.id.startsWith("drive_")
@@ -611,11 +614,14 @@ const AccountRow = memo(function AccountRow({
   onToggleConfirm,
   onMove,
   drivePart,
+  path,
 }: {
   account: Account;
   isActive: boolean;
   /** Google Drive accounts: which of My Drive / Shared with me is open (null: neither). */
   drivePart?: "my" | "shared" | null;
+  /** Where this row sits on the accent line to the open account. */
+  path?: "above" | "on";
   storage?: Storage;
   meta?: Meta;
   indexEntry?: IndexEntry;
@@ -643,7 +649,7 @@ const AccountRow = memo(function AccountRow({
   const tip = st && st.total > 0 ? `${m?.email ? m.email + " · " : ""}${formatBytes(st.used)} of ${formatBytes(st.total)}` : (m?.email ?? providerName(a.provider));
 
   return (
-    <div className="acct-row">
+    <div className={`acct-row ${path ? `path-${path}` : ""}`}>
       {/* Tree branch: tick (or the last row's rounded elbow) + dot. */}
       <span className="acct-branch" aria-hidden />
       <div
@@ -658,7 +664,7 @@ const AccountRow = memo(function AccountRow({
         }}
         data-tip={tip}
         className={`acct-item group relative flex h-[40px] cursor-pointer items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 transition-colors duration-150 ${
-          isActive ? "bg-[var(--accw)]" : "hover:bg-[var(--hover)]"
+          isActive ? "is-open" : "hover:bg-[var(--hover)]"
         }`}
       >
         <span className="flex w-[18px] shrink-0 justify-center">
@@ -760,8 +766,11 @@ const AccountRow = memo(function AccountRow({
                   { key: "my", label: "My Drive", Icon: UserRound, go: () => void openMyDrive(a.id, name) },
                   { key: "shared", label: "Shared with me", Icon: Users, go: () => onSelect(a.id) },
                 ] as const
-              ).map(({ key, label, Icon, go }) => (
-                <div key={key} className="acct-sub-row">
+              ).map(({ key, label, Icon, go }, i) => (
+                <div
+                  key={key}
+                  className={`acct-sub-row ${drivePart === key ? "path-on" : drivePart === "shared" && i === 0 ? "path-above" : ""}`}
+                >
                   <span className="acct-sub-branch" aria-hidden />
                   <button
                     onClick={go}

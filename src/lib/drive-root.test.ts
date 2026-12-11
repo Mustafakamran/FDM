@@ -7,8 +7,11 @@ describe("canWriteHere", () => {
   it("blocks a Drive account's top level - it's the Shared with me view", () => {
     expect(canWriteHere(acct("drive_x", "drive"), "")).toBe(false);
   });
-  it("allows inside a shared folder", () => {
-    expect(canWriteHere(acct("drive_x", "drive"), "Client A")).toBe(true);
+  it("blocks inside Shared with me too - uploads go to My Drive, Dropbox or a Shared Drive", () => {
+    expect(canWriteHere(acct("drive_x", "drive"), "Client A")).toBe(false);
+  });
+  it("allows My Drive, top level included", () => {
+    expect(canWriteHere(acct("mydrive_x", "drive"), "")).toBe(true);
   });
   it("allows the top of a Shared Drive or a linked Drive folder (rooted for real)", () => {
     expect(canWriteHere(acct("teamdrive_1", "drive"), "")).toBe(true);

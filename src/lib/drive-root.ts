@@ -1,13 +1,15 @@
 import type { Account } from "./tauri/commands";
 
 /**
- * Can new folders / uploads go into `path`? Not at a Google Drive account's top level: FDM shows
- * it as "Shared with me", which you can't add to - Drive files anything made there under My Drive
- * instead, where this view never sees it again (rclone then 404s on it). Shared Drives and linked
- * folders are rooted for real, so their top level is fine; so is Dropbox's.
+ * Can new folders / uploads go into `path`? Not anywhere in a Google Drive account itself: FDM
+ * shows it as "Shared with me" (others' folders - Drive files anything made at its top level under
+ * My Drive, where this view never sees it). Your own files live in the account's My Drive
+ * (mydrive_*), which takes them; so do Shared Drives, linked folders and Dropbox.
  */
-export function canWriteHere(account: Pick<Account, "id" | "provider">, path: string): boolean {
+export function canWriteHere(account: Pick<Account, "id" | "provider">, _path: string): boolean {
   if (account.provider !== "drive") return true;
   if (account.id.startsWith("teamdrive_") || account.id.startsWith("drivelink_") || account.id.startsWith("mydrive_")) return true;
-  return path !== "";
+  // A Google Drive account itself is "Shared with me" in FDM: no uploads or new folders anywhere
+  // in it (My Drive is where your own files go).
+  return false;
 }

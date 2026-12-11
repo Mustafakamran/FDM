@@ -2517,7 +2517,7 @@ body.is-sorting * {
 
 /* Tree lines under Accounts / Drives / Home: a light accent, a touch stronger than the old grey. */
 .side {
-  --tree-line: color-mix(in srgb, var(--acc) 45%, var(--edge-strong));
+  --tree-line: var(--edge-strong);
 }
 .side .acct-row::before,
 .side .acct-branch,
@@ -3729,7 +3729,6 @@ body.is-sorting * {
   color: var(--ink);
 }
 .side .acct-sub-item.on {
-  background: var(--accw);
   color: var(--ink);
   font-weight: 500;
 }
@@ -3738,4 +3737,41 @@ body.is-sorting * {
 }
 .side[data-collapsed] .acct-sub {
   display: none;
+}
+
+/* The way to the open account is lit: the Accounts trunk turns accent down to that account's
+   branch and dot (and on into My Drive / Shared with me); every other line stays grey. No fill on
+   the open row itself. */
+.side .acct-row.path-above::before,
+.side .acct-sub-row.path-above::before {
+  background: var(--acc);
+}
+.side .acct-row.path-on::before {
+  background: linear-gradient(var(--acc) 0 20px, var(--tree-line) 20px);
+}
+.side .acct-sub-row.path-on::before {
+  background: linear-gradient(var(--acc) 0 17px, var(--tree-line) 17px);
+}
+.side .acct-row.path-on:last-child::before,
+.side .acct-sub-row.path-on:last-child::before {
+  background: var(--acc);
+}
+.side .acct-row.path-on > .acct-branch,
+.side .acct-row.path-on > .acct-branch::after,
+.side .acct-sub-row.path-on > .acct-sub-branch,
+.side .acct-sub-row.path-on > .acct-sub-branch::after {
+  background-color: var(--acc);
+}
+.side .acct-row.path-on:last-child > .acct-branch,
+.side .acct-sub-row.path-on:last-child > .acct-sub-branch {
+  background-color: transparent;
+  border-color: var(--acc);
+}
+.side .acct-row::before,
+.side .acct-branch,
+.side .acct-branch::after,
+.side .acct-sub-row::before,
+.side .acct-sub-branch,
+.side .acct-sub-branch::after {
+  transition: background 0.25s ease, border-color 0.25s ease, opacity 0.2s ease;
 }
