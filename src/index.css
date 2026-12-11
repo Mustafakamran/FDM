@@ -3880,9 +3880,13 @@ body.is-sorting * {
 /* Row hover actions (list view): a lighter strip over the row, set off by a short divider at
    each end - shorter than the row, like "| icons |". */
 .row-acts {
-  padding: 0 10px;
-  height: 32px;
-  border-radius: var(--r-sm);
+  top: 0 !important;
+  bottom: 0;
+  height: auto;
+  translate: none !important;
+  transform: none !important;
+  padding: 0 12px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 72%, transparent);
 }
 .row-acts::before,
