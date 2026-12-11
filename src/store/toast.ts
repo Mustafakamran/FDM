@@ -25,17 +25,33 @@ interface ToastState {
   dismiss: (id: number) => void;
   /** Turn a toast (usually a "loading" one) into its result; it then times out like any other. */
   update: (id: number, message: ReactNode, type: ToastType, ttl?: number) => void;
+  /** Hovering the stack: nothing times out until `resume`. */
+  pause: () => void;
+  resume: () => void;
 }
 
 const DEFAULT_TTL = 3200;
 const EXIT_MS = 200; // must match the .animate-toast-out duration
+
+/** Auto-dismiss timers, so hovering the stack can pause and resume them. */
+const timers = new Map<number, { handle: ReturnType<typeof setTimeout> | null; endsAt: number; left: number }>();
+let paused = false;
 
 export const useToasts = create<ToastState>((set, get) => {
   // Two-phase removal: flag `leaving` (drives the exit animation), then drop the
   // toast after the animation finishes. Idempotent - a double dismiss is harmless.
   const beginDismiss = (id: number) => {
     set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+    const tm = timers.get(id);
+    if (tm?.handle) clearTimeout(tm.handle);
+    timers.delete(id);
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), EXIT_MS);
+  };
+  const schedule = (id: number, ttl: number) => {
+    const old = timers.get(id);
+    if (old?.handle) clearTimeout(old.handle);
+    if (ttl <= 0) return void timers.delete(id);
+    timers.set(id, paused ? { handle: null, endsAt: 0, left: ttl } : { handle: setTimeout(() => beginDismiss(id), ttl), endsAt: Date.now() + ttl, left: ttl });
   };
   return {
     toasts: [],
@@ -48,13 +64,33 @@ export const useToasts = create<ToastState>((set, get) => {
       }
       const id = ++seq;
       set((s) => ({ toasts: [...s.toasts, { id, message, type, ...opts }] }));
-      if (ttl > 0) setTimeout(() => beginDismiss(id), ttl);
+      schedule(id, ttl);
       return id;
     },
     dismiss: (id) => beginDismiss(id),
     update: (id, message, type, ttl = DEFAULT_TTL) => {
       set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, message, type } : t)) }));
-      if (ttl > 0) setTimeout(() => beginDismiss(id), ttl);
+      schedule(id, ttl);
+    },
+    pause: () => {
+      if (paused) return;
+      paused = true;
+      const now = Date.now();
+      for (const tm of timers.values()) {
+        if (tm.handle) clearTimeout(tm.handle);
+        tm.handle = null;
+        tm.left = Math.max(0, tm.endsAt - now);
+      }
+    },
+    resume: () => {
+      if (!paused) return;
+      paused = false;
+      for (const [id, tm] of timers) {
+        // A short grace after the mouse leaves, like Sonner.
+        const left = Math.max(tm.left, 1000);
+        tm.endsAt = Date.now() + left;
+        tm.handle = setTimeout(() => beginDismiss(id), left);
+      }
     },
   };
 });

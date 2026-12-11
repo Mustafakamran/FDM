@@ -1941,18 +1941,33 @@ html.hc:not(.light)[data-accent="mono"] {
     translate: 0 0;
   }
 }
+.top-stack {
+  transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .top-toast {
   transform-origin: top center;
-  transition: transform 0.4s var(--ease-out), opacity 0.3s ease;
-  animation: top-toast-in 0.38s var(--ease-out) both;
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+  animation: top-toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+/* Content of the cards tucked behind fades rather than popping when the stack fans out. */
+.top-toast > span {
+  transition: opacity 0.25s ease;
 }
 .top-toast.is-leaving {
   opacity: 0 !important;
-  translate: 0 -10px;
-  transition: opacity 0.2s ease, translate 0.2s ease;
+  translate: 0 -12px;
+  transition:
+    opacity 0.2s ease,
+    translate 0.2s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .top-toast {
+  .top-toast,
+  .top-stack {
     animation: none;
     transition: none;
   }

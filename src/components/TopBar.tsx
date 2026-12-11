@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check, Sparkles, Download } from "lucide-react";
 import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
+import { useToasts } from "../store/toast";
 import { useUpdater } from "../store/updater";
 import { MorphPopover } from "./ui/MorphPopover";
 import { ThemeMorphIcon } from "./ui/ThemeMorphIcon";
@@ -390,7 +391,23 @@ function DevMenu() {
           }}
           className="menu-item"
         >
-          <Sparkles size={14} /> Show welcome dialog
+          <Sparkles size={14} /> Show What's new
+        </button>
+        <button
+          onClick={() => {
+            setOpen(false);
+            const { push } = useToasts.getState();
+            const samples: [string, "success" | "info" | "error"][] = [
+              ["Indexed File requests", "success"],
+              ["Indexed Deliverables", "success"],
+              ["Moved 3 items to Backup", "info"],
+              ["Couldn't reach Dropbox - retrying", "error"],
+            ];
+            samples.forEach(([m, t], i) => window.setTimeout(() => push(m, t, 6000 + i * 600), i * 450));
+          }}
+          className="menu-item"
+        >
+          <Bell size={14} /> Show sample notifications
         </button>
         <button
           onClick={() => {

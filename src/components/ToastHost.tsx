@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, AlertCircle, Info, Loader2, X } from "lucide-react";
 import { useToasts, type ToastType } from "../store/toast";
 
@@ -28,20 +28,43 @@ const TOP_VISIBLE = 3;
 function TopStack() {
   const all = useToasts((s) => s.toasts);
   const dismiss = useToasts((s) => s.dismiss);
+  const pause = useToasts((s) => s.pause);
+  const resume = useToasts((s) => s.resume);
   const [expanded, setExpanded] = useState(false);
   const items = [...all].reverse(); // newest first
-  if (items.length === 0) return null;
+  // Slots count only toasts that are staying, so the rest close up while one fades out; a
+  // leaving toast keeps the slot it had (it fades in place, behind the others).
+  const lastSlot = useRef(new Map<number, number>());
+  const live = items.filter((t) => !t.leaving);
+  const slotOf = (t: (typeof items)[number]) => {
+    if (t.leaving) return lastSlot.current.get(t.id) ?? 0;
+    const i = live.indexOf(t);
+    lastSlot.current.set(t.id, i);
+    return i;
+  };
+  if (items.length === 0) {
+    lastSlot.current.clear();
+    return null;
+  }
+  const n = Math.max(1, live.length);
   return (
     <section
       role="region"
       aria-label="Notifications"
       data-expanded={expanded}
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
-      className="pointer-events-auto fixed left-1/2 top-[58px] z-[270] w-[360px] -translate-x-1/2"
-      style={{ height: expanded ? items.length * (TOP_ROW + TOP_GAP) : TOP_ROW + (Math.min(items.length, TOP_VISIBLE) - 1) * 11 }}
+      onMouseEnter={() => {
+        setExpanded(true);
+        pause();
+      }}
+      onMouseLeave={() => {
+        setExpanded(false);
+        resume();
+      }}
+      className="top-stack pointer-events-auto fixed left-1/2 top-[58px] z-[270] w-[360px] -translate-x-1/2"
+      style={{ height: expanded ? n * (TOP_ROW + TOP_GAP) - TOP_GAP : TOP_ROW + (Math.min(n, TOP_VISIBLE) - 1) * 11 }}
     >
-      {items.map((t, i) => {
+      {items.map((t) => {
+        const i = slotOf(t);
         const hidden = !expanded && i >= TOP_VISIBLE;
         const y = expanded ? i * (TOP_ROW + TOP_GAP) : i * 11;
         const scale = expanded ? 1 : 1 - i * 0.05;
@@ -52,13 +75,13 @@ function TopStack() {
             className={`top-toast absolute inset-x-0 top-0 flex items-center gap-3 rounded-[var(--r-inner)] bg-[var(--raised)] px-3 text-[var(--ink)] shadow-[var(--shadow-pop)] ${t.leaving ? "is-leaving" : ""}`}
             style={{
               height: TOP_ROW,
-              zIndex: items.length - i,
+              zIndex: t.leaving ? 0 : items.length - i,
               transform: `translateY(${y}px) scale(${scale})`,
               opacity: hidden ? 0 : 1,
             }}
           >
             <span className={`grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full ${badge[t.type].cls}`}>{badge[t.type].icon}</span>
-            <span className={`min-w-0 flex-1 ${!expanded && i > 0 ? "invisible" : ""}`}>
+            <span className={`min-w-0 flex-1 ${!expanded && i > 0 ? "opacity-0" : "opacity-100"}`}>
               {t.title ? (
                 <>
                   <span className="block truncate text-[13px] font-semibold leading-tight">{t.title}</span>
