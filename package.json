@@ -23,13 +23,16 @@
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-shell": "^2.3.5",
     "@tauri-apps/plugin-updater": "^2.10.1",
+    "dompurify": "^3.5.1",
     "hls.js": "^1.6.16",
     "jspdf": "^2.5.2",
     "lucide-react": "^1.21.0",
+    "mammoth": "^1.13.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-grid-layout": "^2.4.0",
     "simple-icons": "^13.21.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zustand": "^5.0.14"
   },
   "devDependencies": {

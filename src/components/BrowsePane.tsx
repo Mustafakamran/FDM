@@ -1647,10 +1647,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 {findQ.trim() ? (findHits.length ? `${findAt + 1} of ${findHits.length}` : "No match") : ""}
               </span>
               {findQ && (<>
-              <button className="icon-btn h-6 w-6" onClick={() => stepFind(-1)} disabled={!findHits.length} aria-label="Previous match" data-tip="Previous (Shift+Enter)">
+              <button className="icon-btn h-6 w-6" onClick={() => stepFind(-1)} disabled={!findHits.length} aria-label="Previous match" data-tip="Previous">
                 <ChevronUp size={14} />
               </button>
-              <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next (Enter)">
+              <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next">
                 <ChevronDown size={14} />
               </button>
               <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close">

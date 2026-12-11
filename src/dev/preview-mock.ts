@@ -43,6 +43,9 @@ const TREES: Record<string, Spec> = {
     "Marcus & Aleska Video": { "Selects.mov": [5.5 * GB, 90] },
     "VSL 1.m4a": [52 * MB, 12],
     "Wedding Film Editing Tracker.pdf": [2.1 * MB, 3],
+    "Shot list.csv": [180, 2],
+    "Edit notes.txt": [120, 2],
+    "Brief.docx": [1200, 2],
   },
   drive_filmsbyrafay: {
     "Brand Films 2026": { "Nike Air Campaign RAW": { "A001.R3D": [48 * GB, 10], "A002.R3D": [51 * GB, 10] }, "Grade": { "Show LUT.cube": [1 * MB, 9] } },

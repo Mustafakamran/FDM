@@ -1,5 +1,6 @@
 import { streamBase } from "./tauri/commands";
 import type { ReviewTarget } from "../store/app";
+import { docKind } from "./doc-preview";
 
 /** Codecs the webview <video> can decode → reviewable in-app. */
 const PLAYABLE = new Set(["mp4", "m4v", "mov", "webm", "ogv", "ogg"]);
@@ -55,9 +56,9 @@ export function isImage(name: string): boolean {
   const ext = extOf(name);
   return IMAGE.has(ext) || IMAGE_BEST_EFFORT.has(ext);
 }
-/** Anything that gets an in-app preview affordance at all (video/image/audio/pdf). */
+/** Anything that gets an in-app preview (video/image/audio/pdf, and documents - see doc-preview). */
 export function isPreviewable(name: string): boolean {
-  return isVideo(name) || isImage(name) || isAudio(name) || isPdf(name);
+  return isVideo(name) || isImage(name) || isAudio(name) || isPdf(name) || docKind(name) !== null;
 }
 
 /** UTF-8-safe base64url (no padding) - matches the Rust URL_SAFE_NO_PAD decoder. */

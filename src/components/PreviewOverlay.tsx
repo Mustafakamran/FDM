@@ -21,6 +21,7 @@ import { PaneGlyph } from "./ui/PaneGlyph";
 import { FeedbackButton } from "./ui/FeedbackButton";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { BusyLine } from "./ui/BusyLine";
+import { DocViewer } from "./DocViewer";
 
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
@@ -91,7 +92,7 @@ function PreviewBody() {
     };
   }, [accountId, target.path, target.fileId, account]);
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
-  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
+  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, docKind, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
   const toggleInfo = () => {
@@ -392,6 +393,21 @@ function PreviewBody() {
             ) : (
               <Spinner label="Opening…" />
             )
+          ) : docKind ? (
+            err ? (
+              <Fallback icon={ft.Icon} title="Couldn’t open this file" body={err} onDownload={download} />
+            ) : url ? (
+              <DocViewer
+                url={url}
+                name={target.name}
+                size={target.size}
+                kind={docKind}
+                loading={<Spinner label="Opening…" />}
+                failed={(m) => <Fallback icon={ft.Icon} title="Couldn’t show this file" body={m} onDownload={download} />}
+              />
+            ) : (
+              <Spinner label="Opening…" />
+            )
           ) : isPdfFile ? (
             err ? (
               <Fallback icon={ft.Icon} title="Couldn’t open the PDF" body={err} onDownload={download} />
@@ -528,7 +544,6 @@ function PreviewBody() {
                 </button>
               )}
             </div>
-            {many && <p className="mt-4 text-center text-[11.5px] text-[var(--faint)]">← → to browse · I for details · Esc to close</p>}
           </div>
           )}
         </div>
@@ -608,7 +623,7 @@ function NavArrow({ side, onClick }: { side: "left" | "right"; onClick: () => vo
     <button
       onClick={onClick}
       aria-label={side === "left" ? "Previous file" : "Next file"}
-      data-tip={side === "left" ? "Previous (←)" : "Next (→)"}
+      data-tip={side === "left" ? "Previous" : "Next"}
       className={`absolute top-1/2 z-20 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white/85 opacity-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] backdrop-blur-md transition-opacity duration-200 hover:bg-black/70 hover:text-white group-hover/stage:opacity-100 ${side === "left" ? "left-4" : "right-4"}`}
     >
       {side === "left" ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}

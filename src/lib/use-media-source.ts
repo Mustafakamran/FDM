@@ -3,6 +3,7 @@ import type { ReviewTarget } from "../store/app";
 import { useHistory } from "../store/history";
 import { dropboxFastStream, streamMode } from "./tauri/commands";
 import { hlsMasterUrl, isAudio, isImage, isPdf, isPlayable, isVideo, sourceParams, streamUrl } from "./review";
+import { docKind, type DocKind } from "./doc-preview";
 
 /**
  * Above this size, even a playable-codec video is streamed via the transcoded
@@ -25,6 +26,8 @@ export interface MediaSource {
   isAudioFile: boolean;
   /** True for PDFs (rendered via the webview's built-in PDF viewer). */
   isPdfFile: boolean;
+  /** A document the in-app viewer draws (Word, sheet/CSV, text, font), else null. */
+  docKind: DocKind | null;
   /** True for anything we can show in-app at all (video/image/audio/pdf). */
   previewable: boolean;
   /** A background-probe error string to surface only if playback also fails. */
@@ -61,10 +64,11 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
   const isVideoFile = isVideo(target.name);
   const isAudioFile = isAudio(target.name);
   const isPdfFile = isPdf(target.name);
+  const doc = docKind(target.name);
   const playable = isPlayable(target.name);
-  const previewable = isImg || isVideoFile || isAudioFile || isPdfFile;
+  const previewable = isImg || isVideoFile || isAudioFile || isPdfFile || doc !== null;
   // These stream straight from the media proxy like an image (no HLS probe).
-  const directOnly = isImg || isAudioFile || isPdfFile;
+  const directOnly = isImg || isAudioFile || isPdfFile || doc !== null;
 
   const historyItems = useHistory((s) => s.items);
   const localDest = useMemo(
@@ -154,5 +158,5 @@ export function useMediaSource(accountId: string, target: ReviewTarget): MediaSo
     };
   }, [accountId, target, previewable, directOnly, playable, localDest, original]);
 
-  return { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, previewable, diag, err, setErr, localDest, fast, playOriginal: () => setOriginal(true) };
+  return { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, docKind: doc, previewable, diag, err, setErr, localDest, fast, playOriginal: () => setOriginal(true) };
 }

@@ -3877,30 +3877,140 @@ body.is-sorting * {
   }
 }
 
-/* Row hover actions (list view): a lighter strip over the row's full height, with a divider
-   down each end. */
+/* Row hover actions (list view): a lighter strip over the row's full height. Kept under the
+   sticky column header (z 10) so a row scrolled beneath it never draws on top. */
 .row-acts {
   top: 0 !important;
   bottom: 0;
   height: auto;
   translate: none !important;
   transform: none !important;
+  z-index: 1 !important;
   padding: 0 12px;
   border-radius: 0;
   background: color-mix(in srgb, var(--panel) 72%, transparent);
 }
-.row-acts::before,
-.row-acts::after {
-  content: "";
-  position: absolute;
+
+/* Document viewer (DocViewer): a paper page for Word / fonts, a grid for sheets, plain text. */
+.doc-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  border-radius: var(--r-ctl);
+}
+.doc-page {
+  max-width: 820px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 56px 64px;
+  background: #fff;
+  color: #1f1f1f;
+  font-size: 15px;
+  line-height: 1.6;
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow-pop);
+}
+.doc-page h1 { font-size: 26px; font-weight: 650; margin: 0 0 14px; line-height: 1.25; }
+.doc-page h2 { font-size: 20px; font-weight: 650; margin: 22px 0 10px; }
+.doc-page h3 { font-size: 17px; font-weight: 650; margin: 18px 0 8px; }
+.doc-page p { margin: 0 0 10px; }
+.doc-page ul, .doc-page ol { margin: 0 0 10px 22px; }
+.doc-page ul { list-style: disc; }
+.doc-page ol { list-style: decimal; }
+.doc-page a { color: #2457c5; text-decoration: underline; cursor: default; }
+.doc-page img { max-width: 100%; height: auto; }
+.doc-page table { border-collapse: collapse; margin: 10px 0; }
+.doc-page td, .doc-page th { border: 1px solid #d8d8d8; padding: 5px 8px; vertical-align: top; }
+.doc-text {
+  max-width: 980px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 28px 32px;
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-text.is-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+.doc-cut {
+  color: var(--mut);
+  font-style: italic;
+}
+.font-sample p { margin: 0 0 14px; line-height: 1.2; }
+.font-name {
+  margin-bottom: 26px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: #777;
+}
+.sheet-wrap {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+}
+.sheet-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+.sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.sheet th,
+.sheet td {
+  max-width: 280px;
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-right: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.sheet thead th {
+  position: sticky;
   top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--edge-strong);
+  z-index: 2;
+  background: var(--well);
+  color: var(--mut);
+  font-weight: 500;
+  text-align: center;
 }
-.row-acts::before {
+.sheet tbody th {
+  position: sticky;
   left: 0;
+  z-index: 1;
+  min-width: 44px;
+  background: var(--well);
+  color: var(--mut);
+  font-weight: 500;
+  text-align: right;
 }
-.row-acts::after {
-  right: 0;
+.sheet .sheet-corner {
+  left: 0;
+  z-index: 3;
+}
+.sheet-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--edge);
+  overflow-x: auto;
 }
