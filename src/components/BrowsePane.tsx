@@ -24,7 +24,7 @@ import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FileIcon } from "./ui/FileIcon";
 import { MorphPopover } from "./ui/MorphPopover";
 import { useRowHover } from "../lib/use-row-hover";
-import { useActionMode } from "../lib/use-action-mode";
+import { useActionMode, actionStyle } from "../lib/use-action-mode";
 import { createPortal } from "react-dom";
 import { useFolderStatus, FOLDER_STATUS_META, FOLDER_STATUS_ORDER, type FolderStatus } from "../store/folder-status";
 import { StatusBadge } from "./ui/StatusBadge";
@@ -2201,7 +2201,7 @@ const FileRow = memo(function FileRow({
           <div
             className="absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
             style={{
-              left: action.left,
+              ...actionStyle(action),
               // The row tints are translucent; layer them over the solid panel so
               // the row above never shows through the lifted tab.
               background: `linear-gradient(${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}, ${isSelected || isDropTarget ? "var(--accw)" : "var(--hover)"}), var(--panel)`,
@@ -2212,7 +2212,7 @@ const FileRow = memo(function FileRow({
         ) : (
           <div
             className="absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
-            style={{ left: action.left }}
+            style={actionStyle(action)}
           >
             <ActionButtons />
           </div>

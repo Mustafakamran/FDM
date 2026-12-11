@@ -13,7 +13,8 @@ import { useCallback, useState } from "react";
 const ACTION_CENTER = 0.64;
 export const ACTION_W = 156; // approx cluster width (widest: 6 file icons)
 export function useActionMode(nameRef: React.RefObject<HTMLElement | null>, cellRef: React.RefObject<HTMLElement | null>) {
-  const [state, setState] = useState<{ mode: "fixed" | "inline" | "flyout"; left: number }>({ mode: "fixed", left: 0 });
+  // `left` is null until the row is first measured (see actionStyle).
+  const [state, setState] = useState<{ mode: "fixed" | "inline" | "flyout"; left: number | null }>({ mode: "fixed", left: null });
   // Measured LAZILY - only when the pointer enters the row (the actions are
   // only visible on hover). Measuring every row on mount forced one layout
   // pass per row and made opening a big folder hitch for ~a second.
@@ -34,4 +35,13 @@ export function useActionMode(nameRef: React.RefObject<HTMLElement | null>, cell
     setState((p) => (p.mode === next.mode && p.left === next.left ? p : next));
   }, [nameRef, cellRef]);
   return { ...state, measure };
+}
+
+/**
+ * Style for the hover-action cluster. The row's hover highlight is switched on straight in the
+ * DOM (use-row-hover), a frame before React has measured where the cluster goes - so until
+ * then it's kept invisible at its usual spot instead of flashing at the row's start.
+ */
+export function actionStyle(a: { left: number | null }): React.CSSProperties {
+  return a.left === null ? { left: `calc(${ACTION_CENTER * 100}% - ${ACTION_W / 2}px)`, visibility: "hidden" } : { left: a.left };
 }

@@ -3,7 +3,7 @@ import { Dialog } from "../ui/Dialog";
 import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { useRowHover } from "../../lib/use-row-hover";
-import { useActionMode } from "../../lib/use-action-mode";
+import { useActionMode, actionStyle } from "../../lib/use-action-mode";
 import { formatBytes, formatSpeed, formatEta } from "../../lib/format";
 import { laneOf } from "../../lib/lane";
 import { isArchive } from "../../lib/review";
@@ -205,7 +205,7 @@ function StatusCell({ row, meta }: { row: TransferRow; meta?: string }) {
 /** Hover actions inside the Name cell - same look as the file browser's row
  *  actions (24px faint icons, accent on hover, danger red). Built from the row's
  *  menu so the right actions show for each state. */
-function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected }: { row: TransferRow; actions: RowActions; onRequestDelete: (r: TransferRow) => void; mode: "fixed" | "inline" | "flyout"; left: number; selected: boolean }) {
+function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected }: { row: TransferRow; actions: RowActions; onRequestDelete: (r: TransferRow) => void; mode: "fixed" | "inline" | "flyout"; left: number | null; selected: boolean }) {
   const items = buildMenu(row, actions, onRequestDelete).filter((m) => m.icon && m.icon !== Copy && m.icon !== FileArchive).slice(0, 6);
   if (!items.length) return null;
   return (
@@ -219,7 +219,7 @@ function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected 
           : "absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 group-data-[hover]:flex"
       }
       style={{
-        left,
+        ...actionStyle({ left }),
         background: mode === "flyout" ? `linear-gradient(${selected ? "var(--accw)" : "var(--hover)"}, ${selected ? "var(--accw)" : "var(--hover)"}), var(--panel)` : undefined,
       }}
     >
