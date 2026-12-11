@@ -452,7 +452,8 @@ function InfoPanel({
       </div>
 
       {/* 2 - progress, with the live speed graph beside it while it runs */}
-      <div className="flex min-w-0 items-stretch gap-4">
+      {/* One fixed height whatever sits here (graph, error, nothing), so panels never jump. */}
+      <div className="flex h-[88px] min-w-0 items-stretch gap-4">
         <div className="flex w-[min(280px,40%)] shrink-0 flex-col justify-center">
           <div className="tnum flex items-baseline justify-between gap-2">
             <span className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{pct}%</span>
@@ -489,8 +490,9 @@ function InfoPanel({
         </div>
         {/* Where it's coming from: server, service, protocol, connections / peers. */}
         <div className="hidden w-[250px] shrink-0 flex-col justify-center gap-[4px] border-l border-[var(--line)] pl-4 lg:flex">
-          {route.map((f) => (
-            <div key={f.k} className="flex min-w-0 items-baseline gap-2 text-[12px]">
+          {/* Always four lines (blank ones keep their place) so the block is one size. */}
+          {[...route, ...Array.from({ length: Math.max(0, 4 - route.length) }, () => ({ k: "", v: "" }))].slice(0, 4).map((f, i) => (
+            <div key={i} className="flex h-[18px] min-w-0 items-baseline gap-2 text-[12px]">
               <span className="w-[78px] shrink-0 text-[var(--faint)]">{f.k}</span>
               <span className="tnum select-text truncate text-[var(--ink)]" data-tip={f.v.length > 24 ? f.v : undefined}>
                 {f.v}
@@ -619,7 +621,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
     const el = openRef.current;
     if (!el) return;
     const measure = () => {
-      const h = Math.max(232, Math.ceil(el.getBoundingClientRect().height));
+      const h = Math.max(232, Math.round(el.getBoundingClientRect().height));
       setOpenH(h);
       if (hasPanelRow) {
         setInfoH(h);
