@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, MessageSquarePlus, Play, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import { X, Loader2, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { usePreview } from "../store/preview";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -94,7 +94,7 @@ function PreviewBody() {
     };
   }, [accountId, target.path, target.fileId, account]);
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
-  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, docKind, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
+  const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, docKind, err, setErr, diag, localDest, fast } = useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
   const toggleInfo = () => {
@@ -233,8 +233,6 @@ function PreviewBody() {
   }, [url, hlsUrl, noCors, isVideoFile]);
   const localFile = localDest ? joinPath(localDest, target.name) : null;
 
-  // Review lives in the sidebar: comments, timestamps, Mark reviewed, Export PDF.
-  const toReview = () => setTab("review");
   const download = async () => {
     setMenuOpen(false);
     const dest = await pickDownloadDest();
@@ -283,16 +281,6 @@ function PreviewBody() {
           </div>
 
 
-          {fast && (
-            <GlassButton onClick={playOriginal} tip="Play the original file - full quality, slower to start">
-              <Play size={15} /> Play original
-            </GlassButton>
-          )}
-          {isVideoFile && (
-            <GlassButton onClick={toReview} tip="Open in the reviewer">
-              <MessageSquarePlus size={15} /> Review
-            </GlassButton>
-          )}
           {canShare && (
             <GlassButton
               onClick={(e) => {

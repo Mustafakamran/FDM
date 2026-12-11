@@ -1454,7 +1454,6 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       });
     } else if (isPreviewable(item.Name)) {
       out.push({ label: "Preview", icon: Eye, onClick: () => usePreview.getState().open(account.id, reviewTarget(item)) });
-      out.push({ label: "Review", icon: Play, onClick: () => openReview(account.id, reviewTarget(item)) });
     }
     out.push({ label: "Download", icon: Download, onClick: () => void enqueueItems([item]) });
     out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path, item) });
@@ -2329,7 +2328,6 @@ const FileRow = memo(function FileRow({
       ? `${folderCount.toLocaleString()} file${folderCount === 1 ? "" : "s"}`
       : ""
     : `${ext || "FILE"}${item.Size > 0 ? ` · ${formatBytes(item.Size)}` : ""}`;
-  const video = !item.IsDir && isVideo(item.Name);
   const previewableFlag = !item.IsDir && isPreviewable(item.Name);
   const [nameRef, nameOver] = useOverflowFade<HTMLSpanElement>();
   const cellRef = useRef<HTMLTableCellElement>(null);
@@ -2431,11 +2429,6 @@ const FileRow = memo(function FileRow({
             {previewableFlag && (
               <RowAction onClick={() => actions.openPreview(item)} tip="Preview" label={`Preview ${item.Name}`}>
                 <Eye size={14} />
-              </RowAction>
-            )}
-            {video && (
-              <RowAction onClick={() => actions.openReview(item)} tip="Review" label={`Review ${item.Name}`}>
-                <Play size={14} />
               </RowAction>
             )}
             <RowAction onClick={() => actions.download(item)} tip="Download" label={`Download ${item.Name}`} green>
@@ -2677,8 +2670,8 @@ function PreviewPanel({
           </button>
           <div className="flex gap-2">
             {previewable && (
-              <button onClick={() => actions.openReview(item)} className="btn flex-1">
-                <Eye size={14} /> Review
+              <button onClick={() => actions.openPreview(item)} className="btn flex-1">
+                <Eye size={14} /> Preview
               </button>
             )}
             <button onClick={() => actions.toggleStar(item)} className="btn flex-1">
