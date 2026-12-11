@@ -3,7 +3,9 @@ import { Dialog } from "../ui/Dialog";
 import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { useRowHover } from "../../lib/use-row-hover";
-import { ACTION_CENTER } from "../../lib/use-action-mode";
+/** Where the hover icons are centred across the Name column: midway through the room between a
+ *  typical name and the Size column, so the space either side of them looks even. */
+const ACTION_CENTER = 0.71;
 import { formatBytes, formatSpeed, formatEta } from "../../lib/format";
 import { laneOf } from "../../lib/lane";
 import { isArchive } from "../../lib/review";
