@@ -476,7 +476,7 @@ export function DownloadsDock() {
     <div
       ref={shellRef}
       data-transfer-drop
-      className={`fixed bottom-4 right-4 z-40 overflow-hidden bg-[var(--panel)] motion-reduce:!transition-none ${
+      className={`fixed bottom-[26px] right-[28px] z-40 overflow-hidden bg-[var(--panel)] motion-reduce:!transition-none ${
         dragActive ? "shadow-[inset_0_0_0_2px_var(--acc),var(--shadow-pop)]" : "shadow-[var(--shadow-pop)]"
       }`}
       style={{
@@ -515,7 +515,7 @@ export function DownloadsDock() {
       {showCard && (
         <div
           ref={cardRef}
-          className="absolute bottom-0 right-0 flex max-h-[min(82vh,760px)] w-[min(480px,calc(100vw-32px))] flex-col"
+          className="absolute bottom-0 right-0 flex max-h-[min(82vh,760px)] w-[min(480px,calc(100vw-56px))] flex-col"
           style={{
             opacity: expanded ? 1 : 0,
             transition: expanded ? "opacity 0.26s 0.12s" : "opacity 0.1s",
