@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft } from "lucide-react";
+import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft, ChevronDown } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSearch, type SearchScope } from "../store/search";
 import { type GlobalHit } from "../store/global-search";
@@ -17,6 +17,7 @@ import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { useScopedSearch } from "../lib/use-scoped-search";
+import { applySearchFilters, activeFilterCount, KIND_LABEL, MODIFIED_LABEL, NO_FILTERS, type KindFilter, type ModifiedFilter } from "../lib/search-filters";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
 import { BusyLine } from "./ui/BusyLine";
@@ -120,7 +121,11 @@ function HitRow({
 export function GlobalSearchResults({ onClose, attached }: { onClose: () => void; attached?: boolean }) {
   const q = useSearch((s) => s.q);
   const setScope = useSearch((s) => s.setScope);
-  const { scope, available, hits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  const { scope, available, hits: rawHits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  const filters = useSearch((s) => s.filters);
+  const setFilters = useSearch((s) => s.setFilters);
+  const hits = useMemo(() => applySearchFilters(rawHits, filters), [rawHits, filters]);
+  const nFilters = activeFilterCount(filters);
   // Typing counts as loading: the search runs once you pause.
   const loading = searching || !!typing;
 
@@ -328,6 +333,44 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         </div>
       )}
 
+      {hasQuery && (
+        <div className="search-filters flex flex-wrap items-center gap-1.5 px-4 pb-2.5">
+          {scope === "all" && (
+            <FilterSelect
+              label="Drive"
+              on={filters.accounts.length > 0}
+              value={filters.accounts[0] ?? ""}
+              onChange={(v) => setFilters({ accounts: v ? [v] : [] })}
+              options={[["", "All drives"], ...accounts.filter((a) => !a.id.startsWith("drivelink_") && !a.id.startsWith("dropboxlink_")).map((a) => [a.id, `${a.provider === "dropbox" ? "Dropbox" : "Drive"} · ${labelFor(a.id)}`] as [string, string])]}
+            />
+          )}
+          <FilterSelect
+            label="Type"
+            on={filters.kind !== "all"}
+            value={filters.kind}
+            onChange={(v) => setFilters({ kind: v as KindFilter })}
+            options={(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => [k, KIND_LABEL[k]])}
+          />
+          <FilterSelect
+            label="Modified"
+            on={filters.modified !== "any"}
+            value={filters.modified}
+            onChange={(v) => setFilters({ modified: v as ModifiedFilter })}
+            options={(Object.keys(MODIFIED_LABEL) as ModifiedFilter[]).map((k) => [k, MODIFIED_LABEL[k]])}
+          />
+          {nFilters > 0 && (
+            <button className="search-filter-clear" onClick={() => setFilters(NO_FILTERS)}>
+              Clear filters
+            </button>
+          )}
+          {nFilters > 0 && rawHits.length > hits.length && (
+            <span className="tnum ml-auto text-[11.5px] text-[var(--faint)]">
+              {rawHits.length - hits.length} hidden by filters
+            </span>
+          )}
+        </div>
+      )}
+
       <div ref={listRef} className="scroll-fade min-h-0 flex-1 overflow-auto border-t border-[var(--line)] p-1.5">
         {/* Commands / quick nav - all of them on focus, filtered as you type. */}
         {commands.length > 0 && (
@@ -449,3 +492,34 @@ const SCOPE_META: Record<SearchScope, { label: string; Icon: typeof FolderOpen }
   drive: { label: "This drive", Icon: HardDrive },
   all: { label: "All drives", Icon: Globe },
 };
+
+/** A compact filter dropdown for search results (a native select, so it works inside the
+ *  search pop-up without closing it). Highlighted while it narrows the results. */
+function FilterSelect({
+  label,
+  value,
+  options,
+  on,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  on: boolean;
+  onChange: (v: string) => void;
+}) {
+  const current = options.find(([v]) => v === value)?.[1] ?? options[0]?.[1];
+  return (
+    <label className={`search-filter ${on ? "is-on" : ""}`}>
+      <span className="search-filter-text">{on ? current : label}</span>
+      <ChevronDown size={12} className="shrink-0 opacity-60" />
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${label} filter`}>
+        {options.map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

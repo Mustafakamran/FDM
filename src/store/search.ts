@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { NO_FILTERS, type SearchFilters } from "../lib/search-filters";
 
 /** Where a query looks: the folder you're in, the whole current drive, or every drive. */
 export type SearchScope = "folder" | "drive" | "all";
@@ -11,6 +12,9 @@ interface SearchState {
   /** Bumped when Cmd/Ctrl+K is pressed so the top-bar search input focuses -
    *  the command palette and the search box are one and the same now. */
   focusSeq: number;
+  /** Narrow results by drive / type / when modified (kept while you keep searching). */
+  filters: SearchFilters;
+  setFilters: (f: Partial<SearchFilters>) => void;
   set: (q: string) => void;
   setScope: (s: SearchScope | null) => void;
   /** Request focus on the search input (Cmd+K). */
@@ -21,6 +25,8 @@ export const useSearch = create<SearchState>((set, get) => ({
   q: "",
   scopeOverride: null,
   focusSeq: 0,
+  filters: NO_FILTERS,
+  setFilters: (f) => set({ filters: { ...get().filters, ...f } }),
   // Clearing the query drops any manual scope so the next search starts from the
   // context-aware default again.
   set: (q) => set(q.trim() ? { q } : { q, scopeOverride: null }),
