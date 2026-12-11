@@ -12,7 +12,7 @@ import { downloadStreak, heatmap, milestone } from "../../lib/home-stats";
 import { newGame, step, turn, type Dir, type Game } from "../../lib/snake";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { FileIcon } from "../ui/FileIcon";
-import { MorphPopover } from "../ui/MorphPopover";
+import { PlainPopover } from "../ui/PlainPopover";
 
 /** A Home widget's card: title row, then a body that fills the rest of its grid cell. */
 export function WidgetCard({ title, sub, actions, children, bodyClass = "" }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode; bodyClass?: string }) {
@@ -420,6 +420,24 @@ function loadOpts(): SnakeOpts {
   }
 }
 
+/** `color` at `alpha`, via the canvas's own colour parsing (handles hex, rgb() and named colours). */
+function withAlpha(ctx: CanvasRenderingContext2D, color: string, alpha: number): string {
+  ctx.fillStyle = "#000";
+  ctx.fillStyle = color;
+  const c = String(ctx.fillStyle);
+  const hex = c.match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  const rgb = c.match(/rgba?\(([^)]+)\)/);
+  if (rgb) {
+    const [r, g, b] = rgb[1].split(",").map((v) => v.trim());
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return `rgba(0, 0, 0, ${alpha})`;
+}
+
 function drawFood(ctx: CanvasRenderingContext2D, kind: Food, cx: number, cy: number, r: number, acc: string) {
   ctx.save();
   if (kind === "apple") {
@@ -519,11 +537,21 @@ export function SnakeWidget() {
     const css = getComputedStyle(cv);
     const acc = css.getPropertyValue("--acc").trim() || "#3b5bdb";
     ctx.clearRect(0, 0, W, H);
-    // faint checkerboard so the grid reads without lines
+    // Board: a calm surface with a soft accent glow from the middle and a faint dot at each cell.
     ctx.fillStyle = css.getPropertyValue("--well").trim() || "#eee";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = css.getPropertyValue("--hover").trim() || "rgba(0,0,0,0.03)";
-    for (let y = 0; y < g.rows; y++) for (let x = (y % 2); x < g.cols; x += 2) ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+    const glow = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
+    glow.addColorStop(0, withAlpha(ctx, acc, 0.1));
+    glow.addColorStop(1, withAlpha(ctx, acc, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = css.getPropertyValue("--edge-strong").trim() || "rgba(0,0,0,0.12)";
+    for (let y = 0; y < g.rows; y++)
+      for (let x = 0; x < g.cols; x++) {
+        ctx.beginPath();
+        ctx.arc((x + 0.5) * CELL, (y + 0.5) * CELL, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     drawFood(ctx, optsRef.current.food, (g.food.x + 0.5) * CELL, (g.food.y + 0.5) * CELL, CELL * 0.4, acc);
     const look = optsRef.current.look;
     g.snake.forEach((c, i) => {
@@ -615,7 +643,7 @@ export function SnakeWidget() {
   const Seg = <T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) => (
     <div className="seg w-full">
       {options.map(([v, label]) => (
-        <button key={v} className={`flex-1 justify-center ${v === value ? "on" : ""}`} onClick={() => onPick(v)}>
+        <button key={v} className={`min-w-0 flex-1 justify-center px-1.5 ${v === value ? "on" : ""}`} onClick={() => onPick(v)}>
           {label}
         </button>
       ))}
@@ -628,10 +656,10 @@ export function SnakeWidget() {
       sub={`Score ${score} · Best ${best}${opts.wrap ? " · no walls" : ""}`}
       actions={
         <div className="relative">
-          <button ref={optsBtn} className="icon-btn h-7 w-7" onClick={() => setOptsOpen((o) => !o)} aria-label="Snake options" data-tip="Options">
+          <button ref={optsBtn} className={`icon-btn h-7 w-7 ${optsOpen ? "on" : ""}`} onClick={() => setOptsOpen((o) => !o)} aria-label="Snake options" data-tip="Options">
             <SlidersHorizontal size={15} />
           </button>
-          <MorphPopover anchorRef={optsBtn} open={optsOpen} onClose={() => setOptsOpen(false)} width={280} className="p-3">
+          <PlainPopover anchorRef={optsBtn} open={optsOpen} onClose={() => setOptsOpen(false)} width={330} className="p-3">
             <div className="snake-opt-label">Walls</div>
             <Seg value={opts.wrap ? "wrap" : "walls"} options={[["walls", "End the game"], ["wrap", "Go through"]]} onPick={(v) => setOpts({ wrap: v === "wrap" })} />
             <div className="snake-opt-label">Food</div>
@@ -640,7 +668,7 @@ export function SnakeWidget() {
             <Seg value={opts.look} options={[["rounded", "Rounded"], ["square", "Classic"], ["dots", "Dots"], ["rainbow", "Rainbow"]]} onPick={(look) => setOpts({ look })} />
             <div className="snake-opt-label">Speed</div>
             <Seg value={opts.speed} options={[["chill", "Chill"], ["normal", "Normal"], ["fast", "Fast"]]} onPick={(speed) => setOpts({ speed })} />
-          </MorphPopover>
+          </PlainPopover>
         </div>
       }
     >

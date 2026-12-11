@@ -3269,3 +3269,13 @@ body.is-sorting * {
   background: color-mix(in srgb, var(--panel) 62%, transparent);
   backdrop-filter: blur(3px);
 }
+
+/* Plain floating panel (ui/PlainPopover). */
+.plain-popover {
+  position: fixed;
+  z-index: 400;
+  border-radius: var(--r-inner);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  animation: filter-menu-in 0.14s var(--ease-out) both;
+}
