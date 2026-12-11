@@ -67,6 +67,8 @@ impl TorrentState {
                 "start".to_string(),
                 dir.to_string_lossy().into_owned(),
             ]);
+        let (u, pw) = api_auth();
+        let sidecar = sidecar.env("RQBIT_HTTP_BASIC_AUTH_USERPASS", format!("{u}:{pw}"));
         let (_rx, child) = sidecar.spawn().map_err(|e| format!("spawn rqbit: {e}"))?;
         let base = format!("http://127.0.0.1:{port}");
 
@@ -107,6 +109,7 @@ impl TorrentState {
 fn alive(base: &str) -> bool {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(2))
+        .default_headers(auth_headers())
         .build()
         .map(|c| c.get(format!("{base}/torrents")).send().map(|r| r.status().is_success()).unwrap_or(false))
         .unwrap_or(false)
@@ -126,9 +129,35 @@ fn default_dir(app: &AppHandle) -> PathBuf {
         .join("torrents")
 }
 
+/// The control port's password: random per app run, handed to rqbit at spawn
+/// (RQBIT_HTTP_BASIC_AUTH_USERPASS) and sent on every request. Without it, any program or web
+/// page that found the port could add a torrent that writes anywhere on disk.
+fn api_auth() -> &'static (String, String) {
+    static AUTH: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    AUTH.get_or_init(|| {
+        use rand::Rng;
+        let mut b = [0u8; 24];
+        rand::rng().fill_bytes(&mut b);
+        let pass: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        ("fdm".to_string(), pass)
+    })
+}
+
+fn auth_headers() -> reqwest::header::HeaderMap {
+    use base64::Engine as _;
+    let (u, p) = api_auth();
+    let token = base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}"));
+    let mut h = reqwest::header::HeaderMap::new();
+    if let Ok(v) = reqwest::header::HeaderValue::from_str(&format!("Basic {token}")) {
+        h.insert(reqwest::header::AUTHORIZATION, v);
+    }
+    h
+}
+
 fn http() -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(30))
+        .default_headers(auth_headers())
         .build()
         .unwrap_or_default()
 }

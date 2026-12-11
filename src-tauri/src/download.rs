@@ -257,9 +257,12 @@ pub fn index_fs(account_id: &str) -> Result<String, String> {
 /// Build the rc (endpoint, params) for downloading one item to `dest`.
 /// File → operations/copyfile; folder → sync/copy into `dest/<name>`.
 pub fn build_copy(account_fs: &str, item: &DownloadItem, dest: &str) -> (&'static str, Value) {
+    // The name comes from the cloud listing (anyone who shares a folder chooses it): never let
+    // "..", a slash or a drive prefix in it put files outside `dest`.
+    let name = crate::transfer::sanitize_component(&item.name);
     if item.is_dir {
         let src = format!("{account_fs}{}", item.path);
-        let dst = format!("{dest}/{}", item.name);
+        let dst = format!("{dest}/{name}");
         (
             "sync/copy",
             json!({ "srcFs": src, "dstFs": dst, "_async": true }),
@@ -271,7 +274,7 @@ pub fn build_copy(account_fs: &str, item: &DownloadItem, dest: &str) -> (&'stati
                 "srcFs": account_fs,
                 "srcRemote": item.path,
                 "dstFs": dest,
-                "dstRemote": item.name,
+                "dstRemote": name,
                 "_async": true,
             }),
         )
@@ -839,6 +842,15 @@ mod tests {
         assert_eq!(index_fs("drivelink_client_a").unwrap(), "drivelink_client_a:");
         assert_eq!(index_fs("teamdrive_aloha").unwrap(), "teamdrive_aloha:");
         assert!(index_fs("bogus").is_err());
+    }
+
+    #[test]
+    fn build_copy_keeps_hostile_names_inside_dest() {
+        // A shared folder named ".." (or with slashes) must not land outside the chosen folder.
+        let (_, p) = build_copy("drive_x:", &item("a/..", "..", true, 0), "/Users/me/Downloads");
+        assert_eq!(p["dstFs"], "/Users/me/Downloads/_");
+        let (_, p) = build_copy("drive_x:", &item("x", "../../etc/passwd", false, 1), "/Users/me/Downloads");
+        assert_eq!(p["dstRemote"], ".._.._etc_passwd");
     }
 
     #[test]

@@ -125,31 +125,7 @@ pub fn prepare_extension(app: AppHandle) -> Result<String, String> {
 /// user can point Chrome's "Load unpacked" at the staged extension folder.
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(&path)
-            .spawn()
-            .map_err(|e| format!("open {path}: {e}"))?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("explorer")
-            .arg(&path)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| format!("explorer {path}: {e}"))?;
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(&path)
-            .spawn()
-            .map_err(|e| format!("xdg-open {path}: {e}"))?;
-    }
-    Ok(())
+    crate::show_in_file_manager(&path)
 }
 
 /// Body of a `POST /fdm/ingest` request.

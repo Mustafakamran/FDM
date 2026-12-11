@@ -238,6 +238,10 @@ fn download_project(
         return Err("no destination folder set in FDM Sync settings".into());
     }
     // dest_root/client ; the engine appends /couple via item.name.
+    // Client / couple names come from the BDM portal: clean them so neither an absolute path
+    // nor ".." can move the download outside the destination root.
+    let client_name = crate::transfer::sanitize_component(&client_name);
+    let couple = crate::transfer::sanitize_component(&couple);
     let dest = PathBuf::from(&cfg.dest_root).join(&client_name);
     let dest_str = dest.to_string_lossy().into_owned();
     let label = format!("bdm_{}", slug(&couple));

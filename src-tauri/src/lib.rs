@@ -188,18 +188,44 @@ fn write_binary_file(path: String, base64: String) -> Result<(), String> {
 /// launcher (e.g. Explorer's non-zero exit) never blocks or errors the caller.
 #[tauri::command]
 fn open_in_file_manager(path: String) -> Result<(), String> {
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(target_os = "windows") {
-        "explorer"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(program)
-        .arg(&path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("open {path}: {e}"))
+    show_in_file_manager(&path)
+}
+
+/// Show `path` in Finder / Explorer / the file manager - never run it: a folder opens, a file is
+/// revealed (selected) in its folder. Only absolute paths that exist; nothing is read as an
+/// option (`--`), so a path can't smuggle flags into `open`.
+pub(crate) fn show_in_file_manager(path: &str) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    if !p.is_absolute() {
+        return Err(format!("not an absolute path: {path}"));
+    }
+    let meta = std::fs::metadata(p).map_err(|e| format!("{path}: {e}"))?;
+    let mut cmd;
+    #[cfg(target_os = "macos")]
+    {
+        cmd = std::process::Command::new("open");
+        if !meta.is_dir() {
+            cmd.arg("-R");
+        }
+        cmd.arg("--").arg(p);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd = std::process::Command::new("explorer");
+        if meta.is_dir() {
+            cmd.arg(p);
+        } else {
+            cmd.raw_arg(format!("/select,\"{}\"", p.display()));
+        }
+        cmd.creation_flags(0x0800_0000);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        cmd = std::process::Command::new("xdg-open");
+        cmd.arg(if meta.is_dir() { p } else { p.parent().unwrap_or(p) });
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("open {path}: {e}"))
 }
 
 /// Delete a download's files from disk: the output at `dest/name` (file OR

@@ -103,8 +103,9 @@ fn direct_link(c: &reqwest::blocking::Client, id: &str, hash: &str, file_id: &st
         .ok_or_else(|| "no direct_link in WeTransfer response".into())
 }
 
+/// One safe path component (no "..", separators, Windows-reserved names or trailing dots).
 fn safe_name(name: &str) -> String {
-    name.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect()
+    crate::transfer::sanitize_component(name)
 }
 
 /// Range-stream one file to dest, resuming from any `.fdmpart`, refreshing the

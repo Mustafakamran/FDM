@@ -464,7 +464,7 @@ pub(crate) fn safe_join(root: &Path, rel: &str) -> PathBuf {
 }
 
 /// Make a single path component safe for the local filesystem (see `safe_join`).
-fn sanitize_component(name: &str) -> String {
+pub(crate) fn sanitize_component(name: &str) -> String {
     let mut s: String = name
         .chars()
         .map(|c| match c {

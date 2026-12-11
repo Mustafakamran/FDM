@@ -115,8 +115,7 @@ fn safe_relpath(name: &str) -> PathBuf {
         if seg.is_empty() || seg == "." || seg == ".." {
             continue;
         }
-        let clean: String = seg.chars().map(|c| if ":*?\"<>|".contains(c) { '_' } else { c }).collect();
-        out.push(clean);
+        out.push(crate::transfer::sanitize_component(seg));
     }
     out
 }

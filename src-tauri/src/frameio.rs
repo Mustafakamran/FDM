@@ -369,7 +369,7 @@ fn safe_seg(seg: &str) -> String {
     if s.is_empty() || s == "." || s == ".." {
         return "_".to_string();
     }
-    s.chars().map(|c| if ":*?\"<>|/\\".contains(c) { '_' } else { c }).collect()
+    crate::transfer::sanitize_component(s)
 }
 
 /// Range-stream one resolved file to disk under `dir`, resuming from any
