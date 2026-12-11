@@ -6,6 +6,7 @@ import { formatBytes } from "../lib/format";
 import type { Project } from "../lib/timeline/project";
 import { loadProject } from "../lib/timeline/load";
 import { ProjectView } from "./ProjectView";
+import { fetchAll } from "../lib/waveform-load";
 
 type Loaded =
   | { kind: "docx"; html: string }
@@ -57,9 +58,16 @@ export function DocViewer({
           return;
         }
         // Text: only the start of the file (a byte range), so a huge log still opens at once.
-        const res = await fetch(url, { signal: ac.signal, headers: kind === "text" ? { Range: `bytes=0-${TEXT_BYTES - 1}` } : undefined });
-        if (!res.ok && res.status !== 206) throw new Error(`The file couldn't be read (${res.status}).`);
-        const buf = await res.arrayBuffer();
+        // Everything else whole - range by range, since the media server sends a few MB per reply.
+        let buf: ArrayBuffer;
+        if (kind === "text") {
+          const res = await fetch(url, { signal: ac.signal, headers: { Range: `bytes=0-${TEXT_BYTES - 1}` } });
+          if (!res.ok && res.status !== 206) throw new Error(`The file couldn't be read (${res.status}).`);
+          buf = await res.arrayBuffer();
+        } else {
+          const bytes = await fetchAll(url, ac.signal, Number.MAX_SAFE_INTEGER);
+          buf = (bytes ?? new Uint8Array()).buffer as ArrayBuffer;
+        }
         if (kind === "text") {
           const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
           // Cut short only when the read hit the limit (sizes in listings can be approximate).

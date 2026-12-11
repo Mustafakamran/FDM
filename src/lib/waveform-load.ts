@@ -9,7 +9,7 @@ import { coarseToFine, parsePcmHeader, pcmPeak, sampleRanges } from "./waveform-
 /** One byte range [start, end] (inclusive), plus the file's total size from Content-Range. */
 export async function fetchRange(url: string, start: number, end: number | null, signal: AbortSignal): Promise<{ bytes: Uint8Array; total: number }> {
   const r = await fetch(url, { signal, headers: { Range: `bytes=${start}-${end ?? ""}` } });
-  if (r.status !== 206 && r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  if (r.status !== 206 && r.status !== 200) throw new Error(`The file couldn't be read (${r.status}).`);
   const bytes = new Uint8Array(await r.arrayBuffer());
   const m = /\/(\d+)\s*$/.exec(r.headers.get("Content-Range") ?? "");
   return { bytes, total: m ? Number(m[1]) : r.status === 200 ? bytes.length : start + bytes.length };

@@ -1,4 +1,4 @@
-import { fileType, fileKind, type FileKind } from "../../lib/file-types";
+import { fileType, fileKind, projectApp, type FileKind, type ProjectApp } from "../../lib/file-types";
 
 /**
  * FDM's own file-browser icon set (replaces generic lucide glyphs).
@@ -12,6 +12,8 @@ import { fileType, fileKind, type FileKind } from "../../lib/file-types";
  */
 export function FileIcon({ name, isDir, size = 32, className = "" }: { name: string; isDir: boolean; size?: number; className?: string }) {
   if (isDir) return <FolderGlyph size={size} className={className} />;
+  const app = projectApp(name);
+  if (app) return <AppGlyph app={app} size={size} className={className} />;
   const ft = fileType(name, false);
   return <PageGlyph kind={fileKind(name)} ext={ft.ext} color={ft.color} size={size} className={className} />;
 }
@@ -127,4 +129,48 @@ function KindGlyph({ kind }: { kind: FileKind }) {
     default:
       return null;
   }
+}
+
+/**
+ * An editing project's icon: a rounded tile with the app's monogram in its colours (Pr, Ae, FC),
+ * Resolve's with three colour dots - FDM's own drawing, recognisable at a glance.
+ */
+export function AppGlyph({ app, size = 32, className = "" }: { app: ProjectApp; size?: number; className?: string }) {
+  const resolve = app.mono === "DR";
+  const fcp = app.mono === "FC";
+  const id = `fc-${size}`;
+  return (
+    <svg viewBox="0 0 40 40" height={size * 0.92} width={size * 0.92} className={`shrink-0 ${className}`} aria-label={app.app} role="img">
+      {fcp && (
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f2709c" />
+            <stop offset="1" stopColor="#8a5cf6" />
+          </linearGradient>
+        </defs>
+      )}
+      <rect x="1" y="1" width="38" height="38" rx="9" fill={app.bg} />
+      <rect x="1.5" y="1.5" width="37" height="37" rx="8.5" fill="none" stroke={resolve || fcp ? "rgba(255,255,255,0.14)" : app.fg} strokeOpacity={resolve || fcp ? 1 : 0.55} strokeWidth="1" />
+      {resolve ? (
+        <g>
+          <circle cx="14.5" cy="15.5" r="4.6" fill="#f0a63a" />
+          <circle cx="25.5" cy="15.5" r="4.6" fill="#3fb6e8" />
+          <circle cx="20" cy="25" r="4.6" fill="#e5484d" />
+        </g>
+      ) : (
+        <text
+          x="20"
+          y="26"
+          textAnchor="middle"
+          fontSize="16"
+          fontWeight="700"
+          letterSpacing="-0.3"
+          fill={fcp ? `url(#${id})` : app.fg}
+          fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+        >
+          {app.mono}
+        </text>
+      )}
+    </svg>
+  );
 }

@@ -39,6 +39,19 @@ describe("DocViewer", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("reads a file the media server sends in several pieces, not just the first", async () => {
+    // The app's media server answers with 206 and at most a few MB per reply.
+    const file = new TextEncoder().encode("Shot,Lens\n1,35mm\n2,85mm\n3,50mm");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
+      const r = ((init as RequestInit | undefined)?.headers as Record<string, string> | undefined)?.Range ?? "bytes=0-";
+      const start = Number(/bytes=(\d+)-/.exec(r)![1]);
+      const end = Math.min(file.length - 1, start + 9);
+      return new Response(file.slice(start, end + 1), { status: 206, headers: { "Content-Range": `bytes ${start}-${end}/${file.length}` } });
+    });
+    view("shotlist.csv", "sheet");
+    expect(await screen.findByText("50mm")).toBeTruthy();
+  });
+
   it("says when the file can't be read", async () => {
     reply("nope", 500);
     view("budget.xlsx", "sheet");

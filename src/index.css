@@ -4275,7 +4275,10 @@ body.is-sorting * {
   border-bottom: 1px solid var(--edge);
 }
 .proj-app {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 3px;
   border-radius: 999px;
   background: var(--well);
   color: var(--mut);
@@ -4310,8 +4313,8 @@ body.is-sorting * {
 }
 .proj-zoom {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: 14px;
+  bottom: 16px;
   z-index: 2;
   display: flex;
   gap: 2px;
@@ -4374,4 +4377,37 @@ body.is-sorting * {
 }
 .proj-media-list li > :first-child {
   max-width: 34%;
+}
+/* Native scrollbars would take space and shift the timeline as they come and go; thin bars of
+   our own float on top instead. */
+.proj-scroll {
+  scrollbar-width: none;
+}
+.proj-scroll::-webkit-scrollbar {
+  display: none;
+}
+.proj-bar {
+  position: absolute;
+  z-index: 2;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background 0.15s;
+  touch-action: none;
+}
+.proj-bar:hover,
+.proj-bar.is-dragging {
+  background: rgba(255, 255, 255, 0.4);
+}
+.proj-bar.is-h {
+  bottom: 3px;
+  height: 6px;
+}
+.proj-bar.is-v {
+  right: 3px;
+  width: 6px;
+}
+.proj-zsep {
+  width: 1px;
+  margin: 5px 2px;
+  background: var(--edge);
 }

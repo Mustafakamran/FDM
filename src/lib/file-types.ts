@@ -7,6 +7,7 @@ import {
   FileVideo,
   FileAudio,
   FileArchive,
+  Clapperboard,
   File as FileIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -20,7 +21,7 @@ export interface FileType {
   ext: string;
 }
 
-export type FileKind = "video" | "image" | "audio" | "sheet" | "slides" | "pdf" | "doc" | "archive" | "other";
+export type FileKind = "video" | "image" | "audio" | "sheet" | "slides" | "pdf" | "doc" | "archive" | "project" | "other";
 
 const VIDEO = { kind: "video" as FileKind, Icon: FileVideo, color: "#7c93ff", label: "Video" };
 const IMAGE = { kind: "image" as FileKind, Icon: FileImage, color: "#b07bdc", label: "Image" };
@@ -31,6 +32,8 @@ const PDF = { kind: "pdf" as FileKind, Icon: FileText, color: "#f15b50", label: 
 const DOC = { kind: "doc" as FileKind, Icon: FileText, color: "#4a8cff", label: "Document" };
 const ARCHIVE = { kind: "archive" as FileKind, Icon: FileArchive, color: "#aeb4bd", label: "Archive" };
 
+const PROJECT = { kind: "project" as FileKind, Icon: Clapperboard, color: "#8a7cf0", label: "Project" };
+
 const BY_EXT: Record<string, Omit<FileType, "ext"> & { kind: FileKind }> = {
   mxf: VIDEO, mov: VIDEO, mp4: VIDEO, avi: VIDEO, braw: VIDEO, r3d: VIDEO, mkv: VIDEO, m4v: VIDEO, mts: VIDEO,
   png: IMAGE, jpg: IMAGE, jpeg: IMAGE, gif: IMAGE, webp: IMAGE, bmp: IMAGE, svg: IMAGE, heic: IMAGE, heif: IMAGE,
@@ -40,6 +43,7 @@ const BY_EXT: Record<string, Omit<FileType, "ext"> & { kind: FileKind }> = {
   pptx: SLIDES, ppt: SLIDES, key: SLIDES,
   pdf: PDF,
   doc: DOC, docx: DOC, txt: DOC, rtf: DOC, pages: DOC,
+  prproj: PROJECT, drp: PROJECT, drt: PROJECT, fcpxml: PROJECT, fcpxmld: PROJECT, fcpbundle: PROJECT, aep: PROJECT,
   zip: ARCHIVE, rar: ARCHIVE, "7z": ARCHIVE, tar: ARCHIVE, gz: ARCHIVE,
 };
 
@@ -67,4 +71,32 @@ export function fileKind(name: string): FileKind {
 export function typeText(name: string, isDir: boolean): string {
   if (isDir) return "Folder";
   return extOfName(name).toUpperCase() || "File";
+}
+
+/** The editing app a project file belongs to, for its app-style icon: a monogram tile in the app's colours. */
+export interface ProjectApp {
+  app: string;
+  mono: string;
+  bg: string;
+  fg: string;
+}
+const APPS: Record<string, ProjectApp> = {
+  prproj: { app: "Premiere Pro", mono: "Pr", bg: "#1f1147", fg: "#b8a6ff" },
+  aep: { app: "After Effects", mono: "Ae", bg: "#1a1340", fg: "#a99cff" },
+  drp: { app: "DaVinci Resolve", mono: "DR", bg: "#202226", fg: "#ffffff" },
+  drt: { app: "DaVinci Resolve", mono: "DR", bg: "#202226", fg: "#ffffff" },
+  fcpxml: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
+  fcpxmld: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
+  fcpbundle: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
+};
+export function projectApp(name: string): ProjectApp | null {
+  return APPS[extOfName(name)] ?? null;
+}
+/** The same, from the app's name (as the project viewer reports it). */
+export function projectAppByName(app: string): ProjectApp | null {
+  const a = app.toLowerCase();
+  if (a.includes("premiere")) return APPS.prproj;
+  if (a.includes("resolve")) return APPS.drp;
+  if (a.includes("final cut")) return APPS.fcpxml;
+  return null;
 }

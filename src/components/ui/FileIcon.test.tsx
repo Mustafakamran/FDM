@@ -11,3 +11,11 @@ describe("FolderIcon", () => {
     expect(dl.querySelector("[data-badge='download']")).toBeTruthy();
   });
 });
+
+describe("project file icons", () => {
+  it("show the editing app's tile instead of a page", () => {
+    const { container } = render(<FileIcon name="Wedding.prproj" isDir={false} size={32} />);
+    expect(container.querySelector('[aria-label="Premiere Pro"]')).not.toBeNull();
+    expect(container.textContent).toBe("Pr");
+  });
+});

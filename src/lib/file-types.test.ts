@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileKind, fileType, typeText } from "./file-types";
+import { fileKind, fileType, projectApp, projectAppByName, typeText } from "./file-types";
 
 describe("typeText (Type column)", () => {
   it("shows the upper-case extension for files", () => {
@@ -26,9 +26,9 @@ describe("fileType", () => {
     expect(t.ext).toBe("JPG");
   });
   it("uses the extension as label for unknown types", () => {
-    const t = fileType("project.prproj", false);
-    expect(t.label).toBe("PRPROJ");
-    expect(t.ext).toBe("PRPROJ");
+    const t = fileType("look.cube", false);
+    expect(t.label).toBe("CUBE");
+    expect(t.ext).toBe("CUBE");
   });
   it("folders have no ext", () => {
     expect(fileType("x", true)).toMatchObject({ label: "Folder", ext: "" });
@@ -45,5 +45,20 @@ describe("fileKind (icon glyph)", () => {
   it("falls back to other", () => {
     expect(fileKind("a.xyz")).toBe("other");
     expect(fileKind("noext")).toBe("other");
+  });
+});
+
+describe("project files", () => {
+  it("know which editing app they belong to", () => {
+    expect(projectApp("Wedding.prproj")?.mono).toBe("Pr");
+    expect(projectApp("Iris & AJ.drp")?.app).toBe("DaVinci Resolve");
+    expect(projectApp("cut.fcpxml")?.mono).toBe("FC");
+    expect(projectApp("comp.aep")?.mono).toBe("Ae");
+    expect(projectApp("notes.xml")).toBeNull();
+    expect(projectAppByName("Final Cut Pro 7 XML")?.mono).toBe("FC");
+  });
+  it("are labelled Project", () => {
+    expect(fileType("a.drp", false).label).toBe("Project");
+    expect(fileKind("a.prproj")).toBe("project");
   });
 });
