@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
-import { TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
+import { CheckSquare, TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -1004,6 +1004,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // starts with them (repeat a letter to step through its matches). Find bar (⌘F / Ctrl+F):
   // every name containing the text, stepped with Enter / Shift+Enter. Both select the item,
   // glide to it and flash it - nothing is hidden.
+  // Select mode: checkboxes show only while it's on (the Select / Done button).
+  const [selectMode, setSelectMode] = useState(false);
+  useEffect(() => setSelectMode(false), [path, account.id]);
   const jumpIdxRef = useRef(-1);
   const typedRef = useRef({ buf: "", at: 0 });
   const [findQ, setFindQ] = useState("");
@@ -1640,6 +1643,17 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           </button>
         )}
 
+        {!embedded && folderView && items.length > 0 && (
+          <button
+            onClick={() => setSelectMode((m) => !m)}
+            aria-pressed={selectMode}
+            data-tip={selectMode ? "Hide checkboxes" : "Show checkboxes to pick several items"}
+            className={`btn ${selectMode ? "select-on" : "ghost"}`}
+          >
+            <CheckSquare size={15} /> <span className="hidden lg:inline">{selectMode ? "Done" : "Select"}</span>
+          </button>
+        )}
+
         {/* View options: folders first, grouping and re-index, tucked into one menu. */}
         <div className="relative">
           <button
@@ -1714,7 +1728,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       <div ref={viewRef} className={`flex min-h-0 flex-1 ${embedded ? "border-t border-[var(--line)]" : "gap-[14px]"}`}>
       <div
         ref={filePanelRef}
-        className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${embedded ? "" : "ui-panel"}`}
+        className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${embedded ? "" : "ui-panel"} ${selectMode || embedded ? "is-selecting" : "not-selecting"}`}
         onContextMenu={(e) => {
           // Only when right-clicking empty space - rows/cards handle their own.
           if ((e.target as HTMLElement).closest("[data-row],[data-item]")) return;
@@ -1792,7 +1806,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           >
             <thead>
               <tr className="sticky top-0 z-10 bg-[var(--panel)] text-left text-[12.5px] text-[var(--mut)]">
-                <th className="w-9 py-2.5 pl-1"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={() => (allSelected ? useSelection.getState().clearAccount(account.id) : useSelection.getState().add(account.id, items.map((i) => ({ item: i, size: sizeOf(i) }))))} /></th>
+                <th data-selcol className="w-9 py-2.5 pl-1"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={() => (allSelected ? useSelection.getState().clearAccount(account.id) : useSelection.getState().add(account.id, items.map((i) => ({ item: i, size: sizeOf(i) }))))} /></th>
                 {/* Clickable headers: click to sort by that column, click again
                     to flip ascending/descending. Arrow marks the active field. */}
                 {([
@@ -1805,7 +1819,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                     <button
                       onClick={() => setSort((s) => (s.field === f ? { ...s, dir: s.dir === "asc" ? "desc" : "asc" } : { ...s, field: f, dir: "asc" }))}
                       title={`Sort by ${label.toLowerCase()}`}
-                      className={`inline-flex items-center gap-1 font-medium transition-colors hover:text-[var(--text)] ${sort.field === f ? "text-[var(--text)]" : ""}`}
+                      className={`inline-flex items-center gap-1 font-medium transition-colors hover:text-[var(--text)] ${sort.field === f ? "font-semibold text-[var(--acc)] hover:text-[var(--acc)]" : ""}`}
                     >
                       {label}
                       {sort.field === f && (sort.dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
@@ -2303,7 +2317,7 @@ const FileRow = memo(function FileRow({
       onMouseMove={action.measure}
       className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"}`}
     >
-      <td className="w-9 py-2.5 pl-1">
+      <td data-selcol className="w-9 py-2.5 pl-1">
         <input
           type="checkbox"
           aria-label={`Select ${item.Name}`}
@@ -2464,7 +2478,8 @@ const FileGridItem = memo(function FileGridItem({
         checked={isSelected}
         onChange={() => {}}
         onClick={(e) => { actions.toggle(item.Path, e.shiftKey); actions.focus(item); }}
-        className={`absolute left-2 top-2 z-10 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-data-[hover]:opacity-100"}`}
+        data-selcheck
+        className={`absolute left-2 top-2 z-10 transition-opacity ${isSelected ? "opacity-100" : "opacity-0"}`}
       />
       <button
         className="flex w-full flex-col items-center gap-1.5"

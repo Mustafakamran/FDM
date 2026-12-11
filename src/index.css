@@ -2958,3 +2958,16 @@ body.is-sorting * {
 .search-filter-clear:hover {
   color: var(--ink);
 }
+
+/* Select mode (BrowsePane): checkboxes only while Select is on. */
+.not-selecting [data-selcol] {
+  display: none;
+}
+.is-selecting [data-selcheck] {
+  opacity: 1;
+}
+.btn.select-on {
+  background: var(--accw);
+  color: var(--acc);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 35%, transparent);
+}
