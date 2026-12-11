@@ -396,18 +396,21 @@ function InfoPanel({
   const typeLabel = ext && ext.length <= 5 ? `${ext} file` : "";
   // Same actions as the row's right-click menu, minus the copy helpers.
   const buttons = buildMenu(row, actions, onRequestDelete).filter((m) => m.icon !== Copy);
+  // Always the same nine facts in the same order ("–" where one doesn't apply), so every transfer's
+  // panel - upload, download, failed - has the same shape and height, reflowing with the width.
+  const dash = "–";
   const facts: { k: string; v: string }[] = [
-    ...(startedAt ? [{ k: "Started", v: fmtClock(startedAt) }] : []),
-    ...(active && row.eta != null && row.eta > 0 && row.eta < 72 * 3600 ? [{ k: "Finishes", v: `around ${fmtClock(Date.now() + row.eta * 1000)}` }] : []),
-    ...(elapsedMs != null ? [{ k: done ? "Time taken" : "Running for", v: fmtDur(elapsedMs) }] : []),
-    ...(avg ? [{ k: "Average speed", v: formatSpeed(avg) }] : []),
-    ...(peak ? [{ k: "Peak speed", v: formatSpeed(peak) }] : []),
-    ...(!completed && row.size > 0 ? [{ k: "Remaining", v: formatBytes(remaining) }] : []),
-    ...(typeLabel ? [{ k: "Type", v: typeLabel }] : []),
-    { k: "Account", v: row.account },
-    { k: row.upload ? "Uploaded from" : "Source", v: row.source },
-    ...(row.dest ? [{ k: row.upload ? "Uploaded to" : "Saved to", v: row.dest }] : []),
-    ...(row.at ? [{ k: "Finished", v: new Date(row.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }] : []),
+    { k: "Started", v: startedAt ? fmtClock(startedAt) : dash },
+    { k: done ? "Time taken" : "Running for", v: elapsedMs != null ? fmtDur(elapsedMs) : dash },
+    { k: "Average speed", v: avg ? formatSpeed(avg) : dash },
+    { k: "Peak speed", v: peak ? formatSpeed(peak) : dash },
+    { k: "Type", v: typeLabel || dash },
+    { k: "Account", v: row.account || dash },
+    { k: row.upload ? "Uploaded from" : "Source", v: (row.upload ? uploadSource(row.accountId, row.dest, row.name) : undefined) ?? (row.source || dash) },
+    { k: row.upload ? "Uploaded to" : "Saved to", v: row.dest || dash },
+    active && row.eta != null && row.eta > 0 && row.eta < 72 * 3600
+      ? { k: "Finishes", v: `around ${fmtClock(Date.now() + row.eta * 1000)}` }
+      : { k: "Finished", v: row.at ? new Date(row.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : dash },
   ];
   const eta = formatEta(row.eta);
   const route = routeInfo(row, loadDlSettings().connections);
@@ -822,7 +825,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       )}
 
       {/* With the details panel closed: a small "Details" button at the card's bottom-right opens it.
-          Always there, easing in once the panel has slid away and out as it opens (no pop). */}
+          Always there, easing in and out together with the panel's slide (no pop). */}
       {rows.length > 0 && onToggleDetails && (
         <button
           className="btn absolute bottom-3 right-3 z-10 h-[30px] gap-1.5 px-2.5 text-[12px] shadow-[var(--shadow-pop)] motion-reduce:!transition-none"
@@ -834,9 +837,8 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
             opacity: panelOpen ? 0 : 1,
             transform: panelOpen ? "translateY(6px) scale(0.96)" : "none",
             pointerEvents: panelOpen ? "none" : "auto",
-            transition: panelOpen
-              ? "opacity 0.14s ease, transform 0.14s ease"
-              : "opacity 0.24s ease 0.26s, transform 0.32s var(--ease-out) 0.26s",
+            // In step with the panel's slide (same 0.38s and curve), both ways - no lag, no snap.
+            transition: "opacity 0.38s var(--side-ease), transform 0.38s var(--side-ease)",
           }}
         >
           <PaneGlyph side="bottom" open={false} /> Details
