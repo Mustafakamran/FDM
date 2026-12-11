@@ -263,7 +263,10 @@ function verb(r: ShareRole): string {
 }
 
 function msg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  const m = e instanceof Error ? e.message : String(e);
+  // An interface update running on an app from before sharing existed.
+  if (/share_\w+.*not found|not found.*share_/i.test(m)) return "Sharing needs the latest FDM. Install the update, then try again.";
+  return m;
 }
 
 /** A steady pastel per person, so the same person always gets the same colour. */
