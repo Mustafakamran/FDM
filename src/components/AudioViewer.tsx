@@ -8,7 +8,7 @@ const BAR = 3;
 const GAP = 2;
 
 /**
- * Audio viewer: a full-width waveform you click or drag to seek (played part bright, the rest dim,
+ * Audio viewer: a full-width waveform (bars rising from the bottom) you click or drag to seek (played part bright, the rest dim,
  * the spot under the pointer previewed with its time), with play, 10-second skips, loop, speed and
  * volume. The waveform is decoded from the file in the app; past WAVE_MAX_BYTES, or if the format
  * won't decode, a plain track bar stands in.
@@ -70,7 +70,8 @@ export function AudioViewer({ url, size, onError }: { url: string; size: number;
 
   const progress = dur > 0 ? t / dur : 0;
 
-  // Draw: mirrored bars around the middle; played bright, hovered stretch half-bright, rest dim.
+  // Draw: bars rising from the bottom; played bright over a shaded band, the stretch to the
+  // pointer half-bright, the rest dim.
   useEffect(() => {
     const c = canvasRef.current;
     if (!c || !width || !height) return;
@@ -81,17 +82,21 @@ export function AudioViewer({ url, size, onError }: { url: string; size: number;
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
-    const mid = height / 2;
     const playedX = progress * width;
     const hoverX = hover !== null ? hover * width : null;
+    // The played part sits on a slightly lighter band.
+    if (dur > 0 && playedX > 0) {
+      g.fillStyle = "rgba(255,255,255,0.07)";
+      g.fillRect(0, 0, playedX, height);
+    }
     const list = bars.length ? bars : placeholder(Math.floor(width / (BAR + GAP)));
     list.forEach((v, i) => {
       const x = i * (BAR + GAP);
-      const h = Math.max(2, v * (height * 0.9));
+      const h = Math.max(2, v * (height * 0.86));
       const played = x + BAR <= playedX;
       const inHover = hoverX !== null && ((x >= playedX && x <= hoverX) || (x <= playedX && x >= hoverX));
       g.fillStyle = waveState === "loading" ? "rgba(255,255,255,0.10)" : played ? "rgba(255,255,255,0.95)" : inHover ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.24)";
-      roundBar(g, x, mid - h / 2, BAR, h);
+      roundBar(g, x, height - h, BAR, h);
     });
     // Playhead.
     if (dur > 0) {
