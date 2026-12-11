@@ -49,6 +49,22 @@ function paths(buf: number[], w: number, h: number, top: number) {
  * continuously between samples so it reads as real time, and the vertical scale eases toward new
  * peaks instead of jumping. Hovering shows the speed at that moment.
  */
+/** The y of an SVG path at x (in the graph's own coordinates, after the group's drift). */
+function lineYAt(path: SVGPathElement | null, group: SVGGElement | null, x: number): number | null {
+  if (!path || typeof path.getTotalLength !== "function" || typeof path.getPointAtLength !== "function") return null;
+  const tx = Number(/translate\(\s*(-?[\d.]+)/.exec(group?.getAttribute("transform") ?? "")?.[1] ?? 0);
+  const target = x - tx;
+  let lo = 0;
+  let hi = path.getTotalLength();
+  if (!hi) return null;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (path.getPointAtLength(mid).x < target) lo = mid;
+    else hi = mid;
+  }
+  return path.getPointAtLength((lo + hi) / 2).y;
+}
+
 export function SpeedGraph({
   samples,
   height = 56,
@@ -79,6 +95,8 @@ export function SpeedGraph({
   const headRef = useRef<SVGGElement>(null);
   const [w, setW] = useState(320);
   const [hoverX, setHoverX] = useState<number | null>(null);
+  /** Where the DRAWN line is under the pointer (it's smoothed and drifts), read from the path itself. */
+  const [hoverLineY, setHoverLineY] = useState<number | null>(null);
 
   const anchor = useRef(performance.now());
   const interval = useRef(1000);
@@ -147,8 +165,12 @@ export function SpeedGraph({
   // Where the line is at the hovered moment (same scale as the drawn curve): the tooltip and a dot
   // sit on it - above the point, or below it when the point is near the top.
   const topScale = scale.current || Math.max(...buf, 1) * 1.15;
-  const hoverY = hoverVal == null ? 0 : height - 2 - (Math.max(0, hoverVal) / Math.max(1, topScale)) * (height - 10);
-  const tipTop = hoverY >= 34 ? hoverY - 30 : Math.min(height - 24, hoverY + 10);
+  const hoverY = hoverLineY ?? (hoverVal == null ? 0 : height - 2 - (Math.max(0, hoverVal) / Math.max(1, topScale)) * (height - 10));
+  // The value shown is the line's own height there, so the number matches the point it labels.
+  const shownVal = hoverLineY != null ? ((height - 2 - hoverLineY) / Math.max(1, height - 10)) * topScale : hoverVal;
+  // Above the point when there's room; otherwise beside it (never on top of the peak).
+  const tipAbove = hoverY >= 34;
+  const tipSide = hoverX != null && hoverX > w - 170 ? "left" : "right";
 
   return (
     <div
@@ -157,9 +179,14 @@ export function SpeedGraph({
       className="speed-graph relative w-full overflow-hidden"
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
-        setHoverX(Math.min(r.width, Math.max(0, e.clientX - r.left)));
+        const x = Math.min(r.width, Math.max(0, e.clientX - r.left));
+        setHoverX(x);
+        setHoverLineY(lineYAt(lineRef.current, gRef.current, x));
       }}
-      onMouseLeave={() => setHoverX(null)}
+      onMouseLeave={() => {
+        setHoverX(null);
+        setHoverLineY(null);
+      }}
     >
       <svg width={w} height={height} className="block overflow-visible" shapeRendering="geometricPrecision">
         <defs>
@@ -196,10 +223,16 @@ export function SpeedGraph({
       {hoverVal != null && hoverX != null && (
         <div
           role="tooltip"
-          className="tnum pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)]"
-          style={{ left: `clamp(76px, ${hoverX}px, calc(100% - 76px))`, top: Math.max(2, tipTop) }}
+          className={`tnum pointer-events-none absolute z-10 whitespace-nowrap rounded-[var(--r-sm)] bg-[var(--raised)] px-2 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-pop)] ${
+            tipAbove ? "-translate-x-1/2" : tipSide === "left" ? "-translate-x-full -translate-y-1/2" : "-translate-y-1/2"
+          }`}
+          style={
+            tipAbove
+              ? { left: `clamp(76px, ${hoverX}px, calc(100% - 76px))`, top: hoverY - 32 }
+              : { left: tipSide === "left" ? hoverX - 12 : hoverX + 12, top: Math.min(height - 14, Math.max(14, hoverY)) }
+          }
         >
-          <span className="font-semibold">{format(Math.max(0, hoverVal))}</span>
+          <span className="font-semibold">{format(Math.max(0, shownVal ?? hoverVal))}</span>
           <span className="text-[var(--faint)]"> · {seriesLabel ?? (agoS <= 0 ? "now" : `${agoS}s ago`)}</span>
         </div>
       )}
