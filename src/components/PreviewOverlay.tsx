@@ -12,6 +12,7 @@ import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
 import { openInFileManager, revealPath, listArchive, extractArchive, type DownloadItem, type ArchiveEntry } from "../lib/tauri/commands";
 import { ReviewPlayer } from "./ReviewPlayer";
+import { ReviewPanel, useReviewComments } from "./ReviewPanel";
 import { SharePopover } from "./SharePopover";
 import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
@@ -19,7 +20,6 @@ import { FeedbackButton } from "./ui/FeedbackButton";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { BusyLine } from "./ui/BusyLine";
 
-const NO_COMMENTS: never[] = [];
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 /**
@@ -57,7 +57,8 @@ function PreviewBody() {
   const current = usePreview((s) => s.current)!;
   const close = usePreview((s) => s.close);
   const step = usePreview((s) => s.step);
-  const openReview = useApp((s) => s.openReview);
+  const tab = usePreview((s) => s.tab);
+  const setTab = usePreview((s) => s.setTab);
   const accounts = useApp((s) => s.accounts);
   const { accountId, target, list } = current;
   const account = accounts.find((a) => a.id === accountId);
@@ -68,16 +69,22 @@ function PreviewBody() {
   const [noCors, setNoCors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [share, setShare] = useState<{ x: number; y: number } | null>(null);
-  const [info, setInfo] = useState(() => loadRaw(INFO_KEY, "1") === "1");
+  const [infoPref, setInfo] = useState(() => loadRaw(INFO_KEY, "1") === "1");
+  // The Review tab always shows the sidebar (that's where comments are written).
+  const info = infoPref || tab === "review";
+  const [curTime, setCurTime] = useState(0);
+  const [vidDur, setVidDur] = useState(0);
+  const { comments } = useReviewComments(accountId, target.path);
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
   const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
 
   const ft = fileType(target.name, false);
-  const toggleInfo = () =>
-    setInfo((v) => {
-      saveRaw(INFO_KEY, v ? "0" : "1");
-      return !v;
-    });
+  const toggleInfo = () => {
+    if (info && tab === "review") setTab("details");
+    const next = !info;
+    saveRaw(INFO_KEY, next ? "1" : "0");
+    setInfo(next);
+  };
 
   // Image zoom: null = fit to the stage; a number = scale of the natural size.
   const [zoom, setZoom] = useState<number | null>(null);
@@ -208,10 +215,8 @@ function PreviewBody() {
   }, [url, hlsUrl, noCors, isVideoFile]);
   const localFile = localDest ? joinPath(localDest, target.name) : null;
 
-  const toReview = () => {
-    close();
-    openReview(accountId, target);
-  };
+  // Review lives in the sidebar: comments, timestamps, Mark reviewed, Export PDF.
+  const toReview = () => setTab("review");
   const download = async () => {
     setMenuOpen(false);
     const dest = await pickDownloadDest();
@@ -385,11 +390,11 @@ function PreviewBody() {
                   src={url}
                   hlsSrc={hlsUrl}
                   noCors={noCors}
-                  comments={NO_COMMENTS}
+                  comments={comments}
                   dropbox={fast ? { onOriginal: playOriginal } : undefined}
-                  duration={0}
-                  onDuration={() => {}}
-                  onTime={() => {}}
+                  duration={vidDur}
+                  onDuration={setVidDur}
+                  onTime={setCurTime}
                   onError={() => {
                     if (!noCors) setNoCors(true);
                     else setErr(diag || "The player couldn’t decode this file. Download it to review in your editor.");
@@ -436,14 +441,25 @@ function PreviewBody() {
       </div>
 
       {/* Details sidebar */}
-      <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
-        <div className="flex h-full w-[320px] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
-          <div className={`flex h-[60px] shrink-0 items-center gap-2 px-4 ${isMac ? "" : ""}`} data-tauri-drag-region>
-            <span className="flex-1 text-[14px] font-semibold">Details</span>
-            <button onClick={toggleInfo} aria-label="Hide details" className="icon-btn">
+      <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""} ${tab === "review" ? "is-review" : ""}`}>
+        <div className={`flex h-full ${tab === "review" ? "w-[360px]" : "w-[320px]"} flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]`}>
+          <div className="flex h-[60px] shrink-0 items-center gap-2 px-4" data-tauri-drag-region>
+            <div className="seg" role="tablist" aria-label="Sidebar">
+              <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
+                Details
+              </button>
+              <button role="tab" aria-selected={tab === "review"} className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>
+                Review{comments.length ? <span className="tnum ml-1 opacity-60">{comments.length}</span> : null}
+              </button>
+            </div>
+            <span className="flex-1" />
+            <button onClick={toggleInfo} aria-label="Hide sidebar" className="icon-btn">
               <X size={15} />
             </button>
           </div>
+          {tab === "review" ? (
+            <ReviewPanel accountId={accountId} target={target} videoRef={videoRef} curTime={curTime} isVideoFile={isVideoFile} />
+          ) : (
           <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4">
             <div className="flex items-center gap-3 rounded-[var(--r-inner)] bg-[var(--well)] p-3">
               <FileIcon name={target.name} isDir={false} size={40} />
@@ -470,7 +486,7 @@ function PreviewBody() {
               </FeedbackButton>
               {isVideoFile && (
                 <button onClick={toReview} className="btn w-full justify-center">
-                  <MessageSquarePlus size={15} /> Open in reviewer
+                  <MessageSquarePlus size={15} /> Review and comment
                 </button>
               )}
               {localFile && (
@@ -481,6 +497,7 @@ function PreviewBody() {
             </div>
             {many && <p className="mt-4 text-center text-[11.5px] text-[var(--faint)]">← → to browse · I for details · Esc to close</p>}
           </div>
+          )}
         </div>
       </aside>
 

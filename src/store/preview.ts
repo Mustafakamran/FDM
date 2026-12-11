@@ -5,7 +5,10 @@ interface PreviewState {
   /** The file open in the viewer, plus the folder's other viewable files so
    *  ← / → can step through them. */
   current: { accountId: string; target: ReviewTarget; list: ReviewTarget[] } | null;
-  open: (accountId: string, target: ReviewTarget, list?: ReviewTarget[]) => void;
+  /** The viewer's right sidebar: file details, or the reviewer (comments + PDF). */
+  tab: "details" | "review";
+  open: (accountId: string, target: ReviewTarget, list?: ReviewTarget[], tab?: "details" | "review") => void;
+  setTab: (tab: "details" | "review") => void;
   /** Move to the previous (-1) / next (+1) file in the list. */
   step: (dir: -1 | 1) => void;
   close: () => void;
@@ -13,12 +16,15 @@ interface PreviewState {
 
 /**
  * File viewer state - double-click (or Preview) on a file opens it in the
- * viewer overlay (PreviewOverlay.tsx). Distinct from the full reviewer
- * (right-click → Review), which lives in its own view.
+ * viewer overlay (PreviewOverlay.tsx). Review opens the same viewer with its Review
+ * sidebar (comments + PDF export).
  */
 export const usePreview = create<PreviewState>((set, get) => ({
   current: null,
-  open: (accountId, target, list) => set({ current: { accountId, target, list: list?.length ? list : [target] } }),
+  tab: "details",
+  open: (accountId, target, list, tab) =>
+    set((s) => ({ current: { accountId, target, list: list?.length ? list : [target] }, tab: tab ?? (s.current ? s.tab : "details") })),
+  setTab: (tab) => set({ tab }),
   step: (dir) => {
     const cur = get().current;
     if (!cur || cur.list.length < 2) return;

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { usePreview } from "./preview";
 import { listAccounts, removeAccount, type Account } from "../lib/tauri/commands";
 import { useIndex } from "./index-store";
 import { useGlobalSearch } from "./global-search";
@@ -40,7 +41,6 @@ export type View =
   // "Drives" - external drives grouped by client, and what can be freed. `drivePath` selects a drive,
   // `focus` scrolls to and highlights one folder.
   | { kind: "drives"; drivePath?: string; focus?: string }
-  | { kind: "review"; accountId: string; target: ReviewTarget }
   // Dashboard / landing: at-a-glance stats (accounts, storage, downloads, files).
   | { kind: "home" }
   // The connection speed test, full screen (opened from the Home card): server, live graph, history.
@@ -56,14 +56,13 @@ export type TransferFilter = "all" | "downloading" | "uploading" | "completed" |
 
 /**
  * Whether a view can still render given the currently-connected account ids.
- * `browse` and `review` views are pinned to one account; if it was removed they
- * can't render (a review would stream from a deleted remote and error out), so
+ * `browse` views are pinned to one account; if it was removed they can't render, so
  * loadAccounts() uses this to reset the current view and prune Back/Forward
  * history. Views not bound to an account (home/accounts/downloads/uploads) are
  * always valid. Pure, so it's unit-testable without the store.
  */
 export function viewValidForAccounts(v: View, accountIds: Set<string>): boolean {
-  if (v.kind === "browse" || v.kind === "review") return accountIds.has(v.accountId);
+  if (v.kind === "browse") return accountIds.has(v.accountId);
   return true;
 }
 
@@ -174,7 +173,8 @@ export const useApp = create<AppState>((set, get) => {
 
   selectAccount: (accountId) => set((s) => navTo(s, { kind: "browse", accountId, section: "all", path: "" })),
 
-  openReview: (accountId, target) => set((s) => navTo(s, { kind: "review", accountId, target })),
+  // The reviewer is the file viewer with its Review sidebar (comments + PDF export).
+  openReview: (accountId, target) => usePreview.getState().open(accountId, target, undefined, "review"),
 
   showTransfers: (filter = "all") => set((s) => navTo(s, { kind: "transfers", filter })),
 

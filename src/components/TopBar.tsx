@@ -41,8 +41,6 @@ function pageName(view: View, _accountName?: string): string {
       return "Connection";
     case "download-history":
       return "Download history";
-    case "review":
-      return "Review";
     case "accounts":
       return "Accounts";
     default:

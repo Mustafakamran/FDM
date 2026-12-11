@@ -1348,6 +1348,9 @@ svg.lucide {
 .viewer-info.open {
   width: 320px;
 }
+.viewer-info.open.is-review {
+  width: 360px;
+}
 
 /* File picker details panel slides with the sidebar curve. */
 .picker-info {

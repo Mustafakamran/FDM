@@ -5,7 +5,6 @@ import { useSearch } from "../store/search";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { BrowsePane } from "./BrowsePane";
-import { ReviewView } from "./ReviewView";
 import { TransfersView } from "./TransfersView";
 import { Dashboard } from "./Dashboard";
 import { ConnectView } from "./ConnectView";
@@ -128,7 +127,6 @@ export function AppShell() {
               {view.kind === "drives" && <DrivesView />}
               {view.kind === "accounts" && <ConnectView />}
               {view.kind === "transfers" && <TransfersView filter={view.filter} />}
-              {view.kind === "review" && <ReviewView accountId={view.accountId} target={view.target} />}
               {view.kind === "browse" &&
                 (browseAccount ? (
                   <BrowsePane account={browseAccount} section={view.section} path={view.path} />
