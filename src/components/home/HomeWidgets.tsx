@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, Plus, Star, Trophy, X } from "lucide-react";
+import { SlidersHorizontal, ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, Plus, Star, Trophy, X } from "lucide-react";
 import { useHistory } from "../../store/history";
 import { useStarred } from "../../store/starred";
 import { useReview } from "../../store/review";
@@ -12,6 +12,7 @@ import { downloadStreak, heatmap, milestone } from "../../lib/home-stats";
 import { newGame, step, turn, type Dir, type Game } from "../../lib/snake";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { FileIcon } from "../ui/FileIcon";
+import { MorphPopover } from "../ui/MorphPopover";
 
 /** A Home widget's card: title row, then a body that fills the rest of its grid cell. */
 export function WidgetCard({ title, sub, actions, children, bodyClass = "" }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode; bodyClass?: string }) {
@@ -321,53 +322,73 @@ export function ClockWidget() {
 
 // ---- Dice ---------------------------------------------------------------------------------
 
-const PIPS: Record<number, [number, number][]> = {
-  1: [[50, 50]],
-  2: [[28, 28], [72, 72]],
-  3: [[26, 26], [50, 50], [74, 74]],
-  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
-  5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]],
-  6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
-};
+/** Pip positions per face, on a 3x3 grid (0-8). */
+const PIP_SLOTS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+/** How each face sits on the cube, and the cube rotation that brings it to the front. */
+const FACES: { n: number; place: string; show: [number, number] }[] = [
+  { n: 1, place: "rotateY(0deg)", show: [0, 0] },
+  { n: 6, place: "rotateY(180deg)", show: [0, 180] },
+  { n: 3, place: "rotateY(90deg)", show: [0, -90] },
+  { n: 4, place: "rotateY(-90deg)", show: [0, 90] },
+  { n: 2, place: "rotateX(90deg)", show: [-90, 0] },
+  { n: 5, place: "rotateX(-90deg)", show: [90, 0] },
+];
 
-function Die({ n, rolling }: { n: number; rolling: boolean }) {
+function Cube({ rot, rolling, delay }: { rot: { x: number; y: number }; rolling: boolean; delay: number }) {
   return (
-    <svg viewBox="0 0 100 100" className={`die ${rolling ? "is-rolling" : ""}`} aria-hidden>
-      <rect x="4" y="4" width="92" height="92" rx="20" className="die-face" />
-      {PIPS[n].map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="8.5" className="die-pip" />
-      ))}
-    </svg>
+    <span className={`die3d ${rolling ? "is-rolling" : ""}`} style={{ animationDelay: `${delay}ms` }}>
+      <span className="die3d-cube" style={{ transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`, transitionDelay: `${delay}ms` }}>
+        {FACES.map((f) => (
+          <span key={f.n} className="die3d-face" style={{ transform: `${f.place} translateZ(var(--die-half))` }}>
+            {Array.from({ length: 9 }, (_, k) => (
+              <span key={k} className={PIP_SLOTS[f.n].includes(k) ? "die3d-pip" : ""} />
+            ))}
+          </span>
+        ))}
+      </span>
+      <span className="die3d-shadow" style={{ animationDelay: `${delay}ms` }} />
+    </span>
   );
 }
 
+/** A rotation that lands on face `n`, after at least two extra tumbles from `prev`. */
+function landOn(n: number, prev: { x: number; y: number }) {
+  const [bx, by] = FACES.find((f) => f.n === n)!.show;
+  const spin = (p: number, base: number) => Math.ceil(p / 360) * 360 + 720 + 360 * Math.floor(Math.random() * 2) + base;
+  return { x: spin(prev.x, bx), y: spin(prev.y, by) };
+}
+
 export function DiceWidget() {
-  const [dice, setDice] = useState<[number, number]>([3, 4]);
+  const [vals, setVals] = useState<[number, number]>([3, 4]);
+  const [rots, setRots] = useState(() => [landOn(3, { x: 0, y: 0 }), landOn(4, { x: 0, y: 0 })]);
   const [rolling, setRolling] = useState(false);
+  const [settled, setSettled] = useState(true);
   const [last, setLast] = useState<number[]>([]);
   const roll = () => {
     if (rolling) return;
+    const v: [number, number] = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+    setVals(v);
+    setRots((r) => [landOn(v[0], r[0]), landOn(v[1], r[1])]);
     setRolling(true);
-    let k = 0;
-    const tick = () => {
-      const d: [number, number] = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
-      setDice(d);
-      if (++k < 9) setTimeout(tick, 45 + k * 12);
-      else {
-        setRolling(false);
-        setLast((l) => [d[0] + d[1], ...l].slice(0, 6));
-      }
-    };
-    tick();
+    setSettled(false);
+    setTimeout(() => {
+      setRolling(false);
+      setSettled(true);
+      setLast((l) => [v[0] + v[1], ...l].slice(0, 6));
+    }, 1250);
   };
+  const total = vals[0] + vals[1];
   return (
-    <WidgetCard title="Dice" sub={last.length ? `Rolled ${last[0]}` : "Can't decide? Roll for it."} actions={<Dices size={18} className="text-[var(--acc)]" />}>
-      <button onClick={roll} className="flex h-full w-full flex-col items-center justify-center gap-3" aria-label="Roll the dice">
-        <span className="flex gap-3">
-          <Die n={dice[0]} rolling={rolling} />
-          <Die n={dice[1]} rolling={rolling} />
+    <WidgetCard title="Dice" sub={last.length ? `Last rolls: ${last.slice(0, 5).join(" · ")}` : "Can't decide? Roll for it."} actions={<Dices size={18} className="text-[var(--acc)]" />}>
+      <button onClick={roll} className="dice-stage" aria-label={`Roll the dice${last.length ? ` (rolled ${total})` : ""}`}>
+        <span className="flex items-end gap-6">
+          <Cube rot={rots[0]} rolling={rolling} delay={0} />
+          <Cube rot={rots[1]} rolling={rolling} delay={90} />
         </span>
-        <span className="text-[11.5px] text-[var(--faint)]">{last.length > 1 ? `Last: ${last.slice(1).join(" · ")}` : "Click to roll"}</span>
+        <span className={`dice-total ${settled && last.length ? "is-shown" : ""}`}>
+          <span className="tnum">{total}</span>
+        </span>
+        <span className="text-[11.5px] text-[var(--faint)]">{rolling ? "Rolling…" : "Click to roll"}</span>
       </button>
     </WidgetCard>
   );
@@ -377,59 +398,188 @@ export function DiceWidget() {
 
 const KEYDIR: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right" };
 const BEST_KEY = "home_snake_best";
+const OPTS_KEY = "home_snake_opts";
+type Food = "apple" | "star" | "gem" | "file";
+type Look = "rounded" | "square" | "dots" | "rainbow";
+type Speed = "chill" | "normal" | "fast";
+interface SnakeOpts {
+  wrap: boolean;
+  food: Food;
+  look: Look;
+  speed: Speed;
+}
+const DEFAULT_OPTS: SnakeOpts = { wrap: false, food: "apple", look: "rounded", speed: "normal" };
+const SPEED_MS: Record<Speed, number> = { chill: 170, normal: 130, fast: 90 };
+const CELL = 22;
+
+function loadOpts(): SnakeOpts {
+  try {
+    return { ...DEFAULT_OPTS, ...JSON.parse(loadRaw(OPTS_KEY, "{}")) };
+  } catch {
+    return DEFAULT_OPTS;
+  }
+}
+
+function drawFood(ctx: CanvasRenderingContext2D, kind: Food, cx: number, cy: number, r: number, acc: string) {
+  ctx.save();
+  if (kind === "apple") {
+    ctx.fillStyle = "#e5484d";
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.12, r * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#30a46c";
+    ctx.beginPath();
+    ctx.ellipse(cx + r * 0.3, cy - r * 0.75, r * 0.34, r * 0.17, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "star") {
+    ctx.fillStyle = "#f5b301";
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rr = k % 2 === 0 ? r : r * 0.45;
+      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === "gem") {
+    ctx.fillStyle = "#22b8cf";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r * 0.8, cy - r * 0.2);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r * 0.8, cy - r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r * 0.35, cy - r * 0.2);
+    ctx.lineTo(cx - r * 0.35, cy - r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // a little page with a folded corner, in the accent colour
+    const w = r * 1.5;
+    const h = r * 1.85;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const f = w * 0.38;
+    ctx.fillStyle = acc;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w - f, y);
+    ctx.lineTo(x + w, y + f);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fillRect(x + w * 0.2, y + h * 0.55, w * 0.6, h * 0.08);
+    ctx.fillRect(x + w * 0.2, y + h * 0.72, w * 0.42, h * 0.08);
+  }
+  ctx.restore();
+}
 
 export function SnakeWidget() {
-  const N = 16;
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const game = useRef<Game>(newGame(N));
+  const optsBtn = useRef<HTMLButtonElement>(null);
+  const [opts, setOptsState] = useState<SnakeOpts>(loadOpts);
+  const [optsOpen, setOptsOpen] = useState(false);
+  const [board, setBoard] = useState({ cols: 16, rows: 12 });
+  const game = useRef<Game>(newGame(16, 12));
   const [state, setState] = useState<"idle" | "playing" | "paused" | "over">("idle");
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(() => Number(loadRaw(BEST_KEY, "0")) || 0);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+
+  const setOpts = (patch: Partial<SnakeOpts>) => {
+    const next = { ...opts, ...patch };
+    setOptsState(next);
+    saveRaw(OPTS_KEY, JSON.stringify(next));
+    game.current = { ...game.current, wrap: next.wrap };
+  };
 
   const draw = () => {
     const cv = canvasRef.current;
     if (!cv) return;
-    const size = cv.clientWidth;
+    const g = game.current;
     const dpr = window.devicePixelRatio || 1;
-    if (cv.width !== Math.round(size * dpr)) {
-      cv.width = Math.round(size * dpr);
-      cv.height = Math.round(size * dpr);
+    const W = g.cols * CELL;
+    const H = g.rows * CELL;
+    if (cv.width !== W * dpr || cv.height !== H * dpr) {
+      cv.width = W * dpr;
+      cv.height = H * dpr;
+      cv.style.width = `${W}px`;
+      cv.style.height = `${H}px`;
     }
     const ctx = cv.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const css = getComputedStyle(cv);
-    const cell = (size * dpr) / N;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = css.getPropertyValue("--well") || "#eee";
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    const g = game.current;
-    ctx.fillStyle = css.getPropertyValue("--err") || "#e5484d";
-    ctx.beginPath();
-    ctx.arc((g.food.x + 0.5) * cell, (g.food.y + 0.5) * cell, cell * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-    const acc = css.getPropertyValue("--acc") || "#3b5bdb";
+    const acc = css.getPropertyValue("--acc").trim() || "#3b5bdb";
+    ctx.clearRect(0, 0, W, H);
+    // faint checkerboard so the grid reads without lines
+    ctx.fillStyle = css.getPropertyValue("--well").trim() || "#eee";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = css.getPropertyValue("--hover").trim() || "rgba(0,0,0,0.03)";
+    for (let y = 0; y < g.rows; y++) for (let x = (y % 2); x < g.cols; x += 2) ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+    drawFood(ctx, optsRef.current.food, (g.food.x + 0.5) * CELL, (g.food.y + 0.5) * CELL, CELL * 0.4, acc);
+    const look = optsRef.current.look;
     g.snake.forEach((c, i) => {
-      ctx.globalAlpha = i === 0 ? 1 : Math.max(0.45, 1 - i * 0.04);
-      ctx.fillStyle = acc;
-      const p = cell * 0.08;
+      const x = c.x * CELL;
+      const y = c.y * CELL;
+      ctx.fillStyle = look === "rainbow" ? `hsl(${(i * 18 + score * 12) % 360} 75% 55%)` : acc;
+      ctx.globalAlpha = look === "rainbow" || look === "square" ? 1 : i === 0 ? 1 : Math.max(0.5, 1 - i * 0.035);
       ctx.beginPath();
-      ctx.roundRect(c.x * cell + p, c.y * cell + p, cell - 2 * p, cell - 2 * p, cell * 0.25);
+      if (look === "dots") ctx.arc(x + CELL / 2, y + CELL / 2, CELL * (i === 0 ? 0.46 : 0.38), 0, Math.PI * 2);
+      else if (look === "square") ctx.rect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+      else ctx.roundRect(x + 1.5, y + 1.5, CELL - 3, CELL - 3, CELL * 0.3);
       ctx.fill();
     });
     ctx.globalAlpha = 1;
+    // eyes on the head, looking where it's going
+    const h = g.snake[0];
+    const dx = g.dir === "left" ? -1 : g.dir === "right" ? 1 : 0;
+    const dy = g.dir === "up" ? -1 : g.dir === "down" ? 1 : 0;
+    ctx.fillStyle = "#fff";
+    for (const side of [-1, 1]) {
+      const ex = (h.x + 0.5) * CELL + dx * CELL * 0.18 + (dy !== 0 ? side * CELL * 0.18 : 0);
+      const ey = (h.y + 0.5) * CELL + dy * CELL * 0.18 + (dx !== 0 ? side * CELL * 0.18 : 0);
+      ctx.beginPath();
+      ctx.arc(ex, ey, CELL * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   };
 
+  // The board fills the card: as many cells as fit, re-sized whenever a new game starts.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const cols = Math.max(8, Math.floor(el.clientWidth / CELL));
+      const rows = Math.max(6, Math.floor(el.clientHeight / CELL));
+      setBoard((b) => (b.cols === cols && b.rows === rows ? b : { cols, rows }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (state === "playing" || state === "paused") return;
+    game.current = newGame(board.cols, board.rows, Math.random, opts.wrap);
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
   useEffect(() => {
     draw();
-    const ro = new ResizeObserver(draw);
-    if (canvasRef.current) ro.observe(canvasRef.current);
-    return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [opts]);
 
   useEffect(() => {
     if (state !== "playing") return;
-    const speed = Math.max(70, 140 - game.current.score * 3);
+    const ms = Math.max(60, SPEED_MS[opts.speed] - game.current.score * 2);
     const t = setInterval(() => {
       game.current = step(game.current);
       setScore(game.current.score);
@@ -442,7 +592,7 @@ export function SnakeWidget() {
         });
       }
       draw();
-    }, speed);
+    }, ms);
     const pauseIfHidden = () => document.hidden && setState("paused");
     document.addEventListener("visibilitychange", pauseIfHidden);
     return () => {
@@ -450,24 +600,54 @@ export function SnakeWidget() {
       document.removeEventListener("visibilitychange", pauseIfHidden);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, score]);
+  }, [state, score, opts.speed]);
 
   const start = () => {
     if (state === "over" || state === "idle") {
-      game.current = newGame(N);
+      game.current = newGame(board.cols, board.rows, Math.random, opts.wrap);
       setScore(0);
     }
     setState("playing");
-    wrapRef.current?.focus();
+    boxRef.current?.focus();
     draw();
   };
 
+  const Seg = <T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) => (
+    <div className="seg w-full">
+      {options.map(([v, label]) => (
+        <button key={v} className={`flex-1 justify-center ${v === value ? "on" : ""}`} onClick={() => onPick(v)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <WidgetCard title="Snake" sub={`Score ${score} · Best ${best}`} actions={<Gamepad2 size={18} className="text-[var(--acc)]" />}>
+    <WidgetCard
+      title="Snake"
+      sub={`Score ${score} · Best ${best}${opts.wrap ? " · no walls" : ""}`}
+      actions={
+        <div className="relative">
+          <button ref={optsBtn} className="icon-btn h-7 w-7" onClick={() => setOptsOpen((o) => !o)} aria-label="Snake options" data-tip="Options">
+            <SlidersHorizontal size={15} />
+          </button>
+          <MorphPopover anchorRef={optsBtn} open={optsOpen} onClose={() => setOptsOpen(false)} width={280} className="p-3">
+            <div className="snake-opt-label">Walls</div>
+            <Seg value={opts.wrap ? "wrap" : "walls"} options={[["walls", "End the game"], ["wrap", "Go through"]]} onPick={(v) => setOpts({ wrap: v === "wrap" })} />
+            <div className="snake-opt-label">Food</div>
+            <Seg value={opts.food} options={[["apple", "Apple"], ["star", "Star"], ["gem", "Gem"], ["file", "File"]]} onPick={(food) => setOpts({ food })} />
+            <div className="snake-opt-label">Snake</div>
+            <Seg value={opts.look} options={[["rounded", "Rounded"], ["square", "Classic"], ["dots", "Dots"], ["rainbow", "Rainbow"]]} onPick={(look) => setOpts({ look })} />
+            <div className="snake-opt-label">Speed</div>
+            <Seg value={opts.speed} options={[["chill", "Chill"], ["normal", "Normal"], ["fast", "Fast"]]} onPick={(speed) => setOpts({ speed })} />
+          </MorphPopover>
+        </div>
+      }
+    >
       <div
-        ref={wrapRef}
+        ref={boxRef}
         tabIndex={0}
-        className="relative flex h-full items-center justify-center outline-none"
+        className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[var(--r-inner)] outline-none"
         onKeyDown={(e) => {
           const d = KEYDIR[e.key];
           if (d && state === "playing") {
@@ -481,9 +661,9 @@ export function SnakeWidget() {
         }}
         onBlur={() => state === "playing" && setState("paused")}
       >
-        <canvas ref={canvasRef} className="aspect-square h-full max-h-full max-w-full rounded-[var(--r-inner)]" />
+        <canvas ref={canvasRef} className="rounded-[var(--r-inner)]" />
         {state !== "playing" && (
-          <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[var(--r-inner)] bg-[color-mix(in_srgb,var(--panel)_70%,transparent)] text-center backdrop-blur-[2px]">
+          <button onClick={start} className="snake-veil">
             <span className="text-[15px] font-semibold text-[var(--ink)]">{state === "over" ? `Game over · ${score}` : state === "paused" ? "Paused" : "Snake"}</span>
             <span className="text-[12px] text-[var(--mut)]">{state === "paused" ? "Click or press Space to carry on" : "Click to play · arrow keys or WASD"}</span>
           </button>

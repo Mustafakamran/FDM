@@ -3130,27 +3130,102 @@ body.is-sorting * {
 .heat-cell.l4 { background: var(--acc); }
 .heat-cell.is-future { opacity: 0.35; }
 
-/* Dice */
-.die {
-  width: min(72px, 32cqw);
-  height: auto;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.12));
+/* Dice (HomeWidgets): two 3D cubes that tumble, hop and land on the rolled face. */
+.dice-stage {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
-.die-face {
-  fill: var(--raised);
-  stroke: var(--edge-strong);
-  stroke-width: 2;
+.die3d {
+  --die: 58px;
+  --die-half: 29px;
+  position: relative;
+  display: block;
+  width: var(--die);
+  height: var(--die);
+  perspective: 420px;
 }
-.die-pip {
-  fill: var(--acc);
+.die3d.is-rolling {
+  animation: die-hop 1.15s cubic-bezier(0.3, 0.6, 0.35, 1) both;
 }
-.die.is-rolling {
-  animation: die-tumble 0.12s linear infinite;
+@keyframes die-hop {
+  0% { transform: translateY(0); }
+  22% { transform: translateY(-46px); }
+  48% { transform: translateY(0); }
+  62% { transform: translateY(-12px); }
+  76%, 100% { transform: translateY(0); }
 }
-@keyframes die-tumble {
-  0% { transform: rotate(-8deg) translateY(-2px); }
-  50% { transform: rotate(8deg) translateY(1px); }
-  100% { transform: rotate(-8deg) translateY(-2px); }
+.die3d-cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 1.15s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+.die3d-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 9px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f1f4 55%, #e4e4ea 100%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08), inset 0 -3px 6px rgb(0 0 0 / 0.07), inset 0 2px 3px rgb(255 255 255 / 0.9);
+  backface-visibility: hidden;
+}
+.die3d-face > span {
+  display: grid;
+  place-items: center;
+}
+.die3d-pip::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--acc) 70%, #fff) 0%, var(--acc) 55%, color-mix(in srgb, var(--acc) 70%, #000) 100%);
+  box-shadow: inset 0 1px 1.5px rgb(0 0 0 / 0.35);
+}
+.die3d-shadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -12px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.18);
+  filter: blur(4px);
+}
+.die3d.is-rolling .die3d-shadow {
+  animation: die-shadow 1.15s cubic-bezier(0.3, 0.6, 0.35, 1) both;
+}
+@keyframes die-shadow {
+  22% { transform: translateY(46px) scale(0.55); opacity: 0.45; }
+  48% { transform: translateY(0) scale(1); opacity: 1; }
+  62% { transform: translateY(12px) scale(0.85); }
+  76% { transform: none; }
+}
+.dice-total {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  min-height: 22px;
+}
+.dice-total.is-shown {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .die3d.is-rolling,
+  .die3d.is-rolling .die3d-shadow { animation: none; }
+  .die3d-cube { transition-duration: 0.01s; }
 }
 
 /* Widgets dialog (HomeGrid). */
@@ -3170,4 +3245,27 @@ body.is-sorting * {
 }
 .widget-row > span:first-child {
   background: var(--raised);
+}
+
+/* Snake (HomeWidgets) */
+.snake-opt-label {
+  margin: 10px 2px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mut);
+}
+.snake-opt-label:first-child {
+  margin-top: 0;
+}
+.snake-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  background: color-mix(in srgb, var(--panel) 62%, transparent);
+  backdrop-filter: blur(3px);
 }
