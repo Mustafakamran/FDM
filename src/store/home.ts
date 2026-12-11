@@ -81,6 +81,8 @@ interface HomeState extends Saved {
   add: (id: WidgetId) => void;
   remove: (id: string) => void;
   reset: () => void;
+  /** Show exactly these widgets (keeping kept ones in place; `fromDefault` starts from today's Home). */
+  applyWidgets: (ids: WidgetId[], fromDefault: boolean) => void;
   setClocks: (zones: string[]) => void;
 }
 
@@ -125,6 +127,16 @@ export const useHome = create<HomeState>((set, get) => {
     },
     remove: (id) => save({ items: get().items.filter((i) => i.i !== id) }),
     reset: () => save({ items: DEFAULT_LAYOUT }),
+    applyWidgets: (ids, fromDefault) => {
+      const want = new Set<string>(ids);
+      let items = (fromDefault ? DEFAULT_LAYOUT : get().items).filter((i) => want.has(i.i));
+      for (const id of ids) {
+        if (items.some((i) => i.i === id)) continue;
+        const { w, h } = WIDGET_SIZES[id];
+        items = [...items, { i: id, ...firstFit(items, w, h), w, h }];
+      }
+      save({ items });
+    },
     setClocks: (clocks) => save({ clocks }),
   };
 });

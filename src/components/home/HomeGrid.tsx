@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Check, GripHorizontal, LayoutGrid, Minus, Plus, RotateCcw } from "lucide-react";
-import { useHome, WIDGET_SIZES, type HomeItem, type WidgetId } from "../../store/home";
+import { Check, GripHorizontal, LayoutGrid, Minus, RotateCcw } from "lucide-react";
+import { DEFAULT_LAYOUT, useHome, WIDGET_SIZES, type HomeItem, type WidgetId } from "../../store/home";
 import { Dialog } from "../ui/Dialog";
 import { WIDGET_INFO } from "./HomeWidgets";
 
@@ -78,9 +78,8 @@ export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.
   );
 }
 
-/** Edit / Widgets / Reset / Done, for the Home header. */
+/** Edit Home → (Widgets, Done), for the Home header. */
 export function HomeEditBar({ editing, setEditing, narrow }: { editing: boolean; setEditing: (v: boolean) => void; narrow: boolean }) {
-  const reset = useHome((s) => s.reset);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   if (!editing)
@@ -94,9 +93,6 @@ export function HomeEditBar({ editing, setEditing, narrow }: { editing: boolean;
       <button className="btn" onClick={() => setPickerOpen(true)}>
         <LayoutGrid size={15} /> Widgets
       </button>
-      <button className="btn ghost" onClick={reset} data-tip="Back to the original Home layout">
-        <RotateCcw size={14} /> Reset
-      </button>
       <button className="btn primary" onClick={() => setEditing(false)}>
         <Check size={15} /> Done
       </button>
@@ -105,51 +101,82 @@ export function HomeEditBar({ editing, setEditing, narrow }: { editing: boolean;
   );
 }
 
-/** Every widget: what's on your Home (remove) and what you can add. */
+const GROUPS: { title: string; ids: WidgetId[] }[] = [
+  { title: "Overview", ids: ["tile-active", "tile-storage", "tile-recent", "tile-today"] },
+  { title: "Activity", ids: ["transfers", "week", "recent-downloads", "streak", "milestones"] },
+  { title: "Files", ids: ["pinned", "review"] },
+  { title: "Tools", ids: ["storage", "accounts", "connection", "clock"] },
+  { title: "Fun", ids: ["dice", "snake"] },
+];
+
+/**
+ * Choose what Home shows: every widget as a card you tick or untick, grouped. Nothing changes
+ * until Apply; Reset to default ticks today's Home and puts everything back where it started.
+ */
 function WidgetsDialog({ onClose }: { onClose: () => void }) {
   const items = useHome((s) => s.items);
-  const add = useHome((s) => s.add);
-  const remove = useHome((s) => s.remove);
+  const applyWidgets = useHome((s) => s.applyWidgets);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(items.map((i) => i.i)));
+  const [fromDefault, setFromDefault] = useState(false);
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const all = Object.keys(WIDGET_SIZES) as WidgetId[];
-  const on = all.filter((id) => items.some((i) => i.i === id));
-  const off = all.filter((id) => !items.some((i) => i.i === id));
-  const Row = ({ id, shown }: { id: WidgetId; shown: boolean }) => (
-    <div className="widget-row">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--acc)]">{WIDGET_INFO[id]?.icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-[var(--ink)]">{WIDGET_INFO[id]?.title ?? id}</span>
-        <span className="block truncate text-[11.5px] text-[var(--mut)]">{WIDGET_INFO[id]?.desc}</span>
-      </span>
-      {shown ? (
-        <button className="btn h-[28px] px-2.5 text-[12px]" onClick={() => remove(id)}>
-          <Minus size={13} /> Remove
-        </button>
-      ) : (
-        <button className="btn primary h-[28px] px-2.5 text-[12px]" onClick={() => add(id)}>
-          <Plus size={13} /> Add
-        </button>
-      )}
-    </div>
-  );
+  const apply = () => {
+    applyWidgets(all.filter((id) => picked.has(id)), fromDefault);
+    onClose();
+  };
   return (
-    <Dialog onClose={onClose} title="Widgets" subtitle="Choose what Home shows. Drag and resize them on the page." icon={<LayoutGrid size={18} />} width={720} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
-      <div className="max-h-[60vh] overflow-y-auto pr-1">
-        <div className="widget-sec">On your Home · {on.length}</div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {on.map((id) => (
-            <Row key={id} id={id} shown />
-          ))}
+    <Dialog
+      onClose={onClose}
+      title="Widgets"
+      subtitle={`${picked.size} on your Home · tick what you want, then Apply`}
+      icon={<LayoutGrid size={18} />}
+      width={820}
+      footer={
+        <div className="flex w-full items-center gap-2">
+          <button
+            className="btn ghost mr-auto"
+            onClick={() => {
+              setPicked(new Set(DEFAULT_LAYOUT.map((i) => i.i)));
+              setFromDefault(true);
+            }}
+            data-tip="Today's Home, in its original layout"
+          >
+            <RotateCcw size={14} /> Reset to default
+          </button>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={apply}>
+            <Check size={15} /> Apply
+          </button>
         </div>
-        {off.length > 0 && (
-          <>
-            <div className="widget-sec mt-4">More widgets · {off.length}</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {off.map((id) => (
-                <Row key={id} id={id} shown={false} />
-              ))}
+      }
+    >
+      <div className="max-h-[62vh] overflow-y-auto pr-1">
+        {GROUPS.map((g) => (
+          <div key={g.title} className="mb-4 last:mb-0">
+            <div className="widget-sec">{g.title}</div>
+            <div className="grid grid-cols-4 gap-2">
+              {g.ids.map((id) => {
+                const on = picked.has(id);
+                return (
+                  <button key={id} className={`widget-card ${on ? "is-on" : ""}`} onClick={() => toggle(id)} aria-pressed={on}>
+                    <span className="widget-card-icon">{WIDGET_INFO[id]?.icon}</span>
+                    <span className="widget-card-check">{on && <Check size={12} strokeWidth={3} />}</span>
+                    <span className="mt-2.5 block text-[13px] font-semibold text-[var(--ink)]">{WIDGET_INFO[id]?.title ?? id}</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--mut)]">{WIDGET_INFO[id]?.desc}</span>
+                  </button>
+                );
+              })}
             </div>
-          </>
-        )}
+          </div>
+        ))}
       </div>
     </Dialog>
   );

@@ -50,3 +50,18 @@ describe("Home customisation", () => {
     expect(useHome.getState().items.some((i) => i.i === "nope")).toBe(false);
   });
 });
+
+describe("applying a choice of widgets", () => {
+  it("keeps what stays where it was, drops what's unticked, places new ones", () => {
+    useHome.getState().setLayout(DEFAULT_LAYOUT.map((i) => (i.i === "week" ? { ...i, x: 4 } : i)));
+    useHome.getState().applyWidgets(["week", "accounts", "dice"], false);
+    const items = useHome.getState().items;
+    expect(items.map((i) => i.i).sort()).toEqual(["accounts", "dice", "week"]);
+    expect(items.find((i) => i.i === "week")!.x).toBe(4); // untouched
+  });
+  it("can start over from the default layout", () => {
+    useHome.getState().setLayout(DEFAULT_LAYOUT.map((i) => (i.i === "week" ? { ...i, x: 4 } : i)));
+    useHome.getState().applyWidgets(DEFAULT_LAYOUT.map((i) => i.i as never), true);
+    expect(useHome.getState().items).toEqual(DEFAULT_LAYOUT);
+  });
+});
