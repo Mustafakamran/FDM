@@ -50,12 +50,13 @@ describe("fileKind (icon glyph)", () => {
 
 describe("project files", () => {
   it("know which editing app they belong to", () => {
-    expect(projectApp("Wedding.prproj")?.mono).toBe("Pr");
+    expect(projectApp("Wedding.prproj")?.mark).toBe("pr");
+    expect(projectApp("Wedding.prproj")?.label).toBe("PROJ");
     expect(projectApp("Iris & AJ.drp")?.app).toBe("DaVinci Resolve");
-    expect(projectApp("cut.fcpxml")?.mono).toBe("FC");
-    expect(projectApp("comp.aep")?.mono).toBe("Ae");
+    expect(projectApp("cut.fcpxml")?.mark).toBe("fcp");
+    expect(projectApp("comp.aep")?.mark).toBe("ae");
     expect(projectApp("notes.xml")).toBeNull();
-    expect(projectAppByName("Final Cut Pro 7 XML")?.mono).toBe("FC");
+    expect(projectAppByName("Final Cut Pro 7 XML")?.mark).toBe("fcp");
   });
   it("are labelled Project", () => {
     expect(fileType("a.drp", false).label).toBe("Project");

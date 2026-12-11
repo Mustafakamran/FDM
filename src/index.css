@@ -4278,7 +4278,7 @@ body.is-sorting * {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px 2px 3px;
+  padding: 2px 8px 2px 7px;
   border-radius: 999px;
   background: var(--well);
   color: var(--mut);

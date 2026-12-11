@@ -73,21 +73,22 @@ export function typeText(name: string, isDir: boolean): string {
   return extOfName(name).toUpperCase() || "File";
 }
 
-/** The editing app a project file belongs to, for its app-style icon: a monogram tile in the app's colours. */
+/** The editing app a project file belongs to: drawn as a line mark inside the file icon, in the app's colour. */
 export interface ProjectApp {
   app: string;
-  mono: string;
-  bg: string;
-  fg: string;
+  mark: "pr" | "ae" | "resolve" | "fcp";
+  color: string;
+  /** Label on the icon ("PROJ" rather than a cut-off "PRPR"). */
+  label: string;
 }
 const APPS: Record<string, ProjectApp> = {
-  prproj: { app: "Premiere Pro", mono: "Pr", bg: "#1f1147", fg: "#b8a6ff" },
-  aep: { app: "After Effects", mono: "Ae", bg: "#1a1340", fg: "#a99cff" },
-  drp: { app: "DaVinci Resolve", mono: "DR", bg: "#202226", fg: "#ffffff" },
-  drt: { app: "DaVinci Resolve", mono: "DR", bg: "#202226", fg: "#ffffff" },
-  fcpxml: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
-  fcpxmld: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
-  fcpbundle: { app: "Final Cut Pro", mono: "FC", bg: "#1b1b1f", fg: "#ffffff" },
+  prproj: { app: "Premiere Pro", mark: "pr", color: "#8b7cff", label: "PROJ" },
+  aep: { app: "After Effects", mark: "ae", color: "#9b7cf0", label: "AEP" },
+  drp: { app: "DaVinci Resolve", mark: "resolve", color: "#3b8fd9", label: "DRP" },
+  drt: { app: "DaVinci Resolve", mark: "resolve", color: "#3b8fd9", label: "DRT" },
+  fcpxml: { app: "Final Cut Pro", mark: "fcp", color: "#9b5cf0", label: "FCPX" },
+  fcpxmld: { app: "Final Cut Pro", mark: "fcp", color: "#9b5cf0", label: "FCPX" },
+  fcpbundle: { app: "Final Cut Pro", mark: "fcp", color: "#9b5cf0", label: "FCP" },
 };
 export function projectApp(name: string): ProjectApp | null {
   return APPS[extOfName(name)] ?? null;

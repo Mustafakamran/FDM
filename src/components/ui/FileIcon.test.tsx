@@ -13,9 +13,11 @@ describe("FolderIcon", () => {
 });
 
 describe("project file icons", () => {
-  it("show the editing app's tile instead of a page", () => {
+  it("put the editing app's mark on the file page, with a readable label", () => {
     const { container } = render(<FileIcon name="Wedding.prproj" isDir={false} size={32} />);
     expect(container.querySelector('[aria-label="Premiere Pro"]')).not.toBeNull();
-    expect(container.textContent).toBe("Pr");
+    expect(container.textContent).toBe("PrPROJ");
+    const resolve = render(<FileIcon name="Iris.drp" isDir={false} size={32} />).container;
+    expect(resolve.querySelectorAll("path").length).toBeGreaterThanOrEqual(5); // page, fold, 3 petals
   });
 });

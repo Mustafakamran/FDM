@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, Minus, Plus, Maximize2 } from "lucide-react";
 import { timecode, type Clip, type Project, type Track } from "../lib/timeline/project";
 import { FilterMenu } from "./ui/FilterMenu";
-import { AppGlyph } from "./ui/FileIcon";
+import { AppMark } from "./ui/FileIcon";
 import { projectAppByName } from "../lib/file-types";
 
 const RULER_H = 30;
@@ -34,7 +34,11 @@ export function ProjectView({ project }: { project: Project }) {
     <div className="proj-view animate-fade">
       <div className="proj-head">
         <span className="proj-app">
-          {projectAppByName(project.app) && <AppGlyph app={projectAppByName(project.app)!} size={17} />}
+          {projectAppByName(project.app) && (
+            <svg viewBox="-8 -8 16 16" width={14} height={14} fill={projectAppByName(project.app)!.color} stroke={projectAppByName(project.app)!.color} aria-hidden>
+              <AppMark app={projectAppByName(project.app)!} />
+            </svg>
+          )}
           {project.app}
         </span>
         {project.timelines.length > 1 ? (

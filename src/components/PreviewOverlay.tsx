@@ -16,7 +16,7 @@ import { ReviewPanel, useReviewComments } from "./ReviewPanel";
 import { dragWindow } from "../lib/window-drag";
 import { fileFacts, resolutionLabel, type FileFacts } from "../lib/file-facts";
 import { ShareDialog } from "./ShareDialog";
-import { AppGlyph, FileIcon } from "./ui/FileIcon";
+import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { FeedbackButton } from "./ui/FeedbackButton";
 import { loadRaw, saveRaw } from "../lib/persisted";
@@ -263,7 +263,9 @@ function PreviewBody() {
           className={`absolute inset-x-0 top-0 z-20 flex h-[60px] select-none items-center gap-2 bg-gradient-to-b from-black/70 to-transparent pr-3 ${isMac ? "pl-[96px]" : "pl-3"}`}
         >
           {projectApp(target.name) ? (
-            <AppGlyph app={projectApp(target.name)!} size={38} />
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-white/10">
+              <FileIcon name={target.name} isDir={false} size={26} />
+            </span>
           ) : (
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-white/10">
               <ft.Icon size={17} style={{ color: ft.color }} />
