@@ -135,6 +135,8 @@ export function TopBar() {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      // Menus opened from inside the search (its filters) are drawn outside it - they count as inside.
+      if ((e.target as Element | null)?.closest?.("[data-popover]")) return;
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);

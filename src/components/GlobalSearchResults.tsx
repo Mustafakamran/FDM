@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft, ChevronDown } from "lucide-react";
+import { Download, Eye, Play, AlertCircle, FileSearch, FolderOpen, FolderSearch, HardDrive, Globe, CornerDownLeft, CalendarClock } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSearch, type SearchScope } from "../store/search";
 import { type GlobalHit } from "../store/global-search";
@@ -17,6 +17,7 @@ import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
 import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
 import { useScopedSearch } from "../lib/use-scoped-search";
+import { FilterMenu } from "./ui/FilterMenu";
 import { applySearchFilters, activeFilterCount, KIND_LABEL, MODIFIED_LABEL, NO_FILTERS, type KindFilter, type ModifiedFilter } from "../lib/search-filters";
 import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
@@ -334,25 +335,28 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       )}
 
       {hasQuery && (
-        <div className="search-filters flex flex-wrap items-center gap-1.5 px-4 pb-2.5">
+        <div className="search-filters flex flex-wrap items-center gap-1 px-3 pb-2">
           {scope === "all" && (
-            <FilterSelect
+            <FilterMenu
               label="Drive"
+              icon={<HardDrive size={13} />}
               on={filters.accounts.length > 0}
               value={filters.accounts[0] ?? ""}
               onChange={(v) => setFilters({ accounts: v ? [v] : [] })}
               options={[["", "All drives"], ...accounts.filter((a) => !a.id.startsWith("drivelink_") && !a.id.startsWith("dropboxlink_")).map((a) => [a.id, `${a.provider === "dropbox" ? "Dropbox" : "Drive"} · ${labelFor(a.id)}`] as [string, string])]}
             />
           )}
-          <FilterSelect
+          <FilterMenu
             label="Type"
+            icon={<FileSearch size={13} />}
             on={filters.kind !== "all"}
             value={filters.kind}
             onChange={(v) => setFilters({ kind: v as KindFilter })}
             options={(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => [k, KIND_LABEL[k]])}
           />
-          <FilterSelect
+          <FilterMenu
             label="Modified"
+            icon={<CalendarClock size={13} />}
             on={filters.modified !== "any"}
             value={filters.modified}
             onChange={(v) => setFilters({ modified: v as ModifiedFilter })}
@@ -493,33 +497,3 @@ const SCOPE_META: Record<SearchScope, { label: string; Icon: typeof FolderOpen }
   all: { label: "All drives", Icon: Globe },
 };
 
-/** A compact filter dropdown for search results (a native select, so it works inside the
- *  search pop-up without closing it). Highlighted while it narrows the results. */
-function FilterSelect({
-  label,
-  value,
-  options,
-  on,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: [string, string][];
-  on: boolean;
-  onChange: (v: string) => void;
-}) {
-  const current = options.find(([v]) => v === value)?.[1] ?? options[0]?.[1];
-  return (
-    <label className={`search-filter ${on ? "is-on" : ""}`}>
-      <span className="search-filter-text">{on ? current : label}</span>
-      <ChevronDown size={12} className="shrink-0 opacity-60" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={`${label} filter`}>
-        {options.map(([v, t]) => (
-          <option key={v} value={v}>
-            {t}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
