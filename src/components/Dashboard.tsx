@@ -209,7 +209,7 @@ export function Dashboard() {
         }
         actions={<HomeEditBar editing={editing} setEditing={setEditing} narrow={narrow} />}
       />
-      <HomeGrid render={render} editing={editing} />
+      <HomeGrid render={render} editing={editing} setEditing={setEditing} />
     </div>
   );
 }

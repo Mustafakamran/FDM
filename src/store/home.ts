@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { verticalCompactor } from "react-grid-layout/core";
 import { loadJson, saveJson } from "../lib/persisted";
 
 /** Every Home widget. The first group is today's Home; the rest are added from "Add widget". */
@@ -111,6 +112,35 @@ function load(): Saved {
 }
 
 /** Home customisation: your name for the greeting, which widgets show and where, clock cities. */
+/**
+ * Take a card off Home and close the hole: cards sharing its row (same top and height) spread
+ * across the freed width, then everything below slides up.
+ */
+export function removeAndFill(items: HomeItem[], id: string): HomeItem[] {
+  const gone = items.find((i) => i.i === id);
+  let rest = items.filter((i) => i.i !== id).map((i) => ({ ...i }));
+  if (!gone) return rest;
+  const peers = rest.filter((i) => i.y === gone.y && i.h === gone.h).sort((a, b) => a.x - b.x);
+  if (peers.length) {
+    const group = [...peers, gone];
+    const start = Math.min(...group.map((g) => g.x));
+    const span = group.reduce((s, g) => s + g.w, 0);
+    // Only when the row is one unbroken strip (no other card wedged in between).
+    if (start + span === Math.max(...group.map((g) => g.x + g.w))) {
+      const base = Math.floor(span / peers.length);
+      let extra = span - base * peers.length;
+      let x = start;
+      for (const p of peers) {
+        p.x = x;
+        p.w = base + (extra-- > 0 ? 1 : 0);
+        x += p.w;
+      }
+    }
+  }
+  rest = verticalCompactor.compact(rest, 12) as HomeItem[];
+  return rest.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }));
+}
+
 export const useHome = create<HomeState>((set, get) => {
   const save = (patch: Partial<Saved>) => {
     const next = { userName: get().userName, items: get().items, clocks: get().clocks, ...patch };
@@ -127,7 +157,8 @@ export const useHome = create<HomeState>((set, get) => {
       const { x, y } = firstFit(get().items, w, h);
       save({ items: [...get().items, { i: id, x, y, w, h }] });
     },
-    remove: (id) => save({ items: get().items.filter((i) => i.i !== id) }),
+    // Cards below slide up into the freed space (same compaction as the grid).
+    remove: (id) => save({ items: removeAndFill(get().items, id) }),
     reset: () => save({ items: DEFAULT_LAYOUT }),
     applyWidgets: (ids, fromDefault) => {
       const want = new Set<string>(ids);

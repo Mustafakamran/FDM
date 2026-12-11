@@ -65,3 +65,39 @@ describe("applying a choice of widgets", () => {
     expect(useHome.getState().items).toEqual(DEFAULT_LAYOUT);
   });
 });
+
+describe("remove closes the gap", () => {
+  it("moves the cards below a removed one up into its space", () => {
+    useHome.setState({
+      items: [
+        { i: "week", x: 0, y: 0, w: 6, h: 4 },
+        { i: "accounts", x: 6, y: 0, w: 6, h: 6 },
+        { i: "dice", x: 0, y: 4, w: 6, h: 3 },
+      ],
+    });
+    useHome.getState().remove("week");
+    const items = useHome.getState().items;
+    expect(items.map((i) => i.i)).toEqual(["accounts", "dice"]);
+    expect(items.find((i) => i.i === "dice")).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
+describe("remove fills the row", () => {
+  it("spreads the cards left in the same row across the freed width", () => {
+    useHome.setState({
+      items: [
+        { i: "tile-active", x: 0, y: 0, w: 3, h: 2 },
+        { i: "tile-storage", x: 3, y: 0, w: 3, h: 2 },
+        { i: "tile-recent", x: 6, y: 0, w: 3, h: 2 },
+        { i: "tile-today", x: 9, y: 0, w: 3, h: 2 },
+        { i: "week", x: 0, y: 2, w: 12, h: 4 },
+      ],
+    });
+    useHome.getState().remove("tile-storage");
+    const by = Object.fromEntries(useHome.getState().items.map((i) => [i.i, i]));
+    expect(by["tile-active"]).toMatchObject({ x: 0, w: 4 });
+    expect(by["tile-recent"]).toMatchObject({ x: 4, w: 4 });
+    expect(by["tile-today"]).toMatchObject({ x: 8, w: 4 });
+    expect(by.week).toMatchObject({ y: 2, w: 12 });
+  });
+});

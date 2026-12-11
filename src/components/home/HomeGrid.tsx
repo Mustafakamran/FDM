@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Check, GripHorizontal, LayoutGrid, Minus, RotateCcw } from "lucide-react";
+import { Check, GripHorizontal, LayoutGrid, Minus, Pencil, RotateCcw, X } from "lucide-react";
 import { DEFAULT_LAYOUT, useHome, WIDGET_SIZES, type HomeItem, type WidgetId } from "../../store/home";
 import { Dialog } from "../ui/Dialog";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { WIDGET_INFO } from "./HomeWidgets";
 
 const ROW_H = 36;
@@ -16,7 +17,28 @@ const STACK_BELOW = 900;
  * resize it from its corner, hide it, or add more from "Add widget". The layout is saved.
  * Narrow windows stack the widgets in one column in their grid order.
  */
-export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.ReactNode; editing: boolean }) {
+export function HomeGrid({
+  render,
+  editing,
+  setEditing,
+}: {
+  render: (id: WidgetId) => React.ReactNode;
+  editing: boolean;
+  setEditing: (v: boolean) => void;
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  // Right-click a card: Edit Home (or Done) and Remove. Text fields keep their own menu.
+  const onMenu = (id: string) => (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, id });
+  };
+  const menuItems = (id: string): MenuItem[] => [
+    editing
+      ? { label: "Done editing", icon: Check, onClick: () => setEditing(false) }
+      : { label: "Edit Home", icon: Pencil, onClick: () => setEditing(true), disabled: stacked },
+    { label: `Remove ${WIDGET_INFO[id]?.title ?? "card"}`, icon: X, danger: true, separator: true, onClick: () => remove(id) },
+  ];
   const items = useHome((s) => s.items);
   const setLayout = useHome((s) => s.setLayout);
   const remove = useHome((s) => s.remove);
@@ -39,7 +61,7 @@ export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.
           {[...items]
             .sort((a, b) => a.y - b.y || a.x - b.x)
             .map((it) => (
-              <div key={it.i} className="home-cell" style={{ height: it.h * ROW_H + (it.h - 1) * GAP }}>
+              <div key={it.i} className="home-cell" style={{ height: it.h * ROW_H + (it.h - 1) * GAP }} onContextMenu={onMenu(it.i)}>
                 {render(it.i as WidgetId)}
               </div>
             ))}
@@ -58,7 +80,7 @@ export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.
           }}
         >
           {items.map((it) => (
-            <div key={it.i} className="home-cell">
+            <div key={it.i} className="home-cell" onContextMenu={onMenu(it.i)}>
               {render(it.i as WidgetId)}
               {editing && (
                 <div className="home-drag" aria-label={`Move ${WIDGET_INFO[it.i]?.title ?? it.i}`}>
@@ -74,6 +96,7 @@ export function HomeGrid({ render, editing }: { render: (id: WidgetId) => React.
           ))}
         </ReactGridLayout>
       )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.id)} onClose={() => setMenu(null)} />}
     </div>
   );
 }
