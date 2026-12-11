@@ -4112,11 +4112,11 @@ body.is-sorting * {
   background: linear-gradient(var(--accw), var(--accw)), var(--panel);
 }
 
-/* "New" badge on a folder icon's top-right corner (list and grid). */
+/* "New" badge: the same spot and ring as the folder's status dot (bottom-right of the icon). */
 .new-badge {
   position: absolute;
-  top: -3px;
-  right: -9px;
+  bottom: -2px;
+  right: -8px;
   z-index: 1;
   padding: 0 4px;
   border-radius: 999px;
@@ -4125,13 +4125,12 @@ body.is-sorting * {
   font-size: 8.5px;
   font-weight: 700;
   line-height: 13px;
-  letter-spacing: 0.02em;
   box-shadow: 0 0 0 2px var(--surface, var(--panel));
   pointer-events: none;
 }
 .new-badge.is-big {
-  top: 2px;
-  right: -4px;
+  bottom: 2px;
+  right: -6px;
   padding: 0 6px;
   font-size: 10px;
   line-height: 16px;
