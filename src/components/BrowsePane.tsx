@@ -1986,7 +1986,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           of popping; it stays mounted until the closing slide has finished. */}
       <div
         aria-hidden={!showPreview}
-        className="flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none"
+        className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ui-panel`}
         style={{
           width: showPreview ? 300 : 0,
           marginLeft: showPreview || embedded ? 0 : -14,
@@ -2550,7 +2550,7 @@ function PreviewPanel({
     const kind = isVideo(item.Name) ? "VIDEO PREVIEW" : previewable ? "PREVIEW" : (extOf(item.Name).replace(/^\./, "").toUpperCase() || "FILE");
     const downloading = dl?.state === "downloading";
     return (
-      <div className="ui-panel flex w-[300px] shrink-0 flex-col overflow-y-auto">
+      <div className="flex w-[300px] shrink-0 flex-col overflow-y-auto">
         <div className="px-[18px] pt-[18px]">
           <div
             className="relative flex aspect-video flex-col items-center justify-center gap-2 overflow-hidden rounded-[var(--r-inner)] shadow-[inset_0_0_0_1px_var(--edge)]"
