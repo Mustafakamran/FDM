@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
-import { Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
+import { TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, X } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -13,6 +13,7 @@ import { useStarred } from "../store/starred";
 import { useSelection, totalSelectedCount, totalSelectedSize, selectedDriveCount, type SelectedItem } from "../store/selection";
 import { usePreview } from "../store/preview";
 import { useHighlight } from "../store/highlight";
+import { findMatches, nextBuffer, typeAheadMatch } from "../lib/type-ahead";
 import { useVisited } from "../store/visited";
 import { useHistory } from "../store/history";
 import { useSearch } from "../store/search";
@@ -54,6 +55,7 @@ const SORT_KEY = "browse_sort";
 const GROUP_KEY = "browse_group";
 const VIEW_KEY = "browse_view";
 const PREVIEW_KEY = "browse_preview";
+const isMacPlatform = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 const EMPTY: RcItem[] = [];
 
 /** Replace the browser's default drag image (a snapshot of the whole row) with a
@@ -976,7 +978,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     const idx = items.findIndex((i) => i.Path === hlPath);
     if (idx === -1) return; // not loaded yet - wait for items to fill in
     const it = items[idx];
+    // Jumping to an item selects just that item (search result, type-to-jump, Find).
+    useSelection.getState().clearAccount(account.id);
     useSelection.getState().add(account.id, [{ item: it, size: sizeOf(it) }]);
+    jumpIdxRef.current = idx;
     // Center the row in the viewport (list view is virtualized by scrollTop).
     if (!grid && bodyRef.current && rowHeight > 0) {
       const target = Math.max(0, idx * rowHeight - bodyRef.current.clientHeight / 2 + rowHeight);
@@ -993,6 +998,72 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hlAccount, hlPath, items, rowHeight, grid, account.id]);
+
+  // ---- Finding things in this folder without filtering it ------------------------------
+  // Type to jump: letters typed while the list has the keyboard land on the first name that
+  // starts with them (repeat a letter to step through its matches). Find bar (⌘F / Ctrl+F):
+  // every name containing the text, stepped with Enter / Shift+Enter. Both select the item,
+  // glide to it and flash it - nothing is hidden.
+  const jumpIdxRef = useRef(-1);
+  const typedRef = useRef({ buf: "", at: 0 });
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQ, setFindQ] = useState("");
+  const [findAt, setFindAt] = useState(0);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const names = useMemo(() => items.map((i) => i.Name), [items]);
+  const findHits = useMemo(() => findMatches(names, findQ), [names, findQ]);
+  const jumpTo = useCallback(
+    (idx: number) => {
+      const it = items[idx];
+      if (it) useHighlight.getState().set(account.id, it.Path);
+    },
+    [items, account.id],
+  );
+  useEffect(() => {
+    setFindAt(0);
+    if (findHits.length) jumpTo(findHits[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findQ]);
+  const stepFind = (dir: 1 | -1) => {
+    if (!findHits.length) return;
+    const next = (findAt + dir + findHits.length) % findHits.length;
+    setFindAt(next);
+    jumpTo(findHits[next]);
+  };
+  const openFind = () => {
+    setFindOpen(true);
+    requestAnimationFrame(() => findInputRef.current?.select());
+  };
+  const closeFind = () => {
+    setFindOpen(false);
+    setFindQ("");
+  };
+  useEffect(() => setFindOpen(false), [path, account.id]);
+  useEffect(() => {
+    if (embedded) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (usePreview.getState().current) return; // the viewer has the keyboard
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openFind();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
+      if (t && (t.closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu]"))) return;
+      const now = Date.now();
+      const buf = nextBuffer(typedRef.current.buf, typedRef.current.at, e.key, now);
+      typedRef.current = { buf, at: now };
+      const idx = typeAheadMatch(names, buf, jumpIdxRef.current);
+      if (idx >= 0) {
+        e.preventDefault();
+        jumpTo(idx);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names, jumpTo, embedded]);
 
   const allSelected = items.length > 0 && items.every((i) => selected.has(i.Path));
   // Totals span EVERY drive's selection (the bar aggregates cross-drive).
@@ -1528,6 +1599,11 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
         )}
 
         <div className="flex items-center gap-1.5">
+          {!embedded && items.length > 0 && (
+            <button onClick={() => (findOpen ? closeFind() : openFind())} data-tip={isMacPlatform ? "Find in folder (⌘F)" : "Find in folder (Ctrl+F)"} aria-label="Find in folder" className={`icon-btn ${findOpen ? "on" : ""}`}>
+              <TextSearch size={16} />
+            </button>
+          )}
           {/* Sorting lives in the list-view column headers; folders-first stays a toggle. */}
           <button
             onClick={() => setSort((s) => ({ ...s, foldersFirst: !s.foldersFirst }))}
@@ -1601,6 +1677,41 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           setBgMenu({ x: e.clientX, y: e.clientY });
         }}
       >
+        {findOpen && !embedded && (
+          <div className="find-bar" role="search">
+            <TextSearch size={14} className="shrink-0 text-[var(--mut)]" />
+            <input
+              ref={findInputRef}
+              value={findQ}
+              onChange={(e) => setFindQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  stepFind(e.shiftKey ? -1 : 1);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeFind();
+                }
+              }}
+              placeholder="Find in folder"
+              aria-label="Find in folder"
+              autoFocus
+            />
+            <span className="tnum shrink-0 text-[12px] text-[var(--mut)]">
+              {findQ.trim() ? (findHits.length ? `${findAt + 1} of ${findHits.length}` : "No match") : ""}
+            </span>
+            <button className="icon-btn h-6 w-6" onClick={() => stepFind(-1)} disabled={!findHits.length} aria-label="Previous match" data-tip="Previous (Shift+Enter)">
+              <ChevronUp size={14} />
+            </button>
+            <button className="icon-btn h-6 w-6" onClick={() => stepFind(1)} disabled={!findHits.length} aria-label="Next match" data-tip="Next (Enter)">
+              <ChevronDown size={14} />
+            </button>
+            <button className="icon-btn h-6 w-6" onClick={closeFind} aria-label="Close find" data-tip="Close (Esc)">
+              <XIcon size={14} />
+            </button>
+          </div>
+        )}
         {spinner && !(columns && folderView && !q.trim()) ? (
           <>
             <div className="px-1 pb-1 pt-2">
