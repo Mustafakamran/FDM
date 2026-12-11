@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal, ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, Plus, Star, Trophy, X } from "lucide-react";
+import { SlidersHorizontal, Pause, Play, Square, RotateCcw, Grid3x3, ArrowDownUp, BarChart3, Clock as ClockIcon, Dices, Download, Flame, FolderClock, Gamepad2, Gauge, HardDrive, History, PieChart, Users, MessageSquareText, Plus, Star, Trophy, X } from "lucide-react";
 import { useHistory } from "../../store/history";
 import { useStarred } from "../../store/starred";
 import { useReview } from "../../store/review";
@@ -10,6 +10,7 @@ import { revealPath } from "../../lib/tauri/commands";
 import { formatBytes } from "../../lib/format";
 import { downloadStreak, heatmap, milestone } from "../../lib/home-stats";
 import { newGame, step, turn, type Dir, type Game } from "../../lib/snake";
+import { aiMove, winner, type Cell, type Level } from "../../lib/tictactoe";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { FileIcon } from "../ui/FileIcon";
 import { PlainPopover } from "../ui/PlainPopover";
@@ -640,6 +641,19 @@ export function SnakeWidget() {
     draw();
   };
 
+  // End the run: keep the best score, reset the board, back to the start screen.
+  const stop = () => {
+    setBest((b) => {
+      const nb = Math.max(b, game.current.score);
+      saveRaw(BEST_KEY, String(nb));
+      return nb;
+    });
+    game.current = newGame(board.cols, board.rows, Math.random, opts.wrap);
+    setScore(0);
+    setState("idle");
+    draw();
+  };
+
   const Seg = <T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) => (
     <div className="seg w-full">
       {options.map(([v, label]) => (
@@ -655,7 +669,23 @@ export function SnakeWidget() {
       title="Snake"
       sub={`Score ${score} · Best ${best}${opts.wrap ? " · no walls" : ""}`}
       actions={
-        <div className="relative">
+        <div className="relative flex items-center gap-1">
+          {(state === "playing" || state === "paused") && (
+            <>
+              <button
+                className="icon-btn h-7 w-7"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => (state === "playing" ? setState("paused") : start())}
+                aria-label={state === "playing" ? "Pause" : "Resume"}
+                data-tip={state === "playing" ? "Pause (Space)" : "Resume (Space)"}
+              >
+                {state === "playing" ? <Pause size={15} /> : <Play size={15} />}
+              </button>
+              <button className="icon-btn h-7 w-7" onMouseDown={(e) => e.preventDefault()} onClick={stop} aria-label="Stop game" data-tip="Stop (Esc)">
+                <Square size={13} />
+              </button>
+            </>
+          )}
           <button ref={optsBtn} className={`icon-btn h-7 w-7 ${optsOpen ? "on" : ""}`} onClick={() => setOptsOpen((o) => !o)} aria-label="Snake options" data-tip="Options">
             <SlidersHorizontal size={15} />
           </button>
@@ -681,6 +711,9 @@ export function SnakeWidget() {
           if (d && state === "playing") {
             e.preventDefault();
             game.current = turn(game.current, d);
+          } else if (e.key === "Escape" && (state === "playing" || state === "paused")) {
+            e.preventDefault();
+            stop();
           } else if (e.key === " ") {
             e.preventDefault();
             if (state === "playing") setState("paused");
@@ -702,6 +735,141 @@ export function SnakeWidget() {
 }
 
 /** What each widget is, for the Add widget menu. */
+/* ---------------- Tic-tac-toe ---------------- */
+
+const TTT_KEY = "home_ttt";
+type TttSave = { level: Level; you: number; cpu: number; draws: number };
+
+function TttMark({ mark }: { mark: "X" | "O" }) {
+  return (
+    <svg viewBox="0 0 40 40" className="ttt-mark" aria-hidden>
+      {mark === "X" ? (
+        <>
+          <path d="M11 11 L29 29" pathLength={1} />
+          <path d="M29 11 L11 29" pathLength={1} className="ttt-stroke-2" />
+        </>
+      ) : (
+        <circle cx="20" cy="20" r="10" pathLength={1} />
+      )}
+    </svg>
+  );
+}
+
+/** You (X) against FDM (O). Starts alternate each round; Easy slips up, Hard never loses. */
+export function TicTacToeWidget() {
+  const [save, setSave] = useState<TttSave>(() => {
+    try {
+      return { level: "easy", you: 0, cpu: 0, draws: 0, ...JSON.parse(loadRaw(TTT_KEY, "{}")) };
+    } catch {
+      return { level: "easy", you: 0, cpu: 0, draws: 0 };
+    }
+  });
+  const [board, setBoard] = useState<Cell[]>(() => Array(9).fill(null));
+  const [youStart, setYouStart] = useState(true);
+  const [thinking, setThinking] = useState(false);
+  const result = winner(board);
+  const persist = (next: TttSave) => {
+    setSave(next);
+    saveRaw(TTT_KEY, JSON.stringify(next));
+  };
+
+  // Tally the finished round once.
+  const counted = useRef(false);
+  useEffect(() => {
+    if (!result || counted.current) return;
+    counted.current = true;
+    persist(
+      result === "draw"
+        ? { ...save, draws: save.draws + 1 }
+        : result.mark === "X"
+          ? { ...save, you: save.you + 1 }
+          : { ...save, cpu: save.cpu + 1 },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
+
+  // FDM's turn: whenever O has fewer marks than it should and the game is on.
+  const xs = board.filter((c) => c === "X").length;
+  const os = board.filter((c) => c === "O").length;
+  const cpuTurn = !result && (youStart ? xs > os : xs === os);
+  useEffect(() => {
+    if (!cpuTurn) return;
+    setThinking(true);
+    const t = setTimeout(() => {
+      setBoard((b) => {
+        const nb = b.slice();
+        nb[aiMove(b, "O", save.level)] = "O";
+        return nb;
+      });
+      setThinking(false);
+    }, 380);
+    return () => clearTimeout(t);
+  }, [cpuTurn, save.level]);
+
+  const play = (i: number) => {
+    if (board[i] || result || cpuTurn) return;
+    const nb = board.slice();
+    nb[i] = "X";
+    setBoard(nb);
+  };
+  const newRound = () => {
+    counted.current = false;
+    setBoard(Array(9).fill(null));
+    setYouStart((y) => !y);
+  };
+
+  const line: number[] = result && result !== "draw" ? result.line : [];
+  const status = result
+    ? result === "draw"
+      ? "Draw"
+      : result.mark === "X"
+        ? "You win"
+        : "FDM wins"
+    : cpuTurn || thinking
+      ? "FDM is thinking…"
+      : "Your move";
+
+  return (
+    <WidgetCard
+      title="Tic-tac-toe"
+      sub={`You ${save.you} · FDM ${save.cpu} · Draws ${save.draws}`}
+      actions={
+        <div className="flex items-center gap-1">
+          <div className="seg">
+            {(["easy", "hard"] as const).map((l) => (
+              <button key={l} className={`px-2.5 ${save.level === l ? "on" : ""}`} onClick={() => persist({ ...save, level: l })}>
+                {l === "easy" ? "Easy" : "Hard"}
+              </button>
+            ))}
+          </div>
+          <button className="icon-btn h-7 w-7" onClick={newRound} aria-label="New round" data-tip="New round">
+            <RotateCcw size={14} />
+          </button>
+        </div>
+      }
+      bodyClass="flex flex-col items-center justify-center gap-2"
+    >
+      <div className="ttt-board">
+        {board.map((c, i) => (
+          <button
+            key={i}
+            className={`ttt-cell ${line.includes(i) ? "is-win" : ""} ${result && !line.includes(i) ? "is-dim" : ""}`}
+            onClick={() => play(i)}
+            disabled={!!c || !!result || cpuTurn}
+            aria-label={c ? `Square ${i + 1}: ${c === "X" ? "you" : "FDM"}` : `Play square ${i + 1}`}
+          >
+            {c && <TttMark mark={c} />}
+          </button>
+        ))}
+      </div>
+      <button className={`ttt-status ${result ? "is-over" : ""}`} onClick={result ? newRound : undefined} disabled={!result}>
+        {status}
+        {result && <span className="text-[var(--mut)]"> · play again</span>}
+      </button>
+    </WidgetCard>
+  );
+}
+
 export const WIDGET_INFO: Record<string, { title: string; desc: string; icon: React.ReactNode }> = {
   "tile-active": { title: "Active transfers count", desc: "How many transfers are running", icon: <ArrowDownUp size={15} /> },
   "tile-storage": { title: "Storage used", desc: "Total across your accounts", icon: <HardDrive size={15} /> },
@@ -720,4 +888,5 @@ export const WIDGET_INFO: Record<string, { title: string; desc: string; icon: Re
   clock: { title: "World clock", desc: "Your time and your clients'", icon: <ClockIcon size={15} /> },
   dice: { title: "Dice", desc: "Roll two dice", icon: <Dices size={15} /> },
   snake: { title: "Snake", desc: "A quick game between renders", icon: <Gamepad2 size={15} /> },
+  tictactoe: { title: "Tic-tac-toe", desc: "Beat FDM, Easy or Hard", icon: <Grid3x3 size={15} /> },
 };

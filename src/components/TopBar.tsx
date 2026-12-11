@@ -209,6 +209,14 @@ export function TopBar() {
         </div>
       </div>
 
+      {/* Transfers: live status; opens the transfers card from here (not on the Transfers
+          screen, which shows its own table). */}
+      {view.kind !== "transfers" && (
+        <div className="shrink-0">
+          <DownloadsDock />
+        </div>
+      )}
+
       {/* Primary action - Add download, on Home and Transfers only (elsewhere the page's own
           actions lead). Live transfer status lives in the floating Transfers drawer. */}
       {(view.kind === "home" || view.kind === "transfers") && (
@@ -217,13 +225,6 @@ export function TopBar() {
         </div>
       )}
 
-      {/* Transfers: live status; opens the transfers card from here (not on the Transfers
-          screen, which shows its own table). */}
-      {view.kind !== "transfers" && (
-        <div className="shrink-0">
-          <DownloadsDock />
-        </div>
-      )}
 
       {/* Icon actions - gapped so an open dropdown's tab never butts into its neighbour. */}
       <div className="ml-1 flex shrink-0 items-center gap-1.5">

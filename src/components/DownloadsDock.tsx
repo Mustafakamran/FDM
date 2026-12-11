@@ -502,16 +502,12 @@ export function DownloadsDock() {
       {/* Pill face */}
       <div
         ref={pillRef}
-        className="absolute right-0 top-0 w-max whitespace-nowrap"
-        style={{
-          opacity: expanded ? 0 : 1,
-          transition: expanded ? "opacity 0.12s" : "opacity 0.24s 0.14s",
-          pointerEvents: expanded ? "none" : "auto",
-        }}
+        className="absolute right-0 top-0 z-[1] w-max whitespace-nowrap"
       >
         <button
-          onClick={() => setOpen(true)}
-          aria-label="Open transfers"
+          onClick={() => setOpen((o) => !o)}
+          aria-label={expanded ? "Close transfers" : "Open transfers"}
+          aria-expanded={expanded}
           data-tip={pillLabel ? `Transfers · ${pillLabel}` : "Transfers · nothing running"}
           className="flex h-[34px] items-center gap-2 pl-1.5 pr-3 text-[13px] font-medium text-[var(--ink)]"
         >
@@ -536,11 +532,10 @@ export function DownloadsDock() {
           }}
         >
           {/* Header - title + live summary; open the full screen or close. */}
-          <div className="flex items-start gap-2 px-[18px] pb-3 pt-4">
-            <div className="min-w-0 flex-1">
-              <div className="card-title">Transfers</div>
-              <div className="card-sub tnum mt-[2px] truncate">{summary}</div>
-            </div>
+          {/* The "Transfers" button stays visible in the top-right corner, so the
+              header leaves room for it and the controls sit to its left. */}
+          <div className="flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
+            <div className="card-sub tnum min-w-0 flex-1 truncate">{summary}</div>
             <button
               onClick={() => {
                 setOpen(false);

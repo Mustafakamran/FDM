@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRight, ArrowDown, ArrowUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
@@ -7,7 +8,7 @@ import { useTransfers } from "../store/transfers";
 import { useHistory } from "../store/history";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { formatBytes, formatSpeed, formatEta } from "../lib/format";
-import { ringSegments } from "../lib/ring";
+import { placeTip, ringSegments } from "../lib/ring";
 import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
@@ -17,7 +18,7 @@ import { CountUp } from "./ui/CountUp";
 import { Button, CardHead, PageHeader, Tile } from "./ui";
 import { useHome, type WidgetId } from "../store/home";
 import { HomeEditBar, HomeGrid } from "./home/HomeGrid";
-import { ClockWidget, DiceWidget, MilestonesWidget, PinnedWidget, RecentDownloadsWidget, ReviewQueueWidget, SnakeWidget, StreakWidget } from "./home/HomeWidgets";
+import { ClockWidget, DiceWidget, MilestonesWidget, PinnedWidget, RecentDownloadsWidget, ReviewQueueWidget, SnakeWidget, StreakWidget, TicTacToeWidget } from "./home/HomeWidgets";
 
 
 function greeting(d: Date) {
@@ -190,6 +191,8 @@ export function Dashboard() {
         return <DiceWidget />;
       case "snake":
         return <SnakeWidget />;
+      case "tictactoe":
+        return <TicTacToeWidget />;
       default:
         return null;
     }
@@ -339,16 +342,27 @@ function StorageRing({ drives, used, cap }: { drives: { id: string; label: strin
   const segs = ringSegments(
     sorted.map((d) => d.used),
     cap,
-    0.012,
+    0,
   );
   const h = hover !== null ? sorted[hover] : null;
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [tipSize, setTipSize] = useState({ w: 0, h: 0 });
+  // Measure the label so it can flip/clamp to stay inside the window.
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (el && (el.offsetWidth !== tipSize.w || el.offsetHeight !== tipSize.h)) setTipSize({ w: el.offsetWidth, h: el.offsetHeight });
+  });
+  const tipPos = tip ? placeTip(tip.x, tip.y, tipSize.w, tipSize.h, window.innerWidth, window.innerHeight) : null;
+  const usedShare = cap > 0 ? Math.min(1, used / cap) * shown : 0;
   return (
     <div className="ui-card flex flex-col overflow-hidden">
       <CardHead title="Storage" sub={cap > 0 ? `${formatBytes(used)} of ${formatBytes(cap)} · ${Math.round((used / cap) * 100)}% used` : "Capacity across your accounts"} />
       <div className="flex min-h-0 flex-1 items-center justify-center pt-2">
         <div className="relative aspect-square h-full max-h-[200px] min-h-[150px]">
           <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
-            <circle cx="90" cy="90" r={R} fill="none" stroke="var(--well)" strokeWidth="16" />
+            {/* Free space: the rest of the ring, after the drives' slices. */}
+            <circle cx="90" cy="90" r={R} fill="none" stroke="var(--well)" strokeWidth="16" strokeDasharray={`${Math.max(0, 1 - usedShare) * C} ${C}`} strokeDashoffset={-usedShare * C} />
             {segs.map((sg) => (
               <circle
                 key={sorted[sg.index].id}
@@ -363,29 +377,27 @@ function StorageRing({ drives, used, cap }: { drives: { id: string; label: strin
                 className="cursor-default"
                 style={{ stroke: sliceColor(sg.index, sorted.length), transition: "stroke-dasharray 1.1s var(--ease-out), stroke-width 0.15s ease, opacity 0.15s ease", opacity: hover === null || hover === sg.index ? 1 : 0.45 }}
                 onMouseEnter={() => setHover(sg.index)}
+                onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY })}
               />
             ))}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-            {h ? (
-              <>
-                <span className="flex max-w-full items-center gap-1.5 text-[12px] text-[var(--mut)]">
-                  <ProviderIcon provider={h.provider} size={12} />
-                  <span className="truncate">{h.label}</span>
-                </span>
-                <span className="tnum mt-0.5 text-[22px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(h.used)}</span>
-                <span className="text-[11.5px] text-[var(--mut)]">{used > 0 ? `${Math.round((h.used / used) * 100)}% of what's used` : ""}</span>
-              </>
-            ) : (
-              <>
-                <span className="tnum text-[24px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</span>
-                <span className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</span>
-                {drives.length > 1 && <span className="mt-1 text-[10.5px] text-[var(--faint)]">Hover a slice</span>}
-              </>
-            )}
+            <span className="tnum text-[24px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</span>
+            <span className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</span>
           </div>
         </div>
       </div>
+      {h && tip &&
+        createPortal(
+          <div ref={tipRef} className="ring-tip" style={{ left: tipPos!.left, top: tipPos!.top, visibility: tipSize.w ? "visible" : "hidden" }}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: sliceColor(hover!, sorted.length) }} />
+            <ProviderIcon provider={h.provider} size={13} />
+            <span className="font-medium text-[var(--ink)]">{h.label}</span>
+            <span className="tnum font-semibold text-[var(--ink)]">{formatBytes(h.used)}</span>
+            <span className="tnum text-[var(--mut)]">{used > 0 ? `${Math.round((h.used / used) * 100)}%` : ""}</span>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

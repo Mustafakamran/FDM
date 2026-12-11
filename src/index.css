@@ -3311,3 +3311,94 @@ body.is-sorting * {
   box-shadow: var(--shadow-pop);
   animation: filter-menu-in 0.14s var(--ease-out) both;
 }
+
+/* Storage ring hover label (Dashboard). */
+.ring-tip {
+  position: fixed;
+  z-index: 400;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* Tic-tac-toe widget (Home). */
+.ttt-board {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  height: calc(100% - 28px);
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+.ttt-cell {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--well);
+  transition: background-color 0.15s ease, opacity 0.2s ease, transform 0.12s ease;
+}
+.ttt-cell:not(:disabled):hover {
+  background: var(--hover);
+}
+.ttt-cell:not(:disabled):active {
+  transform: scale(0.96);
+}
+.ttt-cell.is-win {
+  background: var(--accw);
+}
+.ttt-cell.is-dim {
+  opacity: 0.45;
+}
+.ttt-mark {
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.ttt-cell.is-win .ttt-mark {
+  stroke: var(--acc);
+}
+.ttt-mark path,
+.ttt-mark circle {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-draw 0.22s var(--ease-out) forwards;
+}
+.ttt-mark circle {
+  animation-duration: 0.32s;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.ttt-mark .ttt-stroke-2 {
+  animation-delay: 0.14s;
+}
+@keyframes ttt-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ttt-status {
+  height: 22px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ttt-status.is-over:hover {
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttt-mark path,
+  .ttt-mark circle {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

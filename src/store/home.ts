@@ -19,7 +19,8 @@ export type WidgetId =
   | "milestones"
   | "clock"
   | "dice"
-  | "snake";
+  | "snake"
+  | "tictactoe";
 
 /** A widget's place on the 12-column grid (x/w in columns, y/h in rows). */
 export interface HomeItem {
@@ -49,6 +50,7 @@ export const WIDGET_SIZES: Record<WidgetId, { w: number; h: number; minW: number
   clock: { w: 4, h: 5, minW: 3, minH: 4 },
   dice: { w: 3, h: 5, minW: 2, minH: 4 },
   snake: { w: 4, h: 9, minW: 3, minH: 8 },
+  tictactoe: { w: 4, h: 8, minW: 4, minH: 7 },
 };
 
 const KNOWN = new Set(Object.keys(WIDGET_SIZES));

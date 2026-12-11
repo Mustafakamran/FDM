@@ -106,7 +106,7 @@ const GROUPS: { title: string; ids: WidgetId[] }[] = [
   { title: "Activity", ids: ["transfers", "week", "recent-downloads", "streak", "milestones"] },
   { title: "Files", ids: ["pinned", "review"] },
   { title: "Tools", ids: ["storage", "accounts", "connection", "clock"] },
-  { title: "Fun", ids: ["dice", "snake"] },
+  { title: "Fun", ids: ["dice", "snake", "tictactoe"] },
 ];
 
 /**
