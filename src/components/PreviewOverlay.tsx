@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, MessageSquarePlus, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import { X, Loader2, MessageSquarePlus, Play, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { usePreview } from "../store/preview";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -13,6 +13,7 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openInFileManager, revealPath, listArchive, extractArchive, type DownloadItem, type ArchiveEntry } from "../lib/tauri/commands";
 import { ReviewPlayer } from "./ReviewPlayer";
 import { ReviewPanel, useReviewComments } from "./ReviewPanel";
+import { fileFacts, resolutionLabel, type FileFacts } from "../lib/file-facts";
 import { SharePopover } from "./SharePopover";
 import { FileIcon } from "./ui/FileIcon";
 import { PaneGlyph } from "./ui/PaneGlyph";
@@ -75,6 +76,19 @@ function PreviewBody() {
   const [curTime, setCurTime] = useState(0);
   const [vidDur, setVidDur] = useState(0);
   const { comments } = useReviewComments(accountId, target.path);
+  // Extra details from Google Drive / Dropbox (owner, resolution, camera, shared…).
+  const [facts, setFacts] = useState<FileFacts | null>(null);
+  useEffect(() => {
+    setFacts(null);
+    if (!account || (account.provider !== "drive" && account.provider !== "dropbox")) return;
+    let alive = true;
+    fileFacts(accountId, target.path, target.fileId)
+      .then((f) => alive && setFacts(f))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [accountId, target.path, target.fileId, account]);
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
   const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, err, setErr, diag, localDest, fast, playOriginal } = useMediaSource(accountId, target);
 
@@ -259,6 +273,11 @@ function PreviewBody() {
           </div>
 
 
+          {fast && (
+            <GlassButton onClick={playOriginal} tip="Play the original file - full quality, slower to start">
+              <Play size={15} /> Play original
+            </GlassButton>
+          )}
           {isVideoFile && (
             <GlassButton onClick={toReview} tip="Open in the reviewer">
               <MessageSquarePlus size={15} /> Review
@@ -391,7 +410,7 @@ function PreviewBody() {
                   hlsSrc={hlsUrl}
                   noCors={noCors}
                   comments={comments}
-                  dropbox={fast ? { onOriginal: playOriginal } : undefined}
+                  source={fast ? "dropbox" : undefined}
                   duration={vidDur}
                   onDuration={setVidDur}
                   onTime={setCurTime}
@@ -472,23 +491,38 @@ function PreviewBody() {
             <dl className="mt-4 flex flex-col">
               <InfoRow label="Size" value={formatBytes(target.size)} />
               <InfoRow label="Type" value={target.ext ? `${target.ext.toUpperCase()} file` : "File"} />
+              {(() => {
+                const w = facts?.width || dims?.w || 0;
+                const h = facts?.height || dims?.h || 0;
+                return w > 0 && h > 0 ? <InfoRow label="Resolution" value={resolutionLabel(w, h)} /> : null;
+              })()}
+              {(() => {
+                const d = facts?.durationSec || (dims?.dur && Number.isFinite(dims.dur) ? dims.dur : 0);
+                return d ? <InfoRow label="Duration" value={fmtDur(d)} /> : null;
+              })()}
+              {fast && <InfoRow label="Playing" value="Dropbox's stream (up to 1080p)" />}
+              {facts?.takenAt && <InfoRow label="Shot" value={fmtWhenLoose(facts.takenAt)} />}
+              {facts?.camera && <InfoRow label="Camera" value={facts.camera} />}
+              {facts?.location && <InfoRow label="Location shot" value={facts.location} mono />}
               {target.modTime && <InfoRow label="Modified" value={fmtWhen(target.modTime)} />}
-              {dims && dims.w > 0 && <InfoRow label="Dimensions" value={`${dims.w} × ${dims.h}`} />}
-              {dims?.dur && Number.isFinite(dims.dur) ? <InfoRow label="Duration" value={fmtDur(dims.dur)} /> : null}
+              {facts?.modifiedBy && <InfoRow label="Modified by" value={facts.modifiedBy} />}
+              {facts?.created && <InfoRow label={account?.provider === "dropbox" ? "Saved" : "Created"} value={fmtWhenLoose(facts.created)} />}
+              {facts?.owner && <InfoRow label="Owner" value={facts.owner} />}
+              {facts?.shared !== undefined && (
+                <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
+              )}
               <InfoRow label="Account" value={account ? accountLabelOf(account) : accountId} />
-              <InfoRow label="Location" value={folder ? `/${folder}` : "Top level"} mono />
+              <InfoRow label="Folder" value={folder ? `/${folder}` : "Top level"} mono />
               {localFile && <InfoRow label="On this computer" value={localFile} mono />}
+              {facts?.description && <InfoRow label="Description" value={facts.description} />}
+              {facts?.checksum && <InfoRow label="Checksum" value={facts.checksum} mono />}
             </dl>
 
             <div className="mt-4 flex flex-col gap-2">
               <FeedbackButton onAction={download} className="w-full justify-center">
                 <Download size={15} /> {localDest ? "Download again" : "Download"}
               </FeedbackButton>
-              {isVideoFile && (
-                <button onClick={toReview} className="btn w-full justify-center">
-                  <MessageSquarePlus size={15} /> Review and comment
-                </button>
-              )}
+
               {localFile && (
                 <button onClick={reveal} className="btn w-full justify-center">
                   <FolderOpen size={15} /> {isMac ? "Reveal in Finder" : "Show in Explorer"}
@@ -517,6 +551,12 @@ function fmtWhen(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime()) || d.getTime() < Date.UTC(2001, 0, 1)) return "-";
   return d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+/** A date in any of the providers' formats (ISO, or a camera's "2026:12:04 10:00:00"); as-is if unknown. */
+function fmtWhenLoose(v: string): string {
+  const iso = /^\d{4}:\d{2}:\d{2} /.test(v) ? v.replace(/^(\d{4}):(\d{2}):(\d{2}) /, "$1-$2-$3T") : v;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? v : fmtWhen(d.toISOString());
 }
 function fmtDur(s: number): string {
   const h = Math.floor(s / 3600);

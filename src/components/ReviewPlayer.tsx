@@ -47,11 +47,11 @@ interface Props {
   onDuration: (d: number) => void;
   onTime: (t: number) => void;
   onError: () => void;
-  /** Playing Dropbox's own stream: shows a small "Dropbox stream" badge with "Play original". */
-  dropbox?: { onOriginal: () => void };
+  /** Playing a provider's own ready-made stream: a quiet white wordmark in the top corner. */
+  source?: "dropbox" | "drive";
 }
 
-export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError, dropbox }: Props) {
+export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError, source }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -346,15 +346,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       onPointerMove={flashControls}
       onMouseLeave={() => playing && setShow(false)}
     >
-      {dropbox && (
-        <div className={`dbx-badge ${show || !playing ? "is-lifted" : ""}`}>
-          <DropboxMark />
-          <span>Dropbox stream</span>
-          <button onClick={dropbox.onOriginal} data-tip="Play the original file - full quality, slower to start">
-            Play original
-          </button>
-        </div>
-      )}
+      {source && <SourceMark source={source} />}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       {/* src is attached imperatively (hls.js or fallback) by the source effect. */}
       <video
@@ -601,11 +593,23 @@ function Ctrl({ onClick, label, children }: { onClick: () => void; label: string
   );
 }
 
-/** Dropbox's mark (the open box), small, in the badge colour. */
-function DropboxMark() {
+/**
+ * Which provider's ready-made stream is playing: a white wordmark in the top-right corner,
+ * out of the way of the controls and their menus.
+ */
+function SourceMark({ source }: { source: "dropbox" | "drive" }) {
   return (
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden fill="currentColor">
-      <path d="M6 2 0 5.9l6 3.9 6-3.9zm12 0-6 3.9 6 3.9 6-3.9zM0 13.7l6 3.9 6-3.9-6-3.9zm18-3.9-6 3.9 6 3.9 6-3.9zM6 18.9l6 3.9 6-3.9-6-3.9z" />
-    </svg>
+    <div className="src-mark" aria-label={source === "dropbox" ? "Playing Dropbox's stream" : "Playing Google Drive's stream"}>
+      {source === "dropbox" ? (
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="currentColor">
+          <path d="M6 2 0 5.9l6 3.9 6-3.9zm12 0-6 3.9 6 3.9 6-3.9zM0 13.7l6 3.9 6-3.9-6-3.9zm18-3.9-6 3.9 6 3.9 6-3.9zM6 18.9l6 3.9 6-3.9-6-3.9z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="currentColor">
+          <path d="M8.1 2h7.8l7.8 13.5-3.9 6.5H4.2L.3 15.5zm.9 1.6L2.2 15.5l2.9 4.9L12 8.4zM10.3 15.1h11l-2.5 4.4H7.7zM15 3.6H9.6l6.8 11.6h5.4z" />
+        </svg>
+      )}
+      <span>{source === "dropbox" ? "Dropbox" : "Google Drive"}</span>
+    </div>
   );
 }
