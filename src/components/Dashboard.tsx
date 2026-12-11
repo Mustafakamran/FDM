@@ -14,7 +14,7 @@ import { placeTip, ringSegments } from "../lib/ring";
 import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
-import { SpeedTestCard } from "./SpeedTestCard";
+import { SpeedTestAction, SpeedTestCard } from "./SpeedTestCard";
 import { WeekChart } from "./WeekChart";
 import { CountUp } from "./ui/CountUp";
 import { Button, CardHead, PageHeader, Tile } from "./ui";
@@ -154,9 +154,12 @@ export function Dashboard() {
               sub="Your internet speed"
               className="mb-3"
               actions={
-                <Button variant="secondary" onClick={() => showConnection()} aria-label="Open connection details">
-                  Details <ArrowRight size={14} />
-                </Button>
+                <>
+                  <SpeedTestAction />
+                  <Button variant="secondary" onClick={() => showConnection()} aria-label="Open connection details">
+                    Details <ArrowRight size={14} />
+                  </Button>
+                </>
               }
             />
             <SpeedTestCard fill />

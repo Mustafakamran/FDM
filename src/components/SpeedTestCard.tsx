@@ -71,7 +71,7 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
       {fill && ran && (
         // Out to the card's edges (past its 18px / 16px padding); the card clips it to its corners.
         <div ref={setLayer} className={`speed-bg pointer-events-none absolute -bottom-4 -left-[18px] -right-[18px] opacity-[0.45] ${statsUp ? "top-[48%]" : "top-[27%]"}`} aria-hidden>
-          {layerH > 0 && graph(layerH)}
+          {layerH > 0 && activeHist.length > 1 && graph(layerH)}
         </div>
       )}
       <div className="relative flex shrink-0 items-start justify-between gap-4">
@@ -97,16 +97,10 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
             {downMB != null && ran ? `${downMB.toFixed(downMB < 10 ? 2 : 1)} MB/s` : st.status === "idle" ? "Download, upload and ping · about 15s" : " "}
           </div>
         </div>
-        {ran && statsUp && stats("relative ml-auto grid w-[min(280px,42%)] grid-cols-1 gap-1.5")}
-        {running ? (
-          <button onClick={() => void st.cancel()} className="btn shrink-0">
-            Cancel
-          </button>
-        ) : (
-          <button onClick={() => void st.run()} className="btn primary shrink-0">
-            <Zap size={14} /> {st.status === "done" || st.status === "error" ? "Run again" : "Run test"}
-          </button>
-        )}
+        {/* On a Home card the action lives in the card's header (SpeedTestAction); wide cards put
+            Upload and Ping here, flush to the right edge. */}
+        {!fill && <SpeedTestAction />}
+        {ran && statsUp && stats("relative grid w-[min(260px,42%)] shrink-0 grid-cols-1 gap-1.5")}
       </div>
 
       {st.status === "error" && <p className="mt-3 text-[12.5px] text-[var(--err)]">{st.error}</p>}
@@ -133,6 +127,20 @@ export function SpeedTestCard({ graphHeight = 56, fill = false }: { graphHeight?
 }
 
 /** Compact secondary metric pill (no borders - tone only). */
+/** Run test / Run again / Cancel - for a card header (the Home Connection card) or the card itself. */
+export function SpeedTestAction() {
+  const st = useSpeedTest();
+  return st.status === "running" ? (
+    <button onClick={() => void st.cancel()} className="btn shrink-0">
+      Cancel
+    </button>
+  ) : (
+    <button onClick={() => void st.run()} className="btn primary shrink-0">
+      <Zap size={14} /> {st.status === "done" || st.status === "error" ? "Run again" : "Run test"}
+    </button>
+  );
+}
+
 export function Stat({ icon, label, value, unit, active, glass }: { icon: React.ReactNode; label: string; value: string | null; unit: string; active?: boolean; glass?: boolean }) {
   // `glass`: see-through, so the speed line behind the Home card shows through the tile.
   const bg = active ? "bg-[var(--accw)]" : glass ? "bg-[color-mix(in_srgb,var(--well)_55%,transparent)] backdrop-blur-[1px]" : "bg-[var(--well)]";
