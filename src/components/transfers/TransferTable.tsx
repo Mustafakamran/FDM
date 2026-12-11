@@ -3,7 +3,7 @@ import { Dialog } from "../ui/Dialog";
 import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { useRowHover } from "../../lib/use-row-hover";
-import { useActionMode, actionStyle } from "../../lib/use-action-mode";
+import { ACTION_CENTER } from "../../lib/use-action-mode";
 import { formatBytes, formatSpeed, formatEta } from "../../lib/format";
 import { laneOf } from "../../lib/lane";
 import { isArchive } from "../../lib/review";
@@ -229,26 +229,15 @@ function rowActionItems(row: TransferRow, actions: RowActions, onRequestDelete: 
 /** Width the hover icons take (24px buttons, 2px gaps, 8px padding): the text stops short of it. */
 const actionsWidth = (n: number) => n * 24 + Math.max(0, n - 1) * 2 + 8;
 
-function RowActionCluster({ row, actions, onRequestDelete, mode, left, selected }: { row: TransferRow; actions: RowActions; onRequestDelete: (r: TransferRow) => void; mode: "fixed" | "inline" | "flyout"; left: number | null; selected: boolean }) {
+function RowActionCluster({ row, actions, onRequestDelete }: { row: TransferRow; actions: RowActions; onRequestDelete: (r: TransferRow) => void }) {
   const items = rowActionItems(row, actions, onRequestDelete);
   if (!items.length) return null;
   return (
-    // Same placement logic as the file browser (useActionMode): a fixed spot
-    // mid-Name-column, sliding right past a long name, or lifted into a tab
-    // above the row when there's no room.
+    // Centred on a fixed spot in the Name column (same as the file browser), so the icons line up
+    // row to row; the name and path stop short of them while hovering (see the Name cell).
     <span
-      className={
-        mode === "flyout"
-          ? "absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
-          : // Full row height with the row's backdrop (like the file list), so it never prints over the path.
-            // At the end of the Name column, on the row's own background; the name and path
-            // stop short of it while hovering (see the Name cell), so nothing runs underneath.
-            "absolute inset-y-0 right-0 z-10 hidden items-center gap-0.5 pl-2 group-data-[hover]:flex"
-      }
-      style={{
-        ...(mode === "flyout" ? actionStyle({ left }) : {}),
-        background: mode === "flyout" ? `linear-gradient(${selected ? "var(--accw)" : "var(--hover)"}, ${selected ? "var(--accw)" : "var(--hover)"}), var(--panel)` : undefined,
-      }}
+      className="absolute inset-y-0 z-10 hidden -translate-x-1/2 items-center gap-0.5 group-data-[hover]:flex"
+      style={{ left: `${ACTION_CENTER * 100}%` }}
     >
       {items.map((m) => {
         const Icon = m.icon!;
@@ -286,17 +275,12 @@ const Row = memo(function Row({
   actions: RowActions;
 }) {
   const active = row.state === "downloading" || row.state === "uploading";
-  const nameRef = useRef<HTMLSpanElement>(null);
-  const cellRef = useRef<HTMLSpanElement>(null);
-  const action = useActionMode(nameRef, cellRef);
   const fill = rowFill(row);
   return (
     <div
       role="row"
       data-row-id={row.id}
       data-hoverable
-      onMouseEnter={action.measure}
-      onMouseMove={action.measure}
       onClick={onSelect}
       onContextMenu={onContext}
       aria-rowindex={index + 1}
@@ -318,8 +302,8 @@ const Row = memo(function Row({
         onChange={() => {}}
         onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey); }}
       />
-      <span ref={cellRef} className="relative flex min-w-0 items-center gap-3 self-stretch">
-        <RowActionCluster row={row} actions={actions} onRequestDelete={onRequestDelete} mode={action.mode} left={action.left} selected={selected} />
+      <span className="relative flex min-w-0 items-center gap-3 self-stretch">
+        <RowActionCluster row={row} actions={actions} onRequestDelete={onRequestDelete} />
         <span className="relative shrink-0">
           <FileIcon name={row.name} isDir={false} size={30} />
           {row.upload && (
@@ -329,10 +313,10 @@ const Row = memo(function Row({
           )}
         </span>
         <span
-          className="min-w-0 leading-tight group-data-[hover]:[padding-right:var(--acts-w)]"
-          style={{ "--acts-w": `${action.mode === "flyout" ? 0 : actionsWidth(rowActionItems(row, actions, onRequestDelete).length)}px` } as React.CSSProperties}
+          className="min-w-0 leading-tight group-data-[hover]:[padding-right:calc(100%-var(--acts-l))]"
+          style={{ "--acts-l": `calc(${ACTION_CENTER * 100}% - ${actionsWidth(rowActionItems(row, actions, onRequestDelete).length) / 2 + 10}px)` } as React.CSSProperties}
         >
-          <span ref={nameRef} className="inline-block max-w-full truncate align-bottom font-medium text-[var(--ink)]">{row.name}</span>
+          <span className="inline-block max-w-full truncate align-bottom font-medium text-[var(--ink)]">{row.name}</span>
           <span className="mt-[3px] block truncate text-[11.5px] text-[var(--faint)]" data-tip={row.error || row.source}>
             {row.state === "failed" && row.error ? <span className="text-[var(--err)]">{row.error}</span>
               : row.state === "blocked" && row.error ? <span className="text-[var(--warn)]">{row.error}</span>

@@ -10,7 +10,7 @@ import { useCallback, useState } from "react";
  *               cluster into a tab above the row.
  * Returns the computed `left` (px, cell-relative) for inline/flyout.
  */
-const ACTION_CENTER = 0.64;
+export const ACTION_CENTER = 0.64;
 export const ACTION_W = 156; // approx cluster width (widest: 6 file icons)
 export function useActionMode(nameRef: React.RefObject<HTMLElement | null>, cellRef: React.RefObject<HTMLElement | null>) {
   // `left` is null until the row is first measured (see actionStyle).
