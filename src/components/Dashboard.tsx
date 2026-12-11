@@ -7,6 +7,7 @@ import { useTransfers } from "../store/transfers";
 import { useHistory } from "../store/history";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { formatBytes, formatSpeed, formatEta } from "../lib/format";
+import { ringSegments } from "../lib/ring";
 import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
@@ -131,7 +132,15 @@ export function Dashboard() {
           </div>
         );
       case "storage":
-        return <StorageRing used={totalUsed} cap={totalCap} />;
+        return (
+          <StorageRing
+            used={totalUsed}
+            cap={totalCap}
+            drives={realAccounts
+              .map((a) => ({ id: a.id, label: accountLabel(meta[a.id]?.label, a), provider: a.provider, used: storage[a.id]?.used ?? 0, total: storage[a.id]?.total ?? 0 }))
+              .sort((x, y) => y.used - x.used)}
+          />
+        );
       case "accounts":
         return (
             <div className="ui-card overflow-y-auto">
@@ -310,40 +319,66 @@ function ActiveTransfers({ jobs, speed, eta, onOpen }: { jobs: Job[]; speed: num
   );
 }
 
-function StorageRing({ used, cap }: { used: number; cap: number }) {
-  const pct = cap > 0 ? Math.min(1, used / cap) : 0;
-  const R = 72;
+/** Colours for each drive's slice of the storage ring (the first is your accent). */
+const DRIVE_COLORS = ["var(--acc)", "#f59f00", "#12b886", "#e64980", "#7950f2", "#15aabf", "#fd7e14", "#82c91e"];
+
+/** Storage: one ring slice per drive (its share of all your capacity) and a legend beside it. */
+function StorageRing({ drives, used, cap }: { drives: { id: string; label: string; provider: "drive" | "dropbox"; used: number; total: number }[]; used: number; cap: number }) {
+  const R = 64;
   const C = 2 * Math.PI * R;
   const [shown, setShown] = useState(0);
   useEffect(() => {
-    const t = requestAnimationFrame(() => setShown(pct));
+    const t = requestAnimationFrame(() => setShown(1));
     return () => cancelAnimationFrame(t);
-  }, [pct]);
+  }, []);
+  const segs = ringSegments(
+    drives.map((d) => d.used),
+    cap,
+    0.012,
+  );
   return (
-    <div className="ui-card">
-      <CardHead title="Storage" sub={cap > 0 ? `${Math.round(pct * 100)}% of total capacity` : "Capacity across your accounts"} />
-      <div className="flex justify-center py-5">
-        <div className="relative h-[180px] w-[180px]">
-          <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90">
-            <circle cx="90" cy="90" r={R} fill="none" stroke="var(--well)" strokeWidth="14" />
-            <circle
-              cx="90"
-              cy="90"
-              r={R}
-              fill="none"
-              stroke="var(--acc)"
-              strokeWidth="14"
-              strokeLinecap="round"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - shown)}
-              style={{ transition: "stroke-dashoffset 1.1s var(--ease-out)" }}
-            />
+    <div className="ui-card flex flex-col overflow-hidden">
+      <CardHead title="Storage" sub={cap > 0 ? `${formatBytes(used)} of ${formatBytes(cap)} · ${Math.round((used / cap) * 100)}% used` : "Capacity across your accounts"} />
+      <div className="flex min-h-0 flex-1 flex-wrap items-center justify-center gap-x-6 gap-y-3 pt-3">
+        <div className="relative h-[160px] w-[160px] shrink-0">
+          <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
+            <circle cx="80" cy="80" r={R} fill="none" stroke="var(--well)" strokeWidth="14" />
+            {segs.map((sg) => (
+              <circle
+                key={drives[sg.index].id}
+                cx="80"
+                cy="80"
+                r={R}
+                fill="none"
+                stroke={DRIVE_COLORS[sg.index % DRIVE_COLORS.length]}
+                strokeWidth="14"
+                strokeLinecap="butt"
+                strokeDasharray={`${sg.length * C * shown} ${C}`}
+                strokeDashoffset={-sg.start * C}
+                style={{ transition: "stroke-dasharray 1.1s var(--ease-out)" }}
+              >
+                <title>{`${drives[sg.index].label} · ${formatBytes(drives[sg.index].used)}`}</title>
+              </circle>
+            ))}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <div className="tnum text-[26px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</div>
-            <div className="text-[12.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</div>
+            <div className="tnum text-[22px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</div>
+            <div className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</div>
           </div>
         </div>
+        {drives.length > 0 && (
+          <div className="flex min-w-[220px] max-w-full flex-1 flex-col gap-1.5">
+            {drives.map((d, i) => (
+              <div key={d.id} className="flex items-center gap-2 text-[12.5px]">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DRIVE_COLORS[i % DRIVE_COLORS.length] }} />
+                <ProviderIcon provider={d.provider} size={12} />
+                <span className="min-w-0 flex-1 truncate text-[var(--ink)]">{d.label}</span>
+                <span className="tnum shrink-0 font-semibold text-[var(--ink)]">{formatBytes(d.used)}</span>
+                <span className="tnum w-9 shrink-0 text-right text-[var(--mut)]">{used > 0 ? `${Math.round((d.used / used) * 100)}%` : "-"}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
