@@ -1,0 +1,52 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { useHome, DEFAULT_LAYOUT, WIDGET_SIZES } from "./home";
+
+beforeEach(() => {
+  localStorage.clear();
+  useHome.getState().reset();
+  useHome.getState().setUserName("");
+});
+
+describe("Home customisation", () => {
+  it("starts with today's Home", () => {
+    expect(useHome.getState().items.map((i) => i.i)).toEqual(DEFAULT_LAYOUT.map((i) => i.i));
+  });
+
+  it("adds a widget once, at its usual size, in the first gap it fits", () => {
+    useHome.getState().add("snake");
+    useHome.getState().add("snake");
+    const it = useHome.getState().items.filter((i) => i.i === "snake");
+    expect(it).toHaveLength(1);
+    expect(it[0]).toMatchObject({ w: WIDGET_SIZES.snake.w, h: WIDGET_SIZES.snake.h });
+    // Today's Home fills every row to y=21, so it goes right below.
+    expect(it[0].y).toBe(21);
+  });
+
+  it("fills a gap beside an existing widget before going lower", () => {
+    useHome.getState().setLayout([{ i: "week", x: 0, y: 0, w: 8, h: 8 }]);
+    useHome.getState().add("clock"); // 4 wide - fits beside it at x=8
+    expect(useHome.getState().items.find((i) => i.i === "clock")).toMatchObject({ x: 8, y: 0 });
+    useHome.getState().add("dice"); // 3 wide, 5 tall - below the clock, still beside the chart
+    expect(useHome.getState().items.find((i) => i.i === "dice")).toMatchObject({ x: 8, y: 5 });
+  });
+
+  it("removes, saves the layout, and resets", () => {
+    useHome.getState().remove("connection");
+    expect(useHome.getState().items.some((i) => i.i === "connection")).toBe(false);
+    const moved = useHome.getState().items.map((i) => (i.i === "week" ? { ...i, x: 4, w: 8 } : i));
+    useHome.getState().setLayout(moved);
+    expect(JSON.parse(localStorage.getItem("home_v1") || "{}").items.find((i: { i: string }) => i.i === "week").x).toBe(4);
+    useHome.getState().reset();
+    expect(useHome.getState().items.map((i) => i.i)).toEqual(DEFAULT_LAYOUT.map((i) => i.i));
+  });
+
+  it("remembers your name, trimmed", () => {
+    useHome.getState().setUserName("  Mustafa ");
+    expect(useHome.getState().userName).toBe("Mustafa");
+  });
+
+  it("ignores unknown widget ids from an older/newer saved layout", () => {
+    useHome.getState().setLayout([...DEFAULT_LAYOUT, { i: "nope", x: 0, y: 99, w: 2, h: 2 }]);
+    expect(useHome.getState().items.some((i) => i.i === "nope")).toBe(false);
+  });
+});

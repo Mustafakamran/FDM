@@ -2975,3 +2975,197 @@ body.is-sorting * {
   color: var(--acc);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 35%, transparent);
 }
+
+/* ---- Home grid (components/home) ---------------------------------------------------- */
+.home-cell {
+  position: relative;
+}
+.home-cell > .ui-card,
+.home-cell > .ui-tile,
+.home-cell > button.ui-tile {
+  height: 100%;
+  width: 100%;
+}
+.home-cell > .ui-card {
+  min-height: 0;
+}
+/* The grid library's drop placeholder, in FDM's colours. */
+.home-grid .react-grid-placeholder {
+  border-radius: var(--r-win);
+  background: var(--accw);
+  opacity: 1;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 45%, transparent);
+}
+.home-grid .react-grid-item {
+  transition: transform 0.22s var(--ease-out), width 0.22s var(--ease-out), height 0.22s var(--ease-out);
+}
+.home-grid .react-grid-item.react-draggable-dragging,
+.home-grid .react-grid-item.resizing {
+  transition: none;
+  z-index: 5;
+}
+/* Edit mode: the whole card is the drag handle, with a grip and a hide button. */
+.home-drag {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: var(--r-win);
+  cursor: grab;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 35%, transparent);
+  background: color-mix(in srgb, var(--panel) 18%, transparent);
+}
+.home-drag:active {
+  cursor: grabbing;
+}
+.home-grip {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--mut);
+  box-shadow: var(--shadow-panel);
+}
+.home-remove {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  cursor: pointer;
+}
+.home-remove:hover {
+  background: var(--err);
+  color: #fff;
+}
+.is-editing .react-resizable-handle {
+  z-index: 6;
+  width: 22px;
+  height: 22px;
+  right: 2px !important;
+  bottom: 2px !important;
+  background: none !important;
+}
+.is-editing .react-resizable-handle::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--acc);
+  border-bottom: 2px solid var(--acc);
+  border-radius: 0 0 3px 0;
+}
+.is-editing .home-cell > *:not(.home-drag) {
+  animation: home-wiggle 0.5s ease-in-out infinite alternate;
+}
+@keyframes home-wiggle {
+  from { transform: rotate(-0.25deg); }
+  to { transform: rotate(0.25deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-editing .home-cell > *:not(.home-drag) { animation: none; }
+}
+
+/* Greeting name (Dashboard): the name reads as part of the title; "Add your name" is quieter. */
+.greet-name {
+  color: var(--acc);
+  border-radius: 6px;
+}
+.greet-name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.greet-add {
+  margin-left: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--mut);
+  vertical-align: middle;
+}
+.greet-add:hover {
+  color: var(--acc);
+}
+.greet-input {
+  background: transparent;
+  border-bottom: 2px solid var(--acc);
+  color: var(--acc);
+  outline: none;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Streak heat-map: 7 rows (days), one column per week. */
+.heat {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 18 / 7;
+}
+.heat-cell {
+  border-radius: 3px;
+  background: var(--well);
+}
+.heat-cell.l1 { background: color-mix(in srgb, var(--acc) 25%, var(--well)); }
+.heat-cell.l2 { background: color-mix(in srgb, var(--acc) 50%, var(--well)); }
+.heat-cell.l3 { background: color-mix(in srgb, var(--acc) 75%, var(--well)); }
+.heat-cell.l4 { background: var(--acc); }
+.heat-cell.is-future { opacity: 0.35; }
+
+/* Dice */
+.die {
+  width: min(72px, 32cqw);
+  height: auto;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.12));
+}
+.die-face {
+  fill: var(--raised);
+  stroke: var(--edge-strong);
+  stroke-width: 2;
+}
+.die-pip {
+  fill: var(--acc);
+}
+.die.is-rolling {
+  animation: die-tumble 0.12s linear infinite;
+}
+@keyframes die-tumble {
+  0% { transform: rotate(-8deg) translateY(-2px); }
+  50% { transform: rotate(8deg) translateY(1px); }
+  100% { transform: rotate(-8deg) translateY(-2px); }
+}
+
+/* Add widget menu rows (HomeGrid): icon tile + title + one-line description. */
+.widget-pick {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color 75ms;
+}
+.widget-pick:hover,
+.widget-pick:focus-visible {
+  background: var(--hover);
+  outline: none;
+}

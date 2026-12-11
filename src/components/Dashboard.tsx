@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ArrowDown, ArrowUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp } from "../store/app";
@@ -14,6 +14,9 @@ import { SpeedTestCard } from "./SpeedTestCard";
 import { WeekChart } from "./WeekChart";
 import { CountUp } from "./ui/CountUp";
 import { Button, CardHead, PageHeader, Tile } from "./ui";
+import { useHome, type WidgetId } from "../store/home";
+import { HomeEditBar, HomeGrid } from "./home/HomeGrid";
+import { ClockWidget, DiceWidget, MilestonesWidget, PinnedWidget, RecentDownloadsWidget, ReviewQueueWidget, SnakeWidget, StreakWidget } from "./home/HomeWidgets";
 
 
 function greeting(d: Date) {
@@ -68,43 +71,52 @@ export function Dashboard() {
   const dropboxes = realAccounts.filter((a) => a.provider === "dropbox").length;
   const providerLine = [drives && `${drives} Google Drive`, dropboxes && `${dropboxes} Dropbox`].filter(Boolean).join(" · ") || "No accounts yet";
 
-  return (
-    <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-4 pl-1 pr-4 pt-3">
-      <PageHeader
-        title={greeting(now)}
-        sub={
-          <>
-            {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · {providerLine}
-          </>
-        }
-      />
+  const [editing, setEditing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setNarrow(el.clientWidth < 900));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (narrow) setEditing(false);
+  }, [narrow]);
 
-      {/* Stat tiles. Live download speed lives in the Active transfers panel below (no duplicate tile). */}
-      <div className="grid grid-cols-2 gap-[14px] xl:grid-cols-4">
-        <Tile
-          accent
-          label="Active transfers"
-          value={<CountUp value={active.length + queued} />}
-          sub={active.length + queued > 0 ? `${downloading.length} down · ${uploading.length} up${queued ? ` · ${queued} queued` : ""}` : "none running"}
-          onClick={() => showTransfers()}
-        />
-        <Tile label="Storage used" value={formatBytes(totalUsed)} sub={totalCap > 0 ? `of ${formatBytes(totalCap)}` : "across your accounts"} />
-        <Tile
-          label="Recent folders"
-          value={newFolderCount > 0 ? <CountUp value={newFolderCount} /> : "0"}
-          sub={newFolderCount > 0 ? `${formatBytes(newFolderSize)}${allSized ? "" : "+"} to download` : "nothing new"}
-          onClick={() => showNewFolders()}
-        />
-        <Tile label="Downloaded today" value={formatBytes(todayBytes)} sub={`${today.length} files · ${formatBytes(allBytes)} all time`} />
-      </div>
-
-      {/* TimerOS dash grid: wide left column, narrow right column */}
-      {/* Fills the window: on a big screen the week chart and the Accounts card take the spare height. */}
-      <div className="grid flex-1 grid-cols-1 gap-[14px] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-[14px]">
-          <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />
-          <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} fill />
-          <div className="ui-card">
+  const render = (id: WidgetId): React.ReactNode => {
+    switch (id) {
+      case "tile-active":
+        return (
+          <Tile
+            accent
+            label="Active transfers"
+            value={<CountUp value={active.length + queued} />}
+            sub={active.length + queued > 0 ? `${downloading.length} down · ${uploading.length} up${queued ? ` · ${queued} queued` : ""}` : "none running"}
+            onClick={() => showTransfers()}
+          />
+        );
+      case "tile-storage":
+        return <Tile label="Storage used" value={formatBytes(totalUsed)} sub={totalCap > 0 ? `of ${formatBytes(totalCap)}` : "across your accounts"} />;
+      case "tile-recent":
+        return (
+          <Tile
+            label="Recent folders"
+            value={newFolderCount > 0 ? <CountUp value={newFolderCount} /> : "0"}
+            sub={newFolderCount > 0 ? `${formatBytes(newFolderSize)}${allSized ? "" : "+"} to download` : "nothing new"}
+            onClick={() => showNewFolders()}
+          />
+        );
+      case "tile-today":
+        return <Tile label="Downloaded today" value={formatBytes(todayBytes)} sub={`${today.length} files · ${formatBytes(allBytes)} all time`} />;
+      case "transfers":
+        return <ActiveTransfers jobs={active} speed={totalSpeed} eta={eta} onOpen={() => showTransfers()} />;
+      case "week":
+        return <WeekChart history={ok} now={now} onDetails={() => showDownloadHistory()} fill />;
+      case "connection":
+        return (
+          <div className="ui-card overflow-y-auto">
             <CardHead
               title="Connection"
               sub="Your internet speed"
@@ -117,43 +129,129 @@ export function Dashboard() {
             />
             <SpeedTestCard />
           </div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-[14px]">
-          <StorageRing used={totalUsed} cap={totalCap} />
-          <div className="ui-card flex-1">
-            <CardHead title="Accounts" sub="Storage across your connected clouds" className="mb-2" />
-            <div className="flex flex-col">
-              {realAccounts.length === 0 && <div className="py-6 text-center text-[13px] text-[var(--mut)]">Connect a Google Drive or Dropbox account to start.</div>}
-              {realAccounts.map((a) => {
-                const st = storage[a.id];
-                const pct = st && st.total > 0 ? Math.min(100, (st.used / st.total) * 100) : 0;
-                return (
-                  <button
-                    key={a.id}
-                    onClick={() => selectAccount(a.id)}
-                    className="flex items-center gap-[10px] rounded-[var(--r-ctl)] p-2 text-left transition-colors hover:bg-[var(--hover)]"
-                  >
-                    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--well)]">
-                      <ProviderIcon provider={a.provider} size={16} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-medium text-[var(--ink)]">{accountLabel(meta[a.id]?.label, a)}</div>
-                      <div className="mt-[6px] h-1 overflow-hidden rounded-full bg-[var(--well)]">
-                        <div className="h-full rounded-full bg-[var(--acc)] transition-[width] duration-1000 ease-[var(--ease-out)]" style={{ width: `${pct}%` }} />
+        );
+      case "storage":
+        return <StorageRing used={totalUsed} cap={totalCap} />;
+      case "accounts":
+        return (
+            <div className="ui-card overflow-y-auto">
+              <CardHead title="Accounts" sub="Storage across your connected clouds" className="mb-2" />
+              <div className="flex flex-col">
+                {realAccounts.length === 0 && <div className="py-6 text-center text-[13px] text-[var(--mut)]">Connect a Google Drive or Dropbox account to start.</div>}
+                {realAccounts.map((a) => {
+                  const st = storage[a.id];
+                  const pct = st && st.total > 0 ? Math.min(100, (st.used / st.total) * 100) : 0;
+                  return (
+                    <button
+                      key={a.id}
+                      onClick={() => selectAccount(a.id)}
+                      className="flex items-center gap-[10px] rounded-[var(--r-ctl)] p-2 text-left transition-colors hover:bg-[var(--hover)]"
+                    >
+                      <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[var(--r-sm)] bg-[var(--well)]">
+                        <ProviderIcon provider={a.provider} size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-medium text-[var(--ink)]">{accountLabel(meta[a.id]?.label, a)}</div>
+                        <div className="mt-[6px] h-1 overflow-hidden rounded-full bg-[var(--well)]">
+                          <div className="h-full rounded-full bg-[var(--acc)] transition-[width] duration-1000 ease-[var(--ease-out)]" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="tnum text-[13.5px] font-semibold text-[var(--ink)]">{st ? formatBytes(st.used) : "-"}</div>
-                      <div className="text-[11.5px] text-[var(--mut)]">{st && st.total > 0 ? `${Math.round(pct)}% of ${formatBytes(st.total)}` : providerName(a.provider)}</div>
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="shrink-0 text-right">
+                        <div className="tnum text-[13.5px] font-semibold text-[var(--ink)]">{st ? formatBytes(st.used) : "-"}</div>
+                        <div className="text-[11.5px] text-[var(--mut)]">{st && st.total > 0 ? `${Math.round(pct)}% of ${formatBytes(st.total)}` : providerName(a.provider)}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
+        );
+      case "recent-downloads":
+        return <RecentDownloadsWidget />;
+      case "pinned":
+        return <PinnedWidget />;
+      case "review":
+        return <ReviewQueueWidget />;
+      case "streak":
+        return <StreakWidget />;
+      case "milestones":
+        return <MilestonesWidget />;
+      case "clock":
+        return <ClockWidget />;
+      case "dice":
+        return <DiceWidget />;
+      case "snake":
+        return <SnakeWidget />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div ref={rootRef} className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-4 pl-1 pr-4 pt-3">
+      <PageHeader
+        title={<Greeting when={greeting(now)} />}
+        sub={
+          <>
+            {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · {providerLine}
+          </>
+        }
+        actions={<HomeEditBar editing={editing} setEditing={setEditing} narrow={narrow} />}
+      />
+      <HomeGrid render={render} editing={editing} />
     </div>
+  );
+}
+
+/** "Good evening, Mustafa" - click the name (or "Add your name") to set it. */
+function Greeting({ when }: { when: string }) {
+  const name = useHome((s) => s.userName);
+  const setName = useHome((s) => s.setUserName);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  if (editing)
+    return (
+      <span className="inline-flex items-baseline gap-2">
+        {when},{" "}
+        <input
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            setName(draft);
+            setEditing(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Escape") {
+              setDraft(name);
+              setEditing(false);
+            }
+          }}
+          placeholder="Your name"
+          aria-label="Your name"
+          maxLength={40}
+          className="greet-input"
+          style={{ width: `${Math.max(6, draft.length + 1)}ch` }}
+        />
+      </span>
+    );
+  return (
+    <span>
+      {when}
+      {name ? (
+        <>
+          ,{" "}
+          <button className="greet-name" onClick={() => { setDraft(name); setEditing(true); }} data-tip="Change your name">
+            {name}
+          </button>
+        </>
+      ) : (
+        <button className="greet-add" onClick={() => { setDraft(""); setEditing(true); }}>
+          Add your name
+        </button>
+      )}
+    </span>
   );
 }
 
