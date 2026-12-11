@@ -378,6 +378,7 @@ function StorageRing({ drives, used, cap }: { drives: { id: string; label: strin
                 style={{ stroke: sliceColor(sg.index, sorted.length), transition: "stroke-dasharray 1.1s var(--ease-out), stroke-width 0.15s ease, opacity 0.15s ease", opacity: hover === null || hover === sg.index ? 1 : 0.45 }}
                 onMouseEnter={() => setHover(sg.index)}
                 onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY })}
+                onMouseLeave={() => setHover((h) => (h === sg.index ? null : h))}
               />
             ))}
           </svg>
