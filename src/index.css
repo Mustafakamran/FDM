@@ -3805,3 +3805,45 @@ body.is-sorting * {
 .side .acct-row[data-dragging] > .acct-branch {
   opacity: 0;
 }
+
+/* "New" tag on folders you haven't opened yet (BrowsePane). */
+.new-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.01em;
+}
+/* A folder that was just made: drops in with a small bounce and an accent flash. */
+@keyframes new-pop {
+  0% {
+    transform: translateY(-6px);
+    background-color: color-mix(in srgb, var(--acc) 22%, transparent);
+  }
+  35% {
+    transform: translateY(2px);
+  }
+  55% {
+    transform: translateY(-1px);
+  }
+  75% {
+    transform: translateY(0);
+    background-color: color-mix(in srgb, var(--acc) 14%, transparent);
+  }
+  100% {
+    transform: translateY(0);
+    background-color: transparent;
+  }
+}
+.animate-new-pop {
+  animation: new-pop 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-new-pop {
+    animation: none;
+  }
+}

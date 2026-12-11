@@ -15,6 +15,7 @@ import { usePreview } from "../store/preview";
 import { useHighlight } from "../store/highlight";
 import { findMatches, nextBuffer, typeAheadMatch } from "../lib/type-ahead";
 import { useVisited } from "../store/visited";
+import { useNewFolders } from "../lib/use-new-folders";
 import { useHistory } from "../store/history";
 import { useSearch } from "../store/search";
 import { useSettings } from "../store/settings";
@@ -310,6 +311,18 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // it can never drift from what was actually downloaded.
   const visitedList = useVisited((s) => s.byAccount[account.id]) ?? EMPTY_STARS;
   const visitedSet = useMemo(() => new Set(visitedList), [visitedList]);
+  // "New" tag: a folder you haven't opened that's new here - made in FDM, or new on the drive
+  // since FDM last looked (the same folders Recent Folders lists). Opening it clears the tag.
+  const freshList = useVisited((s) => s.fresh[account.id]) ?? EMPTY_STARS;
+  const { groups: newGroups } = useNewFolders();
+  const newSet = useMemo(() => {
+    const set = new Set(freshList);
+    for (const g of newGroups) if (g.account.id === account.id) for (const f of g.folders) set.add(f.Path);
+    return set;
+  }, [freshList, newGroups, account.id]);
+  const isNewFolder = (it: RcItem) => it.IsDir && newSet.has(it.Path) && !visitedSet.has(it.Path);
+  // The folder just made: a short bounce + flash once it lands in the list.
+  const [popPath, setPopPath] = useState<string | null>(null);
   const historyItems = useHistory((s) => s.items);
   const downloadedPaths = useMemo(() => {
     const set = new Set<string>();
@@ -556,6 +569,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     setCreatingFolder(true);
     try {
       await createFolder(account, path, name);
+      useVisited.getState().markFresh(account.id, path ? `${path}/${name}` : name);
       setNewFolder(null);
       // Once it shows up in the listing, scroll to it and flash it.
       setPendingNewName(name);
@@ -910,6 +924,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       isSelected={selected.has(item.Path) || item.Path === cursorPath}
       isDropTarget={item.IsDir && (item.Path === dropTarget || item.Path === moveOver)}
       blink={item.Path === blinkPath}
+      isNew={isNewFolder(item)}
+      pop={item.Path === popPath}
       folderSize={folderSizeState(item.Path)}
       folderCount={fileCountOf(item)}
       visited={item.IsDir && visitedSet.has(item.Path)}
@@ -926,6 +942,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       isSelected={selected.has(item.Path) || item.Path === cursorPath}
       isDropTarget={item.IsDir && (item.Path === dropTarget || item.Path === moveOver)}
       blink={item.Path === blinkPath}
+      isNew={isNewFolder(item)}
+      pop={item.Path === popPath}
       isStarred={starred.includes(item.Path)}
       dateStr={formatDate(dateOf(item))}
       folderSize={folderSizeState(item.Path)}
@@ -975,6 +993,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     const it = items.find((i) => i.IsDir && i.Name === pendingNewName);
     if (!it) return;
     setPendingNewName(null);
+    setPopPath(it.Path);
+    window.setTimeout(() => setPopPath((p) => (p === it.Path ? null : p)), 1400);
     useHighlight.getState().set(account.id, it.Path);
   }, [items, pendingNewName, account.id]);
   const hlAccount = useHighlight((s) => s.accountId);
@@ -1848,8 +1868,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             <tbody>
               {newFolder !== null && (
                 <tr className="animate-item">
-                  <td className="py-1.5 pl-1" />
-                  <td colSpan={4} className="py-1.5">
+                  <td data-selcol className="py-2 pl-1" />
+                  <td colSpan={4} className="py-2 pr-3">
                     <NewFolderInline value={newFolder} busy={creatingFolder} problem={nameClash(items, newFolder)} onChange={setNewFolder} onSubmit={() => void submitNewFolder()} onCancel={() => setNewFolder(null)} />
                   </td>
                 </tr>
@@ -2184,7 +2204,7 @@ function NewFolderInline({
       }}
       aria-invalid={!!problem || undefined}
       onMouseDown={(e) => e.stopPropagation()}
-      className={`h-[26px] min-w-0 rounded-[6px] bg-[var(--raised)] px-2 text-[13px] text-[var(--ink)] outline-none ${problem ? "shadow-[inset_0_0_0_1.5px_var(--err)]" : "shadow-[inset_0_0_0_1.5px_var(--acc)]"} ${tile ? "w-full text-center" : "w-[320px] max-w-full"}`}
+      className={`h-[32px] min-w-0 rounded-[var(--r-sm)] bg-[var(--raised)] px-2.5 text-[13.5px] font-medium text-[var(--ink)] outline-none ${problem ? "shadow-[inset_0_0_0_1.5px_var(--err)]" : "shadow-[inset_0_0_0_1.5px_var(--acc)]"} ${tile ? "w-full text-center" : "w-[420px] max-w-full"}`}
     />
   );
   // Mouse-down (not click) so the input doesn't blur - and submit - first.
@@ -2219,8 +2239,10 @@ function NewFolderInline({
       </div>
     );
   return (
-    <div className="flex h-[30px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1.5 pr-1">
-      <FileIcon name="" isDir size={26} />
+    <div className="flex h-[44px] items-center gap-3 rounded-[var(--r-ctl)] bg-[var(--accw)] pl-1 pr-2">
+      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center">
+        <FileIcon name="" isDir size={28} />
+      </span>
       {input}
       {note}
       {busy && <BusyLine kind="new-folder" />}
@@ -2235,6 +2257,8 @@ const FileRow = memo(function FileRow({
   isSelected,
   isDropTarget,
   blink,
+  isNew,
+  pop,
   isStarred,
   dateStr,
   folderSize,
@@ -2251,6 +2275,10 @@ const FileRow = memo(function FileRow({
   isSelected: boolean;
   isDropTarget: boolean;
   blink: boolean;
+  /** A folder not opened yet that's new here (made in FDM, or new on the drive): "New" tag. */
+  isNew?: boolean;
+  /** Just created: a little bounce and flash. */
+  pop?: boolean;
   isStarred: boolean;
   dateStr: string;
   folderSize: FolderSizeState;
@@ -2291,6 +2319,7 @@ const FileRow = memo(function FileRow({
       <span className="min-w-0 flex-1">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
+          {isNew && <span className="new-tag">New</span>}
           {isStarred && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--warn)]" />}
           {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-data-[hover]:opacity-100" />}
         </span>
@@ -2332,7 +2361,7 @@ const FileRow = memo(function FileRow({
       data-hoverable
       onMouseEnter={action.measure}
       onMouseMove={action.measure}
-      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"}`}
+      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : isSelected ? "bg-[var(--accw)]" : blink ? "animate-flash" : "data-[hover]:bg-[var(--hover)]"} ${pop ? "animate-new-pop" : ""}`}
     >
       <td data-selcol className="w-9 py-2.5 pl-1">
         <input
@@ -2446,6 +2475,8 @@ const FileGridItem = memo(function FileGridItem({
   isSelected,
   isDropTarget,
   blink,
+  isNew,
+  pop,
   folderSize,
   folderCount,
   visited,
@@ -2459,6 +2490,8 @@ const FileGridItem = memo(function FileGridItem({
   isSelected: boolean;
   isDropTarget: boolean;
   blink: boolean;
+  isNew?: boolean;
+  pop?: boolean;
   folderSize: FolderSizeState;
   folderCount: number | undefined;
   visited: boolean;
@@ -2487,7 +2520,7 @@ const FileGridItem = memo(function FileGridItem({
       onContextMenu={(e) => { e.preventDefault(); actions.contextMenu(e.clientX, e.clientY, item); }}
       style={{ animationDelay: `${Math.min(gridIndex, 16) * 22}ms` }}
       data-hoverable
-      className={`animate-item group relative flex select-none flex-col items-center rounded-[var(--r-inner)] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""}`}
+      className={`animate-item group relative flex select-none flex-col items-center rounded-[var(--r-inner)] px-1 pb-2.5 pt-3 transition-colors duration-100 ${isDropTarget ? "bg-[var(--accw)] outline-dashed outline-1 -outline-offset-1 outline-[var(--acc)]" : blink ? "animate-flash" : ""} ${pop ? "animate-new-pop" : ""}`}
     >
       <input
         type="checkbox"
@@ -2511,6 +2544,7 @@ const FileGridItem = memo(function FileGridItem({
         </span>
         {/* Name under the icon; selected name gets a macOS-style pill. */}
         <span className={`mt-0.5 line-clamp-2 max-w-full rounded-[var(--r-sm)] px-1.5 text-center text-[12.5px] leading-tight ${isSelected ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
+        {isNew && <span className="new-tag">New</span>}
         {meta && <span className="tnum text-[11px] text-[var(--text-3)]">{meta}</span>}
         {dl ? <DownloadBadge status={dl} /> : status ? <StatusBadge status={status} /> : null}
       </button>

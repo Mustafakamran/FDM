@@ -15,6 +15,7 @@ import { useTransfers } from "../store/transfers";
 import { useStarred } from "../store/starred";
 import { useSearch } from "../store/search";
 import { useSelection } from "../store/selection";
+import { useVisited } from "../store/visited";
 import { buildIndex } from "../lib/account-index";
 import type { Account } from "../lib/tauri/commands";
 import type { RcItem } from "../lib/rc/browse";
@@ -138,5 +139,17 @@ describe("Select mode", () => {
     expect(screen.queryByText(/\bselected\b/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Select$/ }));
     expect(screen.queryByText(/\bselected\b/)).not.toBeNull();
+  });
+});
+
+describe("New tag", () => {
+  it("marks a folder you made until you open it", async () => {
+    useVisited.setState({ byAccount: {}, fresh: { dropbox_y: ["FolderA"] } });
+    render(<BrowsePane account={account} section="all" path="" />);
+    const list = await screen.findByTestId("file-list");
+    const row = within(list).getByText("FolderA").closest("tr")!;
+    expect(within(row).queryByText("New")).not.toBeNull();
+    useVisited.getState().markVisited("dropbox_y", "FolderA");
+    await waitFor(() => expect(within(row).queryByText("New")).toBeNull());
   });
 });

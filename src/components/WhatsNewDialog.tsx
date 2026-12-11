@@ -241,7 +241,7 @@ export function UiUpdateCard({ collapsed }: { collapsed: boolean }) {
         {notes.length === 0 ? (
           <div className="relative mt-[3px] text-[12px] leading-snug text-[var(--mut)]">Takes a second - no restart</div>
         ) : (
-          <ul className="s-upd4-notes relative mt-[6px]" title={notes.join("\n")}>
+          <ul className="s-upd4-notes relative mt-[6px]">
             {notes.slice(0, 3).map((n) => (
               <li key={n}>{n}</li>
             ))}
