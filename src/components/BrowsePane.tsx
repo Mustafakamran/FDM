@@ -2335,6 +2335,7 @@ const FileRow = memo(function FileRow({
   const tile = item.IsDir ? (
     <span className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center">
       <FileIcon name={item.Name} isDir size={28} />
+      {isNew && <span className="new-badge">New</span>}
       <FolderBadge hasDownloads={hasDownloads} visited={visited} />
     </span>
   ) : (
@@ -2348,7 +2349,6 @@ const FileRow = memo(function FileRow({
       <span className="min-w-0 flex-1">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
-          {isNew && <span className="new-tag">New</span>}
           {isStarred && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--warn)]" />}
           {video && <Play size={11} className="shrink-0 text-[var(--faint)] opacity-0 group-data-[hover]:opacity-100" />}
         </span>
@@ -2560,11 +2560,11 @@ const FileGridItem = memo(function FileGridItem({
             hover/selection (the macOS Finder look). The name sits BELOW it. */}
         <span className={`relative flex h-[64px] w-[64px] items-center justify-center rounded-[var(--r-win)] transition-colors ${isSelected ? "bg-[var(--accw)]" : "group-data-[hover]:bg-[var(--soft)]"}`}>
           <FileIcon name={item.Name} isDir={item.IsDir} size={item.IsDir ? 46 : 50} />
+          {isNew && <span className="new-badge is-big">New</span>}
           {item.IsDir && <FolderBadge hasDownloads={hasDownloads} visited={visited} />}
         </span>
         {/* Name under the icon; selected name gets a macOS-style pill. */}
         <span className={`mt-0.5 line-clamp-2 max-w-full rounded-[var(--r-sm)] px-1.5 text-center text-[12.5px] leading-tight ${isSelected ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
-        {isNew && <span className="new-tag">New</span>}
         {meta && <span className="tnum text-[11px] text-[var(--text-3)]">{meta}</span>}
         {dl ? <DownloadBadge status={dl} /> : status ? <StatusBadge status={status} /> : null}
       </button>

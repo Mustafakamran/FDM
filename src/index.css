@@ -4111,3 +4111,28 @@ body.is-sorting * {
 .row-acts.is-over.is-sel {
   background: linear-gradient(var(--accw), var(--accw)), var(--panel);
 }
+
+/* "New" badge on a folder icon's top-right corner (list and grid). */
+.new-badge {
+  position: absolute;
+  top: -3px;
+  right: -9px;
+  z-index: 1;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 2px var(--surface, var(--panel));
+  pointer-events: none;
+}
+.new-badge.is-big {
+  top: 2px;
+  right: -4px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+}
