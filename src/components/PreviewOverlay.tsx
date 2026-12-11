@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Download, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import { X, Loader2, Download, Info, MoreHorizontal, ExternalLink, FolderOpen, FileArchive, FileQuestion, Link2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { usePreview } from "../store/preview";
 import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -281,7 +281,8 @@ function PreviewBody() {
           </div>
 
 
-          {canShare && (
+          {/* Share and Download live in the side panel while it's open. */}
+          {canShare && !info && (
             <GlassButton
               onClick={(e) => {
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -292,9 +293,11 @@ function PreviewBody() {
               <Link2 size={15} /> Share
             </GlassButton>
           )}
-          <GlassButton onClick={() => void download()} tip={localDest ? "Download again" : "Download"}>
-            <Download size={15} /> Download
-          </GlassButton>
+          {!info && (
+            <GlassButton onClick={() => void download()} tip={localDest ? "Download again" : "Download"}>
+              <Download size={15} /> Download
+            </GlassButton>
+          )}
           {localFile && (
             <div className="relative">
               <GlassIcon onClick={() => setMenuOpen((v) => !v)} label="More" active={menuOpen}>
@@ -315,8 +318,8 @@ function PreviewBody() {
           {!info && (
             <>
               <span className="mx-1 h-5 w-px bg-white/15" />
-              <GlassIcon onClick={toggleInfo} label="Show details">
-                <PaneGlyph side="right" open={false} />
+              <GlassIcon onClick={toggleInfo} label="Details">
+                <Info size={17} />
               </GlassIcon>
               <GlassIcon onClick={close} label="Close">
                 <X size={18} />
@@ -506,13 +509,15 @@ function PreviewBody() {
                 const d = facts?.durationSec || (dims?.dur && Number.isFinite(dims.dur) ? dims.dur : 0);
                 return d ? <InfoRow label="Duration" value={fmtDur(d)} /> : null;
               })()}
-              {fast && <InfoRow label="Playing" value="Dropbox's stream (up to 1080p)" />}
-              {facts?.takenAt && <InfoRow label="Shot" value={fmtWhenLoose(facts.takenAt)} />}
               {facts?.camera && <InfoRow label="Camera" value={facts.camera} />}
               {facts?.location && <InfoRow label="Location shot" value={facts.location} mono />}
-              {target.modTime && <InfoRow label="Modified" value={fmtWhen(target.modTime)} />}
+              {/* One date: when it last changed (or, without that, when it was made). */}
+              {target.modTime ? (
+                <InfoRow label="Modified" value={fmtWhen(target.modTime)} />
+              ) : facts?.created || facts?.takenAt ? (
+                <InfoRow label="Date" value={fmtWhenLoose((facts.created || facts.takenAt)!)} />
+              ) : null}
               {facts?.modifiedBy && <InfoRow label="Modified by" value={facts.modifiedBy} />}
-              {facts?.created && <InfoRow label={account?.provider === "dropbox" ? "Saved" : "Created"} value={fmtWhenLoose(facts.created)} />}
               {facts?.owner && <InfoRow label="Owner" value={facts.owner} />}
               {facts?.shared !== undefined && (
                 <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
@@ -521,13 +526,23 @@ function PreviewBody() {
               <InfoRow label="Folder" value={folder ? `/${folder}` : "Top level"} mono />
               {localFile && <InfoRow label="On this computer" value={localFile} mono />}
               {facts?.description && <InfoRow label="Description" value={facts.description} />}
-              {facts?.checksum && <InfoRow label="Checksum" value={facts.checksum} mono />}
             </dl>
 
             <div className="mt-4 flex flex-col gap-2">
               <FeedbackButton onAction={download} className="w-full justify-center">
                 <Download size={15} /> {localDest ? "Download again" : "Download"}
               </FeedbackButton>
+              {canShare && (
+                <button
+                  onClick={(e) => {
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    setShare({ x: r.left, y: r.bottom + 8 });
+                  }}
+                  className="btn w-full justify-center"
+                >
+                  <Link2 size={15} /> Share
+                </button>
+              )}
 
               {localFile && (
                 <button onClick={reveal} className="btn w-full justify-center">
