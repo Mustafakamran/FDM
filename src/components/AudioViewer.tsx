@@ -1,25 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Repeat, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { fmtTime, nextSpeed, peaks } from "../lib/waveform";
+import { resample } from "../lib/waveform-fast";
+import { fetchAll, pcmWave, slicedWave } from "../lib/waveform-load";
 
-/** Above this the file isn't read whole for the waveform (it would take long and lots of memory). */
+/** Above this a compressed file isn't read whole for the waveform (it would take long and lots of memory). */
 const WAVE_MAX_BYTES = 150 * 1024 * 1024;
+/** Above this a WAV / AIFF waveform is read from small pieces (below it, reading it whole is as cheap). */
+const PIECES_FROM_BYTES = 16 * 1024 * 1024;
+/** Above this an MP3 / AAC waveform is built from slices rather than the whole file. */
+const SLICE_FROM_BYTES = 24 * 1024 * 1024;
 const BAR = 3;
 const GAP = 2;
 
 /**
  * Audio viewer: a full-width waveform (bars rising from the bottom) you click or drag to seek (played part bright, the rest dim,
  * the spot under the pointer previewed with its time), with play, 10-second skips, loop, speed and
- * volume. The waveform is decoded from the file in the app; past WAVE_MAX_BYTES, or if the format
- * won't decode, a plain track bar stands in.
+ * volume. The waveform is read in the app: WAV / AIFF from a few hundred small pieces (any size,
+ * shape fills in coarse-to-fine), large MP3 / AAC from decoded slices, anything else decoded whole
+ * up to WAVE_MAX_BYTES. If none of that works a plain track bar stands in.
  */
-export function AudioViewer({ url, size, onError }: { url: string; size: number; onError: (m: string) => void }) {
+export function AudioViewer({ url, name, size, onError }: { url: string; name: string; size: number; onError: (m: string) => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [raw, setRaw] = useState<Float32Array[] | null>(null);
-  const [waveState, setWaveState] = useState<"loading" | "ready" | "none">(size > WAVE_MAX_BYTES ? "none" : "loading");
-  const [bars, setBars] = useState<number[]>([]);
+  const [samples, setSamples] = useState<(number | null)[] | null>(null);
+  const [waveState, setWaveState] = useState<"loading" | "ready" | "none">("loading");
+  const [bars, setBars] = useState<(number | null)[]>([]);
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -32,26 +40,59 @@ export function AudioViewer({ url, size, onError }: { url: string; size: number;
   const [muted, setMuted] = useState(false);
   const dragging = useRef(false);
 
-  // Decode once for the waveform (the <audio> element plays the stream itself).
+  // Read the waveform once (the <audio> element plays the stream itself).
   useEffect(() => {
-    if (size > WAVE_MAX_BYTES) return;
     const ac = new AbortController();
+    const ext = name.split(".").pop()?.toLowerCase() ?? "";
+    let frame = 0;
+    let latest: (number | null)[] | null = null;
+    // Pieces arrive quickly; repaint at most once a frame.
+    const onUpdate = (s: (number | null)[]) => {
+      latest = s;
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (ac.signal.aborted || !latest) return;
+          setSamples(latest);
+          if (latest.some((x) => x !== null)) setWaveState("ready");
+        });
+    };
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     (async () => {
       try {
-        const buf = await (await fetch(url, { signal: ac.signal })).arrayBuffer();
-        const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (["wav", "wave", "aif", "aiff", "aifc"].includes(ext) && size > PIECES_FROM_BYTES && (await pcmWave(url, ac.signal, 360, 16 * 1024, onUpdate))) return;
+        if (ac.signal.aborted) return;
+        if (["mp3", "aac"].includes(ext) && size > SLICE_FROM_BYTES) {
+          const ctx = new Ctx();
+          const decode = async (b: ArrayBuffer) => {
+            const a = await ctx.decodeAudioData(b);
+            return Array.from({ length: Math.min(2, a.numberOfChannels) }, (_, i) => a.getChannelData(i));
+          };
+          const ok = await slicedWave(url, size, ac.signal, 200, 48 * 1024, decode, onUpdate);
+          void ctx.close();
+          if (ok || ac.signal.aborted) return;
+          setSamples(null);
+        }
+        const bytes = await fetchAll(url, ac.signal, WAVE_MAX_BYTES);
+        if (!bytes) {
+          if (!ac.signal.aborted) setWaveState("none");
+          return;
+        }
         const ctx = new Ctx();
-        const audio = await ctx.decodeAudioData(buf);
+        const audio = await ctx.decodeAudioData(bytes.buffer as ArrayBuffer);
         void ctx.close();
-        const chans = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i));
-        setRaw(chans);
+        if (ac.signal.aborted) return;
+        setRaw(Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i)));
         setWaveState("ready");
       } catch {
-        if (!ac.signal.aborted) setWaveState("none");
+        if (!ac.signal.aborted) setWaveState((w) => (w === "ready" ? w : "none"));
       }
     })();
-    return () => ac.abort();
-  }, [url, size]);
+    return () => {
+      ac.abort();
+      cancelAnimationFrame(frame);
+    };
+  }, [url, name, size]);
 
   // Track the waveform box size; bars follow the width.
   useEffect(() => {
@@ -65,8 +106,15 @@ export function AudioViewer({ url, size, onError }: { url: string; size: number;
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    if (raw && width) setBars(peaks(raw, Math.max(1, Math.floor(width / (BAR + GAP)))));
-  }, [raw, width]);
+    if (!width) return;
+    const n = Math.max(1, Math.floor(width / (BAR + GAP)));
+    if (raw) setBars(peaks(raw, n));
+    else if (samples) {
+      const fit = resample(samples, n);
+      const top = Math.max(0, ...fit.map((v) => v ?? 0));
+      setBars(fit.map((v) => (v === null ? null : top > 0 ? v / top : 0)));
+    }
+  }, [raw, samples, width]);
 
   const progress = dur > 0 ? t / dur : 0;
 
@@ -89,9 +137,17 @@ export function AudioViewer({ url, size, onError }: { url: string; size: number;
       g.fillStyle = "rgba(255,255,255,0.07)";
       g.fillRect(0, 0, playedX, height);
     }
-    const list = bars.length ? bars : placeholder(Math.floor(width / (BAR + GAP)));
+    const soft = placeholder(Math.floor(width / (BAR + GAP)));
+    const list = bars.length ? bars : soft;
     list.forEach((v, i) => {
       const x = i * (BAR + GAP);
+      // A piece still on its way shows as a faint placeholder bar.
+      if (v === null) {
+        g.fillStyle = "rgba(255,255,255,0.08)";
+        const ph = Math.max(2, (soft[i] ?? 0.3) * (height * 0.86));
+        roundBar(g, x, height - ph, BAR, ph);
+        return;
+      }
       const h = Math.max(2, v * (height * 0.86));
       const played = x + BAR <= playedX;
       const inHover = hoverX !== null && ((x >= playedX && x <= hoverX) || (x <= playedX && x >= hoverX));

@@ -374,7 +374,7 @@ function PreviewBody() {
             err ? (
               <Fallback icon={ft.Icon} title="Couldn’t play this audio" body={err} onDownload={download} />
             ) : url ? (
-              <AudioViewer key={url} url={url} size={target.size} onError={setErr} />
+              <AudioViewer key={url} url={url} name={target.name} size={target.size} onError={setErr} />
             ) : (
               <Spinner label="Opening…" />
             )
