@@ -137,8 +137,7 @@ export function Dashboard() {
             used={totalUsed}
             cap={totalCap}
             drives={realAccounts
-              .map((a) => ({ id: a.id, label: accountLabel(meta[a.id]?.label, a), provider: a.provider, used: storage[a.id]?.used ?? 0, total: storage[a.id]?.total ?? 0 }))
-              .sort((x, y) => y.used - x.used)}
+              .map((a) => ({ id: a.id, label: accountLabel(meta[a.id]?.label, a), provider: a.provider, used: storage[a.id]?.used ?? 0, total: storage[a.id]?.total ?? 0 }))}
           />
         );
       case "accounts":
@@ -319,66 +318,73 @@ function ActiveTransfers({ jobs, speed, eta, onOpen }: { jobs: Job[]; speed: num
   );
 }
 
-/** Colours for each drive's slice of the storage ring (the first is your accent). */
-const DRIVE_COLORS = ["var(--acc)", "#f59f00", "#12b886", "#e64980", "#7950f2", "#15aabf", "#fd7e14", "#82c91e"];
+/** A drive's slice colour: your accent, deepest for the biggest drive, lighter down the list. */
+function sliceColor(rank: number, count: number): string {
+  const pct = count <= 1 ? 100 : Math.round(100 - (rank / (count - 1)) * 70);
+  return `color-mix(in srgb, var(--acc) ${pct}%, var(--well))`;
+}
 
-/** Storage: one ring slice per drive (its share of all your capacity) and a legend beside it. */
+/** Storage: one ring slice per drive (its share of all your capacity); hover a slice for that drive. */
 function StorageRing({ drives, used, cap }: { drives: { id: string; label: string; provider: "drive" | "dropbox"; used: number; total: number }[]; used: number; cap: number }) {
-  const R = 64;
+  const R = 70;
   const C = 2 * Math.PI * R;
   const [shown, setShown] = useState(0);
+  const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     const t = requestAnimationFrame(() => setShown(1));
     return () => cancelAnimationFrame(t);
   }, []);
+  // Biggest first, so the deepest shade leads round the ring.
+  const sorted = [...drives].sort((x, y) => y.used - x.used);
   const segs = ringSegments(
-    drives.map((d) => d.used),
+    sorted.map((d) => d.used),
     cap,
     0.012,
   );
+  const h = hover !== null ? sorted[hover] : null;
   return (
     <div className="ui-card flex flex-col overflow-hidden">
       <CardHead title="Storage" sub={cap > 0 ? `${formatBytes(used)} of ${formatBytes(cap)} · ${Math.round((used / cap) * 100)}% used` : "Capacity across your accounts"} />
-      <div className="flex min-h-0 flex-1 flex-wrap items-center justify-center gap-x-6 gap-y-3 pt-3">
-        <div className="relative h-[160px] w-[160px] shrink-0">
-          <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
-            <circle cx="80" cy="80" r={R} fill="none" stroke="var(--well)" strokeWidth="14" />
+      <div className="flex min-h-0 flex-1 items-center justify-center pt-2">
+        <div className="relative aspect-square h-full max-h-[200px] min-h-[150px]">
+          <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
+            <circle cx="90" cy="90" r={R} fill="none" stroke="var(--well)" strokeWidth="16" />
             {segs.map((sg) => (
               <circle
-                key={drives[sg.index].id}
-                cx="80"
-                cy="80"
+                key={sorted[sg.index].id}
+                cx="90"
+                cy="90"
                 r={R}
                 fill="none"
-                stroke={DRIVE_COLORS[sg.index % DRIVE_COLORS.length]}
-                strokeWidth="14"
+                strokeWidth={hover === sg.index ? 20 : 16}
                 strokeLinecap="butt"
                 strokeDasharray={`${sg.length * C * shown} ${C}`}
                 strokeDashoffset={-sg.start * C}
-                style={{ transition: "stroke-dasharray 1.1s var(--ease-out)" }}
-              >
-                <title>{`${drives[sg.index].label} · ${formatBytes(drives[sg.index].used)}`}</title>
-              </circle>
+                className="cursor-default"
+                style={{ stroke: sliceColor(sg.index, sorted.length), transition: "stroke-dasharray 1.1s var(--ease-out), stroke-width 0.15s ease, opacity 0.15s ease", opacity: hover === null || hover === sg.index ? 1 : 0.45 }}
+                onMouseEnter={() => setHover(sg.index)}
+              />
             ))}
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <div className="tnum text-[22px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</div>
-            <div className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</div>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
+            {h ? (
+              <>
+                <span className="flex max-w-full items-center gap-1.5 text-[12px] text-[var(--mut)]">
+                  <ProviderIcon provider={h.provider} size={12} />
+                  <span className="truncate">{h.label}</span>
+                </span>
+                <span className="tnum mt-0.5 text-[22px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(h.used)}</span>
+                <span className="text-[11.5px] text-[var(--mut)]">{used > 0 ? `${Math.round((h.used / used) * 100)}% of what's used` : ""}</span>
+              </>
+            ) : (
+              <>
+                <span className="tnum text-[24px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</span>
+                <span className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</span>
+                {drives.length > 1 && <span className="mt-1 text-[10.5px] text-[var(--faint)]">Hover a slice</span>}
+              </>
+            )}
           </div>
         </div>
-        {drives.length > 0 && (
-          <div className="flex min-w-[220px] max-w-full flex-1 flex-col gap-1.5">
-            {drives.map((d, i) => (
-              <div key={d.id} className="flex items-center gap-2 text-[12.5px]">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DRIVE_COLORS[i % DRIVE_COLORS.length] }} />
-                <ProviderIcon provider={d.provider} size={12} />
-                <span className="min-w-0 flex-1 truncate text-[var(--ink)]">{d.label}</span>
-                <span className="tnum shrink-0 font-semibold text-[var(--ink)]">{formatBytes(d.used)}</span>
-                <span className="tnum w-9 shrink-0 text-right text-[var(--mut)]">{used > 0 ? `${Math.round((d.used / used) * 100)}%` : "-"}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

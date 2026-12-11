@@ -482,7 +482,7 @@ export function DownloadsDock() {
     <div
       ref={shellRef}
       data-transfer-drop
-      className={`absolute left-0 top-0 z-50 overflow-hidden motion-reduce:!transition-none ${
+      className={`absolute right-0 top-0 z-[60] overflow-hidden motion-reduce:!transition-none ${
         expanded ? "bg-[var(--panel)]" : "bg-transparent hover:bg-[var(--hover)]"
       } ${
         dragActive
@@ -502,7 +502,7 @@ export function DownloadsDock() {
       {/* Pill face */}
       <div
         ref={pillRef}
-        className="absolute left-0 top-0 w-max whitespace-nowrap"
+        className="absolute right-0 top-0 w-max whitespace-nowrap"
         style={{
           opacity: expanded ? 0 : 1,
           transition: expanded ? "opacity 0.12s" : "opacity 0.24s 0.14s",
@@ -528,7 +528,7 @@ export function DownloadsDock() {
       {showCard && (
         <div
           ref={cardRef}
-          className="absolute left-0 top-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col"
+          className="absolute right-0 top-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col"
           style={{
             opacity: expanded ? 1 : 0,
             transition: expanded ? "opacity 0.26s 0.12s" : "opacity 0.1s",

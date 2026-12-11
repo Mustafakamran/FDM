@@ -168,14 +168,6 @@ export function TopBar() {
         <span className="truncate font-medium text-[var(--ink)]">{page}</span>
       </nav>
 
-      {/* Transfers: live status, opens the transfers card right here (not on the Transfers
-          screen, which shows its own table). */}
-      {view.kind !== "transfers" && (
-        <div className="ml-2 shrink-0">
-          <DownloadsDock />
-        </div>
-      )}
-
       {/* FDM's big search - a floating control on the backdrop */}
       <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center px-4">
         {/* width animates: 520 at rest → 660 open (see .search-wrap) */}
@@ -222,6 +214,14 @@ export function TopBar() {
       {(view.kind === "home" || view.kind === "transfers") && (
         <div className="flex shrink-0 items-center gap-2">
           <UrlDownload />
+        </div>
+      )}
+
+      {/* Transfers: live status; opens the transfers card from here (not on the Transfers
+          screen, which shows its own table). */}
+      {view.kind !== "transfers" && (
+        <div className="shrink-0">
+          <DownloadsDock />
         </div>
       )}
 
