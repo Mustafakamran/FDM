@@ -17,6 +17,7 @@ import {
 } from "../lib/account-index";
 import type { Account } from "../lib/tauri/commands";
 import type { RcItem } from "../lib/rc/browse";
+import { formatBytes } from "../lib/format";
 import { useToasts } from "./toast";
 
 export type IndexStatus = "idle" | "loading" | "crawling" | "ready" | "error";
@@ -149,15 +150,31 @@ export const useIndex = create<IndexState>((set, get) => {
           const prev = get().byAccount[id];
           const wasCrawling = prev?.status === "crawling";
           const target = prev?.target;
+          const targetPath = prev?.targetPath;
+          const last = prev?.progress;
           changed(id, { status: "ready", progress: blankProgress(), ready: true, error: undefined, target: undefined, targetPath: undefined });
+          // The folder that was just indexed: fetch its own facts now, so its row in the open
+          // list shows size, date and count straight away (its parent may not be indexed, in
+          // which case re-reading the open folder wouldn't bring them).
+          if (targetPath !== undefined) void get().loadInfos(id, [targetPath]);
           if (wasCrawling) {
-            // Per-folder index → name that folder; whole-drive → total file count.
-            const files = target ? 0 : (await indexSummary(id).catch(() => null))?.files ?? 0;
-            useToasts.getState().push(target ? `Indexed ${target}` : `Index complete · ${files.toLocaleString()} files`, "success");
+            // One notification: the folder (or the drive) and what was found.
+            const n = (v: number, one: string) => `${v.toLocaleString()} ${one}${v === 1 ? "" : "s"}`;
+            let meta: string[];
+            if (target && last) {
+              meta = [n(last.done, "folder"), n(last.files, "file"), last.bytes ? formatBytes(last.bytes) : ""];
+            } else {
+              const sum = await indexSummary(id).catch(() => null);
+              meta = sum ? [n(sum.folders, "folder"), n(sum.files, "file")] : [];
+            }
+            const msg = ["Indexed", ...meta.filter(Boolean)].join(" · ");
+            useToasts.getState().push(msg, "success", 4500, { title: target ?? "Index complete" });
           }
         });
         await listen<{ accountId: string; error: string }>("index-error", (ev) => {
+          const prev = get().byAccount[ev.payload.accountId];
           patch(ev.payload.accountId, { status: "error", error: ev.payload.error, targetPath: undefined });
+          useToasts.getState().push(ev.payload.error, "error", 8000, { title: `Couldn't index ${prev?.target ?? "this drive"}` });
         });
       } catch {
         /* no Tauri event runtime (e.g. unit tests) */
