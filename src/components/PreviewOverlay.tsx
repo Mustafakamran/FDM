@@ -460,8 +460,8 @@ function PreviewBody() {
       </div>
 
       {/* Details sidebar */}
-      <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""} ${tab === "review" ? "is-review" : ""}`}>
-        <div className={`flex h-full ${tab === "review" ? "w-[360px]" : "w-[320px]"} flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]`}>
+      <aside className={`viewer-info shrink-0 overflow-hidden ${info ? "open" : ""}`}>
+        <div className="flex h-full w-[var(--viewer-side)] flex-col bg-[var(--panel)] text-[var(--ink)] shadow-[-1px_0_0_var(--edge)]">
           <div className="flex h-[60px] shrink-0 items-center gap-2 px-4" data-tauri-drag-region>
             <div className="seg" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
@@ -477,9 +477,11 @@ function PreviewBody() {
             </button>
           </div>
           {tab === "review" ? (
-            <ReviewPanel accountId={accountId} target={target} videoRef={videoRef} curTime={curTime} isVideoFile={isVideoFile} />
+            <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
+              <ReviewPanel accountId={accountId} target={target} videoRef={videoRef} curTime={curTime} isVideoFile={isVideoFile} />
+            </div>
           ) : (
-          <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div key="details" className="viewer-tab scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4">
             <div className="flex items-center gap-3 rounded-[var(--r-inner)] bg-[var(--well)] p-3">
               <FileIcon name={target.name} isDir={false} size={40} />
               <div className="min-w-0">

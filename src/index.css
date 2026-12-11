@@ -1342,14 +1342,27 @@ svg.lucide {
 
 /* File viewer details sidebar: slides open/closed with the sidebar curve. */
 .viewer-info {
+  --viewer-side: 340px;
   width: 0;
   transition: width var(--side-dur) var(--side-ease);
 }
 .viewer-info.open {
-  width: 320px;
+  width: var(--viewer-side);
 }
-.viewer-info.open.is-review {
-  width: 360px;
+/* Switching Details <-> Review: same sidebar, the content glides in. */
+.viewer-tab {
+  animation: viewer-tab-in 0.24s var(--ease-out) both;
+}
+@keyframes viewer-tab-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewer-tab {
+    animation: none;
+  }
 }
 
 /* File picker details panel slides with the sidebar curve. */

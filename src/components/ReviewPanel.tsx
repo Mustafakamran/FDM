@@ -156,12 +156,12 @@ export function ReviewPanel({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-4 pb-3">
         {review.status === "reviewed" ? (
-          <span className="flex h-[30px] items-center gap-1.5 rounded-full bg-[var(--accw)] px-3 text-[12px] font-medium text-[var(--acc)]">
+          <span className="flex h-[30px] flex-1 items-center justify-center gap-1.5 rounded-[var(--r-ctl)] bg-[var(--accw)] px-3 text-[12px] font-medium text-[var(--acc)]">
             <Check size={13} /> Reviewed
           </span>
         ) : (
           <button
-            className="btn h-[30px] px-3 text-[12px]"
+            className="btn h-[30px] flex-1 justify-center px-3 text-[12px]"
             onClick={() => {
               setStatus(accountId, target.path, "reviewed");
               toast("Marked as reviewed", "success");
@@ -170,14 +170,14 @@ export function ReviewPanel({
             <Check size={14} /> Mark reviewed
           </button>
         )}
-        <button className="btn primary ml-auto h-[30px] px-3 text-[12px]" onClick={() => void exportPdf()} disabled={exporting}>
+        <button className="btn primary h-[30px] flex-1 justify-center px-3 text-[12px]" onClick={() => void exportPdf()} disabled={exporting}>
           {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} Export PDF
         </button>
       </div>
 
-      <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-2">
         {comments.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[12.5px] leading-relaxed text-[var(--mut)]">
+          <p className="py-6 text-center text-[12.5px] leading-relaxed text-[var(--mut)]">
             Play the video and type a note below - it's stamped with the time automatically.
           </p>
         ) : (
@@ -208,7 +208,7 @@ export function ReviewPanel({
       </div>
 
       {/* Composer */}
-      <div className="border-t border-[var(--line)] p-3">
+      <div className="border-t border-[var(--line)] px-4 pb-4 pt-3">
         <div className="mb-2 flex items-center gap-2 text-[12px] text-[var(--mut)]">
           <MessageSquarePlus size={13} />
           <span>
