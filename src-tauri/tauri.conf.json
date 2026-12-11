@@ -21,7 +21,10 @@
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 19, "y": 30 },
+        "trafficLightPosition": {
+          "x": 19,
+          "y": 30
+        },
         "transparent": true,
         "visible": false
       }
@@ -34,8 +37,16 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
-    "externalBin": ["binaries/rclone", "binaries/ffmpeg", "binaries/ffprobe", "binaries/yt-dlp", "binaries/rqbit"],
-    "resources": { "../extension": "extension" },
+    "externalBin": [
+      "binaries/rclone",
+      "binaries/ffmpeg",
+      "binaries/ffprobe",
+      "binaries/yt-dlp",
+      "binaries/rqbit"
+    ],
+    "resources": {
+      "../extension": "extension"
+    },
     "windows": {
       "minimumWebview2Version": "111.0.1661.41"
     },
@@ -45,12 +56,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "signingIdentity": "FDM Code Signing",
+      "hardenedRuntime": false
+    }
   },
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["magnet"]
+        "schemes": [
+          "magnet"
+        ]
       }
     },
     "updater": {

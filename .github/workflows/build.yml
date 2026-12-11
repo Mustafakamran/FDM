@@ -79,6 +79,26 @@ jobs:
       - name: Fetch the rqbit (BitTorrent) sidecar for this OS
         run: npm run fetch:rqbit
 
+      - name: Load the macOS code-signing certificate
+        # One fixed self-made certificate signs every build, so macOS sees each update as the
+        # same app: Keychain "Always Allow" keeps working across updates. (Not Apple-notarised.)
+        if: runner.os == 'macOS' && env.MACOS_CERT_P12 != ''
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/fdm-signing.keychain-db"
+          KCPASS=$(openssl rand -hex 16)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KCPASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPASS" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          security find-identity -p codesigning "$KC"
+
       - name: Release notes from the tag
         # The annotated tag's message (one change per line) becomes the release body, which
         # the updater hands to the app - What's new shows it after the update.
