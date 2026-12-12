@@ -8,6 +8,9 @@ import { installAutoHideScrollbars } from "./lib/scrollbars";
 import { installContextMenuGuard } from "./lib/context-menu";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
+// Which system we're on, for platform-specific styling (Windows uses Windows 11's tighter corners).
+document.documentElement.dataset.os = /mac/i.test(navigator.platform || navigator.userAgent) ? "mac" : "win";
+
 // Before anything else: heartbeat + error log + devtools shortcut, so they
 // survive even a crash of the React tree.
 installUiHealth();

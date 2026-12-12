@@ -19,7 +19,7 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
   return (
     <div className="flex flex-col gap-3 py-1">
       <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--accw)] text-[var(--acc)]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-[var(--accw)] text-[var(--acc)]">
           {u.phase === "downloading" ||
           u.phase === "checking" ||
           u.phase === "installing" ? (

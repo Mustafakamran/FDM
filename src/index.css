@@ -81,6 +81,8 @@
        --r-sm    small bits / chips that aren't full pills
      Full pills (999px) and circles (50%) are used directly, not tokenised. */
   --r-win: 16px;
+  /* Fixed corner sizes are multiplied by this: 1 on macOS, 0.5 on Windows (Windows 11's tighter corners). */
+  --r-scale: 1;
   --r-card: var(--r-win);
   --r-tile: var(--r-win);
   --r-inner: 12px;
@@ -875,7 +877,7 @@ input[type="checkbox"]:active {
   background-attachment: fixed;
   background-repeat: no-repeat;
   animation: skeleton-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
 }
 @keyframes skeleton-sweep {
   from {
@@ -899,7 +901,7 @@ input[type="checkbox"]:active {
    macOS overlay scrollbars. The track keeps its width so content never shifts. */
 ::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
   border: 2px solid transparent;
   background-clip: padding-box;
   transition: background-color var(--dur-base) ease;
@@ -1006,7 +1008,7 @@ input[type="checkbox"]:active {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--r-scale));
   color: var(--mut);
   transition: opacity 0.18s ease 0.12s, background 0.15s ease, color 0.15s ease;
 }
@@ -1216,6 +1218,16 @@ svg.lucide {
   box-shadow: none !important;
 }
 
+/* Windows: Windows 11's corner sizes (8px windows and cards, 4px controls), so the app's
+   cards and controls match the window around them. macOS keeps its larger rounding. */
+:root[data-os="win"] {
+  --r-scale: 0.5;
+  --r-win: 8px;
+  --r-inner: 6px;
+  --r-ctl: 4px;
+  --r-sm: 3px;
+}
+
 /* Fullscreen (macOS) / maximized or native-framed (Windows 10 and 11): the window's corners and
    edge come from the OS (or there are none), so the app drops its own rounded corners and edge
    ring. Set by TopBar on resize. */
@@ -1245,7 +1257,7 @@ svg.lucide {
 /* Dropdown rows sit concentric inside the 16px panel corner: 10px padding +
    6px row radius = 16. */
 .morph-body .menu-item {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
 }
 
 /* FeedbackButton: icon cell slides in on hover; spinner while working; a
@@ -2040,7 +2052,7 @@ body.is-sorting * {
   position: relative;
   margin: 0 2px 6px;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--r-scale));
   background:
     radial-gradient(120% 90% at 100% 0%, var(--accw), transparent 62%),
     var(--well);
@@ -2053,7 +2065,7 @@ body.is-sorting * {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   background: var(--accw);
   color: var(--acc);
 }
@@ -2079,7 +2091,7 @@ body.is-sorting * {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--r-scale));
   background: var(--acc);
   color: var(--onacc);
   font-size: 12.5px;
@@ -2103,7 +2115,7 @@ body.is-sorting * {
 }
 .side .s-upd3-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--hover);
   overflow: hidden;
 }
@@ -2140,7 +2152,7 @@ body.is-sorting * {
   width: 38px;
   height: 38px;
   margin: 0 auto 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   color: var(--acc);
   background: var(--accw);
   transition: background 0.15s ease;
@@ -2250,7 +2262,7 @@ body.is-sorting * {
   inset: 0 9px;
   margin-inline: auto;
   max-width: 46px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   background: var(--well);
   transition: background 0.2s ease;
 }
@@ -2261,7 +2273,7 @@ body.is-sorting * {
   position: relative;
   width: 100%;
   max-width: 46px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   transform-origin: bottom;
   background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 62%, transparent), color-mix(in srgb, var(--acc) 34%, transparent));
   transition:
@@ -2282,7 +2294,7 @@ body.is-sorting * {
   width: 14px;
   height: 4px;
   margin-bottom: 0;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--edge);
   transition: opacity 0.4s ease;
 }
@@ -2333,7 +2345,7 @@ body.is-sorting * {
   gap: 5px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   font-size: 11.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -2365,7 +2377,7 @@ body.is-sorting * {
   position: relative;
   margin: 0 2px 6px;
   padding: 0 0 0;
-  border-radius: 18px;
+  border-radius: calc(18px * var(--r-scale));
   background: var(--well);
   padding: 5px;
   overflow: hidden;
@@ -2373,7 +2385,7 @@ body.is-sorting * {
 }
 .side .s-upd4-artbox {
   height: 70px;
-  border-radius: 14px 14px 0 0;
+  border-radius: calc(14px * var(--r-scale)) calc(14px * var(--r-scale)) 0 0;
   overflow: hidden;
 }
 .side .s-upd4-art {
@@ -2413,7 +2425,7 @@ body.is-sorting * {
   position: relative;
   margin-top: -14px;
   padding: 10px 13px 13px;
-  border-radius: 0 14px 14px 14px;
+  border-radius: 0 calc(14px * var(--r-scale)) calc(14px * var(--r-scale)) calc(14px * var(--r-scale));
   background: var(--folder);
 }
 /* The tab sits on top of the art band: left part full height, then an S-curve down to the
@@ -2424,7 +2436,7 @@ body.is-sorting * {
   bottom: 100%;
   width: 50%;
   height: 22px;
-  border-radius: 14px 0 0 0;
+  border-radius: calc(14px * var(--r-scale)) 0 0 0;
   background: var(--folder);
 }
 .side .s-upd4-curve {
@@ -2439,7 +2451,7 @@ body.is-sorting * {
 .side .s-upd4-bar {
   margin-top: 12px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--well);
   overflow: hidden;
 }
@@ -2458,7 +2470,7 @@ body.is-sorting * {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   background: var(--acc);
   color: var(--onacc);
   font-size: 12.5px;
@@ -2611,7 +2623,7 @@ body.is-sorting * {
   gap: 6px;
   margin: 0 2px 6px;
   padding: 8px 6px 8px 8px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--r-scale));
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--edge);
   transition: background 0.15s ease;
@@ -2626,7 +2638,7 @@ body.is-sorting * {
   width: 38px;
   height: 38px;
   margin: 0 auto 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   color: var(--acc);
   background: var(--accw);
 }
@@ -2786,7 +2798,7 @@ body.is-sorting * {
   gap: 6px;
   height: 28px;
   padding: 0 10px 0 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--edge-strong);
   font-size: 12.5px;
@@ -2926,7 +2938,7 @@ body.is-sorting * {
 }
 .find-kbd {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--r-scale));
   box-shadow: inset 0 0 0 1px var(--edge-strong);
   font-family: inherit;
   font-size: 10.5px;
@@ -3092,7 +3104,7 @@ body.is-sorting * {
   place-items: center;
   width: 40px;
   height: 18px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--raised);
   color: var(--mut);
   box-shadow: var(--shadow-panel);
@@ -3105,7 +3117,7 @@ body.is-sorting * {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--raised);
   color: var(--ink);
   box-shadow: var(--shadow-pop);
@@ -3148,7 +3160,7 @@ body.is-sorting * {
 /* Greeting name (Dashboard): the name reads as part of the title; "Add your name" is quieter. */
 .greet-name {
   color: var(--acc);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
 }
 .greet-name:hover {
   text-decoration: underline;
@@ -3238,7 +3250,7 @@ body.is-sorting * {
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   padding: 9px;
-  border-radius: 13px;
+  border-radius: calc(13px * var(--r-scale));
   background: linear-gradient(145deg, #ffffff 0%, #f1f1f4 55%, #e4e4ea 100%);
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08), inset 0 -3px 6px rgb(0 0 0 / 0.07), inset 0 2px 3px rgb(255 255 255 / 0.9);
   backface-visibility: hidden;
@@ -3251,7 +3263,7 @@ body.is-sorting * {
   content: "";
   width: 9px;
   height: 9px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--acc) 70%, #fff) 0%, var(--acc) 55%, color-mix(in srgb, var(--acc) 70%, #000) 100%);
   box-shadow: inset 0 1px 1.5px rgb(0 0 0 / 0.35);
 }
@@ -3336,7 +3348,7 @@ body.is-sorting * {
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   box-shadow: inset 0 0 0 1.5px var(--edge-strong);
   color: var(--onacc);
 }
@@ -3557,7 +3569,7 @@ body.is-sorting * {
 }
 .wn-new {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--acc);
   color: var(--onacc);
   font-size: 10px;
@@ -3619,7 +3631,7 @@ body.is-sorting * {
   height: 32px;
   flex: none;
   place-items: center;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   background: var(--accw);
   color: var(--acc);
 }
@@ -3811,7 +3823,7 @@ body.is-sorting * {
 .new-tag {
   flex: none;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--acc);
   color: var(--onacc);
   font-size: 10px;
@@ -4079,7 +4091,7 @@ body.is-sorting * {
 .share-pending {
   margin-left: 6px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--well);
   color: var(--mut);
   font-size: 10.5px;
@@ -4128,7 +4140,7 @@ body.is-sorting * {
   right: -8px;
   z-index: 1;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--acc);
   color: var(--onacc);
   font-size: 8.5px;
@@ -4154,7 +4166,7 @@ body.is-sorting * {
   width: 14px;
   height: 14px;
   place-items: center;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--warn);
   color: #fff;
   box-shadow: 0 0 0 2px var(--surface, var(--panel));
@@ -4219,7 +4231,7 @@ body.is-sorting * {
   position: absolute;
   top: 0;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
   background: rgba(255, 255, 255, 0.92);
   color: #111;
   font-size: 11px;
@@ -4254,7 +4266,7 @@ body.is-sorting * {
   width: 34px;
   height: 34px;
   place-items: center;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--r-scale));
   color: rgba(255, 255, 255, 0.7);
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -4322,7 +4334,7 @@ body.is-sorting * {
   align-items: center;
   gap: 6px;
   padding: 2px 8px 2px 7px;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: var(--well);
   color: var(--mut);
   font-size: 11.5px;
@@ -4362,7 +4374,7 @@ body.is-sorting * {
   display: flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--r-scale));
   background: var(--raised);
   box-shadow: var(--shadow-pop);
 }
@@ -4378,7 +4390,7 @@ body.is-sorting * {
   z-index: 3;
   max-width: 280px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--r-scale));
   background: rgba(20, 20, 22, 0.94);
   color: #fff;
   font-size: 12px;
@@ -4412,7 +4424,7 @@ body.is-sorting * {
   align-items: center;
   gap: 12px;
   padding: 5px 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--r-scale));
   font-size: 12px;
 }
 .proj-media-list li:hover {
@@ -4432,7 +4444,7 @@ body.is-sorting * {
 .proj-bar {
   position: absolute;
   z-index: 2;
-  border-radius: 999px;
+  border-radius: calc(999px * var(--r-scale));
   background: rgba(255, 255, 255, 0.22);
   transition: background 0.15s;
   touch-action: none;
@@ -4479,3 +4491,9 @@ body.is-sorting * {
   opacity: 0.45;
 }
 
+
+/* Windows / Linux Close: red with a white X on hover, like the system's, in the app's button shape. */
+.icon-btn.win-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}

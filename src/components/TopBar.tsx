@@ -263,27 +263,31 @@ export function TopBar() {
           <SettingsIcon size={18} />
         </button>
 
-        {/* Custom window controls on Windows/Linux; macOS uses its native
-            traffic lights (top-left) instead. */}
-        {/* Windows 11-style caption buttons: 46px wide, flush to the top-right
-            edge, thin glyphs, red close. (macOS uses its native traffic lights.) */}
+        {/* Window controls on Windows/Linux (macOS uses its native traffic lights): in the app's own
+            style - the same size, rounding and spacing as the icon buttons beside them - with Close
+            turning red on hover. */}
         {!isMac && (
-          <div className="ml-2 flex self-start">
-            <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="grid h-[34px] w-[46px] place-items-center text-[var(--ink)] transition-colors hover:bg-[var(--hover)]">
-              <Minus size={16} strokeWidth={1.25} />
+          <div className="ml-1.5 flex items-center gap-1.5 border-l border-[var(--edge)] pl-2">
+            <button onClick={() => appWindow.minimize()} aria-label="Minimize" data-tip="Minimize" className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]">
+              <Minus size={16} strokeWidth={1.6} />
             </button>
-            <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="grid h-[34px] w-[46px] place-items-center text-[var(--ink)] transition-colors hover:bg-[var(--hover)]">
+            <button
+              onClick={() => appWindow.toggleMaximize()}
+              aria-label={maximized ? "Restore" : "Maximize"}
+              data-tip={maximized ? "Restore" : "Maximize"}
+              className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]"
+            >
               {maximized ? (
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden>
-                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.2" />
+                <svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.15" aria-hidden>
+                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.6" />
                   <path d="M3 2.5V1.8c0-.7.5-1.2 1.2-1.2h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.5 1.2-1.2 1.2h-.7" />
                 </svg>
               ) : (
-                <Square size={12} strokeWidth={1.25} />
+                <Square size={13} strokeWidth={1.6} className="rounded-[2px]" />
               )}
             </button>
-            <button onClick={() => appWindow.close()} aria-label="Close" className="grid h-[34px] w-[46px] place-items-center rounded-tr-[var(--window-radius)] text-[var(--ink)] transition-colors hover:bg-[#c42b1c] hover:text-white">
-              <X size={17} strokeWidth={1.25} />
+            <button onClick={() => appWindow.close()} aria-label="Close" data-tip="Close" className="icon-btn tb-icon win-close h-[34px] w-[34px] rounded-[var(--r-ctl)]">
+              <X size={17} strokeWidth={1.6} />
             </button>
           </div>
         )}
