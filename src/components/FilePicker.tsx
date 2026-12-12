@@ -863,7 +863,10 @@ export function FilePickerDialog({
                     : req.directory
                       ? "Select one or more folders"
                       : exts
-                        ? `Select a ${exts.map((x) => `.${x}`).join(" / ")} file`
+                        ? // A short list reads well ("Select a .torrent file"); a long one is just noise.
+                          exts.length <= 2
+                          ? `Select a ${exts.map((x) => `.${x}`).join(" / ")} file`
+                          : "Select a file"
                         : "Select files"}
             </div>
           )}
