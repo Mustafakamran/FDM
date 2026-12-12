@@ -4492,8 +4492,24 @@ body.is-sorting * {
 }
 
 
-/* Windows / Linux Close: red with a white X on hover, like the system's, in the app's button shape. */
-.icon-btn.win-close:hover {
+/* Windows / Linux window buttons: flush in the top-right corner, 46x32 each, like the system's. */
+.win-cap {
+  display: grid;
+  width: 46px;
+  height: 32px;
+  place-items: center;
+  color: var(--ink);
+  background: transparent;
+  transition: background-color 0.12s, color 0.12s;
+}
+.win-cap:hover {
+  background: var(--hover);
+}
+.win-cap:active {
+  background: var(--soft);
+}
+.win-cap-close:hover,
+.win-cap-close:active {
   background: #c42b1c;
   color: #fff;
 }

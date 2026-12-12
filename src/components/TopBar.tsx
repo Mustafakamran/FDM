@@ -153,7 +153,7 @@ export function TopBar() {
   return (
     <header
       data-tauri-drag-region
-      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? (fullscreen ? "pl-5" : "pl-[96px]") : "pl-4 !pr-0"} transition-[padding] duration-300 ease-[var(--side-ease)]`}
+      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? (fullscreen ? "pl-5" : "pl-[96px]") : "pl-4 !pr-[150px]"} transition-[padding] duration-300 ease-[var(--side-ease)]`}
     >
       {/* Brand + crumb: "FDM / page" */}
       <button onClick={showHome} aria-label="Home" className="flex shrink-0 items-center gap-2">
@@ -263,31 +263,26 @@ export function TopBar() {
           <SettingsIcon size={18} />
         </button>
 
-        {/* Window controls on Windows/Linux (macOS uses its native traffic lights): in the app's own
-            style - the same size, rounding and spacing as the icon buttons beside them - with Close
-            turning red on hover. */}
+        {/* Window controls on Windows/Linux (macOS uses its native traffic lights): flush in the
+            window's top-right corner like every Windows app - 46x32 each, touching the top and right
+            edges (Windows 11 rounds the corner itself), Close red on hover. */}
         {!isMac && (
-          <div className="ml-1.5 flex items-center gap-1.5 border-l border-[var(--edge)] pl-2">
-            <button onClick={() => appWindow.minimize()} aria-label="Minimize" data-tip="Minimize" className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]">
-              <Minus size={16} strokeWidth={1.6} />
+          <div className="win-caption fixed right-0 top-0 z-50 flex">
+            <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="win-cap">
+              <Minus size={16} strokeWidth={1.25} />
             </button>
-            <button
-              onClick={() => appWindow.toggleMaximize()}
-              aria-label={maximized ? "Restore" : "Maximize"}
-              data-tip={maximized ? "Restore" : "Maximize"}
-              className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]"
-            >
+            <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="win-cap">
               {maximized ? (
-                <svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.15" aria-hidden>
-                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.6" />
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden>
+                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.2" />
                   <path d="M3 2.5V1.8c0-.7.5-1.2 1.2-1.2h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.5 1.2-1.2 1.2h-.7" />
                 </svg>
               ) : (
-                <Square size={13} strokeWidth={1.6} className="rounded-[2px]" />
+                <Square size={12} strokeWidth={1.25} />
               )}
             </button>
-            <button onClick={() => appWindow.close()} aria-label="Close" data-tip="Close" className="icon-btn tb-icon win-close h-[34px] w-[34px] rounded-[var(--r-ctl)]">
-              <X size={17} strokeWidth={1.6} />
+            <button onClick={() => appWindow.close()} aria-label="Close" className="win-cap win-cap-close">
+              <X size={17} strokeWidth={1.25} />
             </button>
           </div>
         )}
