@@ -79,7 +79,7 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
       <div className="relative">
         <div
           ref={barRef}
-          className="flex h-[22px] gap-px overflow-hidden rounded-[7px] bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"
+          className="flex h-[22px] gap-px overflow-hidden rounded-[calc(7px*var(--r-scale))] bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"
           role="img"
           aria-label={`${label}: ${formatBytes(total - free)} used of ${formatBytes(total)}`}
           onMouseLeave={() => setHover(null)}

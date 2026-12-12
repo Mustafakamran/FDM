@@ -941,7 +941,7 @@ function InlineNewFolder({
         } else if (e.key === "Escape") finish(false);
       }}
       onMouseDown={(e) => e.stopPropagation()}
-      className={`h-[24px] min-w-0 rounded-[6px] bg-[var(--raised)] px-1.5 text-[12.5px] text-[var(--ink)] shadow-[inset_0_0_0_1.5px_var(--acc)] outline-none ${variant === "tile" ? "w-full text-center" : "flex-1"}`}
+      className={`h-[24px] min-w-0 rounded-[calc(6px*var(--r-scale))] bg-[var(--raised)] px-1.5 text-[12.5px] text-[var(--ink)] shadow-[inset_0_0_0_1.5px_var(--acc)] outline-none ${variant === "tile" ? "w-full text-center" : "flex-1"}`}
     />
   );
   if (variant === "tile")

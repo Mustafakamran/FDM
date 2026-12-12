@@ -3,8 +3,11 @@ import { createPortal } from "react-dom";
 
 const DURATION = 520; // ms, open and close
 const EDGE = 12;
-const FILLET = 12; // concave joint radius where the tab meets the panel
-const PANEL_R = 16; // panel corner radius (--r-win)
+/** The app's corner scale (--r-scale): 1 on macOS, 0.5 on Windows (Windows 11's tighter corners). */
+const cornerScale = () =>
+  typeof document === "undefined" ? 1 : Number(getComputedStyle(document.documentElement).getPropertyValue("--r-scale")) || 1;
+const FILLET_BASE = 12; // concave joint radius where the tab meets the panel
+const PANEL_R_BASE = 16; // panel corner radius (--r-win)
 /** The tab runs this far past the button before the panel spreads, so the
  *  panel opens clear of the neighbouring controls instead of flush with them. */
 const NECK = 8;
@@ -87,6 +90,8 @@ function shapePath(g: Geo, p: number): string {
   const gl = tl - x0; // panel overhang left of the tab
   const gr = x1 - tr; // ...and right of it
   // Corners round from the button's radius to the panel's as it grows.
+  const PANEL_R = PANEL_R_BASE * cornerScale();
+  const FILLET = FILLET_BASE * cornerScale();
   const R = Math.min(rt + (PANEL_R - rt) * p, h / 2, (x1 - x0) / 2);
   // Concave joints grow with the panel - never bigger than its height or overhang.
   const fl = Math.max(0, Math.min(FILLET, gl / 2, h / 2));

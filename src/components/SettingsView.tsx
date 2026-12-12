@@ -149,7 +149,7 @@ function PathBox({ children }: { children: ReactNode }) {
 }
 
 function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="rounded-[6px] bg-[var(--well)] px-1.5 py-0.5 font-sans text-[11.5px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--edge)]">{children}</kbd>;
+  return <kbd className="rounded-[calc(6px*var(--r-scale))] bg-[var(--well)] px-1.5 py-0.5 font-sans text-[11.5px] font-medium text-[var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--edge)]">{children}</kbd>;
 }
 
 export function SettingsView() {

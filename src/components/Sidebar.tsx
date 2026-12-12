@@ -770,7 +770,7 @@ const AccountRow = memo(function AccountRow({
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             setMenuPos({ x: r.right, y: r.bottom + 4 });
           }}
-          className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)] group-hover:flex"
+          className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-[calc(6px*var(--r-scale))] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)] group-hover:flex"
         >
           <MoreHorizontal size={15} />
         </button>

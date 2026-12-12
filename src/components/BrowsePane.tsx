@@ -1530,7 +1530,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const nFolders = items.filter((i) => i.IsDir).length;
   const nFiles = items.length - nFolders;
   const countLine = `${nFolders} ${nFolders === 1 ? "folder" : "folders"} · ${nFiles} ${nFiles === 1 ? "file" : "files"}`;
-  const crumbBtn = "min-w-0 truncate rounded-[6px] px-1.5 py-0.5 -mx-0.5 transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]";
+  const crumbBtn = "min-w-0 truncate rounded-[calc(6px*var(--r-scale))] px-1.5 py-0.5 -mx-0.5 transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]";
   const crumbs = (
     <div className="flex min-w-0 items-center gap-1 overflow-hidden">
       <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">
@@ -2912,7 +2912,7 @@ function FileListSkeleton() {
             </td>
             <td className="py-1.5 pr-3">
               <div className="flex items-center gap-3">
-                <Skeleton className="h-[30px] w-[26px] shrink-0 rounded-[7px]" />
+                <Skeleton className="h-[30px] w-[26px] shrink-0 rounded-[calc(7px*var(--r-scale))]" />
                 <div className="min-w-0 flex-1">
                   <Skeleton className="h-[11px] rounded-full" style={{ width: `${w}%`, maxWidth: 360 }} />
                   <Skeleton className="mt-[7px] h-[8px] rounded-full" style={{ width: `${Math.round(w * 0.45)}%`, maxWidth: 140 }} />
@@ -2947,7 +2947,7 @@ function FileGridSkeleton() {
           style={{ opacity: Math.max(0.25, 1 - Math.floor(i / 6) * 0.2) }}
         >
           <span className="flex h-[64px] w-[64px] items-center justify-center">
-            <Skeleton className={i % 3 === 0 ? "h-[40px] w-[48px] rounded-[9px]" : "h-[50px] w-[42px] rounded-[9px]"} />
+            <Skeleton className={i % 3 === 0 ? "h-[40px] w-[48px] rounded-[calc(9px*var(--r-scale))]" : "h-[50px] w-[42px] rounded-[calc(9px*var(--r-scale))]"} />
           </span>
           <Skeleton className="mt-2.5 h-[10px] rounded-full" style={{ width: `${SKELETON_NAME[i % SKELETON_NAME.length] + 18}%` }} />
           <Skeleton className="mt-[6px] h-[8px] w-[34%] rounded-full" />

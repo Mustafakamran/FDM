@@ -169,7 +169,7 @@ export function LibraryList({
                   ? [0, 1, 2].map((i) => (
                       <div key={i} className="lib-row" style={gridStyle}>
                         <span className="flex items-center gap-3">
-                          <span className="skeleton h-[26px] w-[26px] rounded-[6px]" />
+                          <span className="skeleton h-[26px] w-[26px] rounded-[calc(6px*var(--r-scale))]" />
                           <span className="skeleton h-3 w-40 rounded" />
                         </span>
                       </div>
