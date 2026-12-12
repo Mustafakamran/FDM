@@ -104,6 +104,9 @@ export function TopBar() {
         const root = document.documentElement;
         if (full) root.dataset.frame = "fullscreen";
         else if (max && !isMac) root.dataset.frame = "maximized";
+        // Windows draws the frame itself (edge, shadow, resize borders - and on Windows 11 its
+        // own rounded corners), so the app never adds corners or an edge line of its own there.
+        else if (!isMac) root.dataset.frame = "native";
         else delete root.dataset.frame;
       });
     };

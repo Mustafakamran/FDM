@@ -57,6 +57,31 @@ export function noteItems(raw: string): string[] {
     .filter(Boolean);
 }
 
+export type NotesPlatform = "mac" | "win";
+const THIS_PLATFORM: NotesPlatform =
+  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent) ? "mac" : "win";
+
+/**
+ * Release notes for one system. A line can start with [mac] or [win] (also [macos] / [windows]) to
+ * show only there - the tag is stripped. Untagged lines show everywhere, except older notes that
+ * were plainly about the Mac (Mac / macOS / Keychain, with no mention of Windows), which Windows
+ * doesn't show.
+ */
+export function forPlatform(items: string[], platform: NotesPlatform = THIS_PLATFORM): string[] {
+  const out: string[] = [];
+  for (const raw of items) {
+    const m = /^\s*\[(mac|macos|win|windows)\]\s*/i.exec(raw);
+    if (m) {
+      const tag: NotesPlatform = m[1].toLowerCase().startsWith("mac") ? "mac" : "win";
+      if (tag === platform) out.push(raw.slice(m[0].length).trim());
+      continue;
+    }
+    if (platform === "win" && /\b(mac|macos|keychain)\b/i.test(raw) && !/\bwindows\b|\bexplorer\b/i.test(raw)) continue;
+    out.push(raw);
+  }
+  return out;
+}
+
 /** "Search filters: drive, type" -> a title and the rest; plain sentences are all title. */
 export function splitItem(s: string): { title: string; body: string } {
   const i = s.indexOf(": ");
@@ -90,7 +115,8 @@ export function loadChangelog(): ChangeEntry[] {
     /* corrupt - start over */
   }
   for (const b of BUILT_IN) if (!list.some((x) => x.id === b.id)) list = addEntry(list, b);
-  return list;
+  // Only this system's notes (entries left with none drop out of the list).
+  return list.map((e) => ({ ...e, items: forPlatform(e.items) })).filter((e) => e.items.length);
 }
 
 function record(e: ChangeEntry) {
@@ -103,14 +129,14 @@ function record(e: ChangeEntry) {
 
 /** On launch: remember this interface's notes (once). */
 export function syncChangelog({ build, notes }: { build: number; notes: string; now?: number }) {
-  const items = noteItems(notes);
+  const items = forPlatform(noteItems(notes));
   if (!build || !items.length) return;
   record({ id: `ui-${build}`, kind: "interface", at: build * 1000, items });
 }
 
 /** Just before an app update restarts FDM. */
 export function recordAppUpdate(version: string, notes: string, now = Date.now()) {
-  const items = noteItems(notes);
+  const items = forPlatform(noteItems(notes));
   if (!version || !items.length) return;
   record({ id: `app-${version}`, kind: "app", version, at: now, items });
 }

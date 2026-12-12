@@ -1,0 +1,17 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "FDM",
+        "width": 1480,
+        "height": 1040,
+        "minWidth": 1320,
+        "minHeight": 760,
+        "decorations": false,
+        "transparent": false,
+        "visible": false,
+        "shadow": true
+      }
+    ]
+  }
+}

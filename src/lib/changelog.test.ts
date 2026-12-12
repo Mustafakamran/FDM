@@ -74,3 +74,19 @@ describe("recordAppUpdate", () => {
     expect(takeUnseen()).toBe("app-3.3.0");
   });
 });
+
+describe("platform notes", () => {
+  it("keeps lines for this system, drops the other's, and strips the tag", async () => {
+    const { forPlatform } = await import("./changelog");
+    const raw = "[mac] Fixed Keychain prompts;[win] Window edge follows Windows;Faster waveforms";
+    expect(forPlatform(raw.split(";"), "mac")).toEqual(["Fixed Keychain prompts", "Faster waveforms"]);
+    expect(forPlatform(raw.split(";"), "win")).toEqual(["Window edge follows Windows", "Faster waveforms"]);
+  });
+
+  it("hides older untagged Mac-only notes on Windows", async () => {
+    const { forPlatform } = await import("./changelog");
+    const items = ["Fixed Mac signing (no repeat Keychain prompts)", "Reveal in Finder or Show in Explorer", "Audio player"];
+    expect(forPlatform(items, "win")).toEqual(["Reveal in Finder or Show in Explorer", "Audio player"]);
+    expect(forPlatform(items, "mac")).toEqual(items);
+  });
+});
