@@ -4,7 +4,7 @@ import { MonitorPlay } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search, Settings as SettingsIcon, Bell, Minus, Square, X, FlaskConical, Database, AlertTriangle, Check, Sparkles, Download } from "lucide-react";
+import { Search, Settings as SettingsIcon, Bell, X, FlaskConical, Database, AlertTriangle, Check, Sparkles, Download } from "lucide-react";
 import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
 import { useToasts } from "../store/toast";
 import { useUpdater } from "../store/updater";
@@ -153,7 +153,7 @@ export function TopBar() {
   return (
     <header
       data-tauri-drag-region
-      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? (fullscreen ? "pl-5" : "pl-[96px]") : "pl-4 !pr-[150px]"} transition-[padding] duration-300 ease-[var(--side-ease)]`}
+      className={`relative z-30 flex h-[58px] shrink-0 select-none items-center gap-2 bg-transparent pr-3 ${isMac ? (fullscreen ? "pl-5" : "pl-[96px]") : "pl-4 !pr-0"} transition-[padding] duration-300 ease-[var(--side-ease)]`}
     >
       {/* Brand + crumb: "FDM / page" */}
       <button onClick={showHome} aria-label="Home" className="flex shrink-0 items-center gap-2">
@@ -231,7 +231,8 @@ export function TopBar() {
 
 
       {/* Icon actions - gapped so an open dropdown's tab never butts into its neighbour. */}
-      <div className="ml-1 flex shrink-0 items-center gap-1.5">
+      {/* On Windows they're spaced to the window buttons' 46px rhythm, so the whole row is even. */}
+      <div className={`ml-1 flex shrink-0 items-center ${isMac ? "gap-1.5" : "gap-3"}`}>
         {import.meta.env.DEV && <DevMenu />}
         <button
           onClick={() => togglePanel()}
@@ -262,32 +263,47 @@ export function TopBar() {
         <button onClick={openSettings} aria-label="Settings" data-tip="Settings" className="icon-btn tb-icon h-[34px] w-[34px] rounded-[var(--r-ctl)]">
           <SettingsIcon size={18} />
         </button>
-
-        {/* Window controls on Windows/Linux (macOS uses its native traffic lights): flush in the
-            window's top-right corner like every Windows app - 46x32 each, touching the top and right
-            edges (Windows 11 rounds the corner itself), Close red on hover. */}
-        {!isMac && (
-          <div className="win-caption fixed right-0 top-0 z-50 flex">
-            <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="win-cap">
-              <Minus size={16} strokeWidth={1.25} />
-            </button>
-            <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="win-cap">
-              {maximized ? (
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden>
-                  <rect x="0.55" y="2.55" width="8.9" height="8.9" rx="1.2" />
-                  <path d="M3 2.5V1.8c0-.7.5-1.2 1.2-1.2h5.9c.7 0 1.3.6 1.3 1.3v5.9c0 .7-.5 1.2-1.2 1.2h-.7" />
-                </svg>
-              ) : (
-                <Square size={12} strokeWidth={1.25} />
-              )}
-            </button>
-            <button onClick={() => appWindow.close()} aria-label="Close" className="win-cap win-cap-close">
-              <X size={17} strokeWidth={1.25} />
-            </button>
-          </div>
-        )}
       </div>
+
+      {!isMac && <WindowButtons maximized={maximized} />}
     </header>
+  );
+}
+
+/**
+ * Window controls on Windows / Linux (macOS uses its native traffic lights). Our own set: the full
+ * height of the top bar and flush to the window's top and right edges, so the corner closes the
+ * app; icons on the same centre line and line weight as the app icons beside them, with a divider
+ * between the two groups. (Windows 11 rounds the window's corner, and Close with it.)
+ */
+function WindowButtons({ maximized }: { maximized: boolean }) {
+  const glyph = { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  return (
+    <div className="win-caption">
+      <span className="win-sep" aria-hidden />
+      <button onClick={() => appWindow.minimize()} aria-label="Minimize" className="win-cap">
+        <svg {...glyph}>
+          <path d="M1.25 6h9.5" />
+        </svg>
+      </button>
+      <button onClick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} className="win-cap">
+        <svg {...glyph}>
+          {maximized ? (
+            <>
+              <rect x="1.25" y="3.75" width="7" height="7" rx="1" />
+              <path d="M3.75 3.5V2.25c0-.55.45-1 1-1h5c.55 0 1 .45 1 1v5c0 .55-.45 1-1 1H8.5" />
+            </>
+          ) : (
+            <rect x="1.25" y="1.25" width="9.5" height="9.5" rx="1" />
+          )}
+        </svg>
+      </button>
+      <button onClick={() => appWindow.close()} aria-label="Close" className="win-cap is-close">
+        <svg {...glyph}>
+          <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

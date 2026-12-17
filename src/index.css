@@ -4492,24 +4492,58 @@ body.is-sorting * {
 }
 
 
-/* Windows / Linux window buttons: flush in the top-right corner, 46x32 each, like the system's. */
+/* Windows / Linux window buttons (WindowButtons in TopBar): the click area is the
+   full top-bar height and flush to the window's top and right edges. */
+.win-caption {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: stretch;
+  margin-left: 4px; /* + the bar's 8px gap: the divider sits midway between Settings and Minimize */
+}
+.win-sep {
+  width: 1px;
+  height: 20px;
+  margin-right: 5px;
+  align-self: center;
+  background: var(--edge-strong);
+}
 .win-cap {
+  position: relative;
+  isolation: isolate;
   display: grid;
   width: 46px;
-  height: 32px;
   place-items: center;
-  color: var(--ink);
-  background: transparent;
-  transition: background-color 0.12s, color 0.12s;
+  color: var(--ink-soft);
+  transition: color 0.12s;
+}
+/* The highlight is the same 34px tile the app icons get; the click area stays the whole button. */
+.win-cap::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 34px;
+  height: 34px;
+  margin: auto;
+  border-radius: var(--r-ctl);
+  transition: background-color 0.12s;
 }
 .win-cap:hover {
+  color: var(--ink);
+}
+.win-cap:hover::before {
   background: var(--hover);
 }
-.win-cap:active {
-  background: var(--soft);
+.win-cap:active::before {
+  background: var(--well);
 }
-.win-cap-close:hover,
-.win-cap-close:active {
-  background: #c42b1c;
+.win-cap.is-close:hover {
   color: #fff;
+}
+.win-cap.is-close:hover::before {
+  background: #e81123;
+}
+.win-cap.is-close:active::before {
+  background: #c50f1f;
 }
