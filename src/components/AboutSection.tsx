@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, Globe } from "lucide-react";
 import { openWebLink } from "../lib/tauri/commands";
+import { formatUiBuild, UI_BUILD } from "../lib/ui-build";
 import { LogoMark } from "./ui/Logo";
+import { UpdateStatus } from "./UpdateStatus";
 
 export const GITHUB_REPO = "https://github.com/Mustafakamran/FDM";
 
@@ -70,18 +72,38 @@ const LINKS: { name: string; handle: string; url: string; icon: ReactNode }[] = 
   { name: "Website", handle: "mustafakurd.com", url: "https://mustafakurd.com", icon: <Globe size={18} strokeWidth={1.75} /> },
 ];
 
-/** Settings › About: the app, who makes it, and where to find them. */
-export function AboutSection({ appVersion }: { appVersion: string }) {
+/** Settings › About & updates: which FDM this is (app and interface), and whether it's up to date. */
+export function AppSection({ appVersion }: { appVersion: string }) {
+  const built = formatUiBuild(UI_BUILD);
   return (
-    <>
-      <section className="ui-card flex items-center gap-4 px-5 py-5">
-        <LogoMark size={52} />
-        <div className="min-w-0">
+    <section className="ui-card px-5 pb-3 pt-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-4">
+        <LogoMark size={48} />
+        <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[var(--ink)]">FDM</h2>
-          <p className="text-[12.5px] text-[var(--mut)]">Footage Download Manager{appVersion ? `, version ${appVersion}` : ""}</p>
+          <p className="text-[12.5px] text-[var(--mut)]">Footage Download Manager</p>
         </div>
-      </section>
+        <dl className="tnum grid select-text grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[12.5px]">
+          <dt className="text-[var(--mut)]">App</dt>
+          <dd className="text-[var(--ink)]">{appVersion || "-"}</dd>
+          {built && (
+            <>
+              <dt className="text-[var(--mut)]">Interface</dt>
+              <dd className="text-[var(--ink)]">{built}</dd>
+            </>
+          )}
+        </dl>
+      </div>
+      <div className="border-t border-[var(--line)] pt-2">
+        <UpdateStatus appVersion={appVersion} />
+      </div>
+    </section>
+  );
+}
 
+/** Settings › About & updates: who makes FDM, and where to find them. */
+export function CreatorSection() {
+  return (
       <section className="ui-card px-5 pb-2 pt-5">
         <h2 className="select-text text-[17px] font-semibold tracking-[-0.015em] text-[var(--ink)]">Mustafa Kurd</h2>
         <p className="text-[12.5px] text-[var(--mut)]">Creator and developer of FDM</p>
@@ -102,6 +124,5 @@ export function AboutSection({ appVersion }: { appVersion: string }) {
           ))}
         </div>
       </section>
-    </>
   );
 }

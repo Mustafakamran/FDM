@@ -5,7 +5,7 @@ import { FeedbackButton } from "./ui/FeedbackButton";
 import { useRestartForUpdate } from "./useRestartForUpdate";
 
 /**
- * Settings → Software update: the installed version and what the updater is doing - checking, the
+ * Settings → About & updates: what the updater is doing - checking, the
  * background download (with progress), ready to restart, or up to date - plus Check for updates.
  */
 export function UpdateStatus({ appVersion }: { appVersion: string }) {
@@ -40,19 +40,21 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
                   ? `FDM ${u.version} is ready to install`
                   : u.phase === "installing"
                     ? "Restarting to update…"
-                    : `FDM ${appVersion || ""}`.trim()}
+                    : u.phase === "checking"
+                      ? "Checking for updates…"
+                      : u.phase === "error"
+                        ? "Couldn't check for updates"
+                        : u.phase === "uptodate"
+                          ? "You're on the latest version"
+                          : "Updates"}
           </div>
           <div className="text-[12.5px] text-[var(--mut)]">
-            {u.phase === "checking" ? (
-              "Checking for updates…"
-            ) : u.phase === "waiting" ? (
+            {u.phase === "waiting" ? (
               "It downloads after your transfers finish, so they keep full speed."
             ) : u.phase === "downloading" ? (
               "In the background - keep working, you'll be asked to restart when it's done."
             ) : u.phase === "ready" ? (
               `You're on ${appVersion}. Restart FDM to finish.`
-            ) : u.phase === "uptodate" ? (
-              "You're on the latest version."
             ) : u.phase === "error" ? (
               <span className="text-[var(--err)]">{u.error}</span>
             ) : (

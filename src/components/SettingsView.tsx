@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, type LucideIcon } from "lucide-react";
+import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
-import { UI_BUILD, formatUiBuild } from "../lib/ui-build";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
 import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
 import { Button, TextField } from "./ui";
@@ -15,8 +14,7 @@ import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools 
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
-import { UpdateStatus } from "./UpdateStatus";
-import { AboutSection } from "./AboutSection";
+import { AppSection, CreatorSection } from "./AboutSection";
 import { useTheme, ACCENTS, type Accent } from "../store/theme";
 import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
@@ -46,7 +44,7 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "notion" | "advanced" | "about";
+type Tab = "general" | "transfers" | "files" | "extension" | "apis" | "sync" | "notion" | "advanced" | "about";
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -56,47 +54,38 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
     group: "App",
     items: [
       { key: "general", label: "General", icon: SlidersHorizontal },
-      { key: "notifications", label: "Notifications", icon: Bell },
-      { key: "updates", label: "Updates", icon: RefreshCw },
-      { key: "about", label: "About", icon: Info },
-    ],
-  },
-  {
-    group: "Downloads",
-    items: [
-      { key: "downloads", label: "Saving", icon: Download },
-      { key: "performance", label: "Speed", icon: Gauge },
-      { key: "indexing", label: "Indexing", icon: FolderTree },
+      { key: "transfers", label: "Transfers", icon: ArrowDownUp },
+      { key: "files", label: "Files", icon: FolderOpen },
     ],
   },
   {
     group: "Connections",
     items: [
-      { key: "extension", label: "Browser extension", icon: Puzzle },
       { key: "apis", label: "Cloud API keys", icon: KeyRound },
-      // BDM sync is hidden (not used in the current workflow); its tab still exists.
       { key: "notion", label: "Notion", icon: NotionIcon },
+      { key: "extension", label: "Browser extension", icon: Puzzle },
+      // BDM sync is hidden (not used in the current workflow); its tab still exists.
     ],
   },
   {
-    group: "Advanced",
-    items: [{ key: "advanced", label: "Developer", icon: Code2 }],
+    group: "FDM",
+    items: [
+      { key: "about", label: "About & updates", icon: Info },
+      { key: "advanced", label: "Developer", icon: Code2 },
+    ],
   },
 ];
 
 const SUB: Record<Tab, string> = {
   general: "Look, feel and how FDM starts.",
-  notifications: "What FDM tells you when transfers finish.",
-  updates: "Keep FDM up to date.",
-  downloads: "Where your downloads land.",
-  performance: "How hard FDM pulls from the cloud.",
-  indexing: "Folder sizes and file counts.",
+  transfers: "Where downloads land, how fast they go, and what you hear about them.",
+  files: "How the file browser behaves.",
   extension: "Send downloads from Chrome straight to FDM.",
   apis: "Your own OAuth apps for Google Drive and Dropbox.",
   sync: "Take downloads assigned from the Bilal-Drive-Man portal.",
-  notion: "Pull projects from Notion and report progress back.",
+  notion: "Pull projects from Notion, download them and report back.",
   advanced: "Tools for troubleshooting.",
-  about: "The app and who makes it.",
+  about: "Your version, what changed, and who makes FDM.",
 };
 
 /* ---------- building blocks: a titled section of label | control rows ---------- */
@@ -399,7 +388,7 @@ export function SettingsView() {
                     key={it.key}
                     onClick={() => setTab(it.key)}
                     aria-current={on ? "page" : undefined}
-                    className={`flex h-[36px] w-full items-center gap-[10px] rounded-[var(--r-ctl)] px-3 text-left text-[13.5px] ${on ? "bg-[var(--acc)] text-[var(--onacc)] shadow-[var(--shadow-panel)]" : "text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
+                    className={`focus-accent flex h-[36px] w-full items-center gap-[10px] rounded-[var(--r-ctl)] px-3 text-left text-[13.5px] ${on ? "bg-[var(--acc)] text-[var(--onacc)] shadow-[var(--shadow-panel)]" : "text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
                   >
                     <it.icon size={18} /> {it.label}
                   </button>
@@ -408,10 +397,6 @@ export function SettingsView() {
             </div>
           </div>
         ))}
-        <div className="mt-auto px-3 pb-1 pt-3 text-[11.5px] text-[var(--faint)]">
-          {appVersion ? `FDM ${appVersion}` : "FDM"}
-          {formatUiBuild(UI_BUILD) && <span className="block">Interface {formatUiBuild(UI_BUILD)}</span>}
-        </div>
       </nav>
 
       {/* Right pane - the active section. */}
@@ -465,54 +450,13 @@ export function SettingsView() {
                   </Button>
                 </Row>
               </Section>
-              <Section title="File browser">
-                <Row
-                  title="Open with a single click"
-                  hint={
-                    singleClickOpen
-                      ? "One click opens folders and shows files. Select with the checkbox or by dragging."
-                      : "One click selects, double-click opens - like Finder and Explorer."
-                  }
-                >
-                  <Switch on={singleClickOpen} onChange={setSingleClickOpen} label="Open with a single click" />
-                </Row>
-              </Section>
               <StartupSection />
             </>
           )}
 
-          {tab === "notifications" && (
-            <Section title="When a transfer finishes">
-              <Row title="Desktop notification" hint="A system notification for each finished download or upload.">
-                <Switch on={notify} onChange={setNotify} label="Desktop notification" />
-              </Row>
-              <Row title="Pop-up in FDM" hint="A notification at the top of the window when a download finishes or fails.">
-                <Switch on={completionPopups} onChange={setCompletionPopups} label="Pop-up in FDM" />
-              </Row>
-              <Row title="Completion chime" hint="Play a short sound when a transfer completes.">
-                <Switch on={sound} onChange={setSound} label="Completion chime" />
-              </Row>
-              <Row title="Transfers drawer" hint="The floating panel (or round button) showing live transfers.">
-                <Switch on={showDrawer} onChange={setShowDrawer} label="Transfers drawer" />
-              </Row>
-            </Section>
-          )}
-
-          {tab === "about" && <AboutSection appVersion={appVersion} />}
-          {tab === "updates" && (
-            <Section title="Software update">
-              <UpdateStatus appVersion={appVersion} />
-            </Section>
-          )}
-          {tab === "updates" && (
-            <Section title="What's new">
-              <WhatsNewHistory />
-            </Section>
-          )}
-
-          {tab === "downloads" && (
+          {tab === "transfers" && (
             <>
-            <Section title="Location">
+              <Section title="Saving">
               <Row title="Default download folder" wide hint="Downloads are saved here unless you choose otherwise.">
                 <PathBox>{folder || "Not set"}</PathBox>
                 <Button variant="primary" onClick={chooseFolder}>
@@ -525,23 +469,7 @@ export function SettingsView() {
                 <Switch on={askWhere} onChange={toggleAskWhere} label="Ask where to save" />
               </Row>
             </Section>
-            <Section title="Projects">
-              <Row title="Project staging folder" wide hint="Project downloads land here before they are copied to drives.">
-                <PathBox>{projectStaging || (effectiveStaging() ? `Default download folder · ${effectiveStaging()}` : "Not set")}</PathBox>
-                <Button variant="primary" onClick={chooseStaging}>
-                  <FolderOpen size={15} /> Choose…
-                </Button>
-                {tick("staging")}
-              </Row>
-              <Row title="Auto-copy to drives" hint="Copy a finished project to its hard drives automatically.">
-                <Switch on={autoCopy} onChange={setAutoCopy} label="Auto-copy to drives" />
-              </Row>
-            </Section>
-            </>
-          )}
-
-          {tab === "performance" && (
-            <Section title="Download speed" hint="More connections are usually faster. 0 means no limit.">
+              <Section title="Speed" hint="More connections are usually faster. 0 means no limit.">
               <Row title="Simultaneous downloads" hint="How many files download at the same time.">
                 <input
                   type="number"
@@ -574,14 +502,53 @@ export function SettingsView() {
                 />
               </Row>
             </Section>
+              <Section title="When a transfer finishes">
+              <Row title="Desktop notification" hint="A system notification for each finished download or upload.">
+                <Switch on={notify} onChange={setNotify} label="Desktop notification" />
+              </Row>
+              <Row title="Pop-up in FDM" hint="A notification at the top of the window when a download finishes or fails.">
+                <Switch on={completionPopups} onChange={setCompletionPopups} label="Pop-up in FDM" />
+              </Row>
+              <Row title="Completion chime" hint="Play a short sound when a transfer completes.">
+                <Switch on={sound} onChange={setSound} label="Completion chime" />
+              </Row>
+              <Row title="Transfers drawer" hint="The floating panel (or round button) showing live transfers.">
+                <Switch on={showDrawer} onChange={setShowDrawer} label="Transfers drawer" />
+              </Row>
+            </Section>
+            </>
           )}
 
-          {tab === "indexing" && (
-            <Section title="Folder index">
+          {tab === "files" && (
+            <>
+              <Section title="File browser">
+                <Row
+                  title="Open with a single click"
+                  hint={
+                    singleClickOpen
+                      ? "One click opens folders and shows files. Select with the checkbox or by dragging."
+                      : "One click selects, double-click opens - like Finder and Explorer."
+                  }
+                >
+                  <Switch on={singleClickOpen} onChange={setSingleClickOpen} label="Open with a single click" />
+                </Row>
+              </Section>
+              <Section title="Folder index">
               <Row title="Index folders automatically" hint={autoIndex ? "Folder sizes and file counts show everywhere, kept up to date in the background." : "Off - size folders on demand from the file browser."}>
                 <Switch on={autoIndex} onChange={setAutoIndex} label="Index folders automatically" />
               </Row>
             </Section>
+            </>
+          )}
+
+          {tab === "about" && (
+            <>
+              <AppSection appVersion={appVersion} />
+              <Section title="What's new">
+                <WhatsNewHistory />
+              </Section>
+              <CreatorSection />
+            </>
           )}
 
           {tab === "extension" && (
@@ -689,7 +656,8 @@ export function SettingsView() {
           )}
 
           {tab === "notion" && (
-            <Section title="Notion connection" hint="Needs an integration with: Read content, Update content, Read comments, Read user information without email.">
+            <>
+            <Section title="Notion connection" hint="Needs an integration with: Read, Update and Insert content, Read and Insert comments, Read user information without email.">
               <Row stack>
                 <div className="grid grid-cols-2 gap-3">
                   <TextField label="Integration token" type="password" value={notionToken} onChange={(e) => setNotionToken(e.target.value)} />
@@ -705,6 +673,19 @@ export function SettingsView() {
                 <Switch on={notionWriteBack} onChange={setNotionWriteBack} label="Update Notion status" />
               </Row>
             </Section>
+            <Section title="Projects">
+              <Row title="Project staging folder" wide hint="Project downloads land here before they are copied to drives.">
+                <PathBox>{projectStaging || (effectiveStaging() ? `Default download folder · ${effectiveStaging()}` : "Not set")}</PathBox>
+                <Button variant="primary" onClick={chooseStaging}>
+                  <FolderOpen size={15} /> Choose…
+                </Button>
+                {tick("staging")}
+              </Row>
+              <Row title="Auto-copy to drives" hint="Copy a finished project to its hard drives automatically.">
+                <Switch on={autoCopy} onChange={setAutoCopy} label="Auto-copy to drives" />
+              </Row>
+            </Section>
+            </>
           )}
 
           {tab === "advanced" && (
