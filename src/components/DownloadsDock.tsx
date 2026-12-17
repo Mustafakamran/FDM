@@ -9,6 +9,8 @@ import { useSettings } from "../store/settings";
 import { fileType } from "../lib/file-types";
 import { laneOf } from "../lib/lane";
 import { formatBytes, formatSpeed, formatEta } from "../lib/format";
+import { DOCK_SPOTS, spotRect, type DockSpot } from "../lib/dock-spots";
+import { useDockDrag } from "../lib/use-dock-drag";
 import type { JobStatus } from "../lib/tauri/commands";
 
 /** Join a folder + leaf with the folder's own separator (handles Windows paths). */
@@ -330,18 +332,31 @@ function PillRing({ pct, warn }: { pct: number | null; warn: boolean }) {
 }
 
 const MORPH = "0.46s var(--side-ease)";
+const PILL_H = 34;
+
+/**
+ * How the drawer hangs at each spot. `shell` is the side it's pinned by, so it opens away from it;
+ * `card` pins the open card the same way (it doesn't reflow while the shell grows); `pill` is where
+ * the button rides - always along the card's bottom row.
+ */
+const HANG: Record<DockSpot, { shell: string; card: string; pill: string }> = {
+  "bottom-left": { shell: "bottom-0 left-0", card: "bottom-0 left-0", pill: "bottom-0 left-0" },
+  "bottom-center": { shell: "bottom-0 left-1/2 -translate-x-1/2", card: "bottom-0 left-1/2 -translate-x-1/2", pill: "bottom-0 left-1/2 -translate-x-1/2" },
+  "bottom-right": { shell: "bottom-0 right-0", card: "bottom-0 right-0", pill: "bottom-0 right-0" },
+  "middle-right": { shell: "right-0 top-1/2 -translate-y-1/2", card: "right-0 top-1/2 -translate-y-1/2", pill: "bottom-0 right-0" },
+};
 
 /**
  * Floating Transfers drawer. ONE surface that morphs between two states:
  *
- *  - Pill (closed): a live status capsule bottom-right - progress ring, active
- *    count and speed while transferring; a quiet round button when idle.
+ *  - Pill (closed): a live status capsule - progress ring, active count and speed
+ *    while transferring; a quiet button when idle.
  *  - Card (open): the full drawer - downloads active + queued, uploads, recent
  *    history, with All/Active/Done/Failed segments.
  *
- * The shell animates its own width/height/radius between the measured pill and
- * card sizes (both anchored bottom-right, so it grows up-and-left out of the
- * pill), while the two contents cross-fade. Closes on click-outside / Esc;
+ * Drag the pill to dock it at one of four spots (lib/dock-spots); it sticks to the closest and is
+ * remembered. The shell animates its own width/height/radius between the measured pill and card
+ * sizes, opening away from the edge it's docked to (HANG), while the two contents cross-fade. Closes on click-outside / Esc;
  * forced open while an app file is dragged (it's the drop target). Hidden on the
  * Transfers screen (which has the full table); mounted in AppShell.
  */
@@ -374,6 +389,15 @@ export function DownloadsDock() {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   // Every hook stays above the "hidden in Settings" return below, or toggling it crashes React.
   const pillWRef = useRef(110);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const { area, spot, target, handle } = useDockDrag(frameRef, shellRef, () => setOpen((o) => !o));
+  // Docked along the bottom left / centre, the file selection bar moves up to clear it.
+  const lift = showDrawer && (spot === "bottom-left" || spot === "bottom-center");
+  useEffect(() => {
+    if (!lift) return;
+    document.documentElement.style.setProperty("--dock-lift", `${PILL_H + 12}px`);
+    return () => void document.documentElement.style.removeProperty("--dock-lift");
+  }, [lift]);
 
   // Mount the card on open; unmount it once the closing morph has finished (a
   // timer, not transitionend - that never fires under reduced motion).
@@ -477,12 +501,27 @@ export function DownloadsDock() {
   // The corner slot keeps the pill's width (measured with it), even while the card is open.
   if (!expanded && size) pillWRef.current = size.w;
   const pillW = pillWRef.current;
+  const pillSize = { w: pillW, h: PILL_H };
+  const hang = HANG[spot];
+  const centred = spot === "bottom-center";
   return (
-    <div className="fixed bottom-5 right-5 z-[60] h-[34px]" style={{ width: pillW }}>
+    <>
+    {/* While dragging: the four spots, the one it would land on lit up. */}
+    {target &&
+      DOCK_SPOTS.map((s) => (
+        <div
+          key={s}
+          aria-hidden
+          data-dock-spot={s}
+          className={`dock-spot pointer-events-none fixed z-[59] ${s === target ? "is-target" : ""}`}
+          style={{ ...spotRect(s, area, pillSize), width: pillW, height: PILL_H }}
+        />
+      ))}
+    <div ref={frameRef} data-dock={spot} className="fixed z-[60]" style={{ ...spotRect(spot, area, pillSize), width: pillW, height: PILL_H }}>
     <div
       ref={shellRef}
       data-transfer-drop
-      className={`absolute bottom-0 right-0 overflow-hidden motion-reduce:!transition-none ${
+      className={`absolute ${hang.shell} overflow-hidden motion-reduce:!transition-none ${
         expanded ? "bg-[var(--panel)]" : "bg-[var(--raised)] hover:bg-[var(--panel)]"
       } ${
         dragActive
@@ -500,14 +539,14 @@ export function DownloadsDock() {
       {/* Pill face */}
       <div
         ref={pillRef}
-        className="absolute bottom-0 right-0 z-[1] w-max whitespace-nowrap"
+        className={`absolute ${hang.pill} z-[1] w-max whitespace-nowrap`}
       >
         <button
-          onClick={() => setOpen((o) => !o)}
+          {...handle}
           aria-label={expanded ? "Close transfers" : "Open transfers"}
           aria-expanded={expanded}
-          data-tip={pillLabel ? `Transfers · ${pillLabel}` : "Transfers · nothing running"}
-          className="flex h-[34px] items-center gap-2 pl-1.5 pr-3 text-[13px] font-medium text-[var(--ink)]"
+          data-tip={target ? undefined : pillLabel ? `Transfers · ${pillLabel}` : "Transfers · nothing running"}
+          className={`flex h-[34px] touch-none select-none ${target ? "cursor-grabbing" : ""} items-center gap-2 pl-1.5 pr-3 text-[13px] font-medium text-[var(--ink)]`}
         >
           {pillLabel ? <PillRing pct={blockedCount > 0 ? null : aggPct} warn={blockedCount > 0} /> : <ArrowDownUp size={15} className="ml-1.5 text-[var(--mut)]" />}
           <span>Transfers</span>
@@ -517,12 +556,12 @@ export function DownloadsDock() {
         </button>
       </div>
 
-      {/* Card face - fixed width, anchored bottom-right so it doesn't reflow
-          while the shell grows around it. */}
+      {/* Card face - fixed width, pinned like the shell so it doesn't reflow while the
+          shell grows around it. */}
       {showCard && (
         <div
           ref={cardRef}
-          className="absolute bottom-0 right-0 flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col pt-3"
+          className={`absolute ${hang.card} flex max-h-[min(80vh,720px)] w-[min(480px,calc(100vw-56px))] flex-col pt-3`}
           style={{
             opacity: expanded ? 1 : 0,
             transition: expanded ? "opacity 0.26s 0.12s" : "opacity 0.1s",
@@ -530,10 +569,16 @@ export function DownloadsDock() {
           }}
         >
           {/* Header - title + live summary; open the full screen or close. */}
-          {/* Sits along the bottom: the "Transfers" pill stays in the bottom-right corner,
-              so this row leaves room for it and the controls sit to its left. */}
-          <div className="order-last mt-1 flex h-[34px] shrink-0 items-center gap-1 pl-[18px]" style={{ paddingRight: pillW + 4 }}>
-            <div className="card-sub tnum min-w-0 flex-1 truncate">{summary}</div>
+          {/* Sits along the bottom, around the "Transfers" pill: left of it, right of it when
+              docked left (mirrored), or either side when centred - where a busy pill already says
+              what the summary would. */}
+          <div
+            className={`order-last mt-1 flex h-[34px] shrink-0 items-center gap-1 ${spot === "bottom-left" ? "flex-row-reverse pr-[18px]" : centred ? "pl-[18px] pr-1" : "pl-[18px]"}`}
+            style={centred ? undefined : { [spot === "bottom-left" ? "paddingLeft" : "paddingRight"]: pillW + 4 }}
+          >
+            <div className={`card-sub tnum min-w-0 flex-1 truncate ${spot === "bottom-left" ? "text-right" : ""}`}>{centred && pillLabel ? "" : summary}</div>
+            {centred && <span className="shrink-0" style={{ width: pillW }} />}
+            {centred && <span className="flex-1" />}
             <button
               onClick={() => {
                 setOpen(false);
@@ -612,5 +657,6 @@ export function DownloadsDock() {
       )}
     </div>
     </div>
+    </>
   );
 }

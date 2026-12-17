@@ -238,7 +238,8 @@ function folderSizeEqual(a: FolderSizeState, b: FolderSizeState): boolean {
 /**
  * The selection bar, portalled + fixed so the file panel's rounded clip can't
  * cut it off: centred under the anchor (the file list) and clamped inside the
- * window, so on a narrow pane it simply overhangs the neighbouring panels.
+ * window, so on a narrow pane it simply overhangs the neighbouring panels. Moves up when the
+ * Transfers drawer is docked along the bottom beneath it (--dock-lift, set by DownloadsDock).
  */
 function FloatingBar({ anchorRef, z, children }: { anchorRef: React.RefObject<HTMLElement | null>; z: number; children: React.ReactNode }) {
   const barRef = useRef<HTMLDivElement>(null);
@@ -269,7 +270,7 @@ function FloatingBar({ anchorRef, z, children }: { anchorRef: React.RefObject<HT
     <div
       ref={barRef}
       className="ui-pop animate-pop fixed flex h-[48px] items-center gap-0.5 whitespace-nowrap !rounded-[var(--r-win)] p-[6px]"
-      style={{ zIndex: z, left: pos?.left ?? -9999, bottom: pos?.bottom ?? 16, visibility: pos ? "visible" : "hidden" }}
+      style={{ zIndex: z, left: pos?.left ?? -9999, bottom: pos?.bottom ?? 16, marginBottom: "var(--dock-lift, 0px)", visibility: pos ? "visible" : "hidden" }}
     >
       {children}
     </div>,
