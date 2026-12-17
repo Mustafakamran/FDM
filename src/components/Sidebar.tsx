@@ -14,6 +14,7 @@ import {
   Gauge,
   History,
   HardDrive,
+  MonitorPlay,
   MoreHorizontal,
   Pencil,
   FolderSearch,
@@ -69,7 +70,7 @@ function writeFlag(key: string, value: string) {
 }
 
 export function Sidebar() {
-  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showConnection, showDownloadHistory, showProjects, showDrives, setView } = useApp(
+  const { view, accounts, accountsLoaded, selectAccount, removeAccount, showTransfers, showNewFolders, showShared, showLinks, showLocalReviews, showConnection, showDownloadHistory, showProjects, showDrives, setView } = useApp(
     useShallow((s) => ({
       view: s.view,
       accounts: s.accounts,
@@ -80,6 +81,7 @@ export function Sidebar() {
       showNewFolders: s.showNewFolders,
       showShared: s.showShared,
       showLinks: s.showLinks,
+      showLocalReviews: s.showLocalReviews,
       showConnection: s.showConnection,
       showDownloadHistory: s.showDownloadHistory,
       showProjects: s.showProjects,
@@ -322,6 +324,7 @@ export function Sidebar() {
         </div>
       </>
     ),
+    reviews: <NavRow icon={<MonitorPlay {...ICON} />} label="Local reviews" active={view.kind === "local-reviews"} collapsed={collapsed} onClick={showLocalReviews} />,
     transfers: <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />,
   };
   if (showNotion) {

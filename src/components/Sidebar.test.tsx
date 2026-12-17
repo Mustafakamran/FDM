@@ -30,6 +30,13 @@ describe("Sidebar: Projects and Drives", () => {
     expect(screen.getByRole("button", { name: "Drives" })).toBeTruthy();
   });
 
+  it("has Local reviews, with or without Notion", () => {
+    useSettings.setState({ notionDbId: "", notionTokenSet: false });
+    render(<Sidebar />);
+    fireEvent.click(screen.getByRole("button", { name: /^Local reviews/ }));
+    expect(useApp.getState().view).toEqual({ kind: "local-reviews" });
+  });
+
   it("lists connected drives under Drives, like accounts, and opens one on click", () => {
     useSettings.setState({ notionDbId: "db", notionTokenSet: true });
     useProjects.setState({

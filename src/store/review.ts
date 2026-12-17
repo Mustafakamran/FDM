@@ -31,9 +31,13 @@ interface ReviewState {
   addComment: (accountId: string, path: string, time: number, text: string) => void;
   removeComment: (accountId: string, path: string, id: string) => void;
   setStatus: (accountId: string, path: string, status: ReviewStatus) => void;
+  /** A file now lives at `to`: take its notes and status there, joining any already on it. False if it couldn't be saved. */
+  moveFile: (accountId: string, from: string, to: string) => boolean;
+  /** Forget a file's notes and status. */
+  removeFile: (accountId: string, path: string) => void;
 }
 
-export const useReview = create<ReviewState>((set) => ({
+export const useReview = create<ReviewState>((set, get) => ({
   byFile: load(),
 
   addComment: (accountId, path, time, text) =>
@@ -69,6 +73,29 @@ export const useReview = create<ReviewState>((set) => ({
         useToasts.getState().push("Couldn't save review status, storage full", "error");
         return s;
       }
+      return { byFile: next };
+    }),
+
+  moveFile: (accountId, from, to) => {
+    const { [fileKey(accountId, from)]: old, ...rest } = get().byFile;
+    if (!old) return true;
+    const there = rest[fileKey(accountId, to)];
+    const merged: FileReview = there
+      ? {
+          status: old.status === "reviewed" && there.status === "reviewed" ? "reviewed" : "in_progress",
+          comments: [...there.comments, ...old.comments].sort((a, b) => a.time - b.time),
+        }
+      : old;
+    const next = { ...rest, [fileKey(accountId, to)]: merged };
+    if (!persist(next)) return false;
+    set({ byFile: next });
+    return true;
+  },
+
+  removeFile: (accountId, path) =>
+    set((s) => {
+      const { [fileKey(accountId, path)]: _gone, ...next } = s.byFile;
+      persist(next);
       return { byFile: next };
     }),
 }));

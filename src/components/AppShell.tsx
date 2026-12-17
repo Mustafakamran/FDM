@@ -22,6 +22,7 @@ import { PreviewOverlay } from "./PreviewOverlay";
 import { NewFoldersView } from "./NewFoldersView";
 import { SharedDrivesView } from "./SharedDrivesView";
 import { LinksView } from "./LinksView";
+import { LocalReviewsView } from "./LocalReviewsView";
 import { ConnectionView } from "./ConnectionView";
 import { DownloadHistoryView } from "./DownloadHistoryView";
 import { ProjectsView } from "./projects/ProjectsView";
@@ -132,6 +133,7 @@ export function AppShell() {
               {view.kind === "new-folders" && <NewFoldersView />}
               {view.kind === "shared" && <SharedDrivesView />}
               {view.kind === "links" && <LinksView />}
+              {view.kind === "local-reviews" && <LocalReviewsView />}
               {view.kind === "connection" && <ConnectionView />}
               {view.kind === "download-history" && <DownloadHistoryView />}
               {view.kind === "projects" && <ProjectsView />}

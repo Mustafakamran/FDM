@@ -3,6 +3,7 @@ import { usePreview } from "../store/preview";
 import { extOf, isPreviewable } from "./review";
 import type { ReviewTarget } from "../store/app";
 import { pickOpen } from "../store/file-picker";
+import { useLocalReviews } from "../store/local-reviews";
 
 /**
  * Reviewing files on this computer (your own renders): open one and it plays in FDM's viewer with
@@ -32,6 +33,7 @@ export async function openLocalFile(path: string): Promise<void> {
     ext: extOf(name),
     modTime: info.modified ? new Date(info.modified * 1000).toISOString() : undefined,
   };
+  useLocalReviews.getState().record(path, { size: info.size, modified: info.modified * 1000 });
   usePreview.getState().open(LOCAL_ACCOUNT, target, undefined, "review");
 }
 
@@ -51,4 +53,4 @@ export async function pickLocalFile(): Promise<boolean> {
 }
 
 /** What the file browser offers for review: videos, audio, images and PDFs. */
-const REVIEW_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "wav", "mp3", "m4a", "aac", "aif", "aiff", "flac", "jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff", "pdf"];
+export const REVIEW_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "wav", "mp3", "m4a", "aac", "aif", "aiff", "flac", "jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff", "pdf"];

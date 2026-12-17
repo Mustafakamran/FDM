@@ -1,7 +1,7 @@
 /** The sidebar items that can be reordered (Home stays first, Accounts last). */
-export type SidebarItem = "files" | "recent" | "shared" | "links" | "projects" | "drives" | "transfers";
+export type SidebarItem = "files" | "recent" | "shared" | "links" | "reviews" | "projects" | "drives" | "transfers";
 
-export const DEFAULT_SIDEBAR_ORDER: SidebarItem[] = ["files", "recent", "shared", "links", "projects", "drives", "transfers"];
+export const DEFAULT_SIDEBAR_ORDER: SidebarItem[] = ["files", "recent", "shared", "links", "reviews", "projects", "drives", "transfers"];
 
 /** The saved order, cleaned: only items that exist, then any new ones in their default place at the end. */
 export function normalizeOrder<T extends string>(saved: readonly string[] | undefined, available: readonly T[]): T[] {

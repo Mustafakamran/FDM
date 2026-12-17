@@ -36,6 +36,8 @@ export type View =
   // Drive can access, grouped per drive (see SharedDrivesView).
   | { kind: "shared" }
   | { kind: "links" }
+  // "Local reviews" - files on this computer that were reviewed, with their notes; relinks moved ones.
+  | { kind: "local-reviews" }
   // "Projects" - Notion projects with their sources, drives and next action.
   | { kind: "projects" }
   // "Drives" - external drives grouped by client, and what can be freed. `drivePath` selects a drive,
@@ -113,6 +115,7 @@ interface AppState {
   showNewFolders: () => void;
   showShared: () => void;
   showLinks: () => void;
+  showLocalReviews: () => void;
   showConnection: () => void;
   showDownloadHistory: () => void;
   showProjects: () => void;
@@ -188,6 +191,7 @@ export const useApp = create<AppState>((set, get) => {
   showNewFolders: () => set((s) => navTo(s, { kind: "new-folders" })),
   showShared: () => set((s) => navTo(s, { kind: "shared" })),
   showLinks: () => set((s) => navTo(s, { kind: "links" })),
+  showLocalReviews: () => set((s) => navTo(s, { kind: "local-reviews" })),
   showConnection: () => set((s) => navTo(s, { kind: "connection" })),
   showDownloadHistory: () => set((s) => navTo(s, { kind: "download-history" })),
   showProjects: () => set((s) => navTo(s, { kind: "projects" })),

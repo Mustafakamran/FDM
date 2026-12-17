@@ -145,7 +145,11 @@ export function ReviewQueueWidget() {
   const open = (acct: string, path: string, name: string) => {
     // A render on this computer: open it again from disk (it may have moved or been deleted).
     if (acct === LOCAL_ACCOUNT) {
-      void openLocalFile(path).catch((err) => useToasts.getState().push(`Couldn't open ${name}: ${err instanceof Error ? err.message : String(err)}`, "error"));
+      // Moved or deleted: the Local reviews screen shows where it was and relinks it.
+      void openLocalFile(path).catch(() => {
+        useToasts.getState().push(`${name} isn't where it was - relink it here`, "info");
+        useApp.getState().showLocalReviews();
+      });
       return;
     }
     // Dropbox files open by path; Drive files need their id, so land on the file in its folder.

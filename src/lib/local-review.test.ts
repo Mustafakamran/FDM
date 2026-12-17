@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...
 import { LOCAL_ACCOUNT, isLocalReviewable, localDir, openLocalFile } from "./local-review";
 import { usePreview } from "../store/preview";
 import { sourceParams } from "./review";
+import { useLocalReviews } from "../store/local-reviews";
 
 beforeEach(() => {
   invoke.mockReset();
@@ -22,6 +23,14 @@ describe("local review", () => {
     expect(cur.target).toMatchObject({ name: "Lori & Teven HLF v2.mov", size: 1_820_000_000, ext: "mov", path: "/Users/zz/Renders/Lori & Teven HLF v2.mov" });
     expect(cur.target.modTime).toBe(new Date(1_765_500_000 * 1000).toISOString());
     expect(usePreview.getState().tab).toBe("review");
+  });
+
+  it("keeps the file in Local reviews, even before it has a note", async () => {
+    useLocalReviews.setState({ files: {} });
+    invoke.mockResolvedValue({ size: 42, modified: 7 });
+    await openLocalFile("/R/cut.mov");
+    expect(useLocalReviews.getState().files["/R/cut.mov"]).toMatchObject({ name: "cut.mov", size: 42, modified: 7000 });
+    expect(JSON.parse(localStorage.getItem("local_reviews_v1")!)).toHaveProperty(["/R/cut.mov"]);
   });
 
   it("asks the media server for the exact local file", () => {

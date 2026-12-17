@@ -41,6 +41,8 @@ function pageName(view: View, _accountName?: string): string {
       return "Shared Drives";
     case "links":
       return "Shared Links";
+    case "local-reviews":
+      return "Local reviews";
     case "connection":
       return "Connection";
     case "download-history":

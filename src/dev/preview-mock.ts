@@ -165,6 +165,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       };
     case "local_list": {
       const p = String((args as { path?: string })?.path || "/Users/you/Downloads");
+      if (/\/(Old Renders|Gone)(\/|$)/.test(p)) throw "No such file or directory (os error 2)";
       const day = 86400000;
       const now = Date.now();
       const kids =
@@ -272,6 +273,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "start_hidden":
       return false;
     case "allow_local_media":
+      if (/\/(Old Renders|Gone)\//.test(String((args as { path?: string })?.path))) throw "That file doesn't exist any more.";
       return { size: 182_000_000, modified: Math.floor(Date.now() / 1000) - 3600 };
     case "stream_base":
       return "http://127.0.0.1:0";
