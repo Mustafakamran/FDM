@@ -8,7 +8,7 @@ import { Button, EmptyState, PageHeader } from "../ui";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
 import { ProjectsOverview } from "./ProjectsOverview";
-import { SyncButton } from "./SyncButton";
+import { SyncButton, syncActivity } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
@@ -30,6 +30,7 @@ export function ProjectsView() {
   const loading = useProjects((s) => s.loading);
   const listProgress = useProjects((s) => s.listProgress);
   const lastSync = useProjects((s) => s.lastSync);
+  const syncing = useProjects((s) => s.syncing);
   const error = useProjects((s) => s.error);
   const sync = useProjects((s) => s.sync);
   const refreshDrives = useProjects((s) => s.refreshDrives);
@@ -89,7 +90,10 @@ export function ProjectsView() {
     );
   }
 
-  const syncLine = loading
+  const full = syncing === "full" && !loading;
+  const syncLine = full
+    ? syncActivity(listProgress, true)
+    : loading
     ? listProgress && listProgress.clientsTotal > 0
       ? `Looking up clients ${listProgress.clientsDone}/${listProgress.clientsTotal}…`
       : listProgress

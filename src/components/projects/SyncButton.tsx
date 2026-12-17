@@ -14,13 +14,14 @@ import { NotionIcon } from "../icons";
 /** What a running sync is doing, from the backend's progress (cards read, clients looked up). */
 export function syncActivity(p: { pages: number; clientsDone: number; clientsTotal: number } | null, full: boolean): string {
   if (p && p.clientsTotal > 0) return `Looking up clients ${p.clientsDone} of ${p.clientsTotal}…`;
-  if (p && p.pages > 0) return full ? `Reading every card (page ${p.pages})…` : `Reading changed cards (page ${p.pages})…`;
+  if (p && p.pages > 0) return full ? `Reading every card from Notion: ${p.pages} so far…` : `Reading changed cards: ${p.pages} so far…`;
   return full ? "Reading every card from Notion…" : "Asking Notion what changed…";
 }
 
 export function SyncButton() {
   const sync = useProjects((s) => s.sync);
   const progress = useProjects((s) => s.listProgress);
+  const syncing = useProjects((s) => s.syncing);
   const commentsLoading = useProjects((s) => s.commentsLoading);
   const [running, setRunning] = useState<null | "delta" | "full">(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -33,23 +34,27 @@ export function SyncButton() {
     } finally {
       setRunning(null);
     }
-    const { error, lastSync } = useProjects.getState();
+    const { error, lastSync, projects, successProjects, hiddenProjects } = useProjects.getState();
     const toast = useToasts.getState().push;
     if (error) {
       toast(`Sync failed: ${error}`, "error");
       throw new Error(error); // the button shakes
     }
-    if (full) toast("Full resync done", "success");
-    else {
-      const n = lastSync?.changed ?? 0;
+    const n = lastSync?.changed ?? 0;
+    if (full) {
+      const total = projects.length + (successProjects?.length ?? 0) + (hiddenProjects?.length ?? 0);
+      toast(`Full resync done: ${total} cards read, ${n === 0 ? "nothing had changed" : `${n} changed`}`, "success");
+    } else {
       toast(n === 0 ? "Synced with Notion" : `Synced with Notion · ${n} card${n === 1 ? "" : "s"} changed`, "success");
     }
   };
 
   return (
     <div ref={group} className="inline-flex items-center gap-1.5">
+      {/* A Full resync starts from the menu, so it drives the button from here: it spins until it's done. */}
       <FeedbackButton
         onAction={() => run(false)}
+        state={running === "full" || syncing === "full" ? "loading" : undefined}
         data-tip={running ? syncActivity(progress, running === "full") : commentsLoading ? "Checking the account managers' comments for links…" : "Ask Notion what changed since the last sync"}
       >
         <span className="inline-flex items-center gap-1.5">
@@ -74,7 +79,7 @@ export function SyncButton() {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={[{ label: "Full resync", icon: RotateCcw, onClick: () => void run(true).catch(() => {}) }]}
+          items={[{ label: "Full resync", icon: RotateCcw, disabled: running !== null || syncing === "full", onClick: () => void run(true).catch(() => {}) }]}
         />
       )}
     </div>

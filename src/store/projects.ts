@@ -58,6 +58,8 @@ export const COPY_INTERRUPTED = "Copy was interrupted — copy again to finish";
 export const DOWNLOAD_INTERRUPTED = "Download was interrupted — download again";
 /** Bumped by every refresh(); a superseded refresh stops merging its background comment results. */
 let refreshGen = 0;
+/** The Full resync that's running. A quick sync asked for meanwhile waits for it: starting one would throw its result away. */
+let fullRun: { dbId: string; done: Promise<void> } | null = null;
 
 /** Active Dropbox "save it to your account" polls, keyed by `pageId|url`. */
 const dropboxPolls = new Map<string, ReturnType<typeof setInterval>>();
@@ -172,6 +174,8 @@ export interface ProjectsState {
   commentsKnown: Record<string, boolean>;
   /** The last successful sync: when, how many cards changed, and whether it was a full listing. */
   lastSync: { at: string; changed: number; full: boolean } | null;
+  /** The sync running right now. */
+  syncing: "quick" | "full" | null;
   /**
    * Show the cached projects at once, then ask Notion only for cards edited since the last sync. A full
    * listing (active + success) runs without a cache, after 24 h, for another database, or with `full`.
@@ -582,6 +586,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     commentAuthors: {},
     commentsKnown: {},
     lastSync: null,
+    syncing: null,
     loading: false,
     listProgress: null,
     successProjects: null,
@@ -601,6 +606,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
     sync: async (opts = {}) => {
       const dbId = useSettings.getState().notionDbId;
+      if (fullRun && fullRun.dbId === dbId) return fullRun.done;
       if (!dbId) {
         set({ error: "Set the Notion database in Settings first." });
         return;
@@ -608,27 +614,44 @@ export const useProjects = create<ProjectsState>((set, get) => {
       const gen = ++refreshGen;
       const startedAt = Date.now();
       let cache = loadCache(dbId);
+      const full = !!opts.full || needsFull(cache, dbId, startedAt);
+      let finished = () => {};
+      if (full) {
+        const run = { dbId, done: new Promise<void>((r) => (finished = r)) };
+        fullRun = run;
+        void run.done.then(() => {
+          if (fullRun === run) fullRun = null;
+        });
+      }
       // Show what we had straight away; Notion only has to tell us what changed.
       if (cache) showCache(cache);
-      set({ loading: !cache, commentsLoading: false, listProgress: null, error: null });
+      set({ loading: !cache, syncing: full ? "full" : "quick", commentsLoading: false, listProgress: null, error: null });
       let unlisten: UnlistenFn | null = null;
+      // A full listing is three calls: keep counting across them.
+      let read = 0;
+      const all = async (scope: "active" | "success" | "hidden") => {
+        const list = (await notionListProjects(dbId, scope)) ?? [];
+        read += list.length;
+        return list;
+      };
       try {
         try {
           unlisten = await listen<NotionListProgress>("notion-list-progress", (ev) => {
-            if (gen === refreshGen) set({ listProgress: ev.payload });
+            if (gen === refreshGen) set({ listProgress: { ...ev.payload, pages: ev.payload.pages + read } });
           });
         } catch {
           /* no Tauri runtime */
         }
         let changed = 0;
-        let full = false;
         try {
-          if (opts.full || needsFull(cache, dbId, startedAt)) {
-            full = true;
-            const active = (await notionListProjects(dbId, "active")) ?? [];
-            const success = (await notionListProjects(dbId, "success")) ?? [];
-            const hidden = (await notionListProjects(dbId, "hidden")) ?? [];
-            const comments = cache?.comments ?? {};
+          if (full) {
+            const before = new Map([...(cache?.projects ?? []), ...(cache?.success ?? []), ...(cache?.hidden ?? [])].map((x) => [x.id, JSON.stringify(x)]));
+            const active = await all("active");
+            const success = await all("success");
+            const hidden = await all("hidden");
+            changed = [...active, ...success, ...hidden].filter((p) => before.get(p.id) !== JSON.stringify(p)).length;
+            // Links already found stay on screen while every card's comments are read again.
+            const comments = Object.fromEntries(Object.entries(cache?.comments ?? {}).map(([id, c]) => [id, opts.full ? { ...c, fetchedAt: 0 } : c]));
             cache = {
               ...emptyCache(dbId),
               comments,
@@ -663,6 +686,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } catch (err) {
         // The cache (and its sync time) stays as it was: the next sync asks for the same window again.
         if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });
+      } finally {
+        if (gen === refreshGen) set({ syncing: null });
+        finished();
       }
     },
 

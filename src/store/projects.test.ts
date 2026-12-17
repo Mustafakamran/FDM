@@ -203,6 +203,34 @@ describe("sync: cached delta", () => {
     expect(useProjects.getState().hiddenProjects).toEqual([]);
   });
 
+  it("a quick sync asked for during a Full resync waits for it instead of throwing it away", async () => {
+    responses.notion_list_projects = (a: { scope: string }) => (a.scope === "active" ? [P] : []);
+    await useProjects.getState().sync();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    responses.notion_list_projects = (a: { scope: string }) => gate.then(() => (a.scope === "active" ? [{ ...P, name: "Renamed" }] : []));
+    invokeMock.mockClear();
+    const full = useProjects.getState().sync({ full: true });
+    expect(useProjects.getState().syncing).toBe("full");
+    const quick = useProjects.getState().sync();
+    release();
+    await Promise.all([full, quick]);
+    expect(useProjects.getState().projects[0].name).toBe("Renamed");
+    expect(useProjects.getState().lastSync).toMatchObject({ full: true, changed: 1 });
+    expect(useProjects.getState().syncing).toBeNull();
+    expect(calls("notion_list_changed")).toHaveLength(0);
+  });
+
+  it("Full resync reads every card's comments again, even ones just read", async () => {
+    responses.notion_list_projects = (a: { scope: string }) => (a.scope === "active" ? [P] : []);
+    responses.notion_comment_links = () => [];
+    await useProjects.getState().sync();
+    await vi.waitFor(() => expect(useProjects.getState().commentsLoading).toBe(false));
+    const before = calls("notion_comment_links").length;
+    await useProjects.getState().sync({ full: true });
+    await vi.waitFor(() => expect(calls("notion_comment_links").length).toBe(before + 1));
+  });
+
   it("lists everything (active, success, hidden) without a cache or on Full resync", async () => {
     responses.notion_list_projects = (a: { scope: string }) =>
       a.scope === "success" ? [{ ...P, id: "s", progress: "success" }]

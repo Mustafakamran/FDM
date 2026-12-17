@@ -140,7 +140,7 @@ describe("Projects page", () => {
       fireEvent.click(btn);
       await waitFor(() => expect(btn.getAttribute("data-tip")).toBe("Asking Notion what changed…"));
       act(() => useProjects.setState({ listProgress: { pages: 2, clientsDone: 0, clientsTotal: 0 } }));
-      expect(btn.getAttribute("data-tip")).toBe("Reading changed cards (page 2)…");
+      expect(btn.getAttribute("data-tip")).toBe("Reading changed cards: 2 so far…");
       act(() => useProjects.setState({ listProgress: { pages: 2, clientsDone: 3, clientsTotal: 7 } }));
       expect(btn.getAttribute("data-tip")).toBe("Looking up clients 3 of 7…");
     });
@@ -162,6 +162,14 @@ describe("Projects page", () => {
       fireEvent.click(screen.getByRole("button", { name: "More sync options" }));
       fireEvent.click(screen.getByRole("menuitem", { name: /Full resync/ }));
       expect(sync).toHaveBeenCalledWith({ full: true });
+    });
+
+    it("a Full resync spins the button and counts the cards in the header", () => {
+      seed([mk({ id: "a" })], { syncing: "full", listProgress: { pages: 140, clientsDone: 0, clientsTotal: 0 } } as never);
+      render(<ProjectsView />);
+      expect(screen.getByRole("button", { name: "Sync Notion" }).getAttribute("data-fb")).toBe("loading");
+      expect(screen.getAllByText("Reading every card from Notion: 140 so far…").length).toBeGreaterThan(0);
+      act(() => useProjects.setState({ syncing: null, listProgress: null } as never));
     });
   });
 
