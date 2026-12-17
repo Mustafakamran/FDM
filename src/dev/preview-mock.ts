@@ -16,10 +16,10 @@ const now = Date.now();
 const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
 
 const ACCOUNTS: Account[] = [
-  { id: "drive_photographybyrafay", provider: "drive", label: "photographybyrafay" },
-  { id: "drive_filmsbyrafay", provider: "drive", label: "filmsbyrafay" },
-  { id: "dropbox_photographybyrafay", provider: "dropbox", label: "photographybyrafay" },
-  { id: "drivelink_general_production", provider: "drive", label: "general_production" },
+  { id: "drive_northlightstudio", provider: "drive", label: "Northlight" },
+  { id: "drive_harborfilms", provider: "drive", label: "Harbor Films" },
+  { id: "dropbox_northlightstudio", provider: "dropbox", label: "Northlight" },
+  { id: "drivelink_shared_dailies", provider: "drive", label: "Shared dailies" },
 ];
 
 /** Compact tree spec: folder name -> children; a [size, hoursAgo] tuple is a file. */
@@ -35,27 +35,27 @@ const WEDDING: Spec = {
 };
 
 const TREES: Record<string, Spec> = {
-  drive_photographybyrafay: {
-    "2026_06_24 - Lauren and Joseph": WEDDING,
-    "Robert & Victoria": { "Ceremony": { "A001_C009.mov": [16.1 * GB, 20], "A001_C010.mov": [11.4 * GB, 20] }, "Speeches.mov": [7.2 * GB, 19] },
-    "Gillian & Scott": { "RAW": { "C0001.MXF": [22 * GB, 48], "C0002.MXF": [19.5 * GB, 48] } },
-    "10.03 Khora and Mauricio wedding raw": { "Card 1": { "C0001.MP4": [10 * GB, 70] }, "Card 2": { "C0050.MP4": [8 * GB, 70] } },
-    "Marcus & Aleska Video": { "Selects.mov": [5.5 * GB, 90] },
+  drive_northlightstudio: {
+    "2026_06_24 - June and Theo": WEDDING,
+    "Iris & Owen": { "Ceremony": { "A001_C009.mov": [16.1 * GB, 20], "A001_C010.mov": [11.4 * GB, 20] }, "Speeches.mov": [7.2 * GB, 19] },
+    "Wren & Felix": { "RAW": { "C0001.MXF": [22 * GB, 48], "C0002.MXF": [19.5 * GB, 48] } },
+    "10.03 Ada and Luca wedding raw": { "Card 1": { "C0001.MP4": [10 * GB, 70] }, "Card 2": { "C0050.MP4": [8 * GB, 70] } },
+    "Nell & Arlo Video": { "Selects.mov": [5.5 * GB, 90] },
     "VSL 1.m4a": [52 * MB, 12],
     "Wedding Film Editing Tracker.pdf": [2.1 * MB, 3],
     "Shot list.csv": [180, 2],
     "Edit notes.txt": [120, 2],
     "Brief.docx": [1200, 2],
   },
-  drive_filmsbyrafay: {
-    "Brand Films 2026": { "Nike Air Campaign RAW": { "A001.R3D": [48 * GB, 10], "A002.R3D": [51 * GB, 10] }, "Grade": { "Show LUT.cube": [1 * MB, 9] } },
+  drive_harborfilms: {
+    "Brand Films 2026": { "Trail Shoe Campaign RAW": { "A001.R3D": [48 * GB, 10], "A002.R3D": [51 * GB, 10] }, "Grade": { "Show LUT.cube": [1 * MB, 9] } },
     "Archive": { "2025 Reel.mov": [3.2 * GB, 400] },
   },
-  dropbox_photographybyrafay: {
-    "Client Uploads": { "Fritz and Quaneesha": { "Toast.BRAW": [26 * GB, 15] }, "Geena & Patrick": { "Firstlook.mov": [9 * GB, 50] } },
+  dropbox_northlightstudio: {
+    "Client Uploads": { "Esme and Jonah": { "Toast.BRAW": [26 * GB, 15] }, "Cleo & Hugo": { "Firstlook.mov": [9 * GB, 50] } },
     "Deliverables": { "Final Film 4K.mp4": [6.4 * GB, 5] },
   },
-  drivelink_general_production: {
+  drivelink_shared_dailies: {
     "VSL 01": { "A001_10091900_C009.mov": [16.06 * GB, 12], "DJI_0020_D.MP4": [16 * GB, 12], "VSL 1.m4a": [50 * MB, 12] },
   },
 };
@@ -83,7 +83,7 @@ const TEAM_FLAT = flatten({ "Selects": { "Ceremony.mov": [12 * GB, 40], "Recepti
 // Sharing (share_* commands): one sample item's access, changed in place by the dialog.
 const MOCK_SHARE = {
   people: [
-    { id: "p1", name: "Mustafa", email: "mustafa@example.com", role: "owner", pending: false, isYou: true },
+    { id: "p1", name: "Alex Moran", email: "alex@example.com", role: "owner", pending: false, isYou: true },
     { id: "p2", name: "Rose Bennett", email: "rose@example.com", role: "editor", pending: false, isYou: false },
     { id: "p3", name: "Cam Ortiz", email: "cam@example.com", role: "viewer", pending: false, isYou: false },
   ],
@@ -118,15 +118,15 @@ function folderBytes(fs: unknown): number {
 
 const PROJECT_BASE = { briefLinks: [] as string[], accountManagerIds: ["u1"], assigneeIds: [], date: null };
 const PROJECTS = [
-  { ...PROJECT_BASE, id: "pr1", name: "Mia & Leo", client: "Aloha Media", rawLinks: ["https://www.dropbox.com/scl/fo/demo1/abc?rlkey=x&dl=0"], accountManagerNames: ["Sam Rivera"], progress: "Not Downloaded", hardDrives: ["Texas 2TB"], sizeGb: 412, url: "https://www.notion.so/pr1" },
-  { ...PROJECT_BASE, id: "pr2", name: "Nora & Eli", client: "Goodlife Editors", rawLinks: ["https://wetransfer.com/downloads/demo2/hash", "https://drive.google.com/drive/folders/1DemoFolderId"], accountManagerNames: ["Jules Park"], progress: "Not Downloaded", hardDrives: ["Texas 2TB", "Texas 2 2"], sizeGb: 1280, url: "https://www.notion.so/pr2" },
-  { ...PROJECT_BASE, id: "pr3", name: "Ivy & Max", client: "Aloha Media", rawLinks: [], accountManagerNames: [], progress: "Not Downloaded", hardDrives: ["Texas 2 2"], sizeGb: null, url: "https://www.notion.so/pr3" },
-  { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "Iceland Workshop", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Sam Rivera"], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
-  { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Aloha Media", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "Downloaded", hardDrives: ["Texas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
-  { ...PROJECT_BASE, id: "pr8", name: "Lena & Omar Teaser", client: "Goodlife Editors", rawLinks: ["https://wetransfer.com/downloads/demo8/hash"], accountManagerNames: ["Jules Park"], progress: "Downloaded", hardDrives: ["Ohio 8TB"], sizeGb: 120, url: "https://www.notion.so/pr8" },
-  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Sharp Films", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "In Progress", hardDrives: ["Texas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
-  { ...PROJECT_BASE, id: "pr10", name: "Ava & Noah Reels", client: "Iceland Workshop", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Texas 2 2", "Ohio 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
-  { ...PROJECT_BASE, id: "pr11", name: "Hana & Leo", client: "Aloha Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
+  { ...PROJECT_BASE, id: "pr1", name: "Mia & Leo", client: "Coastline Media", rawLinks: ["https://www.dropbox.com/scl/fo/demo1/abc?rlkey=x&dl=0"], accountManagerNames: ["Sam Rivera"], progress: "Not Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 412, url: "https://www.notion.so/pr1" },
+  { ...PROJECT_BASE, id: "pr2", name: "Nora & Eli", client: "Fieldhouse Edit", rawLinks: ["https://wetransfer.com/downloads/demo2/hash", "https://drive.google.com/drive/folders/1DemoFolderId"], accountManagerNames: ["Jules Park"], progress: "Not Downloaded", hardDrives: ["Atlas 2TB", "Atlas 2 2"], sizeGb: 1280, url: "https://www.notion.so/pr2" },
+  { ...PROJECT_BASE, id: "pr3", name: "Ivy & Max", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "Not Downloaded", hardDrives: ["Atlas 2 2"], sizeGb: null, url: "https://www.notion.so/pr3" },
+  { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "North Fjord", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Sam Rivera"], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
+  { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Coastline Media", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
+  { ...PROJECT_BASE, id: "pr8", name: "Lena & Omar Teaser", client: "Fieldhouse Edit", rawLinks: ["https://wetransfer.com/downloads/demo8/hash"], accountManagerNames: ["Jules Park"], progress: "Downloaded", hardDrives: ["Granite 8TB"], sizeGb: 120, url: "https://www.notion.so/pr8" },
+  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Juniper Films", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "In Progress", hardDrives: ["Atlas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
+  { ...PROJECT_BASE, id: "pr10", name: "Ava & Noah Reels", client: "North Fjord", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Atlas 2 2", "Granite 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
+  { ...PROJECT_BASE, id: "pr11", name: "Hana & Leo", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
 ];
 
 let tick = 0;
@@ -134,11 +134,11 @@ function jobs(): JobStatus[] {
   tick += 1;
   const grow = (base: number, total: number) => Math.min(total, base + tick * 180 * MB);
   return [
-    { jobId: 1, accountId: "drive_photographybyrafay", name: "C0001.MP4", dest: "/Volumes/Footage", totalBytes: 18.2 * GB, bytes: grow(6.1 * GB, 18.2 * GB), speed: 182 * MB, eta: 66, finished: false, success: false, cancelled: false, error: "", kind: "download" },
-    { jobId: 2, accountId: "dropbox_photographybyrafay", name: "Toast.BRAW", dest: "/Volumes/Footage", totalBytes: 26 * GB, bytes: grow(2.4 * GB, 26 * GB), speed: 96 * MB, eta: 245, finished: false, success: false, cancelled: false, error: "", kind: "download" },
-    { jobId: 3, accountId: "drive_filmsbyrafay", name: "A001.R3D", dest: "/Volumes/Footage", totalBytes: 48 * GB, bytes: 48 * GB, speed: 0, eta: null, finished: true, success: true, cancelled: false, error: "", kind: "download" },
+    { jobId: 1, accountId: "drive_northlightstudio", name: "C0001.MP4", dest: "/Volumes/Footage", totalBytes: 18.2 * GB, bytes: grow(6.1 * GB, 18.2 * GB), speed: 182 * MB, eta: 66, finished: false, success: false, cancelled: false, error: "", kind: "download" },
+    { jobId: 2, accountId: "dropbox_northlightstudio", name: "Toast.BRAW", dest: "/Volumes/Footage", totalBytes: 26 * GB, bytes: grow(2.4 * GB, 26 * GB), speed: 96 * MB, eta: 245, finished: false, success: false, cancelled: false, error: "", kind: "download" },
+    { jobId: 3, accountId: "drive_harborfilms", name: "A001.R3D", dest: "/Volumes/Footage", totalBytes: 48 * GB, bytes: 48 * GB, speed: 0, eta: null, finished: true, success: true, cancelled: false, error: "", kind: "download" },
     { jobId: 4, accountId: "mega", name: "MEGA folder", dest: "/Users/zz/Desktop", totalBytes: 450 * GB, bytes: 120 * GB, speed: 0, eta: null, finished: true, success: false, cancelled: false, error: "The provider had a temporary server error. It will retry.", kind: "download" },
-    { jobId: 5, accountId: "drive_photographybyrafay", name: "Final Film 4K.mp4", dest: "Deliverables", totalBytes: 6.4 * GB, bytes: 2.2 * GB, speed: 41 * MB, eta: 105, finished: false, success: false, cancelled: false, error: "", kind: "upload" },
+    { jobId: 5, accountId: "drive_northlightstudio", name: "Final Film 4K.mp4", dest: "Deliverables", totalBytes: 6.4 * GB, bytes: 2.2 * GB, speed: 41 * MB, eta: 105, finished: false, success: false, cancelled: false, error: "", kind: "upload" },
   ];
 }
 
@@ -172,7 +172,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         p.endsWith("Downloads")
           ? [
               ["Client Deliveries", true, 0],
-              ["Khora & Mauricio", true, 0],
+              ["Ada & Luca", true, 0],
               ["Wedding Proxies", true, 0],
               ["A001_C003_0412.mxf", false, 4_812_000_000],
               ["LUT Pack v3.zip", false, 182_000_000],
@@ -207,7 +207,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "list_accounts":
       return ACCOUNTS;
     case "account_email":
-      return String(args.accountId).includes("films") ? "films@byrafay.com" : "mustafakamran5@gmail.com";
+      return String(args.accountId).includes("films") ? "films@example.com" : "studio@example.com";
     case "rc_call": {
       const p = (args.params ?? {}) as Record<string, unknown>;
       switch (args.endpoint) {
@@ -264,9 +264,9 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return { id: `drivelink_${String(args.folderId).slice(0, 8)}`, provider: "drive", label: String(args.label ?? "Folder") };
     case "list_shared_drives":
       return [
-        { id: "td1", name: "Aloha Media x Rafay" },
-        { id: "td2", name: "Goodlife Editors" },
-        { id: "td3", name: "Iceland Workshop 2023" },
+        { id: "td1", name: "Coastline Media x Northlight" },
+        { id: "td2", name: "Fieldhouse Edit" },
+        { id: "td3", name: "North Fjord 2023" },
       ];
     case "bdm_get_config":
       return { enabled: false, portalUrl: "", machine: "", destRoot: "", hasKey: false, status: "" };
@@ -281,13 +281,13 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       const scope = (args as { scope?: string } | undefined)?.scope;
       if (scope === "hidden") {
         // A second card for the same couple, still delivered: keeps "Zoe & Kai" out of Safe to delete.
-        return [{ ...PROJECT_BASE, id: "pr12", name: "Kai & Zoe Social Reels", client: "Iceland Workshop", rawLinks: [], accountManagerNames: [], progress: "delivered", hardDrives: ["Texas 2TB"], sizeGb: 20, url: "https://www.notion.so/pr12" }];
+        return [{ ...PROJECT_BASE, id: "pr12", name: "Kai & Zoe Social Reels", client: "North Fjord", rawLinks: [], accountManagerNames: [], progress: "delivered", hardDrives: ["Atlas 2TB"], sizeGb: 20, url: "https://www.notion.so/pr12" }];
       }
       if (scope === "success") {
         return [
           ...PROJECTS.filter((p) => p.progress === "success"),
-          { ...PROJECT_BASE, id: "pr5", name: "Wedding of Manny & Gwen RAW", client: "Sharp Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 180, url: "https://www.notion.so/pr5" },
-          { ...PROJECT_BASE, id: "pr6", name: "Khora & Mauricio", client: "Sharp Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Texas 2TB"], sizeGb: 140, url: "https://www.notion.so/pr6" },
+          { ...PROJECT_BASE, id: "pr5", name: "Wedding of Pia & Anton RAW", client: "Juniper Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 180, url: "https://www.notion.so/pr5" },
+          { ...PROJECT_BASE, id: "pr6", name: "Ada & Luca", client: "Juniper Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 140, url: "https://www.notion.so/pr6" },
         ];
       }
       return PROJECTS.filter((p) => p.progress !== "success");
@@ -304,9 +304,9 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       });
       return [
         dir("Adobe Premiere Pro 2026", ["Adobe Premiere Pro 2026.app"]),
-        dir("aloha media", ["Rose and Cam 10.10", "Reference", "Old Client Reel"]),
-        dir("Iceland Workshop", ["Zoe and Kai Wedding"]),
-        dir("Sharp Films", ["Manny and Gwen 10.03", "Khora", "Priya and Dev raw", "renders"]),
+        dir("coastline media", ["Rose and Cam 10.10", "Reference", "Old Client Reel"]),
+        dir("North Fjord", ["Zoe and Kai Wedding"]),
+        dir("Juniper Films", ["Pia and Anton 10.03", "Ada", "Priya and Dev raw", "renders"]),
         dir("Stefan & Heimpal", ["(Lea & Lwo)", "song"]),
         { name: "Start_Here_Mac.app", path: `${d}/Start_Here_Mac.app`, isDir: true, children: [] },
       ];
@@ -321,22 +321,22 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       ];
     case "list_external_drives":
       return [
-        { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2 * TB, free: 1.3 * TB },
-        { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 2 * TB, free: 0.4 * TB },
+        { name: "Atlas 2TB", path: "/Volumes/Atlas 2TB", total: 2 * TB, free: 1.3 * TB },
+        { name: "Atlas 2 2", path: "/Volumes/Atlas 2 2", total: 2 * TB, free: 0.4 * TB },
       ];
     case "drive_project_folders":
       // Need-space preview: a delivered ("success") project on the drive that the picker may suggest deleting.
       return [
-        { client: "Iceland Workshop", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/Iceland Workshop/Zoe and Kai Wedding` },
-        { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Manny and Gwen 10.03` },
-        { client: "Sharp Films", couple: "Khora", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Khora` },
-        { client: "Sharp Films", couple: "Priya and Dev raw", path: `${(args as { drivePath: string }).drivePath}/Sharp Films/Priya and Dev raw` },
-        { client: "aloha media", couple: "Rose and Cam 10.10", path: `${(args as { drivePath: string }).drivePath}/aloha media/Rose and Cam 10.10` },
+        { client: "North Fjord", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/North Fjord/Zoe and Kai Wedding` },
+        { client: "Juniper Films", couple: "Pia and Anton 10.03", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Pia and Anton 10.03` },
+        { client: "Juniper Films", couple: "Ada", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Ada` },
+        { client: "Juniper Films", couple: "Priya and Dev raw", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Priya and Dev raw` },
+        { client: "coastline media", couple: "Rose and Cam 10.10", path: `${(args as { drivePath: string }).drivePath}/coastline media/Rose and Cam 10.10` },
         { client: "Misc", couple: "Old stuff", path: `${(args as { drivePath: string }).drivePath}/Misc/Old stuff` },
       ];
     case "compare_project":
-      // Twin-drive preview: Texas 2 2 is nearly full, so copying there needs space.
-      return (args as { dst: string }).dst.includes("Texas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
+      // Twin-drive preview: Atlas 2 2 is nearly full, so copying there needs space.
+      return (args as { dst: string }).dst.includes("Atlas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
     case "notion_review_card":
       return {
         progress: "done",
@@ -359,7 +359,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "dropbox_find_saved":
       return null;
     case "dropbox_saved_snapshot":
-      return { accounts: ["dropbox_photographybyrafay"], existing: [] };
+      return { accounts: ["dropbox_northlightstudio"], existing: [] };
     case "get_secret":
       return null;
     default:
