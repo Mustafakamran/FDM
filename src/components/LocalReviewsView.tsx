@@ -168,7 +168,7 @@ export function LocalReviewsView() {
                 {gone.map((r) => {
                   const f = found[r.path];
                   return (
-                    <li key={r.path} className="py-3 shadow-[inset_0_1px_0_var(--line)] first:shadow-none">
+                    <li key={r.path} data-copy={r.name} className="py-3 shadow-[inset_0_1px_0_var(--line)] first:shadow-none">
                       <div className="flex items-center gap-3">
                         <span className="shrink-0 opacity-50">
                           <FileIcon name={r.name} isDir={false} size={30} />
@@ -214,7 +214,7 @@ export function LocalReviewsView() {
                   const f = found[r.path];
                   const size = f?.state === "ok" ? f.size : r.size;
                   return (
-                    <tbody key={r.path} className="tnum">
+                    <tbody key={r.path} data-copy={r.name} className="tnum">
                       <tr className="group shadow-[inset_0_1px_0_var(--line)]">
                         <td className="py-2 pr-3">
                           <button onClick={() => open(r)} aria-label={`Review ${r.name}`} className="flex w-full min-w-0 items-center gap-2.5 text-left">

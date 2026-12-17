@@ -1,18 +1,20 @@
+import { copyChoices, type CopyChoice } from "./copy-text";
+
 /**
- * Hide the web view's own right-click menu (Reload / Inspect Element) so FDM feels like a native app.
- * Text fields and selected text keep it (Copy, Paste, Look Up). FDM's own menus are unaffected: they
- * handle the event first and call preventDefault themselves. In development, Option + right-click
- * still opens it for Inspect Element.
+ * Replace the web view's own right-click menu (Reload / Inspect Element) so FDM feels like a native
+ * app: on text, `onCopy` opens FDM's copy menu; elsewhere nothing opens. Text fields keep theirs
+ * (Paste, spelling). FDM's other menus are unaffected: they handle the event first and call
+ * preventDefault themselves. In development, Option + right-click still opens Inspect Element.
  */
-export function installContextMenuGuard({ dev }: { dev: boolean }): () => void {
+export function installContextMenuGuard({ dev, onCopy }: { dev: boolean; onCopy?: (x: number, y: number, choices: CopyChoice[]) => void }): () => void {
   const onMenu = (e: MouseEvent) => {
     if (e.defaultPrevented) return;
     if (dev && e.altKey) return;
     const t = e.target as HTMLElement | null;
-    const editable = !!t?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])');
-    const selected = (window.getSelection?.()?.toString() ?? "").length > 0;
-    if (editable || selected) return;
+    if (t?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
     e.preventDefault();
+    const choices = copyChoices(t, window.getSelection?.()?.toString() ?? "");
+    if (choices.length) onCopy?.(e.clientX, e.clientY, choices);
   };
   document.addEventListener("contextmenu", onMenu);
   return () => document.removeEventListener("contextmenu", onMenu);

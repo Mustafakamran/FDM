@@ -1,3 +1,4 @@
+import { copyAndTell } from "../ui/CopyText";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../ui/Dialog";
@@ -119,7 +120,8 @@ function buildMenu(row: TransferRow, a: RowActions, onRequestDelete: (r: Transfe
   if (a.onGoToSource && toCloud) items.push({ label: "Go to uploaded folder", icon: FolderSymlink, onClick: () => a.onGoToSource!(row) });
   if (a.onOpenDest && !row.upload && row.dest) items.push({ label: "Open destination folder", icon: FolderOpen, separator: items.length > 0 && !primary && row.state !== "completed", onClick: () => a.onOpenDest!(row) });
   if (a.onCopyLink && a.canCopyLink?.(row)) items.push({ label: "Copy link", icon: Link2, separator: true, onClick: () => a.onCopyLink!(row) });
-  items.push({ label: "Copy source", icon: Copy, separator: !(a.onCopyLink && a.canCopyLink?.(row)), onClick: () => copy(original ?? row.source) });
+  items.push({ label: "Copy name", icon: Copy, separator: !(a.onCopyLink && a.canCopyLink?.(row)), onClick: () => copyAndTell(row.name) });
+  items.push({ label: "Copy source", icon: Copy, onClick: () => copy(original ?? row.source) });
   items.push({ label: "Copy destination", icon: Copy, onClick: () => copy(row.dest) });
   if (a.onDelete) items.push({ label: "Delete…", icon: Trash2, danger: true, separator: true, onClick: () => onRequestDelete(row) });
   return items;

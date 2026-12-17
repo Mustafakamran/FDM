@@ -29,6 +29,7 @@ import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling } from "../store/projects";
 import { TooltipLayer } from "./ui/Tooltip";
+import { CopyMenuHost } from "./ui/CopyText";
 import { DownloadsDock } from "./DownloadsDock";
 
 export function AppShell() {
@@ -115,6 +116,7 @@ export function AppShell() {
       <SettingsDialog />
       <PreviewOverlay />
       <TooltipLayer />
+      <CopyMenuHost />
       {/* Transfers: a floating pill in the bottom-right corner that grows into the card (not on the
           Transfers screen, which shows its own table). */}
       {view.kind !== "transfers" && <DownloadsDock />}

@@ -14,12 +14,17 @@ import {
   PlayCircle,
   RefreshCw,
   Search,
-  Sparkles,
+  Check,
+  Copy,
+  Info,
+  MonitorPlay,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useUiUpdate } from "../store/ui-update";
 import { CubeGlyph } from "./ui/Logo";
+import { GITHUB_REPO, GitHubMark } from "./AboutSection";
+import { openWebLink } from "../lib/tauri/commands";
 import { dayLabel, loadChangelog, splitItem, syncChangelog, takeUnseen, type ChangeEntry } from "../lib/changelog";
 
 /** Sidebar / Settings / dev menu: open What's new on demand. */
@@ -28,6 +33,9 @@ export const SHOW_WHATS_NEW_EVENT = "fdm:show-whats-new";
 /** A fitting icon for a change, from its wording. */
 // Matched against the change's title, most specific first.
 const ICONS: [RegExp, LucideIcon][] = [
+  [/review|footage/i, MonitorPlay],
+  [/copy|copied/i, Copy],
+  [/\babout\b/i, Info],
   [/history|connection/i, History],
   [/browser|extension/i, Globe],
   [/update|version|what's new/i, RefreshCw],
@@ -42,7 +50,7 @@ const ICONS: [RegExp, LucideIcon][] = [
   [/file|folder/i, Folder],
 ];
 function iconFor(title: string): LucideIcon {
-  return ICONS.find(([re]) => re.test(title))?.[1] ?? Sparkles;
+  return ICONS.find(([re]) => re.test(title))?.[1] ?? Check;
 }
 
 function entryName(e: ChangeEntry): string {
@@ -181,9 +189,12 @@ export function WhatsNewDialog() {
   );
 }
 
-/** Settings › Updates: every update this install received, newest open, older ones folded. */
+/** How many updates Settings lists; the rest are on GitHub. */
+const RECENT = 5;
+
+/** Settings › Updates: the latest updates this install received, newest open, older ones folded. */
 export function WhatsNewHistory() {
-  const list = useMemo(() => loadChangelog(), []);
+  const list = useMemo(() => loadChangelog().slice(0, RECENT), []);
   const [openId, setOpenId] = useState(list[0]?.id ?? "");
   return (
     <div className="wn-history">
@@ -206,6 +217,11 @@ export function WhatsNewHistory() {
           </div>
         );
       })}
+      <div className="flex justify-end pb-3 pt-3">
+        <button className="btn" onClick={() => void openWebLink(`${GITHUB_REPO}/releases`)}>
+          <GitHubMark /> All updates on GitHub
+        </button>
+      </div>
     </div>
   );
 }

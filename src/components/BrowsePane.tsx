@@ -1,3 +1,4 @@
+import { CopyButton, copyAndTell } from "./ui/CopyText";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
@@ -1461,7 +1462,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
     out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
     if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
-    out.push({ label: "Copy name", icon: Copy, onClick: () => void navigator.clipboard?.writeText(item.Name) });
+    out.push({ label: "Copy name", icon: Copy, onClick: () => copyAndTell(item.Name) });
     out.push({ label: "Delete", icon: Trash2, danger: true, separator: true, onClick: () => setPendingDelete([item]) });
     return out;
   };
@@ -1567,6 +1568,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                     className={`${crumbBtn} max-w-[220px] shrink-[2]`}
                     onClick={() => setView({ kind: "browse", accountId: account.id, section, path: segments.slice(0, k + 1).join("/") })}
                     data-tip={seg}
+                    data-copy={seg}
                   >
                     {seg}
                   </button>
@@ -1605,13 +1607,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             </div>
             <div className="min-w-0 flex-1">
           {/* Long folder names step the title down instead of shouting. */}
+          <div className="flex min-w-0 items-center gap-1.5">
           <h1
-            className="page-h1 min-w-0 truncate"
+            className="page-h1 select-text min-w-0 truncate"
             data-tip={String(crumbTitle).length > 28 ? String(crumbTitle) : undefined}
             style={{ fontSize: String(crumbTitle).length > 44 ? 22 : String(crumbTitle).length > 28 ? 26 : undefined }}
           >
             {crumbTitle}
           </h1>
+          {folderView && segments.length > 0 && !q.trim() && <CopyButton text={segments[segments.length - 1]} label="Copy folder name" />}
+          </div>
           <div className="page-sub mt-[3px]">{crumbs}</div>
             </div>
           </div>
@@ -2621,7 +2626,7 @@ function PvRow({ k, v, mono, wrap }: { k: string; v: string; mono?: boolean; wra
   return (
     <div className={`flex justify-between gap-3 text-[13px] ${wrap ? "" : "items-center"}`}>
       <span className="shrink-0 text-[var(--mut)]">{k}</span>
-      <span className={`${mono ? "tnum" : ""} text-[var(--ink)] ${wrap ? "break-all text-right" : "truncate"}`}>{v}</span>
+      <span className={`${mono ? "tnum" : ""} select-text text-[var(--ink)] ${wrap ? "break-all text-right" : "truncate"}`}>{v}</span>
     </div>
   );
 }
@@ -2665,7 +2670,10 @@ function PreviewPanel({
             )}
             <span className="text-[11.5px] text-[var(--mut)]">{kind.charAt(0) + kind.slice(1).toLowerCase()}</span>
           </div>
-          <div className="mt-3.5 break-all text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">{item.Name}</div>
+          <div data-copy={item.Name} className="mt-3.5 break-all text-[16px] font-medium tracking-[-0.01em] text-[var(--ink)]">
+            <span className="select-text">{item.Name}</span>
+            <CopyButton text={item.Name} className="ml-1 align-[-3px]" />
+          </div>
           <div className="mt-0.5 text-[12.5px] text-[var(--mut)]">{rootLabel} · {parentName}</div>
         </div>
         <div className="flex flex-col gap-2.5 px-[18px] py-4">

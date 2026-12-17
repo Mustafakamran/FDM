@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { installContextMenuGuard } from "./context-menu";
 
 let off: () => void = () => {};
@@ -36,5 +36,17 @@ describe("context menu guard", () => {
     const div = document.body.appendChild(document.createElement("div"));
     expect(rightClick(div, { altKey: true }).defaultPrevented).toBe(false);
     expect(rightClick(div).defaultPrevented).toBe(true);
+  });
+
+  it("opens FDM's own copy menu on text, never on top of another menu", () => {
+    const onCopy = vi.fn();
+    off = installContextMenuGuard({ dev: false, onCopy });
+    const h = document.body.appendChild(document.createElement("h1"));
+    h.textContent = "Day 1";
+    expect(rightClick(h, { clientX: 5, clientY: 6 }).defaultPrevented).toBe(true);
+    expect(onCopy).toHaveBeenCalledWith(5, 6, [{ label: "Copy “Day 1”", text: "Day 1" }]);
+    h.addEventListener("contextmenu", (e) => e.preventDefault());
+    rightClick(h);
+    expect(onCopy).toHaveBeenCalledTimes(1);
   });
 });

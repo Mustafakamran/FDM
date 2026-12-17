@@ -1,5 +1,6 @@
+import { copyAndTell } from "./CopyText";
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Download, FolderOpen, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Copy, ChevronDown, ChevronRight, Download, FolderOpen, RefreshCw, Search, Trash2 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 
 /** One row: a folder-like thing you can open and download (a Shared Link, a Shared Drive). */
@@ -120,6 +121,7 @@ export function LibraryList({
     { label: "Open", icon: FolderOpen, onClick: it.onOpen },
     { label: it.downloadLabel ?? "Download everything", icon: Download, onClick: it.onDownload },
     ...(it.menu ?? []),
+    { label: "Copy name", icon: Copy, separator: true, onClick: () => copyAndTell(it.name) },
     ...(it.onRemove ? [{ label: it.removeLabel ?? "Remove", icon: Trash2, danger: true, separator: true, onClick: it.onRemove }] : []),
   ];
 

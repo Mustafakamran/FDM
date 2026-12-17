@@ -78,7 +78,7 @@ function GroupBlock({ g, focus }: { g: DriveGroup; focus?: string }) {
 function Block({ title, sub, path, children }: { title: string; sub: string; path?: string; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="proj-list">
-      <div className="flex items-baseline justify-between gap-3 px-4 pb-1.5 pt-3">
+      <div data-copy={title} className="flex items-baseline justify-between gap-3 px-4 pb-1.5 pt-3">
         <div className="min-w-0">
           <span className="text-[14px] font-semibold text-[var(--ink)]">{title}</span>
           <span className="ml-2 text-[12px] text-[var(--faint)]">{sub}</span>
@@ -92,7 +92,7 @@ function Block({ title, sub, path, children }: { title: string; sub: string; pat
 
 function Line({ path, title, note, cards, focus }: { path: string; title: string; note?: string; cards?: string[]; focus?: string }) {
   return (
-    <li data-folder={path} className={`drive-row ${focus === path ? "is-focus" : ""}`}>
+    <li data-folder={path} data-copy={title} className={`drive-row ${focus === path ? "is-focus" : ""}`}>
       <span />
       <div className="min-w-0">
         <div className="truncate text-[13px] font-medium text-[var(--ink)]">

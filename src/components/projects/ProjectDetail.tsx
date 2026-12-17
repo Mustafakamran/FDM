@@ -1,3 +1,4 @@
+import { CopyButton } from "../ui/CopyText";
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
@@ -111,9 +112,12 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
     <aside className="flex flex-col gap-4 p-[18px]" aria-label="Project details">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)]">{p.name}</h3>
+          <h3 data-copy={p.name} className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)]">
+            <span className="select-text">{p.name}</span>
+            <CopyButton text={p.name} label="Copy project name" className="ml-1 align-[-3px]" />
+          </h3>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12.5px] text-[var(--faint)]">
-            <span>{p.client || "No client"}</span>
+            <span className="select-text">{p.client || "No client"}</span>
             <span aria-hidden>·</span>
             <span>{row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status"}</span>
             {p.url && (

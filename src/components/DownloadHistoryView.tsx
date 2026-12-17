@@ -169,7 +169,7 @@ export function DownloadHistoryView() {
               {list.map((h) => {
                 const ok = h.status === "success";
                 return (
-                  <tr key={h.id ?? `${h.jobId}-${h.at}`} className="group shadow-[inset_0_1px_0_var(--line)]">
+                  <tr key={h.id ?? `${h.jobId}-${h.at}`} data-copy={h.name} className="group shadow-[inset_0_1px_0_var(--line)]">
                     <td className="py-2 pr-3">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <FileIcon name={h.name} isDir={false} size={24} />

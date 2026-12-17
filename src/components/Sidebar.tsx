@@ -4,6 +4,7 @@ import { SidebarUpdate } from "./SidebarUpdate";
 import { UiUpdateCard } from "./WhatsNewDialog";
 import {
   Plus,
+  Copy,
   Home,
   FolderOpen,
   ArrowDownUp,
@@ -34,6 +35,7 @@ import { useAccountMeta, accountLabel, type Meta } from "../store/account-meta";
 import { useIndex, type IndexEntry } from "../store/index-store";
 import { useAccountOrder, orderAccounts } from "../store/account-order";
 import { MorphPopover } from "./ui/MorphPopover";
+import { copyAndTell } from "./ui/CopyText";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FolderLinkIcon, NotionIcon, ProviderIcon, providerName } from "./icons";
 import { useSettings, notionReady } from "../store/settings";
@@ -794,6 +796,7 @@ const AccountRow = memo(function AccountRow({
                   setRenaming(true);
                 },
               },
+              { label: "Copy name", icon: Copy, onClick: () => copyAndTell(name) },
               { label: "Move up", icon: ArrowUp, onClick: () => onMove(a.id, -1) },
               { label: "Move down", icon: ArrowDown, onClick: () => onMove(a.id, 1) },
               { label: "Re-index", icon: FolderSearch, onClick: () => useIndex.getState().recrawl(a) },

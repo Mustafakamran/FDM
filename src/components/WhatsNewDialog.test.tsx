@@ -46,10 +46,12 @@ describe("What's new", () => {
     expect(dlg.textContent).toContain("What's new in FDM 3.2");
   });
 
-  it("lists every update in Settings, newest open", () => {
+  it("lists the latest five updates in Settings, newest open, and links to the rest", () => {
+    localStorage.setItem("changelog_v1", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ id: `ui-${i}`, kind: "interface", at: Date.now() - i * 1000, items: [`Change ${i}`] }))));
     render(<WhatsNewHistory />);
     const rows = screen.getAllByRole("button", { expanded: false }).concat(screen.getAllByRole("button", { expanded: true }));
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows).toHaveLength(5);
+    expect(screen.getByRole("button", { name: /All updates on GitHub/ })).toBeTruthy();
     expect(screen.getByRole("button", { expanded: true }).textContent).toContain("Interface update");
   });
 });

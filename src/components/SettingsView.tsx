@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, type LucideIcon } from "lucide-react";
+import { FolderOpen, Check, RefreshCw, Download, Loader2, Copy, Puzzle, Sun, Moon, FolderTree, Power, Bell, Gauge, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
@@ -16,6 +16,7 @@ import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
 import { UpdateStatus } from "./UpdateStatus";
+import { AboutSection } from "./AboutSection";
 import { useTheme, ACCENTS, type Accent } from "../store/theme";
 import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
@@ -45,7 +46,7 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "notion" | "advanced";
+type Tab = "general" | "notifications" | "updates" | "downloads" | "performance" | "indexing" | "extension" | "apis" | "sync" | "notion" | "advanced" | "about";
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -57,6 +58,7 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
       { key: "general", label: "General", icon: SlidersHorizontal },
       { key: "notifications", label: "Notifications", icon: Bell },
       { key: "updates", label: "Updates", icon: RefreshCw },
+      { key: "about", label: "About", icon: Info },
     ],
   },
   {
@@ -94,6 +96,7 @@ const SUB: Record<Tab, string> = {
   sync: "Take downloads assigned from the Bilal-Drive-Man portal.",
   notion: "Pull projects from Notion and report progress back.",
   advanced: "Tools for troubleshooting.",
+  about: "The app and who makes it.",
 };
 
 /* ---------- building blocks: a titled section of label | control rows ---------- */
@@ -495,6 +498,7 @@ export function SettingsView() {
             </Section>
           )}
 
+          {tab === "about" && <AboutSection appVersion={appVersion} />}
           {tab === "updates" && (
             <Section title="Software update">
               <UpdateStatus appVersion={appVersion} />

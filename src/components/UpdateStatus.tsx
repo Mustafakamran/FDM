@@ -1,4 +1,4 @@
-import { Check, Download, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Check, Download, Loader2, RefreshCw } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
 import { FeedbackButton } from "./ui/FeedbackButton";
@@ -25,7 +25,7 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
           u.phase === "installing" ? (
             <Loader2 size={16} className="animate-spin" />
           ) : u.phase === "ready" || u.phase === "waiting" ? (
-            <Sparkles size={16} />
+            <Download size={16} />
           ) : (
             <Check size={16} />
           )}

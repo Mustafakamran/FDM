@@ -6,6 +6,7 @@ import "./index.css";
 import { installUiHealth } from "./lib/ui-health";
 import { installAutoHideScrollbars } from "./lib/scrollbars";
 import { installContextMenuGuard } from "./lib/context-menu";
+import { useCopyMenu } from "./components/ui/CopyText";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
 // Which system we're on, for platform-specific styling (Windows uses Windows 11's tighter corners).
@@ -17,7 +18,7 @@ installUiHealth();
 // Scrollbars appear only while something scrolls (like macOS overlay scrollbars).
 installAutoHideScrollbars();
 // No web-view right-click menu (Reload / Inspect Element) outside text fields.
-installContextMenuGuard({ dev: import.meta.env.DEV });
+installContextMenuGuard({ dev: import.meta.env.DEV, onCopy: (x, y, choices) => useCopyMenu.getState().open(x, y, choices) });
 
 async function boot() {
   // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so

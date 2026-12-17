@@ -134,7 +134,7 @@ export function DriveDetail({
       <section className="proj-panel flex flex-col gap-3" aria-label={`${drive.name} usage`}>
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={shownName !== drive.name ? drive.name : undefined}>{shownName}</h2>
+            <h2 data-copy={shownName} className="select-text truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={shownName !== drive.name ? drive.name : undefined}>{shownName}</h2>
             <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
           </div>
           {safeBytes > 0 && (
@@ -308,7 +308,7 @@ function keepNote(i: ClassifiedFolder): string {
 /** A folder that can't be acted on: name, one muted line, Show in Finder. No checkbox gap. */
 function PlainRow({ path, title, sub, focus }: { path: string; title: string; sub: string; focus?: string }) {
   return (
-    <li data-folder={path} className={`drive-row is-plain ${focus === path ? "is-focus" : ""}`}>
+    <li data-folder={path} data-copy={title} className={`drive-row is-plain ${focus === path ? "is-focus" : ""}`}>
       <div className="min-w-0">
         <div className="truncate text-[13px] text-[var(--ink)]">{title}</div>
         <div className="truncate text-[12px] text-[var(--faint)]" title={path}>{sub}</div>
@@ -330,7 +330,7 @@ function groupByClient(items: ClassifiedFolder[]): Array<[string, ClassifiedFold
 function FolderTitle({ item }: { item: ClassifiedFolder }) {
   const cards = item.group.cards;
   return (
-    <div className="min-w-0">
+    <div data-copy={cards[0].name} className="min-w-0">
       <div className="truncate text-[13px] font-medium text-[var(--ink)]">
         {cards[0].name}
         {cards.length > 1 && <span className="font-normal text-[var(--faint)]"> + {cards.slice(1).map((c) => c.name).join(", ")}</span>}

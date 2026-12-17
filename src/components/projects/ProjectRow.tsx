@@ -6,6 +6,7 @@ import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
 import { LinkChip } from "./LinkChip";
+import { CopyButton } from "../ui/CopyText";
 
 export const KIND_LABEL: Record<LinkKind, string> = {
   dropbox: "Dropbox",
@@ -60,6 +61,7 @@ export function ProjectRow({
       aria-label={`${p.name}, ${p.client || "no client"}`}
       aria-pressed={selected}
       data-project={p.id}
+      data-copy={p.name}
       onClick={onSelect}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -70,7 +72,10 @@ export function ProjectRow({
       className={`proj-row focus-accent ${selected ? "is-selected" : ""} ${quiet ? "is-quiet" : ""}`}
     >
       <div className="min-w-0">
-        <div className={`truncate text-[13.5px] text-[var(--ink)] ${quiet ? "font-normal" : "font-medium"}`}>{p.name}</div>
+        <div className="flex min-w-0 items-center gap-1">
+          <span className={`truncate text-[13.5px] text-[var(--ink)] ${quiet ? "font-normal" : "font-medium"}`}>{p.name}</span>
+          <CopyButton text={p.name} label="Copy project name" className="on-hover" />
+        </div>
         <div className="truncate text-[12px] text-[var(--faint)]">
           {p.client || "No client"}
           {manager ? ` · ${manager}` : ""}

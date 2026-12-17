@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search, Settings as SettingsIcon, Bell, X, FlaskConical, Database, AlertTriangle, Check, Sparkles, Download } from "lucide-react";
+import { Search, Settings as SettingsIcon, Bell, X, FlaskConical, Database, AlertTriangle, Check, RefreshCw, Download } from "lucide-react";
 import { SHOW_WHATS_NEW_EVENT } from "./WhatsNewDialog";
 import { useToasts } from "../store/toast";
 import { useUpdater } from "../store/updater";
@@ -40,6 +40,10 @@ function pageName(view: View, _accountName?: string): string {
       return "Shared Links";
     case "local-reviews":
       return "Local reviews";
+    case "projects":
+      return "Projects";
+    case "drives":
+      return "Drives";
     case "connection":
       return "Connection";
     case "download-history":
@@ -403,7 +407,7 @@ function DevMenu() {
           }}
           className="menu-item"
         >
-          <Sparkles size={14} /> Show What's new
+          <RefreshCw size={14} /> Show What's new
         </button>
         <button
           onClick={() => {

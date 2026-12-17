@@ -669,6 +669,33 @@ p,
   user-select: text;
 }
 
+/* The small copy button beside a name (ui/CopyText.tsx). On rows it waits for the pointer. */
+.copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: var(--r-sm);
+  color: var(--faint);
+}
+.copy-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.copy-btn.is-done {
+  color: var(--ok);
+}
+.copy-btn.on-hover {
+  margin-block: -2px;
+  opacity: 0;
+}
+.proj-row:hover .copy-btn.on-hover,
+.copy-btn.on-hover:focus-visible,
+.copy-btn.on-hover.is-done {
+  opacity: 1;
+}
+
 /* Tabular, non-jittering numbers for metrics. */
 .tnum {
   font-variant-numeric: tabular-nums;
