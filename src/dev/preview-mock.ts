@@ -137,7 +137,7 @@ function jobs(): JobStatus[] {
     { jobId: 1, accountId: "drive_northlightstudio", name: "C0001.MP4", dest: "/Volumes/Footage", totalBytes: 18.2 * GB, bytes: grow(6.1 * GB, 18.2 * GB), speed: 182 * MB, eta: 66, finished: false, success: false, cancelled: false, error: "", kind: "download" },
     { jobId: 2, accountId: "dropbox_northlightstudio", name: "Toast.BRAW", dest: "/Volumes/Footage", totalBytes: 26 * GB, bytes: grow(2.4 * GB, 26 * GB), speed: 96 * MB, eta: 245, finished: false, success: false, cancelled: false, error: "", kind: "download" },
     { jobId: 3, accountId: "drive_harborfilms", name: "A001.R3D", dest: "/Volumes/Footage", totalBytes: 48 * GB, bytes: 48 * GB, speed: 0, eta: null, finished: true, success: true, cancelled: false, error: "", kind: "download" },
-    { jobId: 4, accountId: "mega", name: "MEGA folder", dest: "/Users/zz/Desktop", totalBytes: 450 * GB, bytes: 120 * GB, speed: 0, eta: null, finished: true, success: false, cancelled: false, error: "The provider had a temporary server error. It will retry.", kind: "download" },
+    { jobId: 4, accountId: "mega", name: "MEGA folder", dest: "/Volumes/Footage", totalBytes: 450 * GB, bytes: 120 * GB, speed: 0, eta: null, finished: true, success: false, cancelled: false, error: "The provider had a temporary server error. It will retry.", kind: "download" },
     { jobId: 5, accountId: "drive_northlightstudio", name: "Final Film 4K.mp4", dest: "Deliverables", totalBytes: 6.4 * GB, bytes: 2.2 * GB, speed: 41 * MB, eta: 105, finished: false, success: false, cancelled: false, error: "", kind: "upload" },
   ];
 }
