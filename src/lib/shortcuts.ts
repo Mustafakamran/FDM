@@ -14,39 +14,40 @@ export interface Action {
   keys: string[];
 }
 
+/** In the order Settings shows them: the general ones first, the specialised ones last. */
 export const SCOPES: { id: Scope[]; title: string; hint?: string }[] = [
+  { id: ["app"], title: "General", hint: "Anywhere in FDM." },
   { id: ["typing", "review"], title: "Reviewing", hint: "While a video's Review tab is open." },
   { id: ["video"], title: "Video playback" },
-  { id: ["viewer"], title: "Viewer" },
-  { id: ["app"], title: "Anywhere in FDM" },
   { id: ["files", "transfers"], title: "Files and transfers" },
+  { id: ["viewer"], title: "Viewer" },
 ];
 
 const a = (id: string, label: string, scope: Scope, ...keys: string[]): Action => ({ id, label, scope, keys });
 export const ACTIONS: Action[] = [
   a("review.send", "Add or save a comment", "typing", "Enter"),
+  a("review.next", "Next comment", "review", "N"),
+  a("review.prev", "Previous comment", "review", "Shift+N"),
+  a("review.undo", "Undo mark", "review", "Mod+Z"),
   a("review.pin", "Pin a comment", "review", "P"),
   a("review.rect", "Box", "review", "B"),
   a("review.ellipse", "Circle", "review", "C"),
   a("review.arrow", "Arrow", "review", "A"),
   a("review.pen", "Draw", "review", "D"),
-  a("review.undo", "Undo mark", "review", "Mod+Z"),
-  a("review.next", "Next comment", "review", "N"),
-  a("review.prev", "Previous comment", "review", "Shift+N"),
 
   a("video.play", "Play or pause", "video", "Space", "K"),
-  a("video.back10", "Back 10 seconds", "video", "J"),
-  a("video.forward10", "Forward 10 seconds", "video", "L"),
+  a("video.mute", "Mute", "video", "M"),
+  a("video.fullscreen", "Full screen", "video", "F"),
   a("video.back5", "Back 5 seconds", "video", "ArrowLeft"),
   a("video.forward5", "Forward 5 seconds", "video", "ArrowRight"),
+  a("video.back10", "Back 10 seconds", "video", "J"),
+  a("video.forward10", "Forward 10 seconds", "video", "L"),
   a("video.back1", "Back 1 second", "video", "Shift+ArrowLeft"),
   a("video.forward1", "Forward 1 second", "video", "Shift+ArrowRight"),
   a("video.prevFrame", "Previous frame", "video", ","),
   a("video.nextFrame", "Next frame", "video", "."),
   a("video.start", "Go to the start", "video", "Home"),
   a("video.end", "Go to the end", "video", "End"),
-  a("video.mute", "Mute", "video", "M"),
-  a("video.fullscreen", "Full screen", "video", "F"),
 
   // The arrows step through files too, except on a video, where they seek.
   a("viewer.prev", "Previous file", "viewer", "ArrowLeft", "["),
@@ -57,11 +58,11 @@ export const ACTIONS: Action[] = [
   a("viewer.fit", "Fit an image to the window", "viewer", "0"),
 
   a("app.search", "Search", "app", "Mod+K"),
-  a("app.review", "Review a video on this computer", "app", "Mod+O"),
-  a("app.sidebar", "Collapse or expand the sidebar", "app", "Mod+\\"),
   a("app.settings", "Settings", "app", "Mod+,"),
+  a("app.review", "Review a video on this computer", "app", "Mod+O"),
   a("app.back", "Back", "app", "Alt+ArrowLeft"),
   a("app.forward", "Forward", "app", "Alt+ArrowRight"),
+  a("app.sidebar", "Collapse or expand the sidebar", "app", "Mod+\\"),
   a("app.home", "Go to Home", "app"),
   a("app.localReviews", "Go to Local reviews", "app"),
   a("app.projects", "Go to Projects", "app"),
