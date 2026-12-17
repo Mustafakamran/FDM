@@ -1,4 +1,4 @@
-import { Check, Download, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, Check, Clock, Download, Loader2, RefreshCw } from "lucide-react";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
 import { FeedbackButton } from "./ui/FeedbackButton";
@@ -26,6 +26,10 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
             <Loader2 size={16} className="animate-spin" />
           ) : u.phase === "ready" || u.phase === "waiting" ? (
             <Download size={16} />
+          ) : u.phase === "error" ? (
+            <AlertCircle size={16} className="text-[var(--err)]" />
+          ) : u.phase === "notready" ? (
+            <Clock size={16} />
           ) : (
             <Check size={16} />
           )}
@@ -43,7 +47,9 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
                     : u.phase === "checking"
                       ? "Checking for updates…"
                       : u.phase === "error"
-                        ? "Couldn't check for updates"
+                        ? u.version ? "The update didn't finish" : "Couldn't check for updates"
+                        : u.phase === "notready"
+                          ? "A new version is on its way"
                         : u.phase === "uptodate"
                           ? "You're on the latest version"
                           : "Updates"}
@@ -56,7 +62,9 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
             ) : u.phase === "ready" ? (
               `You're on ${appVersion}. Restart FDM to finish.`
             ) : u.phase === "error" ? (
-              <span className="text-[var(--err)]">{u.error}</span>
+              <span title={u.errorDetail}>{u.error}</span>
+            ) : u.phase === "notready" ? (
+              "It's still being prepared for this computer. FDM will get it by itself when it's ready."
             ) : (
               "FDM checks automatically and downloads updates in the background."
             )}

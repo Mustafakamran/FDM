@@ -4,13 +4,14 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { invoke } from "@tauri-apps/api/core";
 import { recordAppUpdate } from "../lib/changelog";
 import { useTransfers } from "./transfers";
+import { explainUpdateError } from "../lib/update-error";
 
 /**
  * idle → checking → (waiting while your transfers run) → downloading (quietly, in the background) → ready (waiting for the user to
- * restart) → installing. `uptodate` / `error` answer a check; an error while downloading is kept so
+ * restart) → installing. `notready`: a new version is out but not for this system yet. `uptodate` / `error` answer a check; an error while downloading is kept so
  * Settings can show it and retry.
  */
-export type UpdatePhase = "idle" | "checking" | "waiting" | "downloading" | "ready" | "installing" | "uptodate" | "error";
+export type UpdatePhase = "idle" | "checking" | "waiting" | "downloading" | "ready" | "installing" | "uptodate" | "notready" | "error";
 
 // The pending Update handle is a class instance from the plugin - kept outside
 // zustand state (not serializable / not for rendering).
@@ -33,7 +34,9 @@ interface UpdaterState {
   notes: string;
   downloaded: number;
   total: number;
+  /** What went wrong, in plain words; `errorDetail` is the original message. */
   error: string;
+  errorDetail: string;
   /** "Later" on the ready card: hidden until the next version (Settings still shows it). */
   dismissed: boolean;
   /** True when a manual check is running, so Settings can show feedback. */
@@ -78,8 +81,13 @@ export const useUpdater = create<UpdaterState>((set, get) => {
       });
       set((s) => ({ phase: "ready", downloaded: s.total || s.downloaded, total: s.total || s.downloaded }));
     } catch (e) {
-      set({ phase: "error", error: String(e) });
+      fail(e);
     }
+  };
+  const fail = (e: unknown) => {
+    const p = explainUpdateError(e);
+    console.warn("Update:", p.detail);
+    set({ phase: "error", error: p.text, errorDetail: p.detail });
   };
 
   return {
@@ -89,6 +97,7 @@ export const useUpdater = create<UpdaterState>((set, get) => {
     downloaded: 0,
     total: 0,
     error: "",
+    errorDetail: "",
     dismissed: false,
     manual: false,
 
@@ -118,7 +127,10 @@ export const useUpdater = create<UpdaterState>((set, get) => {
         }
       } catch (e) {
         // No updater runtime (e.g. dev/test) or network error. Stay quiet on auto.
-        set({ phase: manual ? "error" : "idle", error: String(e) });
+        const p = explainUpdateError(e);
+        if (p.notReady) set({ phase: "notready", error: "", errorDetail: p.detail });
+        else if (manual) fail(e);
+        else set({ phase: "idle" });
       } finally {
         set({ manual: false });
       }
@@ -148,7 +160,7 @@ export const useUpdater = create<UpdaterState>((set, get) => {
         await pending.install();
         await relaunch();
       } catch (e) {
-        set({ phase: "error", error: String(e) });
+        fail(e);
         // Helpers were already stopped - restart so FDM isn't left without rclone.
         if (prepared) await relaunch().catch(() => {});
       }

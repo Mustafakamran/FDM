@@ -95,4 +95,24 @@ describe("updates", () => {
     expect(plugin.update!.download).toHaveBeenCalledTimes(1);
     expect(useUpdater.getState().phase).toBe("ready");
   });
+
+  it("a version still being built for this system is news, not an error", async () => {
+    const { check } = await import("@tauri-apps/plugin-updater");
+    vi.mocked(check).mockRejectedValueOnce("None of the fallback platforms `[\"darwin-aarch64\"]` were found in the response `platforms` object");
+    await useUpdater.getState().check(true);
+    expect(useUpdater.getState()).toMatchObject({ phase: "notready", error: "" });
+    // The next check picks it up.
+    await useUpdater.getState().check();
+    expect(useUpdater.getState().phase).toBe("ready");
+  });
+
+  it("a failed check explains itself; a background one stays quiet", async () => {
+    const { check } = await import("@tauri-apps/plugin-updater");
+    vi.mocked(check).mockRejectedValueOnce("error sending request for url (https://x)");
+    await useUpdater.getState().check();
+    expect(useUpdater.getState().phase).toBe("idle");
+    vi.mocked(check).mockRejectedValueOnce("error sending request for url (https://x)");
+    await useUpdater.getState().check(true);
+    expect(useUpdater.getState().error).toMatch(/internet connection/);
+  });
 });

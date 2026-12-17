@@ -130,9 +130,29 @@ jobs:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: "FDM ${{ github.ref_name }}"
           releaseBody: ${{ steps.notes.outputs.body }}
-          # Must be published (not a draft) so the updater endpoint
-          # /releases/latest/download/latest.json resolves.
+          # Not "latest" yet: the updater reads /releases/latest, so a half-built release would give
+          # the other system an update it can't find. The publish job below flips it once both are in.
           releaseDraft: false
+          prerelease: true
           # Emit + attach latest.json so installed apps can self-update.
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  publish:
+    # Only when every system built: check the files, write the one latest.json, make it the latest.
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish to everyone
+        run: |
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents:body)' > "$RUNNER_TEMP/notes.txt"
+          mkdir "$RUNNER_TEMP/sigs"
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p '*.sig' -D "$RUNNER_TEMP/sigs"
+          node scripts/release-manifest.mjs "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$RUNNER_TEMP/sigs" "$RUNNER_TEMP/notes.txt" > "$RUNNER_TEMP/latest.json"
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/latest.json" -R "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
