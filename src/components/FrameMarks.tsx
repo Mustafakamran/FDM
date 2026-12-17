@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUpRight, Circle, MapPin, Pencil, Square, Undo2, type LucideIcon } from "lucide-react";
 import { containRect, isTinyMark, markPath, markWidth, onFrame, toFrame, type Box, type Mark, type Point } from "../lib/frame-marks";
+import { isTyping, matches } from "../lib/shortcuts";
 import { MARK_COLORS, useReviewDraft, type ReviewTool } from "../store/review-draft";
 import { noteText, type ReviewComment } from "../store/review";
 
@@ -86,6 +87,21 @@ export function FrameMarks({
     videoRef.current?.pause();
     setTool(tool === t ? null : t);
   };
+
+  // Tool shortcuts, while the Review tab is open.
+  useEffect(() => {
+    if (!editable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || document.querySelector(".dlg-card")) return;
+      const t = TOOLS.find((x) => matches(e, `review.${x.id}`));
+      if (t) pick(t.id);
+      else if (shapes.length && matches(e, "review.undo")) undo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const down = (e: React.PointerEvent) => {
     if (!tool || e.button !== 0) return;
@@ -200,7 +216,7 @@ function PinComposer({ style, toLeft, up, onCancel, onAdd }: { style: { left: nu
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (matches(e.nativeEvent, "review.send")) {
               e.preventDefault();
               add();
             }

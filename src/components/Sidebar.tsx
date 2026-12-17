@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import { matches } from "../lib/shortcuts";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { SidebarUpdate } from "./SidebarUpdate";
 import { UiUpdateCard } from "./WhatsNewDialog";
@@ -178,7 +179,7 @@ export function Sidebar() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+      if (matches(e, "app.sidebar")) {
         e.preventDefault();
         toggleCollapsed();
       }

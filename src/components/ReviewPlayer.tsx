@@ -15,6 +15,7 @@ import {
   Settings,
 } from "lucide-react";
 import { timecode } from "../lib/review";
+import { matches } from "../lib/shortcuts";
 import { onFrame, type Point } from "../lib/frame-marks";
 import { noteText, type ReviewComment } from "../store/review";
 import { useReviewDraft } from "../store/review-draft";
@@ -250,47 +251,26 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable)) return;
       const vid = v();
       if (!vid || document.querySelector(".dlg-card")) return;
-      switch (e.key) {
-        case " ":
-        case "k":
-          e.preventDefault();
-          togglePlay();
-          break;
-        case "j":
-          seek(vid.currentTime - 10);
-          break;
-        case "l":
-          seek(vid.currentTime + 10);
-          break;
-        case "ArrowLeft":
-          e.preventDefault();
-          seek(vid.currentTime - (e.shiftKey ? 1 : 5));
-          break;
-        case "ArrowRight":
-          e.preventDefault();
-          seek(vid.currentTime + (e.shiftKey ? 1 : 5));
-          break;
-        case ",":
-          seek(vid.currentTime - FRAME);
-          break;
-        case ".":
-          seek(vid.currentTime + FRAME);
-          break;
-        case "Home":
-          seek(0);
-          break;
-        case "End":
-          seek(vid.duration);
-          break;
-        case "m":
-          vid.muted = !vid.muted;
-          break;
-        case "f":
-          toggleFullscreen();
-          break;
-        default:
-          return;
-      }
+      const t = vid.currentTime;
+      const run: Record<string, () => void> = {
+        "video.play": togglePlay,
+        "video.back10": () => seek(t - 10),
+        "video.forward10": () => seek(t + 10),
+        "video.back5": () => seek(t - 5),
+        "video.forward5": () => seek(t + 5),
+        "video.back1": () => seek(t - 1),
+        "video.forward1": () => seek(t + 1),
+        "video.prevFrame": () => seek(t - FRAME),
+        "video.nextFrame": () => seek(t + FRAME),
+        "video.start": () => seek(0),
+        "video.end": () => seek(vid.duration),
+        "video.mute": () => (vid.muted = !vid.muted),
+        "video.fullscreen": toggleFullscreen,
+      };
+      const id = Object.keys(run).find((k) => matches(e, k));
+      if (!id) return;
+      e.preventDefault();
+      run[id]();
       flashControls();
     }
     window.addEventListener("keydown", onKey);
@@ -489,24 +469,24 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
 
         {/* Buttons */}
         <div className="flex items-center gap-1 text-white">
-          <Ctrl onClick={togglePlay} label={playing ? "Pause (k)" : "Play (k)"}>
+          <Ctrl onClick={togglePlay} label={playing ? "Pause" : "Play"}>
             {playing ? <Pause size={18} /> : <Play size={18} />}
           </Ctrl>
-          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) - 10)} label="Back 10s (j)">
+          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) - 10)} label="Back 10s">
             <SkipBack size={17} />
           </Ctrl>
-          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) + 10)} label="Forward 10s (l)">
+          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) + 10)} label="Forward 10s">
             <SkipForward size={17} />
           </Ctrl>
-          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) - FRAME)} label="Previous frame (,)">
+          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) - FRAME)} label="Previous frame">
             <ChevronLeft size={18} />
           </Ctrl>
-          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) + FRAME)} label="Next frame (.)">
+          <Ctrl onClick={() => seek((v()?.currentTime ?? 0) + FRAME)} label="Next frame">
             <ChevronRight size={18} />
           </Ctrl>
 
           {/* Volume */}
-          <Ctrl onClick={() => v() && (v()!.muted = !v()!.muted)} label="Mute (m)">
+          <Ctrl onClick={() => v() && (v()!.muted = !v()!.muted)} label="Mute">
             {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </Ctrl>
           <input
@@ -590,7 +570,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                 </div>
               )}
             </div>
-            <Ctrl onClick={toggleFullscreen} label="Fullscreen (f)">
+            <Ctrl onClick={toggleFullscreen} label="Fullscreen">
               {fs ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </Ctrl>
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { matches } from "../lib/shortcuts";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Search, Settings as SettingsIcon, Bell, X, FlaskConical, Database, AlertTriangle, Check, RefreshCw, Download } from "lucide-react";
@@ -124,7 +125,7 @@ export function TopBar() {
   // (files + commands live in the results). Works from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (matches(e, "app.search")) {
         e.preventDefault();
         requestFocus();
       }

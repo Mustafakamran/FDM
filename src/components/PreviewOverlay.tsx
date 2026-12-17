@@ -6,6 +6,7 @@ import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { useMediaSource } from "../lib/use-media-source";
+import { ACTIONS, matches } from "../lib/shortcuts";
 import { isArchive, isVideo } from "../lib/review";
 import { useReview } from "../store/review";
 import { useReviewDraft } from "../store/review-draft";
@@ -185,19 +186,22 @@ function PreviewBody() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input,textarea")) return;
-      if (e.key === "ArrowRight" && many) step(1);
-      else if (e.key === "ArrowLeft" && many) step(-1);
-      else if (isImg && (e.key === "+" || e.key === "=")) zoomBy(1);
-      else if (isImg && e.key === "-") zoomBy(-1);
-      else if (isImg && e.key === "0") setZoomTo(null);
-      else if (e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) toggleInfo();
+      if (document.querySelector(".dlg-card")) return;
+      // On a video, keys the player uses (the arrows seek) are the player's.
+      if (isVideoFile && ACTIONS.some((a) => a.scope === "video" && matches(e, a.id))) return;
+      if (many && matches(e, "viewer.next")) step(1);
+      else if (many && matches(e, "viewer.prev")) step(-1);
+      else if (isImg && matches(e, "viewer.zoomIn")) zoomBy(1);
+      else if (isImg && matches(e, "viewer.zoomOut")) zoomBy(-1);
+      else if (isImg && matches(e, "viewer.fit")) setZoomTo(null);
+      else if (matches(e, "viewer.panel")) toggleInfo();
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [many, isImg, effZoom]);
+  }, [many, isImg, isVideoFile, effZoom, info, tab]);
 
   // The source URL resolving isn't the same as pixels on screen: keep a loader
   // up until the image decodes / the video has a first frame, and bring it back
@@ -515,17 +519,17 @@ function PreviewBody() {
         {/* Image zoom pill */}
         {isImg && imgReady && (
           <div className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-black/60 p-1 opacity-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-md transition-opacity duration-200 group-hover/stage:opacity-100">
-            <button onClick={() => zoomBy(-1)} aria-label="Zoom out" data-tip="Zoom out (−)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+            <button onClick={() => zoomBy(-1)} aria-label="Zoom out" data-tip="Zoom out" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
               <ZoomOut size={15} />
             </button>
-            <button onClick={() => setZoomTo(zoom === null ? 1 : null)} data-tip={zoom === null ? "Actual size" : "Fit (0)"} className="tnum h-8 min-w-[56px] rounded-full px-2 text-[12px] font-medium text-white/85 hover:bg-white/10">
+            <button onClick={() => setZoomTo(zoom === null ? 1 : null)} data-tip={zoom === null ? "Actual size" : "Fit"} className="tnum h-8 min-w-[56px] rounded-full px-2 text-[12px] font-medium text-white/85 hover:bg-white/10">
               {Math.round(effZoom * 100)}%
             </button>
-            <button onClick={() => zoomBy(1)} aria-label="Zoom in" data-tip="Zoom in (+)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+            <button onClick={() => zoomBy(1)} aria-label="Zoom in" data-tip="Zoom in" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
               <ZoomIn size={15} />
             </button>
             <span className="mx-0.5 h-4 w-px bg-white/15" />
-            <button onClick={() => setZoomTo(null)} aria-label="Fit" data-tip="Fit to window (0)" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
+            <button onClick={() => setZoomTo(null)} aria-label="Fit" data-tip="Fit to window" className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white">
               <Maximize2 size={14} />
             </button>
           </div>

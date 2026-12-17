@@ -1,3 +1,4 @@
+import { matches } from "../../lib/shortcuts";
 import { copyAndTell } from "../ui/CopyText";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -749,10 +750,10 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.key === "Escape") { setSel(new Set()); setMenu(null); }
-      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && rows.length) {
+      else if (matches(e, "transfers.selectAll") && rows.length) {
         e.preventDefault();
         setSel(new Set(rows.map((r) => r.id)));
-      } else if ((e.key === "Delete" || e.key === "Backspace") && sel.size && actions.onDelete) {
+      } else if (matches(e, "transfers.delete") && sel.size && actions.onDelete) {
         e.preventDefault();
         const rs = rows.filter((r) => sel.has(r.id));
         if (rs.length === 1) setPendingDelete(rs[0]); else if (rs.length) setPendingBulk(rs);

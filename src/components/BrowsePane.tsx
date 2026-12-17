@@ -1,3 +1,4 @@
+import { matches } from "../lib/shortcuts";
 import { CopyButton, copyAndTell } from "./ui/CopyText";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
@@ -1101,7 +1102,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (usePreview.getState().current) return; // the viewer has the keyboard
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+      if (matches(e, "files.find")) {
         e.preventDefault();
         openFind();
         return;

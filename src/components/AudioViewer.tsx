@@ -1,3 +1,4 @@
+import { matches } from "../lib/shortcuts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Repeat, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { fmtTime, nextSpeed, peaks } from "../lib/waveform";
@@ -184,7 +185,7 @@ export function AudioViewer({ url, name, size, onError }: { url: string; name: s
   // Space plays / pauses (unless typing somewhere).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== " " || (e.target as HTMLElement)?.closest("input,textarea,[contenteditable=true]")) return;
+      if (!matches(e, "video.play") || (e.target as HTMLElement)?.closest("input,textarea,[contenteditable=true]")) return;
       e.preventDefault();
       toggle();
     };

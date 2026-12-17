@@ -9,6 +9,7 @@ import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useToasts } from "../store/toast";
 import { writeBinaryFile } from "../lib/tauri/commands";
 import { timecode } from "../lib/review";
+import { isTyping, matches } from "../lib/shortcuts";
 import { ReviewNotion, type ReviewPdfFile } from "./ReviewNotion";
 import type { PdfNote } from "../lib/review-pdf";
 
@@ -91,6 +92,32 @@ export function ReviewPanel({
     }
     useReviewDraft.getState().setActive(c.id);
   }
+
+  // Step through the comments from wherever the video is.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dir = matches(e, "review.next") ? 1 : matches(e, "review.prev") ? -1 : 0;
+      if (!dir || !comments.length || isTyping(e) || document.querySelector(".dlg-card")) return;
+      e.preventDefault();
+      const now = videoRef.current?.currentTime ?? curTime;
+      const at = comments.findIndex((c) => c.id === useReviewDraft.getState().activeId);
+      const next =
+        at >= 0 && Math.abs(comments[at].time - now) < 0.05
+          ? comments[at + dir]
+          : dir > 0
+            ? comments.find((c) => c.time > now + 0.05)
+            : [...comments].reverse().find((c) => c.time < now - 0.05);
+      if (!next) return;
+      const v = videoRef.current;
+      if (v) {
+        v.pause();
+        v.currentTime = next.time;
+      }
+      useReviewDraft.getState().setActive(next.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   /** The review PDF, with each note's frame (and what was drawn on it). Leaves the video where it was. */
   async function makePdf(): Promise<ReviewPdfFile> {
@@ -247,7 +274,7 @@ export function ReviewPanel({
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            if (matches(e.nativeEvent, "review.send")) {
               e.preventDefault();
               submit();
             } else if (e.key === "Escape") {
@@ -285,7 +312,7 @@ function EditNote({ text, canBeEmpty, onSave, onCancel }: { text: string; canBeE
         onChange={(e) => setValue(e.target.value)}
         onFocus={(e) => e.currentTarget.setSelectionRange(value.length, value.length)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          if (matches(e.nativeEvent, "review.send")) {
             e.preventDefault();
             save();
           } else if (e.key === "Escape") {

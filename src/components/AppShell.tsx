@@ -1,4 +1,7 @@
 import { pickLocalFile } from "../lib/local-review";
+import { matches } from "../lib/shortcuts";
+import { usePreview } from "../store/preview";
+import { useUI } from "../store/ui";
 import { useToasts } from "../store/toast";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -60,21 +63,25 @@ export function AppShell() {
       goForward();
     };
     const onKey = (e: KeyboardEvent) => {
-      // Don't hijack Option/Alt+← word-navigation inside text fields.
+      // Don't hijack Option/Alt+← word-navigation inside text fields, or keys meant for a dialog.
       if (isEditable(e.target)) return;
-      // Cmd/Ctrl+O: review a file on this computer (a render, a still, a PDF).
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "o" || e.key === "O")) {
-        e.preventDefault();
-        void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"));
-        return;
-      }
-      if (e.altKey && e.key === "ArrowLeft") {
-        e.preventDefault();
-        back();
-      } else if (e.altKey && e.key === "ArrowRight") {
-        e.preventDefault();
-        forward();
-      }
+      const app = useApp.getState();
+      const run: [string, () => void][] = [
+        ["app.review", () => void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"))],
+        ["app.settings", () => useUI.getState().openSettings()],
+        ["app.back", back],
+        ["app.forward", forward],
+        ["app.home", app.showHome],
+        ["app.localReviews", app.showLocalReviews],
+        ["app.projects", app.showProjects],
+        ["app.transfers", () => app.showTransfers()],
+      ];
+      const hit = run.find(([id]) => matches(e, id));
+      if (!hit) return;
+      // With the viewer open these would change the screen hidden behind it.
+      if (usePreview.getState().current && hit[0] !== "app.review") return;
+      e.preventDefault();
+      hit[1]();
     };
     // Suppress the WebView's own history navigation on the mouse back/forward
     // buttons (some engines start it on mousedown) so it can't double up with

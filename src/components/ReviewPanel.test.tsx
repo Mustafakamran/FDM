@@ -37,4 +37,14 @@ describe("Review panel", () => {
     expect(list()[0]).toMatchObject({ time: 3, text: "Blur this", shapes: [{ kind: "rect" }] });
     expect(useReviewDraft.getState().shapes).toEqual([]);
   });
+
+  it("Enter adds the note; Shift+Enter doesn't", () => {
+    show();
+    const box = screen.getByRole("textbox", { name: "Review note" });
+    fireEvent.change(box, { target: { value: "Trim" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(list()).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(list()[0].text).toBe("Trim");
+  });
 });
