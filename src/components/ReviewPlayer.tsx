@@ -249,7 +249,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       const el = document.activeElement;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable)) return;
       const vid = v();
-      if (!vid) return;
+      if (!vid || document.querySelector(".dlg-card")) return;
       switch (e.key) {
         case " ":
         case "k":
@@ -398,13 +398,6 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
           onError();
         }}
       />
-
-      {/* Loading spinner until the first frame is ready */}
-      {loading && !failed && (
-        <div className="absolute inset-0 grid place-items-center bg-black/25">
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-        </div>
-      )}
 
       {/* Playback failed on every source */}
       {failed && (

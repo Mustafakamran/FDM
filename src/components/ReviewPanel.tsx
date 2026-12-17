@@ -9,6 +9,8 @@ import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useToasts } from "../store/toast";
 import { writeBinaryFile } from "../lib/tauri/commands";
 import { timecode } from "../lib/review";
+import { ReviewNotion, type ReviewPdfFile } from "./ReviewNotion";
+import type { PdfNote } from "../lib/review-pdf";
 
 const EMPTY_REVIEW: FileReview = { status: "in_progress", comments: [] };
 
@@ -90,34 +92,41 @@ export function ReviewPanel({
     useReviewDraft.getState().setActive(c.id);
   }
 
+  /** The review PDF, with each note's frame (and what was drawn on it). Leaves the video where it was. */
+  async function makePdf(): Promise<ReviewPdfFile> {
+    const at = videoRef.current?.currentTime ?? 0;
+    videoRef.current?.pause();
+    const { buildReviewPdf, pdfAccent } = await import("../lib/review-pdf");
+    const video = videoRef.current;
+    const canvas = document.createElement("canvas");
+    const notes: PdfNote[] = [];
+    for (const c of comments) {
+      const data = video && isVideoFile ? await grabFrame(video, canvas, c.time, c.shapes) : null;
+      notes.push({ time: c.time, text: noteText(c), frame: data ? { data, w: canvas.width, h: canvas.height } : null });
+    }
+    const accent = pdfAccent(getComputedStyle(document.documentElement).getPropertyValue("--acc"));
+    const provider = account?.provider === "dropbox" ? "Dropbox" : account?.provider === "drive" ? "Google Drive" : "";
+    const doc = buildReviewPdf({
+      fileName: target.name,
+      source: [provider, displayLabel].filter(Boolean).join(" · "),
+      email: email || undefined,
+      status: review.status === "reviewed" ? "reviewed" : "in_progress",
+      durationSec: video && Number.isFinite(video.duration) ? video.duration : undefined,
+      width: video?.videoWidth || undefined,
+      height: video?.videoHeight || undefined,
+      notes,
+      accent,
+      date: new Date(),
+    });
+
+    if (video) video.currentTime = at;
+    return { base64: bufToBase64(doc.output("arraybuffer")), name: `${target.name.replace(/\.[^.]+$/, "")}, review.pdf`, notes };
+  }
+
   async function exportPdf() {
     setExporting(true);
     try {
-      const { buildReviewPdf, pdfAccent } = await import("../lib/review-pdf");
-      const video = videoRef.current;
-      const canvas = document.createElement("canvas");
-      const notes = [];
-      for (const c of comments) {
-        const data = video && isVideoFile ? await grabFrame(video, canvas, c.time, c.shapes) : null;
-        notes.push({ time: c.time, text: noteText(c), frame: data ? { data, w: canvas.width, h: canvas.height } : null });
-      }
-      const accent = pdfAccent(getComputedStyle(document.documentElement).getPropertyValue("--acc"));
-      const provider = account?.provider === "dropbox" ? "Dropbox" : account?.provider === "drive" ? "Google Drive" : "";
-      const doc = buildReviewPdf({
-        fileName: target.name,
-        source: [provider, displayLabel].filter(Boolean).join(" · "),
-        email: email || undefined,
-        status: review.status === "reviewed" ? "reviewed" : "in_progress",
-        durationSec: video && Number.isFinite(video.duration) ? video.duration : undefined,
-        width: video?.videoWidth || undefined,
-        height: video?.videoHeight || undefined,
-        notes,
-        accent,
-        date: new Date(),
-      });
-
-      const b64 = bufToBase64(doc.output("arraybuffer"));
-      const fname = `${target.name.replace(/\.[^.]+$/, "")}, review.pdf`;
+      const { base64: b64, name: fname } = await makePdf();
       const choice = await pickSave({ title: "Export review PDF", defaultName: fname, purpose: "export", confirmLabel: "Export" });
       const path = choice ? `${choice.dir}${choice.dir.includes("\\") ? "\\" : "/"}${choice.name}` : null;
       if (path) {
@@ -153,6 +162,8 @@ export function ReviewPanel({
           {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} Export PDF
         </button>
       </div>
+
+      <ReviewNotion accountId={accountId} target={target} notes={comments.length} makePdf={makePdf} />
 
       <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-2">
         {comments.length === 0 ? (

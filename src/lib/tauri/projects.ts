@@ -49,6 +49,16 @@ export const notionAddComment = (pageId: string, text: string) => invoke<void>("
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 /** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */
 export const notionGetProgress = (pageId: string) => invoke<string>("notion_get_progress", { pageId });
+export interface Person { id: string; name: string }
+export interface ReviewCard { progress: string; editors: Person[]; accountManagers: Person[]; people: Person[] }
+/** A piece of a Notion comment: text, or someone to tag. */
+export type CommentPart = { text: string } | { user: string };
+export interface ReviewCommentBody { parts: CommentPart[]; pdfBase64: string | null; pdfName: string | null }
+/** The card's progress, editor, account manager and who can be tagged, read fresh. */
+export const notionReviewCard = (pageId: string) => invoke<ReviewCard>("notion_review_card", { pageId });
+/** Post the comment (null = it's already there), then move progress from -> to. */
+export const notionSendReview = (pageId: string, comment: ReviewCommentBody | null, from: string, to: string) =>
+  invoke<{ commented: boolean; progressError: string | null }>("notion_send_review", { pageId, comment, from, to });
 export const notionTest = (dbId: string) => invoke<number>("notion_test", { databaseId: dbId });
 
 // ---- External drives, copy + verify (src-tauri/src/extdrives.rs) ----

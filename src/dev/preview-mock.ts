@@ -337,6 +337,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "compare_project":
       // Twin-drive preview: Texas 2 2 is nearly full, so copying there needs space.
       return (args as { dst: string }).dst.includes("Texas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
+    case "notion_review_card":
+      return {
+        progress: "done",
+        editors: [{ id: "e1", name: "Rowan Hale" }],
+        accountManagers: [{ id: "u1", name: "Sam Rivera" }],
+        people: [{ id: "e1", name: "Rowan Hale" }, { id: "u1", name: "Sam Rivera" }, { id: "u2", name: "Jules Park" }, { id: "u3", name: "Noor Aziz" }],
+      };
+    case "notion_send_review":
+      return new Promise((r) => setTimeout(() => r({ commented: !!(args as { comment?: unknown }).comment, progressError: null }), 900));
     case "notion_get_progress":
       // Fresh re-read before a drive delete: the preview's delete suggestions are all delivered.
       return "success";

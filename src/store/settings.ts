@@ -47,6 +47,8 @@ export interface AppSettings {
   lastLocationId: string;
   /** Projects: post "Downloading to PC > folder" on the Notion card when a download starts. */
   postLocationNote: boolean;
+  /** Reviews: who else to tag when revisions go to Notion (remembered from last time). */
+  reviewAlsoTag: { id: string; name: string }[];
 }
 
 const DEFAULTS: AppSettings = {
@@ -65,6 +67,7 @@ const DEFAULTS: AppSettings = {
   saveLocations: [],
   lastLocationId: "",
   postLocationNote: true,
+  reviewAlsoTag: [],
 };
 
 function load(): AppSettings {
@@ -87,6 +90,7 @@ interface SettingsState extends AppSettings {
   removeSaveLocation: (id: string) => void;
   setLastLocationId: (id: string) => void;
   setPostLocationNote: (v: boolean) => void;
+  setReviewAlsoTag: (v: { id: string; name: string }[]) => void;
   setCompletionPopups: (v: boolean) => void;
   setSidebarOrder: (v: string[]) => void;
 }
@@ -108,6 +112,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     saveLocations: s.saveLocations,
     lastLocationId: s.lastLocationId,
     postLocationNote: s.postLocationNote,
+    reviewAlsoTag: s.reviewAlsoTag,
   });
   // Persist the WHOLE settings object on any change (so one setter never drops
   // the others' values).
@@ -137,6 +142,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     removeSaveLocation: (id) => persist({ saveLocations: get().saveLocations.filter((l) => l.id !== id) }),
     setLastLocationId: (lastLocationId) => persist({ lastLocationId }),
     setPostLocationNote: (postLocationNote) => persist({ postLocationNote }),
+    setReviewAlsoTag: (reviewAlsoTag) => persist({ reviewAlsoTag }),
     setCompletionPopups: (completionPopups) => persist({ completionPopups }),
     setSidebarOrder: (sidebarOrder) => persist({ sidebarOrder }),
   };

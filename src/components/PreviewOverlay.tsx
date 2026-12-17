@@ -43,7 +43,7 @@ export function PreviewOverlay() {
 
   useEffect(() => {
     if (!current) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".dlg-card")) close(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [current, close]);

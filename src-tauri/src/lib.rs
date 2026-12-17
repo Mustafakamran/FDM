@@ -406,6 +406,8 @@ pub fn run() {
             notion::notion_set_progress,
             notion::notion_add_comment,
             notion::notion_get_progress,
+            notion::notion_review_card,
+            notion::notion_send_review,
             notion::notion_test,
         ])
         .setup(|app| {

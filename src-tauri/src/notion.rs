@@ -248,7 +248,16 @@ fn retry_delay(status: u16, retry_after: Option<&str>, attempt: u32) -> Option<D
 }
 
 fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, NotionErr> {
-    let mut next = Some(req.bearer_auth(tok).header("Notion-Version", NOTION_VERSION));
+    send_with(req, tok, NOTION_VERSION, false)
+}
+
+/// `once`: the request must never reach Notion twice (posting a comment), so only a rate limit -
+/// which means it wasn't accepted - is tried again.
+fn send_with(req: reqwest::blocking::RequestBuilder, tok: &str, version: &str, once: bool) -> Result<Value, NotionErr> {
+    let retry_delay = |status: u16, after: Option<&str>, attempt: u32| {
+        if once && status != 429 { None } else { retry_delay(status, after, attempt) }
+    };
+    let mut next = Some(req.bearer_auth(tok).header("Notion-Version", version));
     let mut attempt: u32 = 0;
     while let Some(req) = next.take() {
         // Keep a clone for a possible retry; if the body can't be cloned, send once.
@@ -734,6 +743,239 @@ pub async fn notion_add_comment(page_id: String, text: String) -> Result<(), Str
 }
 
 /// Read-only: one page's current `progress`, re-read right before a drive delete.
+// ---------------------------------------------------------------------------
+// Sending a video review to its card: comment (with the PDF and @mentions) + progress
+// ---------------------------------------------------------------------------
+
+/// The version whose docs describe comment attachments and file uploads.
+const REVIEW_VERSION: &str = "2026-03-11";
+/// Notion's limit for a file sent in one piece.
+const MAX_UPLOAD: usize = 20 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Person {
+    pub id: String,
+    pub name: String,
+}
+
+/// What the send preview needs, read fresh from the card.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCard {
+    pub progress: String,
+    pub editors: Vec<Person>,
+    pub account_managers: Vec<Person>,
+    /// Everyone who can be tagged: people on the card, in its comments, and the workspace's members.
+    pub people: Vec<Person>,
+}
+
+/// One piece of the comment, in order: text, or someone to tag.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum CommentPart {
+    Mention { user: String },
+    Text { text: String },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewComment {
+    pub parts: Vec<CommentPart>,
+    pub pdf_base64: Option<String>,
+    pub pdf_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSent {
+    /// The comment is on the card. If the progress then failed, only that needs trying again.
+    pub commented: bool,
+    pub progress_error: Option<String>,
+}
+
+fn people_in(p: &Value) -> Vec<Person> {
+    let (ids, names) = people(p);
+    ids.into_iter().zip(names).map(|(id, name)| Person { id, name }).collect()
+}
+
+/// Add people, one entry per id; a name fills in an entry that had none.
+fn add_people(out: &mut Vec<Person>, more: Vec<Person>) {
+    for p in more {
+        match out.iter_mut().find(|o| o.id == p.id) {
+            Some(o) if o.name.is_empty() => o.name = p.name,
+            Some(_) => {}
+            None => out.push(p),
+        }
+    }
+}
+
+/// Everyone in a page of comments: who wrote them (no name in the reply) and who they tag.
+fn comment_people(resp: &Value) -> Vec<Person> {
+    let mut out = Vec::new();
+    for cm in resp["results"].as_array().into_iter().flatten() {
+        if let Some(id) = cm["created_by"]["id"].as_str() {
+            add_people(&mut out, vec![Person { id: id.into(), name: String::new() }]);
+        }
+        for r in cm["rich_text"].as_array().into_iter().flatten() {
+            if let Some(id) = r["mention"]["user"]["id"].as_str() {
+                let name = r["plain_text"].as_str().unwrap_or("").trim_start_matches('@').trim().to_string();
+                add_people(&mut out, vec![Person { id: id.into(), name }]);
+            }
+        }
+    }
+    out
+}
+
+fn review_card_blocking(page_id: &str) -> Result<ReviewCard, String> {
+    let tok = token()?;
+    let c = client();
+    let page = send(c.get(format!("{API}/pages/{page_id}")), &tok)?;
+    let editors = people_in(prop(&page, "assignee"));
+    let account_managers = people_in(prop(&page, "Account Manager"));
+    let mut all = Vec::new();
+    for v in page["properties"].as_object().into_iter().flat_map(|p| p.values()) {
+        if v["type"] == "people" {
+            add_people(&mut all, people_in(v));
+        }
+    }
+    // Extras for the "also tag" list: without them the card's own people still work.
+    if let Ok(r) = send(c.get(format!("{API}/comments?block_id={page_id}&page_size=100")), &tok) {
+        add_people(&mut all, comment_people(&r));
+    }
+    let mut bots: Vec<String> = Vec::new();
+    if let Ok(r) = send(c.get(format!("{API}/users?page_size=100")), &tok) {
+        for u in r["results"].as_array().into_iter().flatten() {
+            let id = u["id"].as_str().unwrap_or("").to_string();
+            if u["type"] == "person" {
+                add_people(&mut all, vec![Person { id, name: u["name"].as_str().unwrap_or("").into() }]);
+            } else {
+                bots.push(id);
+            }
+        }
+    }
+    // Guests aren't in the members list: look the few unnamed ones up by id.
+    for p in all.iter_mut().filter(|p| p.name.is_empty() && !bots.contains(&p.id)).take(12) {
+        if let Ok(u) = send(c.get(format!("{API}/users/{}", p.id)), &tok) {
+            if u["type"] == "person" {
+                p.name = u["name"].as_str().unwrap_or("").into();
+            }
+        }
+    }
+    all.retain(|p| !p.name.is_empty());
+    all.sort_by_key(|p| p.name.to_lowercase());
+    Ok(ReviewCard { progress: progress_of(&page), editors, account_managers, people: all })
+}
+
+/// A review only ever moves a card to one of these.
+fn review_target_allowed(to: &str) -> bool {
+    matches!(to, "In Revision" | "approved")
+}
+
+fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>) -> Value {
+    let rich: Vec<Value> = parts
+        .iter()
+        .filter_map(|p| match p {
+            CommentPart::Mention { user } => Some(json!({ "type": "mention", "mention": { "type": "user", "user": { "id": user } } })),
+            CommentPart::Text { text } if text.is_empty() => None,
+            CommentPart::Text { text } => {
+                let content: String = text.chars().take(2000).collect();
+                Some(json!({ "type": "text", "text": { "content": content } }))
+            }
+        })
+        .collect();
+    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich });
+    if let Some(id) = upload_id {
+        body["attachments"] = json!([{ "type": "file_upload", "file_upload_id": id }]);
+    }
+    body
+}
+
+/// The PDF as a multipart form with its one `file` field.
+fn pdf_form(boundary: &str, name: &str, pdf: &[u8]) -> Vec<u8> {
+    let safe: String = name.chars().map(|c| if c == '"' || c == '\\' || c.is_control() { '_' } else { c }).collect();
+    let mut out = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe}\"\r\nContent-Type: application/pdf\r\n\r\n"
+    )
+    .into_bytes();
+    out.extend_from_slice(pdf);
+    out.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    out
+}
+
+fn upload_pdf(c: &reqwest::blocking::Client, tok: &str, name: &str, pdf: &[u8]) -> Result<String, String> {
+    let explain = |e: NotionErr| match e.status {
+        403 => "Notion didn't allow the PDF: turn on \"Insert content\" for the FDM integration in Notion.".to_string(),
+        _ => format!("Couldn't upload the PDF: {}", e.msg),
+    };
+    let body = json!({ "filename": name, "content_type": "application/pdf" });
+    let made = send_with(c.post(format!("{API}/file_uploads")).json(&body), tok, REVIEW_VERSION, false).map_err(explain)?;
+    let id = made["id"].as_str().ok_or("Couldn't upload the PDF: Notion gave no upload id")?.to_string();
+    let boundary = format!("fdm-{id}");
+    let req = c
+        .post(format!("{API}/file_uploads/{id}/send"))
+        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .body(pdf_form(&boundary, name, pdf));
+    let sent = send_with(req, tok, REVIEW_VERSION, false).map_err(explain)?;
+    if sent["status"] != "uploaded" {
+        return Err("Couldn't upload the PDF: Notion didn't finish receiving it".into());
+    }
+    Ok(id)
+}
+
+fn send_review_blocking(page_id: &str, comment: Option<ReviewComment>, from: &str, to: &str) -> Result<ReviewSent, String> {
+    use base64::Engine;
+    if !review_target_allowed(to) {
+        return Err(format!("Progress change not allowed: {from} -> {to}"));
+    }
+    let tok = token()?;
+    let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
+    // Nothing is posted unless the card still is what the preview showed.
+    let current = read_progress(&c, &tok, page_id)?;
+    if !guard_progress(&current, from) {
+        return Err(format!("This card changed to \"{current}\" in Notion just now. Check it and send again."));
+    }
+    let mut commented = false;
+    if let Some(cm) = comment {
+        let upload = match &cm.pdf_base64 {
+            Some(b64) => {
+                let pdf = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+                if pdf.len() > MAX_UPLOAD {
+                    return Err("The PDF is over Notion's 20 MB limit".into());
+                }
+                Some(upload_pdf(&c, &tok, cm.pdf_name.as_deref().unwrap_or("review.pdf"), &pdf)?)
+            }
+            None => None,
+        };
+        let body = review_comment_body(page_id, &cm.parts, upload.as_deref());
+        send_with(c.post(format!("{API}/comments")).json(&body), &tok, REVIEW_VERSION, true).map_err(|e| match e.status {
+            403 => "Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".to_string(),
+            TRANSPORT | 502..=504 => format!("{} The comment may have been posted - check the card before sending again.", e.msg),
+            _ => e.msg,
+        })?;
+        commented = true;
+    }
+    let progress_error = if guard_progress(&current, to) {
+        None
+    } else {
+        let body = json!({ "properties": { "progress": { "status": { "name": to } } } });
+        send(c.patch(format!("{API}/pages/{page_id}")).json(&body), &tok).err()
+    };
+    Ok(ReviewSent { commented, progress_error })
+}
+
+/// A card's progress, editor, account manager and the people who can be tagged, read fresh.
+#[tauri::command]
+pub async fn notion_review_card(page_id: String) -> Result<ReviewCard, String> {
+    tauri::async_runtime::spawn_blocking(move || review_card_blocking(&page_id)).await.map_err(|e| e.to_string())?
+}
+
+/// Post a review on its card (comment with tags and PDF), then move its progress `from` -> `to`.
+/// Without a `comment` only the progress changes (trying again after the comment already went).
+#[tauri::command]
+pub async fn notion_send_review(page_id: String, comment: Option<ReviewComment>, from: String, to: String) -> Result<ReviewSent, String> {
+    tauri::async_runtime::spawn_blocking(move || send_review_blocking(&page_id, comment, &from, &to)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn notion_get_progress(page_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -753,6 +995,48 @@ pub async fn notion_test(database_id: String) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn review_comment_tags_people_and_carries_the_pdf() {
+        use super::{review_comment_body, CommentPart};
+        let parts: Vec<CommentPart> = serde_json::from_value(serde_json::json!([{ "user": "u1" }, { "text": " see the PDF" }, { "text": "" }])).unwrap();
+        let b = review_comment_body("p1", &parts, Some("f1"));
+        assert_eq!(b["parent"]["page_id"], "p1");
+        assert_eq!(b["rich_text"], serde_json::json!([
+            { "type": "mention", "mention": { "type": "user", "user": { "id": "u1" } } },
+            { "type": "text", "text": { "content": " see the PDF" } }
+        ]));
+        assert_eq!(b["attachments"], serde_json::json!([{ "type": "file_upload", "file_upload_id": "f1" }]));
+        assert!(review_comment_body("p1", &parts, None).get("attachments").is_none());
+    }
+
+    #[test]
+    fn a_review_only_sets_in_revision_or_approved() {
+        use super::review_target_allowed;
+        assert!(review_target_allowed("In Revision") && review_target_allowed("approved"));
+        for s in ["success", "delivered", "Lost", "Not Downloaded", ""] {
+            assert!(!review_target_allowed(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn pdf_form_is_one_file_field() {
+        let f = super::pdf_form("B", "Sam \"&\" Alex.pdf", b"%PDF");
+        assert_eq!(
+            String::from_utf8(f).unwrap(),
+            "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Sam _&_ Alex.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--B--\r\n"
+        );
+    }
+
+    #[test]
+    fn people_come_from_comment_authors_and_tags() {
+        let r = serde_json::json!({ "results": [
+            { "created_by": { "id": "a" }, "rich_text": [{ "plain_text": "@Ali Shah", "mention": { "type": "user", "user": { "id": "b" } } }] },
+            { "created_by": { "id": "b" }, "rich_text": [{ "plain_text": "ok" }] }
+        ]});
+        let got: Vec<(String, String)> = super::comment_people(&r).into_iter().map(|p| (p.id, p.name)).collect();
+        assert_eq!(got, vec![("a".into(), "".into()), ("b".into(), "Ali Shah".into())]);
+    }
+
     #[test]
     fn query_body_scopes() {
         use super::query_body;

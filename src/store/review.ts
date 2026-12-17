@@ -20,6 +20,16 @@ export type ReviewStatus = "in_progress" | "reviewed";
 export interface FileReview {
   status: ReviewStatus;
   comments: ReviewComment[];
+  /** The Notion card this video was linked to. */
+  project?: LinkedProject;
+  /** The last time it was sent to that card. */
+  sent?: { at: number; kind: "revisions" | "approved" };
+}
+export interface LinkedProject {
+  id: string;
+  name: string;
+  client: string;
+  url: string;
 }
 
 const KEY = "reviews_v1";
@@ -39,6 +49,8 @@ interface ReviewState {
   editComment: (accountId: string, path: string, id: string, text: string) => void;
   removeComment: (accountId: string, path: string, id: string) => void;
   setStatus: (accountId: string, path: string, status: ReviewStatus) => void;
+  /** Link the video to a Notion card (undefined unlinks), or note that it was sent. */
+  patchFile: (accountId: string, path: string, patch: Pick<FileReview, "project" | "sent">) => void;
   /** A file now lives at `to`: take its notes and status there, joining any already on it. False if it couldn't be saved. */
   moveFile: (accountId: string, from: string, to: string) => boolean;
   /** Forget a file's notes and status. */
@@ -55,7 +67,7 @@ export const useReview = create<ReviewState>((set, get) => ({
       const comments = [...cur.comments, { id: cid(), time, text, createdAt: Date.now(), ...marks }].sort(
         (a, b) => a.time - b.time,
       );
-      const next = { ...s.byFile, [k]: { status: cur.status, comments } };
+      const next = { ...s.byFile, [k]: { ...cur, comments } };
       persist(next);
       return { byFile: next };
     }),
@@ -86,11 +98,19 @@ export const useReview = create<ReviewState>((set, get) => ({
     set((s) => {
       const k = fileKey(accountId, path);
       const cur = s.byFile[k] ?? EMPTY;
-      const next = { ...s.byFile, [k]: { status, comments: cur.comments } };
+      const next = { ...s.byFile, [k]: { ...cur, status } };
       if (!persist(next)) {
         useToasts.getState().push("Couldn't save review status, storage full", "error");
         return s;
       }
+      return { byFile: next };
+    }),
+
+  patchFile: (accountId, path, patch) =>
+    set((s) => {
+      const k = fileKey(accountId, path);
+      const next = { ...s.byFile, [k]: { ...(s.byFile[k] ?? EMPTY), ...patch } };
+      persist(next);
       return { byFile: next };
     }),
 
@@ -100,6 +120,8 @@ export const useReview = create<ReviewState>((set, get) => ({
     const there = rest[fileKey(accountId, to)];
     const merged: FileReview = there
       ? {
+          ...old,
+          ...there,
           status: old.status === "reviewed" && there.status === "reviewed" ? "reviewed" : "in_progress",
           comments: [...there.comments, ...old.comments].sort((a, b) => a.time - b.time),
         }

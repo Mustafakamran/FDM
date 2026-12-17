@@ -256,7 +256,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
   function projectDirFor(p: NotionProject): string {
     const root = effectiveStaging();
-    if (!root) throw new Error("Choose a download folder first (Settings → Projects).");
+    if (!root) throw new Error("Choose a download folder first (Settings → Notion).");
     return `${trimEnd(root)}/${safeFolderName(p.client)}/${safeFolderName(p.name)}`;
   }
 
