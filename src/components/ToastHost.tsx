@@ -88,7 +88,10 @@ function TopStack() {
                   <span className="block truncate text-[12.5px] leading-snug text-[var(--mut)]">{t.message}</span>
                 </>
               ) : (
-                <span className="line-clamp-2 block text-[13px] leading-snug text-[var(--ink)]">{t.message}</span>
+                // No `block` here: it would override line-clamp's display and let long text spill out of the card.
+                <span className="line-clamp-2 text-[13px] leading-snug text-[var(--ink)]" title={typeof t.message === "string" ? t.message : undefined}>
+                  {t.message}
+                </span>
               )}
             </span>
             <button

@@ -10,6 +10,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
+const loadLazyChunks = vi.fn(async () => void calls.push({ cmd: "(load lazy chunks)" }));
+vi.mock("../lib/lazy-chunks", () => ({ loadLazyChunks: () => loadLazyChunks() }));
+
 import { useUiUpdate, UI_MANIFEST_URL } from "./ui-update";
 
 const manifest = { build: 200, api: 1, url: "https://x/ui.zip", signature: "sig", notes: "Tweaks" };
@@ -21,11 +24,17 @@ beforeEach(() => {
 });
 
 describe("instant UI updates", () => {
+  it("loads on-demand code before installing (which deletes it), and keeps the update if the app quits before a reload", async () => {
+    replies.ui_update_check = manifest;
+    replies.ui_update_install = 200;
+    await useUiUpdate.getState().check();
+    expect(calls.map((c) => c.cmd)).toEqual(["ui_update_check", "(load lazy chunks)", "ui_update_install", "ui_boot_ok"]);
+  });
+
   it("a newer UI installs quietly, then offers a reload", async () => {
     replies.ui_update_check = manifest;
     replies.ui_update_install = 200;
     await useUiUpdate.getState().check();
-    expect(calls.map((c) => c.cmd)).toEqual(["ui_update_check", "ui_update_install"]);
     expect(calls[0].args).toEqual({ url: UI_MANIFEST_URL });
     expect(useUiUpdate.getState()).toMatchObject({ phase: "ready", build: 200, notes: ["Tweaks"] });
   });

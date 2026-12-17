@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
+import { loadLazyChunks } from "../lib/lazy-chunks";
 
 /** Where CI publishes the current UI bundle's manifest (a fixed, non-"latest" release). */
 export const UI_MANIFEST_URL = "https://github.com/Mustafakamran/FDM/releases/download/ui-channel/ui.json";
@@ -53,7 +54,13 @@ export const useUiUpdate = create<UiUpdateState>((set, get) => ({
         if (was === "idle") set({ phase: "idle" });
         return;
       }
+      // Installing removes this UI's files while it's still running: load what it may need first.
+      await loadLazyChunks();
       const build = await invoke<number>("ui_update_install", { manifest: m });
+      // The install marks the new UI as "starting"; quitting before the reload would then look like
+      // a failed start and the update would be thrown away for good. It hasn't been started yet -
+      // the next launch marks it again and checks it properly.
+      await invoke("ui_boot_ok").catch(() => {});
       const fresh = splitNotes(m.notes ?? "");
       set((s) => ({ phase: "ready", build, notes: [...fresh, ...s.notes.filter((n) => !fresh.includes(n))] }));
     } catch {

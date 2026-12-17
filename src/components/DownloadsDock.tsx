@@ -372,6 +372,8 @@ export function DownloadsDock() {
   const pillRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  // Every hook stays above the "hidden in Settings" return below, or toggling it crashes React.
+  const pillWRef = useRef(110);
 
   // Mount the card on open; unmount it once the closing morph has finished (a
   // timer, not transitionend - that never fires under reduced motion).
@@ -472,9 +474,7 @@ export function DownloadsDock() {
 
   const showCard = expanded || cardMounted;
 
-  // Lives in the top bar: a "Transfers" button that grows down into the card (and back).
-  // The top-bar slot keeps the button's width (measured with it), even while the card is open.
-  const pillWRef = useRef(110);
+  // The corner slot keeps the pill's width (measured with it), even while the card is open.
   if (!expanded && size) pillWRef.current = size.w;
   const pillW = pillWRef.current;
   return (
