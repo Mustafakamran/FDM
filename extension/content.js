@@ -223,7 +223,7 @@
     }
     .fdm-dlg-name:focus, .fdm-dlg-dest:focus { box-shadow: inset 0 0 0 1.5px var(--acc); }
     .fdm-dlg-name[readonly] { color: var(--mut); }
-    .fdm-dlg-dest { cursor: pointer; appearance: auto; -webkit-appearance: menulist; padding-right: 8px; }
+    .fdm-dlg-dest { display: flex; align-items: center; cursor: pointer; appearance: auto; -webkit-appearance: menulist; padding-right: 8px; }
     .fdm-dlg-meta { margin-top: 6px; font-size: 11.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
     .fdm-dlg-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
     .fdm-dlg-gap { flex: 1; }
