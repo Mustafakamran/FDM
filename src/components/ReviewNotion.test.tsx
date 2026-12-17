@@ -21,7 +21,7 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (cmd: string) => {
     if (cmd === "notion_review_card")
-      return { progress: "done", editors: [{ id: "ed", name: "Hashir" }], accountManagers: [{ id: "am", name: "Junaid" }], people: [{ id: "al", name: "Alishba" }, { id: "ed", name: "Hashir" }] };
+      return { progress: "done", editors: [{ id: "ed", name: "Hashir" }], accountManagers: [{ id: "am", name: "Junaid" }], people: [{ id: "al", name: "Alishba" }, { id: "ed", name: "Hashir" }], statuses: [{ name: "done", color: "green", group: "Complete" }, { name: "In Revision", color: "blue", group: "In progress" }, { name: "approved", color: "green", group: "Complete" }, { name: "on Hold", color: "red", group: "To-do" }] };
     if (cmd === "notion_send_review") return { commented: true, progressError: null };
   });
   useSettings.setState({ notionDbId: "db", notionTokenSet: true, reviewAlsoTag: [] } as never);
@@ -32,6 +32,7 @@ beforeEach(() => {
 async function link() {
   fireEvent.click(screen.getByRole("button", { name: /Link a project/ }));
   fireEvent.click(await screen.findByRole("button", { name: /Lori & Teven.*Sharp Films/ }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false));
 }
 
 describe("sending a review to Notion", () => {
@@ -47,10 +48,10 @@ describe("sending a review to Notion", () => {
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Send revisions" }));
     await screen.findByText("@Hashir");
-    expect(screen.getByText("In Revision")).toBeTruthy();
-    expect(screen.getByText("Lori & Teven HLF, review.pdf")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New status: In Revision" })).toBeTruthy();
+    expect(await screen.findByText("Lori & Teven HLF, review.pdf")).toBeTruthy();
     expect(sent()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Also tag" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tag someone" }));
     fireEvent.click(await screen.findByRole("button", { name: "Alishba" }));
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -83,9 +84,41 @@ describe("sending a review to Notion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await screen.findByText("@Junaid");
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Set progress again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set status again" }));
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1].comment).toBeNull();
+  });
+
+  it("shows the card's status and changes it from the dropdown, without a comment", async () => {
+    show();
+    await link();
+    fireEvent.click(screen.getByRole("button", { name: "Status: done" }));
+    fireEvent.click(screen.getByRole("option", { name: "on Hold" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ pageId: "p1", comment: null, from: "done", to: "on Hold" });
+    expect(await screen.findByRole("button", { name: "Status: on Hold" })).toBeTruthy();
+  });
+
+  it("sends the status picked in the dialog", async () => {
+    show();
+    await link();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New status: approved" }));
+    fireEvent.click(screen.getByRole("option", { name: "done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0].to).toBe("done");
+  });
+
+  it("suggests finished projects waiting for a review under the file's matches", async () => {
+    useProjects.setState({ projects: [{ ...base, id: "p1", name: "Lori & Teven", client: "Sharp Films", progress: "done" }, { ...base, id: "p2", name: "Mia & Leo", client: "Aloha", progress: "first done" }, { ...base, id: "p3", name: "Ivy & Max", client: "Aloha", progress: "In Progress" }] } as never);
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /Link a project/ }));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Matches this file", "Waiting for review"]);
+    expect(screen.getByText("Mia & Leo")).toBeTruthy();
+    expect(screen.queryByText("Ivy & Max")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ivy" } });
+    expect(screen.getByText("Ivy & Max")).toBeTruthy();
   });
 
   it("isn't there until Notion is connected", () => {

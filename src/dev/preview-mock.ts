@@ -343,6 +343,11 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         editors: [{ id: "e1", name: "Rowan Hale" }],
         accountManagers: [{ id: "u1", name: "Sam Rivera" }],
         people: [{ id: "e1", name: "Rowan Hale" }, { id: "u1", name: "Sam Rivera" }, { id: "u2", name: "Jules Park" }, { id: "u3", name: "Noor Aziz" }],
+        statuses: [
+          ["Not Downloaded", "default", "To-do"], ["Downloaded", "yellow", "To-do"], ["Copied", "pink", "To-do"], ["on Hold", "red", "To-do"],
+          ["In Progress", "blue", "In progress"], ["In Revision", "blue", "In progress"],
+          ["first done", "green", "Complete"], ["done", "green", "Complete"], ["approved", "green", "Complete"], ["delivered", "green", "Complete"], ["success", "purple", "Complete"], ["Lost", "red", "Complete"],
+        ].map(([name, color, group]) => ({ name, color, group })),
       };
     case "notion_send_review":
       return new Promise((r) => setTimeout(() => r({ commented: !!(args as { comment?: unknown }).comment, progressError: null }), 900));

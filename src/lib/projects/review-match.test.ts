@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchProjects } from "./review-match";
+import { matchProjects, waitingForReview } from "./review-match";
 import type { NotionProject } from "../tauri/projects";
 
 const p = (id: string, name: string, client = "", progress = "In Progress") =>
@@ -24,6 +24,15 @@ describe("which card a video belongs to", () => {
   });
   it("uses the folder when the file name says nothing", () => {
     expect(ids("Aloha Media/Mia & Leo/final v3.mov")[0]).toBe("ml");
+  });
+  it("finds the client's projects when the couple isn't named anywhere", () => {
+    const dylan = [...list, p("dy", "Wedding (New Client)", "Dylan Gianella (dylensportraits)"), p("ot", "Wedding", "Somebody Else")];
+    expect(matchProjects("Dylan Gianella/Exports/''HLF''.mp4", dylan).map((m) => m.project.id)).toEqual(["dy"]);
+  });
+  it("lists what's waiting for a review, latest first", () => {
+    const w = [p("a", "A", "", "first done"), p("b", "B", "", "In Progress"), p("c", "C", "", "done")];
+    w[0].lastEdited = "2026-12-01"; w[2].lastEdited = "2026-12-05";
+    expect(waitingForReview(w).map((x) => x.id)).toEqual(["c", "a"]);
   });
   it("offers one-name matches last, and nothing when nothing fits", () => {
     expect(ids("Lori and Teven.mov").slice(-1)[0]).toBe("lg");

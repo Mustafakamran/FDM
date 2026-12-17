@@ -50,7 +50,9 @@ export const notionSetProgress = (pageId: string, from: string, to: string) => i
 /** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */
 export const notionGetProgress = (pageId: string) => invoke<string>("notion_get_progress", { pageId });
 export interface Person { id: string; name: string }
-export interface ReviewCard { progress: string; editors: Person[]; accountManagers: Person[]; people: Person[] }
+export interface ReviewCard { progress: string; editors: Person[]; accountManagers: Person[]; people: Person[]; statuses: StatusOption[] }
+/** A choice of the card's `progress`, with Notion's colour name and group. */
+export interface StatusOption { name: string; color: string; group: string }
 /** A piece of a Notion comment: text, or someone to tag. */
 export type CommentPart = { text: string } | { user: string };
 export interface ReviewCommentBody { parts: CommentPart[]; pdfBase64: string | null; pdfName: string | null }

@@ -773,6 +773,16 @@ pub struct ReviewCard {
     pub account_managers: Vec<Person>,
     /// Everyone who can be tagged: people on the card, in its comments, and the workspace's members.
     pub people: Vec<Person>,
+    /// Every progress this database has, in Notion's order.
+    pub statuses: Vec<StatusOption>,
+}
+
+/// One choice of the `progress` property, with Notion's colour name and group ("To-do", "Complete"…).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct StatusOption {
+    pub name: String,
+    pub color: String,
+    pub group: String,
 }
 
 /// One piece of the comment, in order: text, or someone to tag.
@@ -832,6 +842,44 @@ fn comment_people(resp: &Value) -> Vec<Person> {
     out
 }
 
+/// The `progress` choices from a database's schema, group by group as Notion lists them.
+fn status_options(schema: &Value) -> Vec<StatusOption> {
+    let status = &prop(schema, "progress")["status"];
+    let options: Vec<&Value> = status["options"].as_array().into_iter().flatten().collect();
+    let make = |o: &Value, group: &str| {
+        Some(StatusOption { name: o["name"].as_str()?.into(), color: o["color"].as_str().unwrap_or("default").into(), group: group.into() })
+    };
+    let mut out = Vec::new();
+    for g in status["groups"].as_array().into_iter().flatten() {
+        for id in g["option_ids"].as_array().into_iter().flatten() {
+            if let Some(o) = options.iter().find(|o| o["id"] == *id) {
+                out.extend(make(o, g["name"].as_str().unwrap_or("")));
+            }
+        }
+    }
+    // A choice in no group still has to be offered.
+    for o in options {
+        if !out.iter().any(|s: &StatusOption| Some(s.name.as_str()) == o["name"].as_str()) {
+            out.extend(make(o, ""));
+        }
+    }
+    out
+}
+
+/// A database's choices, read once per session.
+fn statuses_of(c: &reqwest::blocking::Client, tok: &str, db: &str) -> Vec<StatusOption> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<StatusOption>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(v) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(db) {
+        return v.clone();
+    }
+    let list = send(c.get(format!("{API}/databases/{db}")), tok).map(|s| status_options(&s)).unwrap_or_default();
+    if !list.is_empty() {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).insert(db.into(), list.clone());
+    }
+    list
+}
+
 fn review_card_blocking(page_id: &str) -> Result<ReviewCard, String> {
     let tok = token()?;
     let c = client();
@@ -869,12 +917,8 @@ fn review_card_blocking(page_id: &str) -> Result<ReviewCard, String> {
     }
     all.retain(|p| !p.name.is_empty());
     all.sort_by_key(|p| p.name.to_lowercase());
-    Ok(ReviewCard { progress: progress_of(&page), editors, account_managers, people: all })
-}
-
-/// A review only ever moves a card to one of these.
-fn review_target_allowed(to: &str) -> bool {
-    matches!(to, "In Revision" | "approved")
+    let statuses = page["parent"]["database_id"].as_str().map(|db| statuses_of(&c, &tok, db)).unwrap_or_default();
+    Ok(ReviewCard { progress: progress_of(&page), editors, account_managers, people: all, statuses })
 }
 
 fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>) -> Value {
@@ -930,8 +974,9 @@ fn upload_pdf(c: &reqwest::blocking::Client, tok: &str, name: &str, pdf: &[u8]) 
 
 fn send_review_blocking(page_id: &str, comment: Option<ReviewComment>, from: &str, to: &str) -> Result<ReviewSent, String> {
     use base64::Engine;
-    if !review_target_allowed(to) {
-        return Err(format!("Progress change not allowed: {from} -> {to}"));
+    // Which progress is the user's choice (Notion refuses one the database doesn't have).
+    if to.trim().is_empty() {
+        return Err("Pick a progress for the card first".into());
     }
     let tok = token()?;
     let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
@@ -1017,12 +1062,22 @@ mod tests {
     }
 
     #[test]
-    fn a_review_only_sets_in_revision_or_approved() {
-        use super::review_target_allowed;
-        assert!(review_target_allowed("In Revision") && review_target_allowed("approved"));
-        for s in ["success", "delivered", "Lost", "Not Downloaded", ""] {
-            assert!(!review_target_allowed(s), "{s}");
-        }
+    fn status_choices_come_in_notions_order_with_their_colours() {
+        let schema = serde_json::json!({ "properties": { "progress ": { "type": "status", "status": {
+            "options": [
+                { "id": "1", "name": "approved", "color": "green" },
+                { "id": "2", "name": "In Revision", "color": "blue" },
+                { "id": "3", "name": "Loose", "color": "red" }
+            ],
+            "groups": [
+                { "name": "In progress", "option_ids": ["2"] },
+                { "name": "Complete", "option_ids": ["1", "gone"] }
+            ]
+        } } } });
+        let got: Vec<(String, String, String)> = super::status_options(&schema).into_iter().map(|s| (s.name, s.color, s.group)).collect();
+        let want = [("In Revision", "blue", "In progress"), ("approved", "green", "Complete"), ("Loose", "red", "")];
+        assert_eq!(got, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string())).to_vec());
+        assert!(super::status_options(&serde_json::json!({})).is_empty());
     }
 
     #[test]

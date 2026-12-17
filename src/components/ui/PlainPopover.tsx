@@ -11,6 +11,7 @@ export function PlainPopover({
   open,
   onClose,
   width,
+  align = "right",
   className = "",
   children,
 }: {
@@ -18,6 +19,8 @@ export function PlainPopover({
   open: boolean;
   onClose: () => void;
   width: number;
+  /** Which edge lines up with the anchor's. */
+  align?: "left" | "right";
   className?: string;
   children: React.ReactNode;
 }) {
@@ -27,9 +30,9 @@ export function PlainPopover({
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) return;
     const r = anchorRef.current.getBoundingClientRect();
-    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const left = Math.max(8, Math.min(align === "left" ? r.left : r.right - width, window.innerWidth - width - 8));
     setPos({ left, top: r.bottom + 6 });
-  }, [open, anchorRef, width]);
+  }, [open, anchorRef, width, align]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,7 +57,7 @@ export function PlainPopover({
 
   if (!open || !pos) return null;
   return createPortal(
-    <div ref={panelRef} data-popover role="dialog" className={`plain-popover ${className}`} style={{ left: pos.left, top: pos.top, width }}>
+    <div ref={panelRef} data-popover role="dialog" className={`plain-popover ${className}`} style={{ left: pos.left, top: pos.top, width, maxHeight: `calc(100vh - ${pos.top + 12}px)`, overflowY: "auto" }}>
       {children}
     </div>,
     document.body,

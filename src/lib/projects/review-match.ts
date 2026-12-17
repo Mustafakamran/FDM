@@ -30,19 +30,20 @@ export function matchProjects(path: string, projects: NotionProject[], max = 6):
   const inFile = new Set(normalizeName(plain(file)));
   const folders = parts.join(" ");
   const inFolders = new Set(normalizeName(plain(folders)));
-  const clientWords = new Set(clientTokens(plain(folders)));
+  const clientWords = new Set(clientTokens(plain(`${folders} ${file}`)));
   const fileKinds = kinds(file);
 
   const score = (p: NotionProject): number => {
     const couple = coupleKey(p.name).split("+").filter(Boolean);
-    if (!couple.length) return 0;
-    const share = (set: Set<string>) => couple.filter((w) => set.has(w)).length / couple.length;
+    const share = (set: Set<string>) => (couple.length ? couple.filter((w) => set.has(w)).length / couple.length : 0);
     const f = share(inFile);
     const d = share(inFolders);
     let s = Math.max(f === 1 ? 100 : f * 40, d === 1 ? 70 : d * 25);
+    // The client's own words (a name, not "Jr" or "LA"), anywhere in the path.
+    const client = clientTokens(p.client).filter((w) => w.length >= 4);
+    const known = client.filter((w) => clientWords.has(w)).length;
+    if (known && (known === client.length || known >= 2)) s += s === 0 ? 30 : 15;
     if (s === 0) return 0;
-    const client = clientTokens(p.client);
-    if (client.length && client.every((w) => clientWords.has(w))) s += 15;
     const cardKinds = kinds(p.name);
     if (cardKinds.length) s += cardKinds.some((k) => fileKinds.includes(k)) ? 12 : -12;
     return s;
@@ -52,5 +53,13 @@ export function matchProjects(path: string, projects: NotionProject[], max = 6):
     .map((project) => ({ project, score: score(project) }))
     .filter((m) => m.score > 0)
     .sort((a, b) => b.score - a.score || (b.project.lastEdited ?? "").localeCompare(a.project.lastEdited ?? ""))
+    .slice(0, max);
+}
+
+/** Cards an editor has finished and nobody has reviewed yet, latest first. */
+export function waitingForReview(projects: NotionProject[], max = 8): NotionProject[] {
+  return projects
+    .filter((p) => /^(first )?done$/i.test(p.progress.trim()))
+    .sort((a, b) => (b.lastEdited ?? "").localeCompare(a.lastEdited ?? ""))
     .slice(0, max);
 }
