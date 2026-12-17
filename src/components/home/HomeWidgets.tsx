@@ -168,8 +168,8 @@ export function ReviewQueueWidget() {
       actions={
         <button
           className="icon-btn"
-          aria-label="Review a file on this computer"
-          data-tip="Review a file on this computer"
+          aria-label="Review a video on this computer"
+          data-tip="Review a video on this computer"
           onClick={() => void pickLocalFile().catch((err) => useToasts.getState().push(`Couldn't open it: ${err instanceof Error ? err.message : String(err)}`, "error"))}
         >
           <FolderOpen size={15} />

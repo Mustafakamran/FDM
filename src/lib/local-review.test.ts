@@ -41,11 +41,9 @@ describe("local review", () => {
   });
 
   it("knows which files can be reviewed, and their folder", () => {
-    expect(isLocalReviewable("/a/b/Final.mov")).toBe(true);
-    expect(isLocalReviewable("/a/b/notes.pdf")).toBe(true);
-    expect(isLocalReviewable("/a/b/project.drp")).toBe(true);
-    expect(isLocalReviewable("/a/b/archive.zip")).toBe(true);
-    expect(isLocalReviewable("/a/b/notes.indd")).toBe(false);
+    expect(isLocalReviewable("/a/b/Final.MOV")).toBe(true);
+    expect(isLocalReviewable("/a/b/cut.mxf")).toBe(true);
+    for (const f of ["notes.pdf", "still.jpg", "song.wav", "project.drp", "archive.zip"]) expect(isLocalReviewable(`/a/b/${f}`)).toBe(false);
     expect(localDir("/Users/zz/Renders/a.mov")).toBe("/Users/zz/Renders");
     expect(localDir("C:\\Renders\\a.mov")).toBe("C:\\Renders");
   });

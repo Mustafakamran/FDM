@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
-import { MessageSquarePlus, Trash2, Check, FileDown, Loader2, Clock, Lock, Unlock } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MessageSquarePlus, Trash2, Check, FileDown, Loader2, Clock, Lock, Unlock, MapPin, Pencil, Shapes, X } from "lucide-react";
 import { pickSave } from "../store/file-picker";
 import { useApp, type ReviewTarget } from "../store/app";
-import { useReview, fileKey, type FileReview } from "../store/review";
+import { useReview, fileKey, noteText, type FileReview, type ReviewComment } from "../store/review";
+import { useReviewDraft } from "../store/review-draft";
+import { paintMarks, type Mark } from "../lib/frame-marks";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { useToasts } from "../store/toast";
 import { writeBinaryFile } from "../lib/tauri/commands";
@@ -48,12 +50,26 @@ export function ReviewPanel({
   const [lockedTime, setLockedTime] = useState(0);
   const [text, setText] = useState("");
   const [exporting, setExporting] = useState(false);
-  const stampTime = locked ? lockedTime : curTime;
+  const marks = useReviewDraft((s) => s.shapes);
+  const marksTime = useReviewDraft((s) => s.time);
+  const clearMarks = useReviewDraft((s) => s.clearShapes);
+  const activeId = useReviewDraft((s) => s.activeId);
+  const editComment = useReview((s) => s.editComment);
+  const [editing, setEditing] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // A note picked on the timeline or the frame comes into view here.
+  useEffect(() => {
+    if (activeId) listRef.current?.querySelector(`[data-note="${activeId}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [activeId]);
+  // What's drawn decides the frame; otherwise the pinned time or the playhead.
+  const stampTime = marks.length ? marksTime : locked ? lockedTime : curTime;
 
   function submit() {
-    if (!text.trim()) return;
-    const t = locked ? lockedTime : videoRef.current?.currentTime ?? curTime;
-    addComment(accountId, target.path, t, text.trim());
+    if (!text.trim() && !marks.length) return;
+    const t = marks.length ? marksTime : locked ? lockedTime : videoRef.current?.currentTime ?? curTime;
+    addComment(accountId, target.path, t, text.trim(), marks.length ? { shapes: marks } : undefined);
+    clearMarks();
+    useReviewDraft.getState().setTool(null);
     setText("");
   }
   function toggleLock() {
@@ -63,12 +79,15 @@ export function ReviewPanel({
       setLocked(true);
     }
   }
-  function seekTo(t: number) {
+  function goTo(c: ReviewComment) {
     const v = videoRef.current;
     if (v) {
-      v.currentTime = t;
-      v.play().catch(() => {});
+      v.currentTime = c.time;
+      // Something to see on this exact frame: stay on it.
+      if (c.pin || c.shapes?.length) v.pause();
+      else v.play().catch(() => {});
     }
+    useReviewDraft.getState().setActive(c.id);
   }
 
   async function exportPdf() {
@@ -79,8 +98,8 @@ export function ReviewPanel({
       const canvas = document.createElement("canvas");
       const notes = [];
       for (const c of comments) {
-        const data = video && isVideoFile ? await grabFrame(video, canvas, c.time) : null;
-        notes.push({ time: c.time, text: c.text, frame: data ? { data, w: canvas.width, h: canvas.height } : null });
+        const data = video && isVideoFile ? await grabFrame(video, canvas, c.time, c.shapes) : null;
+        notes.push({ time: c.time, text: noteText(c), frame: data ? { data, w: canvas.width, h: canvas.height } : null });
       }
       const accent = pdfAccent(getComputedStyle(document.documentElement).getPropertyValue("--acc"));
       const provider = account?.provider === "dropbox" ? "Dropbox" : account?.provider === "drive" ? "Google Drive" : "";
@@ -138,29 +157,52 @@ export function ReviewPanel({
       <div className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-2">
         {comments.length === 0 ? (
           <p className="py-6 text-center text-[12.5px] leading-relaxed text-[var(--mut)]">
-            Play the video and type a note below - it's stamped with the time automatically.
+            Play the video and type a note below - it's stamped with the time automatically. Use the tools on the video to pin a spot or draw on the frame.
           </p>
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <ul ref={listRef} className="flex flex-col gap-1.5">
             {comments.map((c, i) => (
-              <li key={c.id} className="group rounded-[var(--r-inner)] bg-[var(--well)] p-2.5">
+              <li key={c.id} data-note={c.id} className={`group rounded-[var(--r-inner)] p-2.5 transition-colors ${activeId === c.id ? "bg-[var(--accw)]" : "bg-[var(--well)]"}`}>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => seekTo(c.time)}
+                    onClick={() => goTo(c)}
                     className="tnum flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--accw)] px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--acc)] hover:bg-[var(--acc)] hover:text-[var(--onacc)]"
                   >
                     <Clock size={11} /> {timecode(c.time)}
                   </button>
                   <span className="text-[11px] text-[var(--faint)]">#{i + 1}</span>
+                  {c.pin && <MapPin size={12} className="text-[var(--mut)]" aria-label="Pinned on the frame" />}
+                  {!!c.shapes?.length && <Shapes size={12} className="text-[var(--mut)]" aria-label="Drawn on the frame" />}
+                  <button
+                    onClick={() => setEditing(c.id)}
+                    aria-label="Edit comment"
+                    data-tip="Edit"
+                    className="ml-auto text-[var(--faint)] opacity-0 hover:text-[var(--ink)] focus-visible:opacity-100 group-hover:opacity-100"
+                  >
+                    <Pencil size={13} />
+                  </button>
                   <button
                     onClick={() => removeComment(accountId, target.path, c.id)}
                     aria-label="Delete comment"
-                    className="ml-auto text-[var(--faint)] opacity-0 hover:text-[var(--err)] group-hover:opacity-100"
+                    data-tip="Delete"
+                    className="text-[var(--faint)] opacity-0 hover:text-[var(--err)] focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     <Trash2 size={13} />
                   </button>
                 </div>
-                <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-snug text-[var(--ink)]">{c.text}</p>
+                {editing === c.id ? (
+                  <EditNote
+                    text={c.text}
+                    canBeEmpty={!!c.shapes?.length}
+                    onCancel={() => setEditing(null)}
+                    onSave={(t) => {
+                      editComment(accountId, target.path, c.id, t);
+                      setEditing(null);
+                    }}
+                  />
+                ) : (
+                  <p className={`mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-snug ${c.text ? "text-[var(--ink)]" : "text-[var(--mut)]"}`}>{noteText(c)}</p>
+                )}
               </li>
             ))}
           </ul>
@@ -182,6 +224,14 @@ export function ReviewPanel({
             {locked ? <Lock size={12} /> : <Unlock size={12} />} {locked ? "Pinned" : "Live"}
           </button>
         </div>
+        {marks.length > 0 && (
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-[var(--ink-soft)]">
+            <Shapes size={13} /> {marks.length} mark{marks.length === 1 ? "" : "s"} on this frame
+            <button onClick={clearMarks} aria-label="Remove marks" data-tip="Remove marks" className="ml-auto text-[var(--mut)] hover:text-[var(--ink)]">
+              <X size={13} />
+            </button>
+          </div>
+        )}
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -200,7 +250,7 @@ export function ReviewPanel({
           className="focus-accent w-full resize-none rounded-[var(--r-ctl)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)]"
         />
         <div className="mt-2 flex justify-end">
-          <button className="btn primary h-[30px] px-3 text-[12px]" onClick={submit} disabled={!text.trim()}>
+          <button className="btn primary h-[30px] px-3 text-[12px]" onClick={submit} disabled={!text.trim() && !marks.length}>
             Add comment
           </button>
         </div>
@@ -209,8 +259,47 @@ export function ReviewPanel({
   );
 }
 
+/** Rewording a note, in its own card. */
+function EditNote({ text, canBeEmpty, onSave, onCancel }: { text: string; canBeEmpty: boolean; onSave: (t: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(text);
+  const ok = !!value.trim() || canBeEmpty;
+  const save = () => ok && onSave(value.trim());
+  return (
+    <div className="mt-2">
+      <textarea
+        autoFocus
+        rows={3}
+        aria-label="Edit note"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onFocus={(e) => e.currentTarget.setSelectionRange(value.length, value.length)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            save();
+          } else if (e.key === "Escape") {
+            // Only this edit - the viewer stays open.
+            e.stopPropagation();
+            e.nativeEvent.stopImmediatePropagation();
+            onCancel();
+          }
+        }}
+        className="focus-accent w-full resize-none rounded-[var(--r-ctl)] bg-[var(--panel)] px-2.5 py-2 text-[13px] leading-snug text-[var(--ink)]"
+      />
+      <div className="mt-1.5 flex justify-end gap-2">
+        <button className="btn h-[28px] px-3 text-[12px]" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn primary h-[28px] px-3 text-[12px]" onClick={save} disabled={!ok}>
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Seek the video to `time` and grab the frame as a JPEG data URL (null on failure). */
-function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement, time: number): Promise<string | null> {
+function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement, time: number, marks: Mark[] = []): Promise<string | null> {
   return new Promise((resolve) => {
     const done = (val: string | null) => {
       video.removeEventListener("seeked", onSeeked);
@@ -226,6 +315,7 @@ function grabFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement, time: num
         const ctx = canvas.getContext("2d");
         if (!ctx) return done(null);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (marks.length) paintMarks(ctx, marks, canvas.width, canvas.height);
         done(canvas.toDataURL("image/jpeg", 0.72));
       } catch {
         done(null); // tainted canvas / decode error

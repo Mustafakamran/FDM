@@ -15,6 +15,10 @@ import {
   Settings,
 } from "lucide-react";
 import { timecode } from "../lib/review";
+import { onFrame, type Point } from "../lib/frame-marks";
+import { noteText, type ReviewComment } from "../store/review";
+import { useReviewDraft } from "../store/review-draft";
+import { FrameMarks } from "./FrameMarks";
 import {
   playbackMode,
   qualityOptions,
@@ -23,12 +27,6 @@ import {
   AUTO_LEVEL,
   type QualityOption,
 } from "../lib/hls";
-
-interface Marker {
-  id: string;
-  time: number;
-  text: string;
-}
 
 /** ~1 frame at 30fps, fps isn't exposed by <video>, so frame-step is approximate. */
 const FRAME = 1 / 30;
@@ -42,7 +40,10 @@ interface Props {
   hlsSrc: string | null;
   /** When true, drop crossOrigin (PDF frame-capture won't work, but playback will). */
   noCors: boolean;
-  comments: Marker[];
+  comments: ReviewComment[];
+  /** The Review tab is open: show the pin and drawing tools. */
+  reviewing?: boolean;
+  onPin: (text: string, at: Point, time: number) => void;
   duration: number;
   onDuration: (d: number) => void;
   onTime: (t: number) => void;
@@ -51,7 +52,7 @@ interface Props {
   source?: "dropbox" | "drive";
 }
 
-export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError, source }: Props) {
+export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration, onDuration, onTime, onError, source, reviewing = false, onPin }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,6 +71,9 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   const [fs, setFs] = useState(false);
   const [show, setShow] = useState(true);
   const [hover, setHover] = useState<number | null>(null);
+  const [hoverNote, setHoverNote] = useState<string | null>(null);
+  const activeNote = useReviewDraft((s) => s.activeId);
+  const marking = useReviewDraft((s) => s.tool !== null || s.pin !== null || s.shapes.length > 0);
   const [loading, setLoading] = useState(true); // until the first frame is ready
   const [failed, setFailed] = useState(false); // HLS + direct both failed
 
@@ -371,6 +375,9 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         onPlay={() => {
           setPlaying(true);
           flashControls();
+          const d = useReviewDraft.getState();
+          d.setTool(null);
+          d.setActive(null);
         }}
         onPause={() => {
           setPlaying(false);
@@ -409,7 +416,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       )}
 
       {/* Center play affordance when paused */}
-      {!playing && !loading && !failed && (
+      {!playing && !loading && !failed && !marking && !comments.some((c) => (c.pin || c.shapes?.length) && onFrame(c.time, current)) && (
         <button
           onClick={togglePlay}
           aria-label="Play"
@@ -419,9 +426,11 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         </button>
       )}
 
+      <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && !failed} showTools={show} onPin={onPin} />
+
       {/* Controls */}
       <div
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-8 transition-opacity duration-200 ${
+        className={`absolute inset-x-0 bottom-0 z-[3] bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-8 transition-opacity duration-200 ${
           show ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
@@ -443,21 +452,39 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
               style={{ left: pct(current) }}
             />
             {/* comment markers */}
-            {comments.map((c) => (
-              <button
-                key={c.id}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  seek(c.time);
-                }}
-                title={`${timecode(c.time)}, ${c.text}`}
-                className="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-[var(--warning)] hover:h-4"
-                style={{ left: pct(c.time) }}
-              />
-            ))}
+            {comments.map((c, i) => {
+              const at = duration > 0 ? c.time / duration : 0;
+              const open = hoverNote === c.id || (activeNote === c.id && !playing && onFrame(c.time, current));
+              return (
+                <button
+                  key={c.id}
+                  aria-label={`Comment at ${timecode(c.time)}: ${noteText(c)}`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    v()?.pause();
+                    seek(c.time);
+                    useReviewDraft.getState().setActive(c.id);
+                  }}
+                  onMouseEnter={() => setHoverNote(c.id)}
+                  onMouseLeave={() => setHoverNote(null)}
+                  className={`note-marker ${open ? "is-open" : ""}`}
+                  style={{ left: pct(c.time) }}
+                >
+                  <span className="note-marker-dot" />
+                  {open && (
+                    <span className={`note-bubble ${at < 0.2 ? "at-start" : at > 0.8 ? "at-end" : ""}`}>
+                      <span className="tnum note-bubble-time">
+                        {i + 1}. {timecode(c.time)}
+                      </span>
+                      <span className="line-clamp-4">{noteText(c)}</span>
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
           {/* hover time tooltip */}
-          {hover !== null && (
+          {hover !== null && !hoverNote && (
             <div
               className="tnum pointer-events-none absolute -top-7 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-[11px] text-white"
               style={{ left: pct(hover) }}

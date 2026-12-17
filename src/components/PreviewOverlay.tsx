@@ -6,7 +6,9 @@ import { useApp } from "../store/app";
 import { useTransfers } from "../store/transfers";
 import { useToasts } from "../store/toast";
 import { useMediaSource } from "../lib/use-media-source";
-import { isArchive } from "../lib/review";
+import { isArchive, isVideo } from "../lib/review";
+import { useReview } from "../store/review";
+import { useReviewDraft } from "../store/review-draft";
 import { LOCAL_ACCOUNT, localDir } from "../lib/local-review";
 import { listRemoteZip } from "../lib/zip-remote";
 import { fileType, projectApp } from "../lib/file-types";
@@ -63,11 +65,14 @@ function PreviewBody() {
   const current = usePreview((s) => s.current)!;
   const close = usePreview((s) => s.close);
   const step = usePreview((s) => s.step);
-  const tab = usePreview((s) => s.tab);
+  const wantedTab = usePreview((s) => s.tab);
   const setTab = usePreview((s) => s.setTab);
   const accounts = useApp((s) => s.accounts);
   const { accountId, target, list } = current;
   const account = accounts.find((a) => a.id === accountId);
+  // Reviews are for videos: anything else only has Details.
+  const canReview = isVideo(target.name);
+  const tab = canReview ? wantedTab : "details";
   const index = list.findIndex((t) => t.path === target.path);
   const many = list.length > 1;
 
@@ -81,6 +86,8 @@ function PreviewBody() {
   const [curTime, setCurTime] = useState(0);
   const [vidDur, setVidDur] = useState(0);
   const { comments } = useReviewComments(accountId, target.path);
+  // Half-made marks belong to this file only.
+  useEffect(() => () => useReviewDraft.getState().reset(), []);
   // Extra details from Google Drive / Dropbox (owner, resolution, camera, shared…).
   const [facts, setFacts] = useState<FileFacts | null>(null);
   useEffect(() => {
@@ -474,6 +481,8 @@ function PreviewBody() {
                   hlsSrc={hlsUrl}
                   noCors={noCors}
                   comments={comments}
+                  reviewing={tab === "review"}
+                  onPin={(text, pin, time) => useReview.getState().addComment(accountId, target.path, time, text, { pin })}
                   source={fast ? "dropbox" : undefined}
                   duration={vidDur}
                   onDuration={setVidDur}
@@ -530,14 +539,15 @@ function PreviewBody() {
             <button className="icon-btn shrink-0" onClick={toggleInfo} aria-label="Hide side panel" data-tip="Hide side panel" onMouseDown={(e) => e.stopPropagation()}>
               <PaneGlyph side="right" open />
             </button>
-            <div className="seg viewer-seg mx-auto min-w-0 max-w-[230px] flex-1" role="tablist" aria-label="Sidebar">
+            {!canReview && <span className="flex-1 text-center text-[13px] font-medium">Details</span>}
+            {canReview && <div className="seg viewer-seg mx-auto min-w-0 max-w-[230px] flex-1" role="tablist" aria-label="Sidebar">
               <button role="tab" aria-selected={tab === "details"} className={tab === "details" ? "on" : ""} onClick={() => setTab("details")}>
                 Details
               </button>
               <button role="tab" aria-selected={tab === "review"} className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>
                 Review{comments.length ? <span className="tnum ml-1 opacity-60">{comments.length}</span> : null}
               </button>
-            </div>
+            </div>}
             <button className="icon-btn shrink-0" onClick={close} aria-label="Close" data-tip="Close" onMouseDown={(e) => e.stopPropagation()}>
               <X size={17} />
             </button>

@@ -46,7 +46,7 @@ export function Dashboard() {
   const { count: newFolderCount, totalSize: newFolderSize, allSized } = useNewFolders();
   const [now] = useState(() => new Date());
 
-  // Drop a render (or any viewable file) from Finder / Explorer onto Home to review it here.
+  // Drop a video from Finder / Explorer onto Home to review it here.
   useLocalDrop();
 
   // Real accounts only - shared/linked drives piggyback a parent's login + quota.

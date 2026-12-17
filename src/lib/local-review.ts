@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { usePreview } from "../store/preview";
-import { extOf, isPreviewable } from "./review";
+import { extOf } from "./review";
 import type { ReviewTarget } from "../store/app";
 import { pickOpen } from "../store/file-picker";
 import { useLocalReviews } from "../store/local-reviews";
@@ -12,8 +12,11 @@ import { useLocalReviews } from "../store/local-reviews";
  */
 export const LOCAL_ACCOUNT = "local";
 
-/** Files FDM can show in its viewer. */
-export const isLocalReviewable = (path: string) => isPreviewable(path.split(/[\\/]/).pop() ?? path);
+/** The videos that can be opened for review. */
+export const REVIEW_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "mts", "m2ts", "mpg", "mpeg", "wmv"];
+
+/** Reviews are for videos only. */
+export const isLocalReviewable = (path: string) => REVIEW_EXTENSIONS.includes(extOf(path));
 
 /** The folder a local path sits in (macOS or Windows separators). */
 export function localDir(path: string): string {
@@ -40,8 +43,8 @@ export async function openLocalFile(path: string): Promise<void> {
 /** Ask for a file to review in FDM's own file browser; opens it. False when nothing was picked. */
 export async function pickLocalFile(): Promise<boolean> {
   const picked = await pickOpen({
-    title: "Review a file",
-    subtitle: "Open a render, still or PDF from this computer",
+    title: "Review a video",
+    subtitle: "Open a render from this computer",
     extensions: REVIEW_EXTENSIONS,
     confirmLabel: "Review",
     purpose: "review",
@@ -51,6 +54,3 @@ export async function pickLocalFile(): Promise<boolean> {
   await openLocalFile(path);
   return true;
 }
-
-/** What the file browser offers for review: videos, audio, images and PDFs. */
-export const REVIEW_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "wav", "mp3", "m4a", "aac", "aif", "aiff", "flac", "jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff", "pdf"];

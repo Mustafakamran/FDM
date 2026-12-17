@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { useToasts } from "./toast";
 import { loadJson, saveJson } from "../lib/persisted";
+import type { Mark, Point } from "../lib/frame-marks";
 
 export interface ReviewComment {
   id: string;
@@ -8,7 +9,13 @@ export interface ReviewComment {
   time: number;
   text: string;
   createdAt: number;
+  /** Drawn on the frame at `time` - shown in the player and on the frame in the PDF. */
+  shapes?: Mark[];
+  /** A spot on the frame this note is about - player only. */
+  pin?: Point;
 }
+/** What a note says; one that's only a drawing says so. */
+export const noteText = (c: Pick<ReviewComment, "text">) => c.text || "See the marks on the frame";
 export type ReviewStatus = "in_progress" | "reviewed";
 export interface FileReview {
   status: ReviewStatus;
@@ -28,7 +35,8 @@ const cid = () => `c${Date.now()}_${++seq}`;
 
 interface ReviewState {
   byFile: Record<string, FileReview>;
-  addComment: (accountId: string, path: string, time: number, text: string) => void;
+  addComment: (accountId: string, path: string, time: number, text: string, marks?: Pick<ReviewComment, "shapes" | "pin">) => void;
+  editComment: (accountId: string, path: string, id: string, text: string) => void;
   removeComment: (accountId: string, path: string, id: string) => void;
   setStatus: (accountId: string, path: string, status: ReviewStatus) => void;
   /** A file now lives at `to`: take its notes and status there, joining any already on it. False if it couldn't be saved. */
@@ -40,14 +48,24 @@ interface ReviewState {
 export const useReview = create<ReviewState>((set, get) => ({
   byFile: load(),
 
-  addComment: (accountId, path, time, text) =>
+  addComment: (accountId, path, time, text, marks) =>
     set((s) => {
       const k = fileKey(accountId, path);
       const cur = s.byFile[k] ?? EMPTY;
-      const comments = [...cur.comments, { id: cid(), time, text, createdAt: Date.now() }].sort(
+      const comments = [...cur.comments, { id: cid(), time, text, createdAt: Date.now(), ...marks }].sort(
         (a, b) => a.time - b.time,
       );
       const next = { ...s.byFile, [k]: { status: cur.status, comments } };
+      persist(next);
+      return { byFile: next };
+    }),
+
+  editComment: (accountId, path, id, text) =>
+    set((s) => {
+      const k = fileKey(accountId, path);
+      const cur = s.byFile[k];
+      if (!cur) return s;
+      const next = { ...s.byFile, [k]: { ...cur, comments: cur.comments.map((c) => (c.id === id ? { ...c, text } : c)) } };
       persist(next);
       return { byFile: next };
     }),

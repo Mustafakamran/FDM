@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, FileQuestion, FolderOpen, Link2, Loader2, MonitorPlay, Search, Trash2, Unplug } from "lucide-react";
 import { checkLocalFiles, libraryRows, nearestFolder, relinkLocalFile, type Footage, type LibraryRow } from "../lib/local-library";
 import { localDir, openLocalFile, pickLocalFile, REVIEW_EXTENSIONS } from "../lib/local-review";
-import { timecode } from "../lib/review";
+import { extOf, isVideo, timecode } from "../lib/review";
 import { formatBytes } from "../lib/format";
 import { revealPath } from "../lib/tauri/commands";
 import { useLocalDrop } from "../lib/use-local-drop";
 import { pickOpen } from "../store/file-picker";
 import { useLocalReviews } from "../store/local-reviews";
-import { useReview, type ReviewComment } from "../store/review";
+import { noteText, useReview, type ReviewComment } from "../store/review";
 import { useToasts } from "../store/toast";
 import { Button, EmptyState, PageHeader } from "./ui";
 import { Dialog } from "./ui/Dialog";
@@ -41,7 +41,9 @@ export function LocalReviewsView() {
   const [relinking, setRelinking] = useState<string | null>(null);
   useLocalDrop();
 
-  const rows = useMemo(() => libraryRows(files, byFile), [files, byFile]);
+  const rows = useMemo(() =>
+    // Reviews are for videos; older entries of other kinds stay only if they have notes.
+    libraryRows(files, byFile).filter((r) => isVideo(r.name) || r.comments.length > 0), [files, byFile]);
   // One string, so writing a note doesn't re-check the disk but a new or relinked file does.
   const pathKey = rows.map((r) => r.path).sort().join("\n");
   const check = useCallback(async () => {
@@ -86,7 +88,7 @@ export function LocalReviewsView() {
         title: "Relink footage",
         subtitle: `Find ${r.name}`,
         startDir: await nearestFolder(r.path),
-        extensions: REVIEW_EXTENSIONS,
+        extensions: [...REVIEW_EXTENSIONS, extOf(r.name)],
         confirmLabel: "Relink",
         purpose: "review",
       });
@@ -126,16 +128,16 @@ export function LocalReviewsView() {
     <div className="scroll-fade flex h-full flex-col gap-[14px] overflow-y-auto pb-6 pl-1 pr-4 pt-3">
       <PageHeader
         title="Local reviews"
-        sub="Files on this computer you've reviewed, with their notes"
+        sub="Videos on this computer you've reviewed, with their notes"
         actions={
           <Button variant="primary" onClick={pick}>
-            <MonitorPlay size={15} /> Review file
+            <MonitorPlay size={15} /> Review video
           </Button>
         }
       />
 
       {rows.length === 0 ? (
-        <EmptyState icon={<MonitorPlay size={20} />} title="Nothing reviewed yet" body="Open a render, still or PDF with Review file, or drop one here. It stays in this list with its notes." />
+        <EmptyState icon={<MonitorPlay size={20} />} title="Nothing reviewed yet" body="Open a render with Review video, or drop one here. It stays in this list with its notes." />
       ) : (
         <>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -297,7 +299,7 @@ function Notes({ comments, indent }: { comments: ReviewComment[]; indent: number
       {comments.map((c) => (
         <li key={c.id} className="flex gap-3">
           <span className="tnum w-[52px] shrink-0 font-medium text-[var(--acc)]">{timecode(c.time)}</span>
-          <span className="min-w-0 select-text whitespace-pre-wrap break-words text-[var(--ink-soft)]">{c.text}</span>
+          <span className="min-w-0 select-text whitespace-pre-wrap break-words text-[var(--ink-soft)]">{noteText(c)}</span>
         </li>
       ))}
     </ul>
