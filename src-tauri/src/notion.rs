@@ -715,11 +715,17 @@ pub async fn notion_set_progress(page_id: String, from: String, to: String) -> R
 }
 
 /// Body for a plain-text comment on a page (one text object, capped at Notion's 2000 characters).
+/// Who a comment is from. Without it Notion can show "Unnamed bot" even when the integration has a name.
+fn display_name() -> Value {
+    json!({ "type": "custom", "custom": { "name": "FDM" } })
+}
+
 fn comment_body(page_id: &str, text: &str) -> Value {
     let content: String = text.chars().take(2000).collect();
     serde_json::json!({
         "parent": { "page_id": page_id },
         "rich_text": [{ "type": "text", "text": { "content": content } }],
+        "display_name": display_name(),
     })
 }
 
@@ -730,7 +736,7 @@ pub async fn notion_add_comment(page_id: String, text: String) -> Result<(), Str
     tauri::async_runtime::spawn_blocking(move || {
         let tok = token()?;
         let req = client().post(format!("{API}/comments")).json(&comment_body(&page_id, &text));
-        match send_raw(req, &tok) {
+        match send_with(req, &tok, REVIEW_VERSION, true) {
             Ok(_) => Ok(()),
             Err(e) if e.status == 403 => {
                 Err("Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".into())
@@ -883,7 +889,7 @@ fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&
             }
         })
         .collect();
-    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich });
+    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich, "display_name": display_name() });
     if let Some(id) = upload_id {
         body["attachments"] = json!([{ "type": "file_upload", "file_upload_id": id }]);
     }
@@ -1007,6 +1013,7 @@ mod tests {
         ]));
         assert_eq!(b["attachments"], serde_json::json!([{ "type": "file_upload", "file_upload_id": "f1" }]));
         assert!(review_comment_body("p1", &parts, None).get("attachments").is_none());
+        assert_eq!(b["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM" } }));
     }
 
     #[test]
@@ -1170,6 +1177,7 @@ mod tests {
         assert_eq!(b["parent"]["page_id"], "page-1");
         assert_eq!(b["rich_text"][0]["type"], "text");
         assert_eq!(b["rich_text"][0]["text"]["content"], "Downloading to PC1 > Desktop > Acme > Sam & Alex");
+        assert_eq!(b["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM" } }));
         // Notion caps one text object at 2000 characters.
         let long = "x".repeat(2500);
         assert_eq!(super::comment_body("p", &long)["rich_text"][0]["text"]["content"].as_str().unwrap().chars().count(), 2000);
