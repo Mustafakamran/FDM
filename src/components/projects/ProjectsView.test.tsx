@@ -11,6 +11,8 @@ import { useToasts } from "../../store/toast";
 import { useProjects, cancelDropboxPolls } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useApp } from "../../store/app";
+import { useHistory } from "../../store/history";
+import { usePreview } from "../../store/preview";
 import type { NotionProject, ExtDrive } from "../../lib/tauri/projects";
 
 const DBX = "https://www.dropbox.com/scl/fo/abc123/xyz?rlkey=k&dl=0";
@@ -69,7 +71,7 @@ describe("Projects page", () => {
     const strip = screen.getByRole("navigation", { name: "Project steps" });
     expect(within(strip).getByRole("button", { name: /To download.*2/ })).toBeTruthy();
     expect(within(strip).getByRole("button", { name: /In FDM.*1/ })).toBeTruthy();
-    expect(within(strip).getByRole("button", { name: /Check the drive.*1/ })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /On drive.*1/ })).toBeTruthy();
     expect(within(strip).getByRole("button", { name: /With the editor.*1/ })).toBeTruthy();
   });
 
@@ -82,6 +84,40 @@ describe("Projects page", () => {
     expect(within(row).queryByText("Download")).toBeNull();
     expect(within(row).queryByText("Add to Dropbox")).toBeNull();
     expect(within(row).getByText("On Ohio 8TB")).toBeTruthy();
+  });
+
+  it("an approved card whose last download failed sits under Approved with no Download", () => {
+    seed([mk({ id: "a", name: "Ivy & Max", progress: "approved", rawLinks: [DBX] })], {
+      ledger: { a: { pageId: "a", client: "Lumen Media", couple: "Ivy & Max", projectDir: "/s", sources: [{ url: DBX, kind: "dropbox", dir: "/s/a", status: "failed" }], drives: {} } },
+    });
+    render(<ProjectsView />);
+    const section = screen.getByRole("region", { name: "Approved" });
+    const row = within(section).getByRole("button", { name: /Ivy & Max/ });
+    expect(within(row).queryByText("Download")).toBeNull();
+    expect(within(row).queryByText("Add to Dropbox")).toBeNull();
+    expect(within(row).getByText("Last download didn't finish")).toBeTruthy();
+  });
+
+  it("a Not Downloaded card whose footage is already on its drive shows On drive, not Download", () => {
+    seed([mk({ id: "c", name: "Wynne & Bram", client: "Kestrel Films", rawLinks: [DBX], hardDrives: ["Ohio 8TB"] })], {
+      scans: { [OHIO.path]: [{ client: "Kestrel films", couple: "Wynne and Bram 30-9", path: "/Volumes/Ohio 8TB/Kestrel films/Wynne and Bram 30-9" }] },
+    });
+    render(<ProjectsView />);
+    const section = screen.getByRole("region", { name: "On drive" });
+    const row = within(section).getByRole("button", { name: /Wynne & Bram/ });
+    expect(within(row).queryByText("Add to Dropbox")).toBeNull();
+    expect(within(row).getAllByText("On Ohio 8TB").length).toBeGreaterThan(0);
+  });
+
+  it("a card waiting for review offers to review the render uploaded for it", () => {
+    seed([mk({ id: "r", name: "Vada & Corin", progress: "First done" })]);
+    useHistory.setState({ uploads: [{ jobId: 1, name: "VADA & CORIN HLF FINAL.mp4", accountId: "dropbox_marlin", dest: "Renders", size: 1e9, status: "success", at: Date.now() }] });
+    render(<ProjectsView />);
+    const section = screen.getByRole("region", { name: "Needs review" });
+    const row = within(section).getByRole("button", { name: /Vada & Corin/ });
+    fireEvent.click(within(row).getByRole("button", { name: /Review VADA & CORIN HLF FINAL.mp4/ }));
+    expect(usePreview.getState().current?.target.path).toBe("Renders/VADA & CORIN HLF FINAL.mp4");
+    useHistory.setState({ uploads: [] });
   });
 
   it("before download, the drive is shown as the target, not as missing footage", () => {

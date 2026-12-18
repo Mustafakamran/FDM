@@ -1,9 +1,9 @@
 import { ChevronRight } from "lucide-react";
-import type { Step } from "../../lib/projects/flow";
+import type { Stage } from "../../lib/projects/state";
 import { STEPS } from "./model";
 
-/** Four steps across the top: how many projects sit in each; a click jumps to that section. */
-export function StepStrip({ counts, active, onPick }: { counts: Record<Step, number>; active: Step | null; onPick: (s: Step) => void }) {
+/** The stages across the top: how many projects sit in each; a click jumps to that section. */
+export function StepStrip({ counts, active, onPick }: { counts: Record<Stage, number>; active: Stage | null; onPick: (s: Stage) => void }) {
   return (
     <nav className="step-strip" aria-label="Project steps">
       {STEPS.map((s, i) => (

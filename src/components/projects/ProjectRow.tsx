@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useProjects } from "../../store/projects";
 import { classifyLink, dedupeLinks, type LinkKind } from "../../lib/projects/links";
-import { nextAction, presenceOf } from "../../lib/projects/flow";
+import { usePreview } from "../../store/preview";
+import { ago } from "./model";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
@@ -45,11 +46,9 @@ export function ProjectRow({
   const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
-  const drives = useProjects((s) => s.drives);
-  const scans = useProjects((s) => s.scans);
-  const clients = useProjects((s) => s.knownClients);
-  const presence = useMemo(() => presenceOf(p, drives, scans, clients()), [p, drives, scans, clients]);
-  const action = nextAction(p, entry, sources, drives, { commentsKnown });
+  const { presence, state, review, upload } = row;
+  const action = state.action;
+  void commentsKnown;
   const fromComment = (u: string) => !!authors?.[u.trim()];
   // Links on a known platform show as their own chips; the rest (CRMs, NAS addresses…) fold into one.
   const known = sources.filter((u) => platformOf(u).glyph || classifyLink(u) !== "other");
@@ -83,9 +82,15 @@ export function ProjectRow({
           {p.client || "No client"}
           {manager ? ` · ${manager}` : ""}
         </div>
+        {review && (
+          <div className="truncate text-[11.5px] text-[var(--mut)]">
+            {review.kind === "approved" ? "Approved" : "Revisions sent"} {ago(new Date(review.at).toISOString())} · {review.file}
+          </div>
+        )}
+        {state.note && <div className="truncate text-[11.5px] text-[var(--warn)]">{state.note.text}</div>}
       </div>
       <div className="proj-links flex min-w-0 flex-wrap items-center gap-1.5">
-        {quiet || step(row) === "check" ? (
+        {quiet || step(row) === "on-drive" ? (
           <span className="text-[12.5px] text-[var(--mut)]">{statusLine}</span>
         ) : sources.length === 0 ? null : (
           <>
@@ -97,12 +102,28 @@ export function ProjectRow({
           </>
         )}
       </div>
-      <PresenceList presence={presence} compact target={row.step === "download" || (row.step === "fdm" && action.kind !== "on-drive")} />
+      <PresenceList presence={presence} compact target={row.stage === "download" || (row.stage === "fdm" && action.kind !== "on-drive")} />
       <div className="flex min-w-0 justify-end">
-        <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
+        {action.kind === "none" && upload && (row.stage === "review" || row.stage === "revision") ? (
+          <button
+            className="btn h-[30px] gap-1.5 px-3 text-[12.5px]"
+            aria-label={`Review ${upload.name}`}
+            data-tip={`Review ${upload.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              const t = { path: upload.path, name: upload.name, fileId: "", size: upload.size, ext: (upload.name.split(".").pop() ?? "").toLowerCase() };
+              usePreview.getState().open(upload.accountId, t, [t], "review");
+            }}
+          >
+            Review
+          </button>
+        ) : action.kind === "on-drive" && !entry && presence.some((x) => x.state === "on") ? null : (
+          // (Found on the drive with nothing left to do: the drive column already says so.)
+          <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
+        )}
       </div>
     </div>
   );
 }
 
-const step = (r: Row) => r.step;
+const step = (r: Row) => r.stage;

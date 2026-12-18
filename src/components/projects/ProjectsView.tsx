@@ -3,7 +3,11 @@ import { ChevronDown, Clapperboard, Search } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
-import type { Step } from "../../lib/projects/flow";
+import { presenceOf } from "../../lib/projects/flow";
+import type { Stage } from "../../lib/projects/state";
+import { dedupeLinks } from "../../lib/projects/links";
+import { useReview } from "../../store/review";
+import { useHistory } from "../../store/history";
 import { Button, EmptyState, PageHeader } from "../ui";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
@@ -46,9 +50,9 @@ export function ProjectsView() {
     saveJson(PANEL_KEY, v);
   };
   const [picking, setPicking] = useState<Row | null>(null);
-  const [expanded, setExpanded] = useState<Partial<Record<Step, boolean>>>({});
-  const [activeStep, setActiveStep] = useState<Step | null>(null);
-  const sectionRefs = useRef<Partial<Record<Step, HTMLElement | null>>>({});
+  const [expanded, setExpanded] = useState<Partial<Record<Stage, boolean>>>({});
+  const [activeStep, setActiveStep] = useState<Stage | null>(null);
+  const sectionRefs = useRef<Partial<Record<Stage, HTMLElement | null>>>({});
 
   useEffect(() => {
     if (!dbId) return;
@@ -59,20 +63,37 @@ export function ProjectsView() {
 
   useEffect(() => listenCopyProgress(), []);
 
-  const rows = useMemo(() => buildRows(projects, ledger, success ?? []), [projects, ledger, success]);
+  const storedSources = useProjects((s) => s.sources);
+  const commentsKnown = useProjects((s) => s.commentsKnown);
+  const drives = useProjects((s) => s.drives);
+  const scans = useProjects((s) => s.scans);
+  const knownClients = useProjects((s) => s.knownClients);
+  const byFile = useReview((s) => s.byFile);
+  const uploads = useHistory((s) => s.uploads);
+  const rows = useMemo(() => {
+    const clients = knownClients();
+    return buildRows(projects, ledger, success ?? [], {
+      sources: (p) => storedSources[p.id] ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]),
+      presence: (p) => presenceOf(p, drives, scans, clients),
+      drives,
+      commentsKnown: (id) => !!commentsKnown[id],
+      byFile,
+      uploads,
+    });
+  }, [projects, ledger, success, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? rows.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : rows;
   }, [rows, query]);
   const byStep = useMemo(() => {
-    const out: Record<Step, Row[]> = { download: [], fdm: [], check: [], editor: [] };
-    for (const r of filtered) out[r.step].push(r);
+    const out = Object.fromEntries(STEPS.map((s) => [s.id, [] as Row[]])) as Record<Stage, Row[]>;
+    for (const r of filtered) out[r.stage].push(r);
     return out;
   }, [filtered]);
-  const counts = { download: byStep.download.length, fdm: byStep.fdm.length, check: byStep.check.length, editor: byStep.editor.length };
+  const counts = Object.fromEntries(STEPS.map((s) => [s.id, byStep[s.id].length])) as Record<Stage, number>;
   const selected = filtered.find((r) => r.p.id === selectedId) ?? null;
 
-  const jump = (s: Step) => {
+  const jump = (s: Stage) => {
     setActiveStep(s);
     setExpanded((e) => ({ ...e, [s]: true }));
     sectionRefs.current[s]?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -223,9 +244,13 @@ export function ProjectsView() {
   );
 }
 
-const SECTION_NOTE: Record<Step, string> = {
+const SECTION_NOTE: Record<Stage, string> = {
   download: "Links come from Raw Data, Brief and the account manager's comments",
   fdm: "Working now, or waiting for you",
-  check: "Notion says downloaded. FDM checks the drive on the card.",
-  editor: "Read-only. Shown so you know where the footage is.",
+  "on-drive": "The footage is on the drive named on the card.",
+  editor: "With the editor. Shown so you know where the footage is.",
+  review: "Done in Notion. Review the render, then approve or send revisions.",
+  revision: "Revisions sent. Waiting for the next cut.",
+  approved: "Signed off.",
+  finished: "Delivered or Success in the last 30 days.",
 };

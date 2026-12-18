@@ -1,29 +1,67 @@
-import type { NotionProject } from "../../lib/tauri/projects";
+import type { ExtDrive, NotionProject } from "../../lib/tauri/projects";
 import type { LedgerEntry } from "../../lib/projects/pipeline";
-import { entryActive, stepOf, type Step } from "../../lib/projects/flow";
+import { entryActive, type Presence } from "../../lib/projects/flow";
+import { projectState, type ProjectState, type Stage } from "../../lib/projects/state";
+import { lastReview, uploadsFor, type RenderUpload, type ReviewEvent } from "../../lib/projects/activity";
+import type { FileReview } from "../../store/review";
+import type { HistoryEntry } from "../../store/history";
 
 export interface Row {
   p: NotionProject;
   entry?: LedgerEntry;
-  step: Step;
+  stage: Stage;
+  state: ProjectState;
+  presence: Presence[];
+  /** The last review sent to the card from FDM. */
+  review: ReviewEvent | null;
+  /** The newest render uploaded for it through FDM. */
+  upload: RenderUpload | null;
   /** The card left the shown list (Success, delivered…) while FDM still works on it: its Notion status. */
   orphanStatus?: string;
 }
 
-export const STEPS: Array<{ id: Step; title: string; desc: string; quiet?: boolean }> = [
+/** What buildRows needs to know besides the cards and the ledger. */
+export interface RowContext {
+  sources: (p: NotionProject) => string[];
+  presence: (p: NotionProject) => Presence[];
+  drives: ExtDrive[];
+  commentsKnown: (id: string) => boolean;
+  byFile: Record<string, FileReview>;
+  uploads: HistoryEntry[];
+}
+
+export const STEPS: Array<{ id: Stage; title: string; desc: string; quiet?: boolean }> = [
   { id: "download", title: "To download", desc: "Notion: Not Downloaded" },
   { id: "fdm", title: "In FDM", desc: "Downloading or copying now" },
-  { id: "check", title: "Check the drive", desc: "Notion: Downloaded", quiet: true },
-  { id: "editor", title: "With the editor", desc: "In Progress, Revision, Done…", quiet: true },
+  { id: "on-drive", title: "On drive", desc: "Footage on its drive", quiet: true },
+  { id: "editor", title: "With the editor", desc: "In Progress, on Hold", quiet: true },
+  { id: "review", title: "Needs review", desc: "Done, waiting for you" },
+  { id: "revision", title: "In revision", desc: "Revisions sent", quiet: true },
+  { id: "approved", title: "Approved", desc: "Signed off", quiet: true },
+  { id: "finished", title: "Finished", desc: "Last 30 days", quiet: true },
 ];
 
 /**
- * Every row on the Projects page: each shown card, plus any project FDM is still working on whose card
- * left the shown list (built from the ledger snapshot). Pure.
+ * Every row on the Projects page: each shown card, finished cards from the last 30 days, and any
+ * project FDM is still working on whose card left the list (built from the ledger snapshot). Each
+ * row's stage and action come from projectState: Notion, the drives and FDM together. Pure.
  */
-export function buildRows(projects: NotionProject[], ledger: Record<string, LedgerEntry>, success: NotionProject[]): Row[] {
-  const rows: Row[] = projects.map((p) => ({ p, entry: ledger[p.id], step: stepOf(p, ledger[p.id]) }));
+export function buildRows(
+  projects: NotionProject[], ledger: Record<string, LedgerEntry>, success: NotionProject[], ctx: RowContext, finished: NotionProject[] = [],
+): Row[] {
+  const all = [...projects, ...finished];
+  const row = (p: NotionProject, entry: LedgerEntry | undefined, orphanStatus?: string): Row => {
+    const presence = ctx.presence(p);
+    const state = projectState(p, entry, ctx.sources(p), ctx.drives, presence, { commentsKnown: ctx.commentsKnown(p.id) });
+    return { p, entry, stage: state.stage, state, presence, review: lastReview(p.id, ctx.byFile), upload: uploadsFor(p, ctx.uploads, all)[0] ?? null, orphanStatus };
+  };
+  const rows: Row[] = projects.map((p) => row(p, ledger[p.id]));
   const shown = new Set(projects.map((p) => p.id));
+  for (const p of finished) {
+    if (shown.has(p.id)) continue;
+    shown.add(p.id);
+    rows.push(row(p, ledger[p.id]));
+  }
   for (const e of Object.values(ledger)) {
     if (shown.has(e.pageId) || !entryActive(e)) continue;
     const card = success.find((s) => s.id === e.pageId);
@@ -33,7 +71,9 @@ export function buildRows(projects: NotionProject[], ledger: Record<string, Ledg
       accountManagerIds: [], accountManagerNames: [], assigneeIds: [], progress: "", hardDrives: snap?.hardDrives ?? [],
       sizeGb: null, date: null, url: snap?.notionUrl ?? "",
     };
-    rows.push({ p, entry: e, step: "fdm", orphanStatus: card?.progress || "not in the list" });
+    const r = row(p, e, card?.progress || "not in the list");
+    // A card FDM can't see any more stays where FDM's work is.
+    rows.push(card ? r : { ...r, stage: "fdm" });
   }
   return rows;
 }

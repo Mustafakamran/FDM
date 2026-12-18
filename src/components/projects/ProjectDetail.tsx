@@ -5,7 +5,6 @@ import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
 import type { NotionProject } from "../../lib/tauri/projects";
-import { nextAction, presenceOf } from "../../lib/projects/flow";
 import { AsyncButton } from "../ui/AsyncButton";
 import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
@@ -32,9 +31,6 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
-  const drives = useProjects((s) => s.drives);
-  const scans = useProjects((s) => s.scans);
-  const clients = useProjects((s) => s.knownClients);
   const dropDrive = useProjects((s) => s.dropDrive);
   const startSource = useProjects((s) => s.startSource);
   const removeLocal = useProjects((s) => s.removeLocal);
@@ -63,12 +59,14 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
     void refreshComments(p.id);
   }, [p.id, p.accountManagerIds.length, refreshComments]);
 
-  const action = nextAction(p, entry, sources, drives, { commentsKnown });
-  const presence = presenceOf(p, drives, scans, clients());
+  const { action, note } = row.state;
+  const presence = row.presence;
+  // Links posted after the work moved on: shown, but not pushed as the next thing to do.
+  const lateLinks = !["download", "fdm", "on-drive"].includes(row.stage);
   const newUrls = newSourceUrls(stored, entry);
   const stage = projectStage(entry);
   const status = norm(p.progress);
-  const downloaded = (entry && allSourcesDone(entry)) || ["downloaded", "copied", "copying"].includes(status) || row.step === "editor";
+  const downloaded = (entry && allSourcesDone(entry)) || ["downloaded", "copied", "copying"].includes(status) || !["download", "fdm", "on-drive"].includes(row.stage);
   const onDrive = stage === "on-drive" || presence.some((x) => x.state === "on");
   const notionDone = !!entry?.notionCopiedSent || status === "copied";
   const targets = p.hardDrives.length ? p.hardDrives.join(" and ") : "the drive on the card";
@@ -153,7 +151,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
       )}
 
       <Section title="Drives">
-        <PresenceList presence={presence} target={row.step === "download" || (row.step === "fdm" && action.kind !== "on-drive")} />
+        <PresenceList presence={presence} target={row.stage === "download" || (row.stage === "fdm" && action.kind !== "on-drive")} />
       </Section>
 
       <Section title="Links">
@@ -205,14 +203,27 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         )}
       </Section>
 
+      {note?.kind === "failed" && (
+        <Section title="Last download">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
+            <span className="min-w-0 text-[12.5px] text-[var(--warn)]">{note.text}</span>
+            <AsyncButton variant="secondary" onAction={async () => { for (const u of note.retry ?? []) await startSource(p, u); }}>Retry</AsyncButton>
+          </div>
+        </Section>
+      )}
+
       {newUrls.length > 0 && (
-        <Section title="New files">
+        <Section title={lateLinks ? "New links" : "New files"}>
           {newUrls.map((u) => (
             <div key={u} className="flex items-center justify-between gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
               <span className="min-w-0 truncate text-[12.5px] text-[var(--ink)]">
-                {platformOf(u).label} <span className="text-[var(--faint)]">· {origin(u)}</span>
+                {lateLinks && authors?.[u.trim()] ? `New link from ${authors[u.trim()]}` : platformOf(u).label} <span className="text-[var(--faint)]">· {origin(u)}</span>
               </span>
-              <AsyncButton variant="secondary" onAction={() => startSource(p, u)}>Download</AsyncButton>
+              {lateLinks ? (
+                <button className="btn h-[28px] shrink-0 px-2.5 text-[12px]" onClick={() => void openWebLink(u)}>Open</button>
+              ) : (
+                <AsyncButton variant="secondary" onAction={() => startSource(p, u)}>Download</AsyncButton>
+              )}
             </div>
           ))}
         </Section>
