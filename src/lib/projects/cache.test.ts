@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bucketOf, applyDelta, needsFull, staleComments, isTemplateCard, emptyCache, type ProjectsCache } from "./cache";
+import { bucketOf, applyDelta, needsFull, staleComments, isTemplateCard, emptyCache, finishedRecent, type ProjectsCache } from "./cache";
 import type { NotionProject } from "../tauri/projects";
 
 const p = (id: string, progress: string, over: Partial<NotionProject> = {}): NotionProject => ({
@@ -81,5 +81,18 @@ describe("isTemplateCard", () => {
     expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name" }))).toBe(true);
     expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name", rawLinks: ["https://x"] }))).toBe(false);
     expect(isTemplateCard(p("t", "Not Downloaded", { name: "Wynne & Bram" }))).toBe(false);
+  });
+});
+
+describe("finishedRecent", () => {
+  const card = (id: string, progress: string, daysAgo: number): NotionProject => ({
+    id, name: id, client: "C", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [], assigneeIds: [],
+    progress, hardDrives: [], sizeGb: null, date: null, url: "", lastEdited: new Date(NOW - daysAgo * 86_400_000).toISOString(),
+  });
+  const NOW = Date.UTC(2026, 11, 18);
+  it("keeps delivered and success cards edited in the last 30 days, newest first", () => {
+    const cache = { ...emptyCache("db"), success: [card("s-old", "success", 40), card("s", "success", 3)], hidden: [card("d", "delivered", 10), card("l", "Lost", 1)] };
+    expect(finishedRecent(cache, NOW).map((p) => p.id)).toEqual(["s", "d"]);
+    expect(finishedRecent(cache, NOW, 90).map((p) => p.id)).toEqual(["s", "d", "s-old"]);
   });
 });

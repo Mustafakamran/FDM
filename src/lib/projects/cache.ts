@@ -95,3 +95,14 @@ export function staleComments(cache: ProjectsCache, now: number): string[] {
 export function isTemplateCard(p: NotionProject): boolean {
   return p.name.trim().toLowerCase() === "couple name" && p.rawLinks.length === 0 && p.briefLinks.length === 0;
 }
+
+/**
+ * Delivered and Success cards edited in the last `days`, newest first: the Finished section, and
+ * what a review can still be linked to. Pure.
+ */
+export function finishedRecent(cache: ProjectsCache, now: number, days = 30): NotionProject[] {
+  const since = now - days * 86_400_000;
+  const done = (p: NotionProject) => /^(delivered|success)$/i.test(p.progress.trim());
+  const at = (p: NotionProject) => Date.parse(p.lastEdited ?? "") || 0;
+  return [...cache.success, ...(cache.hidden ?? [])].filter((p) => done(p) && at(p) >= since).sort((a, b) => at(b) - at(a));
+}

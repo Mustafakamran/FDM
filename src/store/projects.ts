@@ -181,6 +181,8 @@ export interface ProjectsState {
    * listing (active + success) runs without a cache, after 24 h, for another database, or with `full`.
    */
   sync: (opts?: { full?: boolean }) => Promise<void>;
+  /** A status FDM itself set (a review sent, a status picked): on screen and in the saved list at once. */
+  noteProgress: (id: string, progress: string) => void;
   /** Alias of `sync()`. */
   refresh: () => Promise<void>;
   /** Re-read one card's comment links (opening its details: comments don't change last_edited). */
@@ -596,6 +598,15 @@ export const useProjects = create<ProjectsState>((set, get) => {
       const next = { ...get().confirmedMatches, [folderPath]: pageId };
       set({ confirmedMatches: next });
       saveJson(CONFIRMED_KEY, next);
+    },
+    noteProgress: (id, progress) => {
+      set((st) => ({ projects: st.projects.map((p) => (p.id === id ? { ...p, progress } : p)) }));
+      const cache = loadCache(useSettings.getState().notionDbId);
+      const card = cache && [...cache.projects, ...cache.success, ...(cache.hidden ?? [])].find((p) => p.id === id);
+      if (!cache || !card) return;
+      const { cache: next } = applyDelta(cache, [{ ...card, progress }]);
+      saveJson(PROJECTS_CACHE_KEY, next);
+      showCache(next);
     },
     commentsLoading: false,
     error: null,
@@ -1136,6 +1147,30 @@ useHistory.subscribe(() => useProjects.getState().syncLedger());
 useTransfers.subscribe(() => useProjects.getState().syncLedger());
 resumeAfterRestart();
 
+
+// ------------------------------------------------------------- Notion polling
+let projectsPollTimer: ReturnType<typeof setInterval> | null = null;
+const PROJECTS_POLL_MS = 120_000;
+
+/**
+ * Ask Notion what changed every two minutes while FDM is in front, and when its window comes back,
+ * so edits made in Notion show without pressing Sync. A quick sync only reads cards edited since the
+ * last one. Skips while a sync runs. Returns a stop function.
+ */
+export function startProjectsPolling(): () => void {
+  const tick = () => {
+    const s = useProjects.getState();
+    if (!useSettings.getState().notionDbId || s.syncing || document.visibilityState !== "visible") return;
+    void s.sync();
+  };
+  if (!projectsPollTimer) projectsPollTimer = setInterval(tick, PROJECTS_POLL_MS);
+  window.addEventListener("focus", tick);
+  return () => {
+    if (projectsPollTimer) clearInterval(projectsPollTimer);
+    projectsPollTimer = null;
+    window.removeEventListener("focus", tick);
+  };
+}
 
 // ------------------------------------------------------------- drive polling
 let drivePollTimer: ReturnType<typeof setInterval> | null = null;

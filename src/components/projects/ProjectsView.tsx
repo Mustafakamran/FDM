@@ -6,6 +6,7 @@ import { useUI } from "../../store/ui";
 import { presenceOf } from "../../lib/projects/flow";
 import type { Stage } from "../../lib/projects/state";
 import { dedupeLinks } from "../../lib/projects/links";
+import { emptyCache, finishedRecent } from "../../lib/projects/cache";
 import { useReview } from "../../store/review";
 import { useHistory } from "../../store/history";
 import { Button, EmptyState, PageHeader } from "../ui";
@@ -70,6 +71,7 @@ export function ProjectsView() {
   const knownClients = useProjects((s) => s.knownClients);
   const byFile = useReview((s) => s.byFile);
   const uploads = useHistory((s) => s.uploads);
+  const hidden = useProjects((s) => s.hiddenProjects);
   const rows = useMemo(() => {
     const clients = knownClients();
     return buildRows(projects, ledger, success ?? [], {
@@ -79,8 +81,8 @@ export function ProjectsView() {
       commentsKnown: (id) => !!commentsKnown[id],
       byFile,
       uploads,
-    });
-  }, [projects, ledger, success, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads]);
+    }, finishedRecent({ ...emptyCache(""), success: success ?? [], hidden: hidden ?? [] }, Date.now()));
+  }, [projects, ledger, success, hidden, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? rows.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : rows;

@@ -30,7 +30,7 @@ const TARGET: Record<Kind, string> = { revisions: "In Revision", approved: "appr
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const showProgress = (id: string, progress: string) => useProjects.setState((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, progress } : p)) }));
+const showProgress = (id: string, progress: string) => useProjects.getState().noteProgress(id, progress);
 
 /** A card read fresh from Notion (its people and status), until another one is linked. */
 function useCard(id: string | undefined) {

@@ -30,7 +30,7 @@ import { ConnectionView } from "./ConnectionView";
 import { DownloadHistoryView } from "./DownloadHistoryView";
 import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
-import { startDrivePolling } from "../store/projects";
+import { startDrivePolling, startProjectsPolling } from "../store/projects";
 import { TooltipLayer } from "./ui/Tooltip";
 import { CopyMenuHost } from "./ui/CopyText";
 import { DownloadsDock } from "./DownloadsDock";
@@ -43,6 +43,7 @@ export function AppShell() {
 
   // Projects: notice a target drive being plugged in (auto-copy) while the app runs.
   useEffect(() => startDrivePolling(), []);
+  useEffect(() => startProjectsPolling(), []);
 
   // Global Back/Forward: Alt+←/→ and the mouse back/forward buttons (button 3/4),
   // so navigation history works everywhere - matching a native file browser.

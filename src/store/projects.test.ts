@@ -23,7 +23,7 @@ vi.mock("../lib/projects/drive-lookup", () => ({
 }));
 
 import {
-  useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, LEDGER_KEY, PROJECTS_CACHE_KEY,
+  useProjects, cancelDropboxPolls, listenCopyProgress, recoverLedger, resumeAfterRestart, startDrivePolling, startProjectsPolling, LEDGER_KEY, PROJECTS_CACHE_KEY,
   CLIENT_MISSING, COPY_INTERRUPTED, DOWNLOAD_INTERRUPTED, DOWNLOAD_STOPPED,
 } from "./projects";
 import { downloadShortcutFolder, downloadViaSharedLink } from "../lib/drive-link";
@@ -1367,5 +1367,36 @@ describe("final review fixes", () => {
     responses.compare_project = () => ({ kind: "Identical" });
     await useProjects.getState().copyTo(P, ["Texas 2TB"]);
     expect(useProjects.getState().projects[0].progress).toBe("Copied");
+  });
+});
+
+describe("staying in step with Notion", () => {
+  it("noteProgress changes a card on screen and in the saved list, so a sync doesn't flip it back", () => {
+    useSettings.setState({ notionDbId: "db" } as never);
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: "x", fullAt: "x", projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
+    useProjects.setState({ projects: [{ ...P, progress: "done" }] });
+    useProjects.getState().noteProgress(P.id, "approved");
+    expect(useProjects.getState().projects[0].progress).toBe("approved");
+    expect(JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)!).projects[0].progress).toBe("approved");
+  });
+
+  it("checks Notion every two minutes while FDM is in front, and not while it's hidden", () => {
+    vi.useFakeTimers();
+    useSettings.setState({ notionDbId: "db" } as never);
+    const sync = vi.fn(async () => {});
+    useProjects.setState({ sync, syncing: null } as never);
+    let visible = "visible";
+    const spy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visible as DocumentVisibilityState);
+    const stop = startProjectsPolling();
+    vi.advanceTimersByTime(119_000);
+    expect(sync).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(sync).toHaveBeenCalledTimes(1);
+    visible = "hidden";
+    vi.advanceTimersByTime(120_000);
+    expect(sync).toHaveBeenCalledTimes(1);
+    stop();
+    spy.mockRestore();
+    vi.useRealTimers();
   });
 });
