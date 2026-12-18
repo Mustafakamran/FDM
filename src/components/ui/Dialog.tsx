@@ -25,7 +25,7 @@ export function Dialog({
   title: ReactNode;
   subtitle?: ReactNode;
   icon?: ReactNode;
-  /** danger = red icon tile (deletes). */
+  /** danger = icon tile in the accent colour (deletes). */
   tone?: "default" | "danger";
   width?: number;
   /** While true, outside-click / Esc / the close button do nothing. */
@@ -58,7 +58,7 @@ export function Dialog({
           {icon && (
             <span
               className={`grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] ${
-                tone === "danger" ? "bg-[color-mix(in_srgb,var(--err)_12%,transparent)] text-[var(--err)]" : "bg-[var(--well)] text-[var(--ink)]"
+                tone === "danger" ? "bg-[var(--accw)] text-[var(--acc)]" : "bg-[var(--well)] text-[var(--ink)]"
               }`}
             >
               {icon}

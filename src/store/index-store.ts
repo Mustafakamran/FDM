@@ -55,6 +55,15 @@ export interface IndexEntry {
   targetPath?: string;
 }
 
+/** Why it failed, without the plumbing around it: "rc operations/list failed: 500 … {"error": "why"}" -> "Why". */
+export function indexErrorText(raw: string): string {
+  const why = /"error":\s*"((?:[^"\\]|\\.)*)"/.exec(raw)?.[1]?.replace(/\\(["\\])/g, "$1").trim();
+  if (!why) return raw;
+  if (/directory not found|object not found|notFound|404/i.test(why)) return "The folder couldn't be found there. It may have been moved, renamed or unshared.";
+  if (/rate ?limit|quota|too many requests|429/i.test(why)) return "The provider is limiting requests right now. Try again in a few minutes.";
+  return why[0].toUpperCase() + why.slice(1);
+}
+
 /** Key of a folder slice in `slices`. */
 export const sliceKey = (accountId: string, path: string) => `${accountId}\u0000${path}`;
 
@@ -178,7 +187,7 @@ export const useIndex = create<IndexState>((set, get) => {
         await listen<{ accountId: string; error: string }>("index-error", (ev) => {
           const prev = get().byAccount[ev.payload.accountId];
           patch(ev.payload.accountId, { status: "error", error: ev.payload.error, targetPath: undefined });
-          useToasts.getState().push(ev.payload.error, "error", 8000, { title: `Couldn't index ${prev?.target ?? "this drive"}` });
+          useToasts.getState().push(indexErrorText(ev.payload.error), "error", 8000, { title: `Couldn't index ${prev?.target ?? "this drive"}` });
         });
       } catch {
         /* no Tauri event runtime (e.g. unit tests) */

@@ -84,17 +84,18 @@ function IndexPill({ id, entry, account }: { id: string; entry: IndexEntry; acco
   const known = p.total > 0;
   const f = known ? Math.min(1, p.done / p.total) : null;
   const name = entry.target ?? account;
-  const detail = known
-    ? `${p.done.toLocaleString()} of ${n(p.total, "folder")} · ${Math.round(f! * 100)}%`
-    : p.done > 0 ? n(p.done, "folder") : "Starting";
+  const count = known ? `${p.done.toLocaleString()} of ${n(p.total, "folder")}` : p.done > 0 ? n(p.done, "folder") : "Starting";
+  // With the folder it read last, where there's room for it.
+  const detail = p.current ? `${count} · ${inside(p.current, entry.targetPath)}` : count;
   const ran = now - started;
   const from = day(p.dateMin);
   const to = day(p.dateMax);
   const facts: [string, string][] = [
     ["Account", account],
     ["Folder", entry.targetPath || (entry.target ? entry.target : "Everything")],
+    ...(p.current ? [["Just read", inside(p.current, entry.targetPath)] as [string, string]] : []),
     // The total keeps growing while folders are still being discovered.
-    ["Folders", known ? `${p.done.toLocaleString()} read, ${Math.max(0, p.total - p.done).toLocaleString()} left of those found so far` : detail],
+    ["Folders", known ? `${p.done.toLocaleString()} read, ${Math.max(0, p.total - p.done).toLocaleString()} left of those found so far` : count],
     ["Files", p.files > 0 ? `${p.files.toLocaleString()}${p.bytes ? ` · ${formatBytes(p.bytes)}` : ""}` : "None yet"],
     ...(from && to ? [["Dates", from === to ? from : `${from} to ${to}`] as [string, string]] : []),
     ["Running for", `${elapsed(ran)}${ran > 5000 && p.done > 0 ? ` · ${n(Math.max(1, Math.round(p.done / (ran / 1000))), "folder")} a second` : ""}`],
@@ -107,10 +108,9 @@ function IndexPill({ id, entry, account }: { id: string; entry: IndexEntry; acco
       title={name}
       detail={detail}
       fraction={f}
-      sub={p.current ? inside(p.current, entry.targetPath) : undefined}
       open={open}
       onToggle={() => setOpen((o) => !o)}
-      label={`Indexing ${name}: ${detail}`}
+      label={`Indexing ${name}: ${count}`}
       action={
         <button
           onClick={() => void cancel(id)}

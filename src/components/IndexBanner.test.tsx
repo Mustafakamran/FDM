@@ -24,7 +24,8 @@ describe("IndexBanner", () => {
   it("opens to show what has been found so far", () => {
     useIndex.setState({ byAccount: { a1: crawling() } });
     render(<IndexBanner />);
-    const head = screen.getByRole("button", { name: /Indexing Vada & Corin: 645 of 1,229 folders · 52%/ });
+    const head = screen.getByRole("button", { name: /Indexing Vada & Corin: 645 of 1,229 folders/ });
+    expect(screen.getByText("52%")).toBeTruthy();
     expect(head.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("true");
@@ -48,10 +49,11 @@ describe("IndexBanner", () => {
     const { progress } = crawling();
     useIndex.setState({ byAccount: { a1: crawling() } });
     const { rerender } = render(<IndexBanner />);
-    expect(document.querySelector(".sync-pill-sub")).toBeNull();
+    expect(screen.queryByText("Just read")).toBeNull();
     act(() => useIndex.setState({ byAccount: { a1: crawling({ progress: { ...progress, current: "Weddings/Vada & Corin/Day 2/Cam A" } }) } }));
     rerender(<IndexBanner />);
-    expect(screen.getByText("Day 2 / Cam A")).toBeTruthy();
+    expect(screen.getByText("645 of 1,229 folders · Day 2 / Cam A")).toBeTruthy();
+    expect(screen.getByText("Just read")).toBeTruthy();
     expect(inside("Weddings/A/B/C/D", "Weddings/A")).toBe("C / D");
     expect(inside("Music", undefined)).toBe("Music");
   });

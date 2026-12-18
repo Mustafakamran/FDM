@@ -66,6 +66,7 @@ export function SyncPill() {
       title={running ? "Syncing Notion" : done ?? ""}
       detail={running ? syncActivity(progress, true).replace(/…$/, "") : undefined}
       fraction={syncFraction(progress)}
+      running={running}
       open={open}
       onToggle={() => setOpen((o) => !o)}
       label={running ? `Syncing Notion: ${syncActivity(progress, true)}` : done ?? ""}
