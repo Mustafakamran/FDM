@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AtSign, Briefcase, CalendarDays, CheckSquare, ChevronRight, CircleDashed, Clock, Hash, Link as LinkIcon, List, Loader2, Paperclip, RotateCw, Sigma, Tag, TextQuote, Users, type LucideIcon } from "lucide-react";
 import { notionCard, notionImage, type CardBlock, type CardComment, type CardProp, type NotionCard, type NotionProject, type TextRun } from "../../lib/tauri/projects";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
@@ -7,6 +7,8 @@ import { useProjects } from "../../store/projects";
 import { COLORS, StatusSelect } from "../NotionStatus";
 import { CopyButton } from "../ui/CopyText";
 import { Deliveries } from "./Deliveries";
+import { CommentBox } from "./CommentBox";
+import { ImageLightbox } from "../ui/ImageLightbox";
 import { LinkCard } from "./LinkActions";
 import { changeStatus } from "./moveCard";
 import { ago, hasDeliveries, type Row } from "./model";
@@ -35,7 +37,15 @@ function useCard(p: NotionProject) {
     );
     return () => void (live = false);
   }, [p.id, edited, ask]);
-  return { card, error, retry: () => setAsk((n) => n + 1) };
+  /** A comment just posted: on the card at once. */
+  const add = (c: CardComment) =>
+    setCard((old) => {
+      if (!old) return old;
+      const card = { ...old, comments: [...old.comments, c] };
+      cards.set(p.id, { at: Date.now(), edited, card });
+      return card;
+    });
+  return { card, error, retry: () => setAsk((n) => n + 1), add };
 }
 
 /** Notion doesn't say in which order a card shows its properties: the ones a project is run by, then the rest. */
@@ -54,7 +64,15 @@ const ICON: Record<string, LucideIcon> = {
 /** A project as its Notion card: every property, the page's text and the whole conversation, with renders ready to review. */
 export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode }) {
   const { p } = row;
-  const { card, error, retry } = useCard(p);
+  const { card, error, retry, add } = useCard(p);
+  // Every picture on the card, in reading order: one opens large, the others are a step away.
+  const shots = useMemo(() => [
+    ...(card?.blocks ?? []).filter((b) => b.kind === "image" && b.url).map((b) => ({ url: b.url!, name: b.text?.map((r) => r.text).join("") || fileName(b.url!) })),
+    ...(card?.comments ?? []).flatMap((c) => c.files.filter((f) => f.image)),
+  ], [card]);
+  const [shown, setShown] = useState<string | null>(null);
+  const show = useCallback((url: string) => setShown(bare(url)), []);
+  const at = shown === null ? -1 : shots.findIndex((s) => bare(s.url) === shown);
   const renders = useProjects((s) => s.renders[p.id]);
   const [empties, setEmpties] = useState(false);
   const props = useMemo(() => [...(card?.props ?? [])].filter((c) => !(isEmpty(c) && ["button", "place"].includes(c.kind))).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)), [card]);
@@ -62,6 +80,7 @@ export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode
   const blank = props.filter(isEmpty);
 
   return (
+    <ShowPicture.Provider value={show}>
     <aside className="flex flex-col gap-6 px-7 pb-20 pt-[14px]" aria-label="Project details">
       {header}
       <div>
@@ -93,12 +112,26 @@ export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode
             {blank.length > 0 && <Fold open={empties} onToggle={() => setEmpties(!empties)}>{empties ? "Hide" : "Show"} {blank.length} empty {blank.length === 1 ? "property" : "properties"}</Fold>}
           </Part>
           {card.blocks.some((b) => b.text || b.url) && <Part title="Page"><Blocks p={p} blocks={card.blocks} /></Part>}
-          <Part title={`Comments${card.comments.length ? ` · ${card.comments.length}` : ""}`}><Comments key={p.id} p={p} list={card.comments} /></Part>
+          <Part title={`Comments${card.comments.length ? ` · ${card.comments.length}` : ""}`}><Comments key={p.id} p={p} list={card.comments} /><CommentBox key={`box-${p.id}`} p={p} onPosted={add} /></Part>
         </>
       )}
     </aside>
+    {at >= 0 && (
+      <ImageLightbox
+        name={shots[at].name}
+        load={() => picture(shots[at].url)}
+        id={shown!}
+        place={shots.length > 1 ? `${at + 1} of ${shots.length}` : ""}
+        onStep={shots.length > 1 ? (by) => setShown(bare(shots[(at + by + shots.length) % shots.length].url)) : undefined}
+        onBrowser={() => void openWebLink(shots[at].url)}
+        onClose={() => setShown(null)}
+      />
+    )}
+    </ShowPicture.Provider>
   );
 }
+
+const ShowPicture = createContext<(url: string) => void>(() => {});
 
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -178,6 +211,7 @@ function Text({ p, runs }: { p: NotionProject; runs: TextRun[] | null }) {
   while (shown[0] && !shown[0].text.trim()) shown.shift();
   while (shown.length && !shown[shown.length - 1].text.trim()) shown.pop();
   if (shown[0]) shown[0] = { ...shown[0], text: shown[0].text.trimStart() };
+  if (shown.length) shown[shown.length - 1] = { ...shown[shown.length - 1], text: shown[shown.length - 1].text.trimEnd() };
   const words = shown.some((r) => r.text.trim());
   return (
     <>
@@ -276,28 +310,36 @@ function Comments({ p, list }: { p: NotionProject; list: CardComment[] }) {
   );
 }
 
-/** Pictures by address without its signature, which Notion renews each time the card is read. */
-const pictures = new Map<string, string>();
+/** A picture's address without its signature, which Notion renews each time the card is read. */
+const bare = (url: string) => url.split("?")[0];
+const pictures = new Map<string, Promise<string>>();
+/** A picture as a data URL, read once. */
+function picture(url: string): Promise<string> {
+  const key = bare(url);
+  const had = pictures.get(key);
+  if (had) return had;
+  const got = notionImage(url);
+  pictures.set(key, got);
+  if (pictures.size > 40) pictures.delete(pictures.keys().next().value!);
+  got.catch(() => pictures.delete(key));
+  return got;
+}
+
 function Picture({ url, name }: { url: string; name: string }) {
-  const key = url.split("?")[0];
-  const [src, setSrc] = useState(() => pictures.get(key) ?? "");
+  const show = useContext(ShowPicture);
+  const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (pictures.has(key)) return;
     let live = true;
-    notionImage(url).then((d) => {
-      pictures.set(key, d);
-      if (pictures.size > 40) pictures.delete(pictures.keys().next().value!);
-      if (live) setSrc(d);
-    }, () => live && setFailed(true));
+    picture(url).then((d) => live && setSrc(d), () => live && setFailed(true));
     return () => void (live = false);
     // A renewed address is the same picture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [bare(url)]);
   if (failed) return <button type="button" className="link-act self-start" onClick={() => void openWebLink(url)}><Paperclip size={13} /> <span className="truncate">{name || "Picture"}</span></button>;
   if (!src) return <span className="h-24 w-40 animate-pulse rounded-[var(--r-inner)] bg-[var(--well)]" aria-label="Loading picture" />;
   return (
-    <button type="button" className="self-start" data-tip="Open full size" aria-label={`Open ${name || "picture"}`} onClick={() => void openWebLink(url)}>
+    <button type="button" className="cursor-zoom-in self-start" aria-label={`View ${name || "picture"}`} onClick={() => show(url)}>
       <img src={src} alt={name} className="max-h-[260px] max-w-full rounded-[var(--r-inner)] object-contain" />
     </button>
   );

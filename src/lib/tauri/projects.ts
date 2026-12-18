@@ -41,6 +41,8 @@ export interface CardComment { id: string; author: string; at: string; text: Tex
 /** A whole card: every property, the page's text, and its comments (oldest first). */
 export interface NotionCard { title: string; props: CardProp[]; blocks: CardBlock[]; comments: CardComment[] }
 export const notionCard = (pageId: string) => invoke<NotionCard>("notion_card", { pageId });
+/** Post a comment on a card, signed with the user's name. Answers with the comment as Notion has it. */
+export const notionPostComment = (pageId: string, parts: CommentPart[], author: string | null) => invoke<CardComment>("notion_post_comment", { pageId, parts, author });
 /** A picture on a card as a data URL. Only Notion's own file storage is read. */
 export const notionImage = (url: string) => invoke<string>("notion_image", { url });
 

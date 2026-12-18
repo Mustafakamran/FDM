@@ -370,13 +370,21 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         ],
         blocks: [{ kind: "paragraph", depth: 0, text: [t("PC 2 > Download")] }],
         comments: [
-          { id: "1", author: "Remy Rivera", at: at(90), text: [t("@Noor Aziz", { mention: true }), t(" the client is happy with the songs, go ahead.")], files: [] },
+          { id: "1", author: "Remy Rivera", at: at(90), text: [t("@Noor Aziz", { mention: true }), t(" the client is happy with the songs, go ahead.\n\n\n")], files: [{ name: "a.png", url: "https://file.notion.so/a.png?s=1", image: true }, { name: "b.png", url: "https://file.notion.so/b.png?s=1", image: true }] },
           { id: "2", author: "Noor Aziz", at: at(3), text: [t(url, { href: url }), t("\n"), t("@Remy Rivera", { mention: true }), t(" changed the song and trimmed the first half. Runtime is now 6 minutes 30.")], files: [] },
         ],
       }), 600));
     }
     case "storage_sizes":
       return { video: 412 * 1024 ** 2, indexes: 35 * 1024 ** 2 };
+    case "notion_image": {
+      const n = (args as { url: string }).url.includes("b.png") ? ["#3b6ea5", "Second"] : ["#1c1c1f", "Elva & Roberto  511 files  22.65 GB"];
+      return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${n[1] === "Second" ? 1800 : 260}"><rect width="100%" height="100%" fill="${n[0]}"/><text x="60" y="140" font-size="44" font-family="sans-serif" fill="white">${n[1].replace("&", "&amp;")}</text></svg>`)}`;
+    }
+    case "notion_post_comment": {
+      const a = args as { parts: ({ text: string } | { user: string })[]; author: string | null };
+      return new Promise((r) => setTimeout(() => r({ id: String(Date.now()), author: a.author ? `FDM · ${a.author}` : "FDM", at: new Date().toISOString(), text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true } : { text: x.text })), files: [] }), 700));
+    }
     case "notion_review_card":
       return {
         progress: "done",

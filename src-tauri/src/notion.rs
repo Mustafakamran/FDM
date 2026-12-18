@@ -1007,7 +1007,7 @@ fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&
     review_comment_body_from(page_id, parts, upload_id, None)
 }
 
-fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>, author: Option<&str>) -> Value {
+pub(crate) fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>, author: Option<&str>) -> Value {
     let rich: Vec<Value> = parts
         .iter()
         .filter_map(|p| match p {

@@ -1,7 +1,7 @@
 //! One Notion card in full, for the Notion-style side panel: every property, the page's text and its
 //! comments. Read-only.
 
-use crate::notion::{client, client_name, plain, send_with, token, user_name, NotionErr, API, REVIEW_VERSION};
+use crate::notion::{client, client_name, plain, review_comment_body_from, send_with, token, user_name, CommentPart, NotionErr, API, REVIEW_VERSION};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -176,6 +176,56 @@ fn attachments(c: &Value) -> Vec<CardFile> {
         .collect()
 }
 
+fn card_comment(m: &Value, name_of: &mut dyn FnMut(&Value) -> String) -> CardComment {
+    let named = m["display_name"]["resolved_name"].as_str().filter(|_| m["display_name"]["type"] == "custom");
+    CardComment {
+        id: m["id"].as_str().unwrap_or("").to_string(),
+        author: named.map(String::from).unwrap_or_else(|| name_of(&m["created_by"])),
+        at: m["created_time"].as_str().unwrap_or("").to_string(),
+        text: runs(&m["rich_text"]),
+        files: attachments(m),
+    }
+}
+
+/// Notion takes at most 2000 characters in one piece of text: a longer comment goes in several.
+fn in_pieces(parts: Vec<CommentPart>) -> Vec<CommentPart> {
+    parts
+        .into_iter()
+        .flat_map(|p| match p {
+            CommentPart::Text { text } => {
+                let chars: Vec<char> = text.chars().collect();
+                chars.chunks(1900).map(|c| CommentPart::Text { text: c.iter().collect() }).collect()
+            }
+            tag => vec![tag],
+        })
+        .collect()
+}
+
+/// Post a comment the user wrote on a card. Sent once: a lost answer is never tried again by itself.
+#[tauri::command]
+pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, author: Option<String>) -> Result<CardComment, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let parts = in_pieces(parts);
+        if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text } if !text.trim().is_empty())) {
+            return Err("Write something first".to_string());
+        }
+        if parts.len() > 100 {
+            return Err("This comment is too long for Notion".into());
+        }
+        let tok = token()?;
+        let c = client();
+        let body = review_comment_body_from(&page_id, &parts, None, author.as_deref());
+        match send_with(c.post(format!("{API}/comments")).json(&body), &tok, REVIEW_VERSION, true) {
+            Ok(m) => Ok(card_comment(&m, &mut |u| user_name(&c, &tok, u["id"].as_str().unwrap_or("")))),
+            Err(e) if e.status == 403 => Err("Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".into()),
+            Err(e) if e.status == 0 || e.status >= 502 => Err(format!("{} The comment may have been posted: check the card before sending again.", e.msg)),
+            Err(e) => Err(e.msg),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn read_card(page_id: &str) -> Result<NotionCard, String> {
     if page_id.is_empty() || !page_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err("Not a Notion card".into());
@@ -230,13 +280,7 @@ fn read_card(page_id: &str) -> Result<NotionCard, String> {
     }
     let comments = comments
         .iter()
-        .map(|m| CardComment {
-            id: m["id"].as_str().unwrap_or("").to_string(),
-            author: m["display_name"]["resolved_name"].as_str().filter(|_| m["display_name"]["type"] == "custom").map(String::from).unwrap_or_else(|| name_of(&m["created_by"])),
-            at: m["created_time"].as_str().unwrap_or("").to_string(),
-            text: runs(&m["rich_text"]),
-            files: attachments(m),
-        })
+        .map(|m| card_comment(m, &mut name_of))
         .collect();
     Ok(NotionCard { title, props, blocks, comments })
 }
@@ -316,6 +360,15 @@ mod tests {
             {"type": "text", "plain_text": "link", "href": "https://we.tl/t-x", "annotations": {}}
         ]));
         assert_eq!(r, json!([{"text": "Start:", "bold": true}, {"text": "@Maren", "mention": true}, {"text": "link", "href": "https://we.tl/t-x"}]));
+    }
+
+    #[test]
+    fn a_long_comment_goes_in_pieces_and_loses_nothing() {
+        let long = "ü".repeat(4000);
+        let out = in_pieces(vec![CommentPart::Mention { user: "u1".into() }, CommentPart::Text { text: long.clone() }]);
+        assert_eq!(out.len(), 4);
+        let back: String = out.iter().map(|p| if let CommentPart::Text { text } = p { text.as_str() } else { "" }).collect();
+        assert_eq!(back, long);
     }
 
     #[test]
