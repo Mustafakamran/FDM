@@ -2,7 +2,7 @@
   "name": "google-drive-downloader",
   "private": true,
   "license": "UNLICENSED",
-  "version": "3.2.10",
+  "version": "3.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
