@@ -85,6 +85,17 @@ describe("General settings", () => {
     expect(document.documentElement.dataset.surface).toBe("solid");
   });
 
+  it("the frost slider shows only with frosted surfaces, and sets how strong the glass is", () => {
+    render(<SettingsDialog />);
+    expect(screen.queryByRole("slider", { name: "Frost" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Frosted" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Frost" }), { target: { value: "80" } });
+    expect(document.documentElement.style.getPropertyValue("--frost-n")).toBe("0.8");
+    expect(JSON.parse(localStorage.getItem("app_settings_v1")!).frost).toBe(80);
+    fireEvent.click(screen.getByRole("button", { name: "Solid" }));
+    expect(screen.queryByRole("slider", { name: "Frost" })).toBeNull();
+  });
+
   it("picks an accent colour from the tiles", () => {
     render(<SettingsDialog />);
     const teal = screen.getByRole("radio", { name: "Teal" });

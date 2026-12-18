@@ -10,7 +10,7 @@ export const SETTINGS: SettingEntry[] = [
   ...on("general", [
     ["Theme", "light dark mode appearance look night"],
     ["Accent colour", "color mono blue purple rose orange teal appearance"],
-    ["Surfaces", "frosted glass blur transparent cards style appearance solid"],
+    ["Surfaces", "frosted glass frost amount strength slider blur transparent cards style appearance solid"],
     ["High contrast", "black dark accessibility appearance"],
     ["Show scrollbars", "scroll bar hide appearance"],
     ["Sidebar order", "rearrange menu reset"],

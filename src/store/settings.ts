@@ -33,6 +33,8 @@ export interface AppSettings {
   showScrollbars: boolean;
   /** Cards, menus and dialogs as plain surfaces or as frosted glass. */
   surface: Surface;
+  /** How strong the frosted glass is, 0-100: more lets more through, and blurs it more. */
+  frost: number;
   /** Projects: Notion database id (parsed from the URL the user pastes). */
   notionDbId: string;
   /** Projects: local staging folder that project downloads land in. */
@@ -65,6 +67,7 @@ const DEFAULTS: AppSettings = {
   singleClickOpen: false,
   showScrollbars: false,
   surface: "solid",
+  frost: 50,
   notionDbId: "",
   projectStaging: "",
   autoCopy: false,
@@ -90,6 +93,7 @@ interface SettingsState extends AppSettings {
   setSingleClickOpen: (v: boolean) => void;
   setShowScrollbars: (v: boolean) => void;
   setSurface: (v: Surface) => void;
+  setFrost: (v: number) => void;
   setNotionDbId: (v: string) => void;
   setProjectStaging: (v: string) => void;
   setAutoCopy: (v: boolean) => void;
@@ -114,6 +118,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     singleClickOpen: s.singleClickOpen,
     showScrollbars: s.showScrollbars,
     surface: s.surface,
+    frost: s.frost,
     notionDbId: s.notionDbId,
     projectStaging: s.projectStaging,
     autoCopy: s.autoCopy,
@@ -141,6 +146,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setSingleClickOpen: (singleClickOpen) => persist({ singleClickOpen }),
     setShowScrollbars: (showScrollbars) => persist({ showScrollbars }),
     setSurface: (surface) => persist({ surface }),
+    setFrost: (frost) => persist({ frost: Math.max(0, Math.min(100, Math.round(frost))) }),
     setNotionDbId: (notionDbId) => persist({ notionDbId }),
     setProjectStaging: (projectStaging) => persist({ projectStaging }),
     setAutoCopy: (autoCopy) => persist({ autoCopy }),
@@ -163,15 +169,16 @@ export const useSettings = create<SettingsState>((set, get) => {
 });
 
 /** These choices live on the page itself, so every part of FDM follows them (index.css). */
-const applyLook = (s: Pick<AppSettings, "showScrollbars" | "surface">) => {
+const applyLook = (s: Pick<AppSettings, "showScrollbars" | "surface" | "frost">) => {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.classList.toggle("no-scrollbars", !s.showScrollbars);
   root.dataset.surface = s.surface === "frosted" ? "frosted" : "solid";
+  root.style.setProperty("--frost-n", String(s.frost / 100));
 };
 applyLook(useSettings.getState());
 useSettings.subscribe((s, was) => {
-  if (s.showScrollbars !== was.showScrollbars || s.surface !== was.surface) applyLook(s);
+  if (s.showScrollbars !== was.showScrollbars || s.surface !== was.surface || s.frost !== was.frost) applyLook(s);
 });
 
 /** Notion is set up: a database id and a saved token. Projects and Drives only appear then. */

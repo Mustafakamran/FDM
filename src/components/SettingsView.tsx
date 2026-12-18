@@ -145,6 +145,8 @@ export function SettingsView() {
   const setShowScrollbars = useSettings((s) => s.setShowScrollbars);
   const surface = useSettings((s) => s.surface);
   const setSurface = useSettings((s) => s.setSurface);
+  const frost = useSettings((s) => s.frost);
+  const setFrost = useSettings((s) => s.setFrost);
   const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
   const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
@@ -468,6 +470,22 @@ export function SettingsView() {
                     ))}
                   </div>
                 </Row>
+                {surface === "frosted" && !(theme === "dark" && highContrast) && (
+                  <Row title="Frost" hint="More frost is clearer glass with a softer blur behind it.">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={frost}
+                      onChange={(e) => setFrost(Number(e.target.value))}
+                      aria-label="Frost"
+                      className="slim-range w-[180px]"
+                      style={{ "--at": `${frost}%` } as React.CSSProperties}
+                    />
+                    <span className="tnum w-[38px] text-right text-[12.5px] text-[var(--mut)]">{frost}%</span>
+                  </Row>
+                )}
                 <Row
                   title="High contrast"
                   hint={theme === "dark" ? "Pitch-black background with brighter accents." : "Applies in dark mode: pitch-black background with brighter accents."}

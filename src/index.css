@@ -5936,30 +5936,39 @@ html:not(.light) .note-marker-dot {
 
 /* ─────────────────────────────────────────────────────────────────────────
    Settings › General › Surfaces, Frosted.
-   The window stays one plain tone (off-white, or dark) and every card becomes a pane of glass on it.
-   Nothing busy lies behind a card, so it only needs to be see-through: live blur (which costs
-   something on every frame) is kept for what floats over real content - menus, dialogs, pop-ups, and
-   headers that rows scroll under. High contrast stays solid.
+   The window stays one plain tone (off-white, or dark). Cards are panes of frosted glass on it: a fine
+   grain, a see-through body and a bright rim. Whatever floats over content - menus, dialogs, pop-ups,
+   the search list - also blurs what is behind it, with a tint thin enough for colours and shapes to
+   come through. High contrast stays solid.
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"]:not(.hc:not(.light)) {
   --well: rgba(255, 255, 255, 0.075);
-  --glass: rgba(255, 255, 255, 0.065);
-  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 1px 0 rgba(255, 255, 255, 0.12) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.8);
-  --frost: color-mix(in srgb, var(--raised) 70%, transparent);
-  --frost-fx: blur(26px) saturate(1.7);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .2 0 0 0 -.08'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --glass: rgb(255 255 255 / calc(0.04 + 0.05 * var(--frost-n, 0.5)));
+  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.8);
+  --frost-tint: 40 40 42;
+  --frost-a: calc(0.76 - 0.5 * var(--frost-n, 0.5));
+  --frost-blur: calc(8px + 20px * var(--frost-n, 0.5));
+  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 20px 48px -16px rgba(0, 0, 0, 0.8);
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) {
-  --outer-flat: #ededec;
+  --outer-flat: #f1f1f0;
+  --panel: #fcfcfc;
   --well: rgba(0, 0, 0, 0.055);
-  --glass: rgba(255, 255, 255, 0.72);
-  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 1.5px rgba(0, 0, 0, 0.05), 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .14 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --glass: rgb(255 255 255 / calc(0.98 - 0.22 * var(--frost-n, 0.5)));
+  --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
+  --frost-tint: 255 255 255;
+  --frost-a: calc(0.86 - 0.5 * var(--frost-n, 0.5));
+  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 0 0 0 1.5px rgba(255, 255, 255, 0.75) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
 }
-:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)) {
-  background: var(--glass);
-  box-shadow: var(--glass-shadow);
+/* The timeline viewer is always dark, so its pop-ups are too. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) .proj-view {
+  --frost-tint: 40 40 42;
 }
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)),
 :root[data-surface="frosted"]:not(.hc:not(.light)) .search-wrap:not(.is-open) .search-shell {
-  background: var(--glass);
+  background: var(--grain), var(--glass);
   box-shadow: var(--glass-shadow);
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .proj-card.is-selected {
@@ -5970,15 +5979,28 @@ html:not(.light) .note-marker-dot {
   background: transparent;
   box-shadow: none;
 }
-/* Floating over content: real frost. */
-:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .s-sortable[data-dragging], .drag-chip, .proj-card.is-ghost),
-:root[data-surface="frosted"]:not(.hc:not(.light)) .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\] {
-  background: var(--frost);
-  -webkit-backdrop-filter: var(--frost-fx);
-  backdrop-filter: var(--frost-fx);
+/* Floating over content: real frost. The prefixed blur is written out, as older WebKit ignores a variable there. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+  background: var(--grain), rgb(var(--frost-tint) / var(--frost-a));
+  box-shadow: var(--frost-rim);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
 }
-:root[data-surface="frosted"]:not(.hc:not(.light)) .dlg-shadow {
-  background: color-mix(in srgb, var(--outer-flat) 74%, transparent);
+:root.light[data-surface="frosted"]:not(.hc:not(.light)) .settings-backdrop {
+  background: rgba(0, 0, 0, 0.05);
+}
+/* Dialogs hold more to read, so a little more body. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow) {
+  --frost-a: calc(0.9 - 0.5 * var(--frost-n, 0.5));
+}
+/* Inside another frosted or faded layer there is nothing to blur: stay readable instead. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
+  --frost-a: 0.95;
+}
+/* Results scroll under their section titles, which would need a solid strip: let the titles scroll too. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) .search-sec {
+  position: static;
+  background: transparent;
 }
 /* A dimmed layer that fades in is its own little world: a dialog inside it would have nothing to blur. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) .animate-fade:has(> :is(.dlg-card, .dlg-shadow)) {
@@ -6001,9 +6023,38 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr:not(.is-head) > :first-child {
   background: linear-gradient(var(--tint), var(--tint)), color-mix(in srgb, var(--panel) 76%, transparent);
-  -webkit-backdrop-filter: var(--frost-fx);
-  backdrop-filter: var(--frost-fx);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr.is-head > :first-child {
   background: var(--panel);
+}
+
+/* A thin slider: the filled part in the accent colour (--at is how far along it is). */
+.slim-range {
+  height: 18px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.slim-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--acc) var(--at), var(--edge-strong) var(--at));
+}
+.slim-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+.slim-range:focus-visible {
+  outline: none;
+}
+.slim-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 40%, transparent), 0 0 0 1px rgba(0, 0, 0, 0.14);
 }
