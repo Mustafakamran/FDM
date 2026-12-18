@@ -6,7 +6,7 @@ import { reviewFileLink } from "../lib/review-link";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { useHome } from "../store/home";
 import { notionReviewCard, notionSendReview, type CommentPart, type NotionProject, type Person, type ReviewCard } from "../lib/tauri/projects";
-import { openWebLink } from "../lib/tauri/commands";
+import { openNotionLink } from "../lib/tauri/commands";
 import type { PdfNote } from "../lib/review-pdf";
 import type { ReviewTarget } from "../store/app";
 import { useProjects } from "../store/projects";
@@ -167,7 +167,7 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
         <div className={`notion-card group/card rounded-[var(--r-inner)] bg-[var(--well)] p-3 ${loading ? "is-reading" : ""}`}>
           <div className="flex items-start gap-2.5">
             <NotionIcon size={16} className="mt-[2px] shrink-0 text-[var(--mut)]" />
-            <button onClick={() => void openWebLink(linked.url)} className="min-w-0 flex-1 text-left" data-tip="Open in Notion">
+            <button onClick={() => void openNotionLink(linked.url)} className="min-w-0 flex-1 text-left" data-tip="Open in Notion">
               <span className={`${open ? "line-clamp-2" : "truncate"} block text-[13.5px] font-semibold leading-snug text-[var(--ink)]`}>{linked.name}</span>
               {open && <span className="block truncate text-[12px] text-[var(--mut)]">{linked.client || "No client"}</span>}
             </button>

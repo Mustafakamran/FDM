@@ -16,7 +16,7 @@ import { PlatformIcon, brandColor, platformOf } from "./LinkChip";
 import { friendlyPath } from "../../lib/projects/location";
 import { groupLinks } from "../../lib/projects/link-groups";
 import { dedupeLinks } from "../../lib/projects/links";
-import { openWebLink } from "../../lib/tauri/commands";
+import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
 const panelFetchedAt = new Map<string, number>();
@@ -119,7 +119,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
             <span aria-hidden>·</span>
             <span>{row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status"}</span>
             {p.url && (
-              <button type="button" onClick={() => void openWebLink(p.url)} className="inline-flex items-center gap-1 text-[var(--mut)] hover:text-[var(--ink)]">
+              <button type="button" onClick={() => void openNotionLink(p.url)} className="inline-flex items-center gap-1 text-[var(--mut)] hover:text-[var(--ink)]">
                 Open in Notion <ExternalLink size={12} />
               </button>
             )}
@@ -342,10 +342,11 @@ function SourceNote({ p, url, src }: { p: NotionProject; url: string; src?: Sour
 
   if (src.status === "failed" && src.error) {
     return (
-      <div role="status" aria-label="Link problem" className="mt-2 flex flex-col gap-2 rounded-[var(--r-ctl)] bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] p-2.5">
-        <p className="flex gap-2 text-[12.5px] leading-snug text-[var(--ink-soft)]">
+      <div role="status" aria-label="Link problem" className="mt-2 flex min-w-0 flex-col gap-2 rounded-[var(--r-ctl)] bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] p-2.5">
+        <p className="flex min-w-0 gap-2 text-[12.5px] leading-snug text-[var(--ink-soft)]">
           <AlertCircle size={14} className="mt-[2px] shrink-0 text-[var(--warn)]" />
-          <span>{src.error}</span>
+          {/* The link itself is shown above: in the message it only gets in the way (and overflows). */}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{src.error.replace(/https?:\/\/\S+/g, "the link")}</span>
         </p>
         <div className="flex gap-2">
           <button className="btn" onClick={() => void openWebLink(url)}>Open link</button>

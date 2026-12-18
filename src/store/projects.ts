@@ -7,7 +7,7 @@ import {
   type NotionProject, type ExtDrive, type ProjectCopyProgress, type NotionListProgress, type DirCompare, type SavedSnapshot,
   type DriveProjectFolder,
 } from "../lib/tauri/projects";
-import { driveFolderPath, openInFileManager } from "../lib/tauri/commands";
+import { driveFolderPath, openWebLink } from "../lib/tauri/commands";
 import { classifyLink, dedupeLinks, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
@@ -934,7 +934,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const poll = { name: meta.name, id: meta.id ?? null, sharedFolderId: meta.sharedFolderId ?? null, snapshot };
         patchSource(p.id, url, { dropboxPoll: poll });
         // The OS hands the URL to the default browser; its active profile decides the Dropbox account.
-        await openInFileManager(url);
+        await openWebLink(url);
         startPoll(p.id, url, poll, dir);
       } catch (err) {
         patchSource(p.id, url, { status: "failed", dropboxPoll: undefined, error: errMsg(err) });

@@ -228,7 +228,7 @@ describe("Projects page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Wynne & Bram/ }));
     const panel = screen.getByRole("complementary", { name: "Project details" });
     fireEvent.click(within(panel).getByRole("button", { name: "Open in Notion" }));
-    expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: "https://www.notion.so/Wynne-Bram-abc" });
+    expect(invokeMock).toHaveBeenCalledWith("open_notion_link", { url: "https://www.notion.so/Wynne-Bram-abc" });
   });
 
   it("opens details with each link's source and who posted it", async () => {
@@ -333,7 +333,7 @@ describe("Projects page", () => {
       const note = within(panel).getByRole("status", { name: "Link problem" });
       expect(note.textContent).toMatch(/None of your Google accounts can open this link/);
       fireEvent.click(within(note).getByRole("button", { name: "Open link" }));
-      expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: GD });
+      expect(invokeMock).toHaveBeenCalledWith("open_web_link", { url: GD });
       fireEvent.click(within(note).getByRole("button", { name: "Try again" }));
       expect(startSource).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
     });

@@ -1,5 +1,6 @@
 pub mod accounts;
 mod sharing;
+mod weblink;
 pub mod ui_update;
 pub mod dropbox_player;
 pub mod file_facts;
@@ -314,6 +315,8 @@ pub fn run() {
             mark_revealed,
             write_binary_file,
             open_in_file_manager,
+            weblink::open_web_link,
+            weblink::open_notion_link,
             delete_download_files,
             stream::stream_base,
             stream::allow_local_media,

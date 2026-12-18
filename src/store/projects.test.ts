@@ -552,7 +552,7 @@ describe("addToDropbox", () => {
     responses.dropbox_find_saved = () => (found ? { accountId: "dbx_1", path: "/Raw" } : null);
     await useProjects.getState().addToDropbox(P, url);
     await useProjects.getState().addToDropbox(P, url);
-    expect(calls("open_in_file_manager")).toHaveLength(1);
+    expect(calls("open_web_link")).toHaveLength(1);
     expect(calls("dropbox_find_saved")[0][1]).toEqual({ name: "Raw", sharedFolderId: null, fileId: "id:1", snapshot: null });
     expect(useProjects.getState().ledger[P.id].sources[0].status).toBe("cloud-pending");
     found = true;
@@ -570,9 +570,9 @@ describe("addToDropbox", () => {
     responses.dropbox_find_saved = () => null;
     responses.dropbox_saved_snapshot = () => snap;
     await useProjects.getState().addToDropbox(P, url);
-    const order = invokeMock.mock.calls.map((c) => c[0]).filter((c) => ["dropbox_find_saved", "dropbox_saved_snapshot", "open_in_file_manager"].includes(c));
+    const order = invokeMock.mock.calls.map((c) => c[0]).filter((c) => ["dropbox_find_saved", "dropbox_saved_snapshot", "open_web_link"].includes(c));
     // pre-browser lookup is id-only (no snapshot = no name hits), then the snapshot, then the browser
-    expect(order).toEqual(["dropbox_find_saved", "dropbox_saved_snapshot", "open_in_file_manager"]);
+    expect(order).toEqual(["dropbox_find_saved", "dropbox_saved_snapshot", "open_web_link"]);
     expect(calls("dropbox_find_saved")[0][1].snapshot).toBeNull();
     // persisted with the poll state so a resumed poll keeps it
     expect(JSON.parse(localStorage.getItem(LEDGER_KEY)!)[P.id].sources[0].dropboxPoll).toEqual({ name: "RAW", id: "id:9", sharedFolderId: null, snapshot: snap });
@@ -585,7 +585,7 @@ describe("addToDropbox", () => {
     responses.dropbox_find_saved = () => null;
     responses.dropbox_saved_snapshot = () => { throw new Error("Dropbox check failed (429); try again"); };
     await useProjects.getState().addToDropbox(P, url);
-    expect(calls("open_in_file_manager")).toHaveLength(0);
+    expect(calls("open_web_link")).toHaveLength(0);
     expect(useProjects.getState().ledger[P.id].sources[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/429/) });
   });
 

@@ -1940,16 +1940,19 @@ ul > li + li > .proj-more {
   color: var(--mut);
   cursor: default;
 }
-/* On the selected (tinted) row the chips sit on the panel colour so they stay crisp. */
-.proj-row.is-selected .chip.link-chip {
-  background: var(--panel);
-  box-shadow: 0 0 0 1px var(--edge);
-}
+/* On the selected (tinted) row the chips sit on a soft panel colour, no outline, so they read as
+   part of the row rather than boxes on top of it. */
+.proj-row.is-selected .chip.link-chip,
 .proj-row.is-selected .chip.link-chip.is-brand {
-  background: color-mix(in srgb, var(--brand) 9%, var(--panel));
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  box-shadow: none;
+}
+.proj-row.is-selected .chip.link-chip:hover {
+  background: var(--panel);
 }
 .proj-row.is-selected .chip.link-chip.is-other {
   background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
 }
 /* Docked panel content: when it changes, its sections settle in top to bottom - a small rise and a
    fade, each a beat after the one above. */

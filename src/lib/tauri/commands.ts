@@ -336,9 +336,16 @@ export function bdmSetConfig(
 }
 
 /** Open a web link (http/https only) in the default browser. Links come from Notion cards, so any other scheme is ignored. */
+/** Open a web link in the default browser. */
 export function openWebLink(url: string): Promise<void> {
   if (!/^https?:\/\//i.test(url.trim())) return Promise.resolve();
-  return openInFileManager(url.trim());
+  return invoke("open_web_link", { url: url.trim() });
+}
+
+/** Open a Notion page in the Notion app when it's installed, otherwise in the browser. */
+export function openNotionLink(url: string): Promise<void> {
+  if (!/^https?:\/\//i.test(url.trim())) return Promise.resolve();
+  return invoke("open_notion_link", { url: url.trim() });
 }
 
 // ---- Sharing (sharing.rs) ----------------------------------------------------------------------

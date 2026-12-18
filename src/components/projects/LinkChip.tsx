@@ -1,6 +1,6 @@
 import { Link2 } from "lucide-react";
 import { siBox, siDropbox, siFacebook, siGoogledrive, siIcloud, siInstagram, siMega, siTiktok, siVimeo, siWetransfer, siYoutube } from "simple-icons";
-import { openWebLink } from "../../lib/tauri/commands";
+import { openNotionLink } from "../../lib/tauri/commands";
 import { linkLabel } from "./ProjectRow";
 
 type Glyph = { path: string; hex: string } | null;
@@ -68,7 +68,7 @@ export function LinkChip({ url, postedBy }: { url: string; postedBy?: string }) 
       data-tip={tip}
       onClick={(e) => {
         e.stopPropagation();
-        void openWebLink(url);
+        void openNotionLink(url);
       }}
       className={`chip link-chip ${brand ? "is-brand" : ""}`}
       style={brand ? ({ "--brand": brand } as React.CSSProperties) : undefined}

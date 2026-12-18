@@ -19,7 +19,7 @@ describe("LinkChip", () => {
     expect(chip.getAttribute("data-tip")).toMatch(/Open in browser/);
     expect(chip.getAttribute("data-tip")).toContain("vimeo.com/123456");
     fireEvent.click(chip);
-    expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: url });
+    expect(invokeMock).toHaveBeenCalledWith("open_notion_link", { url });
     expect(outer).not.toHaveBeenCalled(); // doesn't also select the project row
   });
 

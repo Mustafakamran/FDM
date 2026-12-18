@@ -18,7 +18,7 @@ describe("About", () => {
       ["Instagram", "https://www.instagram.com/mustafak.kurd/"],
     ]) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
-      expect(invoke).toHaveBeenLastCalledWith("open_in_file_manager", { path: url });
+      expect(invoke).toHaveBeenLastCalledWith("open_web_link", { url });
     }
   });
 });
