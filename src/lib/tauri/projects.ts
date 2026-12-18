@@ -42,8 +42,8 @@ export interface CardComment { id: string; author: string; at: string; text: Tex
 export interface NotionCard { title: string; props: CardProp[]; blocks: CardBlock[]; comments: CardComment[] }
 export const notionCard = (pageId: string) => invoke<NotionCard>("notion_card", { pageId });
 /** Post a comment on a card, signed with the user's name. Answers with the comment as Notion has it. */
-export const notionPostComment = (pageId: string, parts: CommentPart[], author: string | null, picture: { name: string; base64: string } | null = null, thread?: string) =>
-  invoke<CardComment>("notion_post_comment", { pageId, parts, author, picture, ...(thread ? { thread } : {}) });
+export const notionPostComment = (pageId: string, parts: CommentPart[], author: string | null, picture: { name: string; base64: string } | null = null) =>
+  invoke<CardComment>("notion_post_comment", { pageId, parts, author, picture });
 /** Change or delete a comment FDM posted (Notion refuses anybody else's). */
 export const notionEditComment = (commentId: string, parts: CommentPart[]) => invoke<CardComment>("notion_edit_comment", { commentId, parts });
 export const notionDeleteComment = (commentId: string) => invoke<void>("notion_delete_comment", { commentId });

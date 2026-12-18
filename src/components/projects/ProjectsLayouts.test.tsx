@@ -282,9 +282,9 @@ describe("Reviewing the editor's link", () => {
     const panel = () => screen.getByRole("complementary", { name: "Project details" });
     expect(await within(panel()).findByText("PC 2 download")).toBeTruthy();
     expect([...panel().querySelectorAll("dt")].map((d) => d.textContent?.trim())).toEqual(["Clients", "Priority", "progress"]);
-    expect(within(panel()).queryByText("note 1")).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Show 8 more comments" }));
-    expect(within(panel()).getByText("note 1")).toBeTruthy();
+    expect(within(panel()).queryByText("note 3")).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Show 6 more comments" }));
+    expect(within(panel()).getByText("note 3")).toBeTruthy();
     expect(within(panel()).getByText(/final one/)).toBeTruthy();
     expect(within(panel()).queryByText(LINK)).toBeNull();
     expect(within(panel()).getByRole("button", { name: "Open folder in FDM" })).toBeTruthy();

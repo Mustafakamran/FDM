@@ -21,16 +21,35 @@ function peopleOf(id: string): Promise<Person[]> {
 const drafts = new Map<string, { text: string; picked: Person[]; pic: Picture | null }>();
 
 /** Write a comment on the project's Notion card. Typing @ offers the people to tag; a picture can be pasted in.
- *  With `thread` it answers in that discussion. */
-export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?: string; onPosted: (c: CardComment) => void }) {
-  const draft = thread ? `${p.id}:${thread}` : p.id;
+ *  `reply` starts it with the person being answered tagged, so Notion tells them. */
+export function CommentBox({ p, reply = null, onPosted }: { p: NotionProject; reply?: { to: string; n: number } | null; onPosted: (c: CardComment) => void }) {
   const author = useHome((s) => s.userName);
-  const [text, setText] = useState(() => drafts.get(draft)?.text ?? "");
-  const [picked, setPicked] = useState<Person[]>(() => drafts.get(draft)?.picked ?? []);
-  const [pic, setPic] = useState<Picture | null>(() => drafts.get(draft)?.pic ?? null);
+  const [text, setText] = useState(() => drafts.get(p.id)?.text ?? "");
+  const [picked, setPicked] = useState<Person[]>(() => drafts.get(p.id)?.picked ?? []);
+  const [pic, setPic] = useState<Picture | null>(() => drafts.get(p.id)?.pic ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => void (text || pic ? drafts.set(draft, { text, picked, pic }) : drafts.delete(draft)), [draft, text, picked, pic]);
+  useEffect(() => void (text || pic ? drafts.set(p.id, { text, picked, pic }) : drafts.delete(p.id)), [p.id, text, picked, pic]);
+
+  const [focus, setFocus] = useState(0);
+  const answering = reply?.n;
+  useEffect(() => {
+    if (!reply) return;
+    let live = true;
+    const name = reply.to.replace(/^FDM\s*·\s*/i, "").trim().toLowerCase();
+    peopleOf(p.id).catch(() => []).then((all) => {
+      if (!live) return;
+      const who = all.find((x) => x.name.trim().toLowerCase() === name);
+      if (who) {
+        setText((t) => (t.startsWith(`@${who.name}`) ? t : `@${who.name} ${t}`));
+        setPicked((l) => [...l.filter((x) => x.id !== who.id), who]);
+      }
+      setFocus((n) => n + 1);
+    });
+    return () => void (live = false);
+    // Once for each time Reply is pressed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answering]);
 
   const addPicture = async (file: File) => {
     setError("");
@@ -46,8 +65,8 @@ export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?:
     setBusy(true);
     setError("");
     try {
-      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) }, thread);
-      drafts.delete(draft);
+      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) });
+      drafts.delete(p.id);
       setText("");
       setPicked([]);
       setPic(null);
@@ -64,9 +83,7 @@ export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?:
       <Avatar name={author || "FDM"} size={28} />
       <MentionArea
         line
-        label={thread ? "Write a reply" : "Write a comment"}
-        placeholder={thread ? "Reply…" : "Add a comment…"}
-        autoFocus={!!thread}
+        focus={focus}
         cardId={p.id}
         text={text}
         onText={setText}
@@ -79,7 +96,7 @@ export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?:
         onPicture={(f) => void (f ? addPicture(f) : setPic(null))}
         error={error}
         action={
-          <button type="button" className="comment-send" aria-label={thread ? "Reply" : "Comment"} data-tip={thread ? "Reply" : "Comment"} disabled={busy || !text.trim()} onClick={() => void send()}>
+          <button type="button" className="comment-send" aria-label="Comment" data-tip="Comment" disabled={busy || !text.trim()} onClick={() => void send()}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} strokeWidth={2.4} />}
           </button>
         }
@@ -91,7 +108,7 @@ export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?:
 export const postsAs = (author: string) => `Posts to Notion as ${author ? `FDM · ${author}` : "FDM"}`;
 
 /** The text of a comment, with people to tag offered after an "@". `picked` are the ones chosen so far (see toParts). */
-export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false, label = "Write a comment", placeholder = "Add a comment…", autoFocus = false, onCancel }: {
+export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false, label = "Write a comment", placeholder = "Add a comment…", autoFocus = false, focus = 0, onCancel }: {
   cardId: string;
   text: string;
   onText: (t: string) => void;
@@ -111,6 +128,8 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   placeholder?: string;
   /** Ready to type in, with the caret at the end. */
   autoFocus?: boolean;
+  /** Each new number puts the caret at the end, ready to type. */
+  focus?: number;
   /** Esc. */
   onCancel?: () => void;
 }) {
@@ -145,6 +164,14 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
     // Only as it appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const el = area.current;
+    if (!focus || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    setCaret(el.value.length);
+  }, [focus]);
 
   const asked = mentionAt(text, caret);
   const on = !!asked && asked.from !== away;

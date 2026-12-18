@@ -5,13 +5,13 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
-import { isMine, threadsOf } from "./Comments";
+import { folded, isMine } from "./Comments";
 import { NotionPanel } from "./NotionPanel";
 import { useHome } from "../../store/home";
 import type { CardComment } from "../../lib/tauri/projects";
 import type { Row } from "./model";
 
-const c = (id: string, author: string, text: string, over: Partial<CardComment> = {}): CardComment => ({ id, author, at: "2026-12-10T10:00:00Z", text: [{ text }], files: [], thread: `d-${id}`, fdm: false, ...over });
+const c = (id: string, author: string, text: string, over: Partial<CardComment> = {}): CardComment => ({ id, author, at: "2026-12-10T10:00:00Z", text: [{ text }], files: [], thread: "page", fdm: false, ...over });
 const MINE = { fdm: true, author: "FDM · Corin" };
 let seq = 0;
 let list: CardComment[];
@@ -23,14 +23,14 @@ beforeEach(() => {
   list = [
     c("a", "Maren", "is it ready?"),
     c("b", "", "ping ", { ...MINE, text: [{ text: "@Tobin Ray", mention: true, user: "u2" }, { text: " first cut is up" }] }),
-    c("r", "Tobin Ray", "on it", { thread: "d-a" }),
+    c("r", "Tobin Ray", "on it"),
   ];
   invokeMock.mockReset();
-  invokeMock.mockImplementation(async (cmd: string, args: { parts?: { text?: string }[]; commentId?: string; thread?: string }) => {
+  invokeMock.mockImplementation(async (cmd: string, args: { parts?: { text?: string }[]; commentId?: string; }) => {
     if (cmd === "notion_card") return { title: "", props: [], blocks: [], comments: list };
     if (cmd === "notion_review_card") return { people: [{ id: "u2", name: "Tobin Ray" }] };
     if (refuse) throw refuse;
-    if (cmd === "notion_post_comment") return c("new", "FDM · Corin", "thanks!", { fdm: true, thread: args.thread });
+    if (cmd === "notion_post_comment") return c("new", "FDM · Corin", "thanks!", { fdm: true });
     if (cmd === "notion_edit_comment") return c(args.commentId!, "FDM · Corin", "second cut is up", { fdm: true });
     return undefined;
   });
@@ -46,34 +46,33 @@ const menu = (what: string) => {
   fireEvent.click(screen.getByRole("menuitem", { name: what }));
 };
 
-describe("discussions", () => {
-  it("puts answers under what they answer, in the order the discussions began", () => {
-    expect(threadsOf(list).map((t) => [t.id, t.root.id, t.replies.map((r) => r.id)])).toEqual([["d-a", "a", ["r"]], ["d-b", "b", []]]);
-    expect(threadsOf([c("x", "M", "1", { thread: "" }), c("y", "M", "2", { thread: "" })])).toHaveLength(2);
+describe("the conversation", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => c(`m${i}`, i % 2 ? "Maren" : "Tobin Ray", `note ${i}`));
+
+  it("folds the comments between the first two and the last two, as Notion does", () => {
+    const f = folded(many(15));
+    expect([f.first.map((x) => x.id), f.between.length, f.last.map((x) => x.id)]).toEqual([["m0", "m1"], 11, ["m13", "m14"]]);
+    expect(folded(many(5))).toMatchObject({ between: [], last: [] });
   });
 
-  it("opens on its own, and an answer goes to that discussion", async () => {
+  it("shows comments of one shared discussion side by side, with the rest in place once opened", async () => {
+    list = [c("a", "Maren", "is it ready?"), ...many(8)];
     await open();
-    fireEvent.click(of("is it ready?").getByRole("button", { name: "Reply" }));
-    const talk = within(screen.getByRole("region", { name: "Discussion" }));
-    expect(talk.getByText("on it")).toBeTruthy();
-    expect(screen.queryByText(/first cut is up/)).toBeNull();
-    const box = talk.getByRole("textbox", { name: "Write a reply" });
-    expect(document.activeElement).toBe(box);
-    fireEvent.change(box, { target: { value: "thanks!" } });
-    fireEvent.click(talk.getByRole("button", { name: "Reply" }));
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_post_comment", { pageId: `c${seq}`, parts: [{ text: "thanks!" }], author: "Corin", picture: null, thread: "d-a" }));
-    expect(await talk.findByText("thanks!")).toBeTruthy();
-    fireEvent.click(talk.getByRole("button", { name: "Close discussion" }));
-    expect(screen.getByText(/first cut is up/)).toBeTruthy();
+    const said = () => [...document.querySelectorAll("article")].map((x) => x.textContent!.match(/note \d|is it ready/)?.[0]);
+    expect(said()).toEqual(["is it ready", "note 0", "note 6", "note 7"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show 5 more comments" }));
+    expect(said()).toEqual(["is it ready", ...Array.from({ length: 8 }, (_, i) => `note ${i}`)]);
   });
 
-  it("answers can be folded away", async () => {
+  it("Reply starts a comment that tags who it answers", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "Hide reply" }));
-    expect(screen.queryByText("on it")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 reply" }));
-    expect(screen.getByText("on it")).toBeTruthy();
+    fireEvent.click(of("on it").getByRole("button", { name: "Reply" }));
+    const box = screen.getByRole("textbox", { name: "Write a comment" }) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.value).toBe("@Tobin Ray "));
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.change(box, { target: { value: "@Tobin Ray thanks!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_post_comment", { pageId: `c${seq}`, parts: [{ user: "u2" }, { text: " thanks!" }], author: "Corin", picture: null }));
   });
 });
 

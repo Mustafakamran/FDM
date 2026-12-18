@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AtSign, Briefcase, CalendarDays, CheckSquare, ChevronRight, CircleDashed, Clock, Hash, Link as LinkIcon, List, Loader2, Paperclip, RotateCw, Sigma, Tag, TextQuote, Users, type LucideIcon } from "lucide-react";
 import { notionCard, type CardBlock, type CardComment, type CardProp, type NotionCard, type NotionProject, type TextRun } from "../../lib/tauri/projects";
 import { openWebLink } from "../../lib/tauri/commands";
@@ -8,7 +8,7 @@ import { People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { Deliveries } from "./Deliveries";
 import { bare, fileName, longDate, picture, Picture, ShowPicture, Text } from "./CardText";
-import { Comments, Discussion, threadsOf, type CommentChanges } from "./Comments";
+import { Comments, type CommentChanges } from "./Comments";
 import { ImageLightbox } from "../ui/ImageLightbox";
 import { changeStatus } from "./moveCard";
 import { hasDeliveries, type Row } from "./model";
@@ -70,22 +70,6 @@ const ICON: Record<string, LucideIcon> = {
 export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode }) {
   const { p } = row;
   const { card, error, retry, changes } = useCard(p);
-  // A discussion opened on its own, in place of the card; closing it goes back to where the card was.
-  const [talk, setTalk] = useState<string | null>(null);
-  const thread = talk && card ? threadsOf(card.comments).find((t) => t.id === talk) : undefined;
-  const here = useRef<HTMLElement>(null);
-  const was = useRef(0);
-  const scroller = () => here.current?.closest<HTMLElement>(".side-panel");
-  const openTalk = (id: string) => {
-    was.current = scroller()?.scrollTop ?? 0;
-    setTalk(id);
-  };
-  const talking = !!thread;
-  const first = useRef(true);
-  useLayoutEffect(() => {
-    if (!first.current) scroller()?.scrollTo({ top: talking ? 0 : was.current });
-    first.current = false;
-  }, [talking]);
   // Every picture on the card, in reading order: one opens large, the others are a step away.
   const shots = useMemo(() => [
     ...(card?.blocks ?? []).filter((b) => b.kind === "image" && b.url).map((b) => ({ url: b.url!, name: b.text?.map((r) => r.text).join("") || fileName(b.url!) })),
@@ -102,9 +86,8 @@ export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode
 
   return (
     <ShowPicture.Provider value={show}>
-    <aside ref={here} className="flex flex-col gap-6 px-7 pb-20 pt-[14px]" aria-label="Project details">
+    <aside className="flex flex-col gap-6 px-7 pb-20 pt-[14px]" aria-label="Project details">
       {header}
-      {thread ? <Discussion key={thread.id} p={p} t={thread} changes={changes} onClose={() => setTalk(null)} /> : <>
       <div>
         <h3 data-copy={p.name} className="text-[25px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink)]">
           <span className="select-text">{p.name}</span>
@@ -134,10 +117,9 @@ export function NotionPanel({ row, header }: { row: Row; header: React.ReactNode
             {blank.length > 0 && <Fold open={empties} onToggle={() => setEmpties(!empties)}>{empties ? "Hide" : "Show"} {blank.length} empty {blank.length === 1 ? "property" : "properties"}</Fold>}
           </Part>
           {card.blocks.some((b) => b.text || b.url) && <Part title="Page"><Blocks p={p} blocks={card.blocks} /></Part>}
-          <Part title={`Comments${card.comments.length ? ` · ${card.comments.length}` : ""}`}><Comments key={p.id} p={p} list={card.comments} changes={changes} onOpen={openTalk} /></Part>
+          <Part title={`Comments${card.comments.length ? ` · ${card.comments.length}` : ""}`}><Comments key={p.id} p={p} list={card.comments} changes={changes} /></Part>
         </>
       )}
-      </>}
     </aside>
     {at >= 0 && (
       <ImageLightbox
