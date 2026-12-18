@@ -4,7 +4,6 @@ import type { SaveLocation } from "../lib/projects/location";
 
 const KEY = "app_settings_v1";
 
-export type ScrollEdges = "blur" | "fade";
 export type Surface = "solid" | "frosted";
 
 export interface AppSettings {
@@ -32,8 +31,6 @@ export interface AppSettings {
   singleClickOpen: boolean;
   /** Scrollbars appear while you scroll. Off: never, everything still scrolls. */
   showScrollbars: boolean;
-  /** How content leaves a scrolling area at its top and bottom edge. */
-  scrollEdges: ScrollEdges;
   /** Cards, menus and dialogs as plain surfaces or as frosted glass. */
   surface: Surface;
   /** Projects: Notion database id (parsed from the URL the user pastes). */
@@ -67,7 +64,6 @@ const DEFAULTS: AppSettings = {
   completionSound: true,
   singleClickOpen: false,
   showScrollbars: false,
-  scrollEdges: "blur",
   surface: "solid",
   notionDbId: "",
   projectStaging: "",
@@ -93,7 +89,6 @@ interface SettingsState extends AppSettings {
   setCompletionSound: (v: boolean) => void;
   setSingleClickOpen: (v: boolean) => void;
   setShowScrollbars: (v: boolean) => void;
-  setScrollEdges: (v: ScrollEdges) => void;
   setSurface: (v: Surface) => void;
   setNotionDbId: (v: string) => void;
   setProjectStaging: (v: string) => void;
@@ -118,7 +113,6 @@ export const useSettings = create<SettingsState>((set, get) => {
     completionSound: s.completionSound,
     singleClickOpen: s.singleClickOpen,
     showScrollbars: s.showScrollbars,
-    scrollEdges: s.scrollEdges,
     surface: s.surface,
     notionDbId: s.notionDbId,
     projectStaging: s.projectStaging,
@@ -146,7 +140,6 @@ export const useSettings = create<SettingsState>((set, get) => {
     setCompletionSound: (completionSound) => persist({ completionSound }),
     setSingleClickOpen: (singleClickOpen) => persist({ singleClickOpen }),
     setShowScrollbars: (showScrollbars) => persist({ showScrollbars }),
-    setScrollEdges: (scrollEdges) => persist({ scrollEdges }),
     setSurface: (surface) => persist({ surface }),
     setNotionDbId: (notionDbId) => persist({ notionDbId }),
     setProjectStaging: (projectStaging) => persist({ projectStaging }),
@@ -170,16 +163,15 @@ export const useSettings = create<SettingsState>((set, get) => {
 });
 
 /** These choices live on the page itself, so every part of FDM follows them (index.css). */
-const applyLook = (s: Pick<AppSettings, "showScrollbars" | "scrollEdges" | "surface">) => {
+const applyLook = (s: Pick<AppSettings, "showScrollbars" | "surface">) => {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.classList.toggle("no-scrollbars", !s.showScrollbars);
-  root.dataset.edges = s.scrollEdges === "fade" ? "fade" : "blur";
   root.dataset.surface = s.surface === "frosted" ? "frosted" : "solid";
 };
 applyLook(useSettings.getState());
 useSettings.subscribe((s, was) => {
-  if (s.showScrollbars !== was.showScrollbars || s.scrollEdges !== was.scrollEdges || s.surface !== was.surface) applyLook(s);
+  if (s.showScrollbars !== was.showScrollbars || s.surface !== was.surface) applyLook(s);
 });
 
 /** Notion is set up: a database id and a saved token. Projects and Drives only appear then. */

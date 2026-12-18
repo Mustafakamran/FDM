@@ -13,7 +13,6 @@ export const SETTINGS: SettingEntry[] = [
     ["Surfaces", "frosted glass blur transparent cards style appearance solid"],
     ["High contrast", "black dark accessibility appearance"],
     ["Show scrollbars", "scroll bar hide appearance"],
-    ["Scroll edges", "blur fade list top bottom appearance"],
     ["Sidebar order", "rearrange menu reset"],
     ["Launch at login", "startup start boot open automatically background"],
     ["Quit FDM", "close exit tray menu bar"],

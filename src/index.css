@@ -1246,61 +1246,6 @@ svg.lucide {
   from { --fade-bot: 56px; }
   to { --fade-bot: 0px; }
 }
-/* Settings › General › Scroll edges, Blur: the same edges, but what passes under them goes out of
-   focus instead of fading. A strip at each end sticks to the scroller and blurs what's behind it;
-   like the fade, it's only there while there's more that way. Without scroll-driven animations it's
-   the fade. */
-@supports (animation-timeline: scroll()) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  [data-edges="blur"] .scroll-fade {
-    --edge-h: 80px;
-    --edge-gap: 0px;
-    /* No fade on top of it: a half-transparent scroller lets the sharp text show through the blur. */
-    animation: none;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  /* The strips take no room: they also give back the gap a flex or grid parent puts around them. */
-  [data-edges="blur"] .scroll-fade.gap-\[14px\] { --edge-gap: 14px; }
-  [data-edges="blur"] .scroll-fade.gap-4 { --edge-gap: 16px; }
-  [data-edges="blur"] .scroll-fade.gap-1\.5 { --edge-gap: 6px; }
-  [data-edges="blur"] .scroll-fade::before,
-  [data-edges="blur"] .scroll-fade::after {
-    content: "";
-    position: sticky;
-    z-index: 6;
-    display: block;
-    height: var(--edge-h);
-    flex: none;
-    grid-column: 1 / -1;
-    align-self: stretch;
-    pointer-events: none;
-    opacity: 0;
-    -webkit-backdrop-filter: blur(9px);
-    backdrop-filter: blur(9px);
-    animation: scroll-edge-in linear both;
-    animation-timeline: scroll(nearest);
-  }
-  /* A sticky strip stops at the scroller's padding, so each reaches past it (up to 24px) to the edge itself. */
-  [data-edges="blur"] .scroll-fade::before {
-    top: -24px;
-    margin-bottom: calc(-1 * (var(--edge-h) + var(--edge-gap)));
-    -webkit-mask-image: linear-gradient(#000 45%, transparent);
-    mask-image: linear-gradient(#000 45%, transparent);
-    animation-range: 0 56px;
-  }
-  [data-edges="blur"] .scroll-fade::after {
-    bottom: -24px;
-    margin-top: calc(-1 * (var(--edge-h) + var(--edge-gap)));
-    -webkit-mask-image: linear-gradient(transparent, #000 55%);
-    mask-image: linear-gradient(transparent, #000 55%);
-    animation-direction: reverse;
-    animation-range: calc(100% - 56px) 100%;
-  }
-}
-@keyframes scroll-edge-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
 
 /* A trigger button while its MorphPopover is open: its own fill is handed to
    the morphing tab underneath, so it goes transparent and its label/icon use

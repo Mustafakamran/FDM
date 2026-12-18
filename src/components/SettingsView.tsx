@@ -143,8 +143,6 @@ export function SettingsView() {
   const setSidebarOrder = useSettings((s) => s.setSidebarOrder);
   const showScrollbars = useSettings((s) => s.showScrollbars);
   const setShowScrollbars = useSettings((s) => s.setShowScrollbars);
-  const scrollEdges = useSettings((s) => s.scrollEdges);
-  const setScrollEdges = useSettings((s) => s.setScrollEdges);
   const surface = useSettings((s) => s.surface);
   const setSurface = useSettings((s) => s.setSurface);
   const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
@@ -478,13 +476,6 @@ export function SettingsView() {
                 </Row>
                 <Row title="Show scrollbars" hint="While you scroll. Off, they stay hidden and everything still scrolls.">
                   <Switch on={showScrollbars} onChange={setShowScrollbars} label="Show scrollbars" />
-                </Row>
-                <Row title="Scroll edges" hint="How content leaves the top and bottom of a list.">
-                  <div className="seg" role="group" aria-label="Scroll edges">
-                    {(["blur", "fade"] as const).map((e) => (
-                      <button key={e} className={scrollEdges === e ? "on" : ""} aria-pressed={scrollEdges === e} onClick={() => setScrollEdges(e)}>{e === "blur" ? "Blur" : "Fade"}</button>
-                    ))}
-                  </div>
                 </Row>
                 <Row title="Sidebar order" hint="Drag sidebar items to rearrange them.">
                   <Button variant="secondary" onClick={() => setSidebarOrder([])} disabled={sidebarOrder.length === 0}>

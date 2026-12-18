@@ -75,15 +75,6 @@ describe("General settings", () => {
     expect(root.classList.contains("no-scrollbars")).toBe(true);
   });
 
-  it("scroll edges blur unless you choose the fade", () => {
-    render(<SettingsDialog />);
-    expect(document.documentElement.dataset.edges).toBe("blur");
-    fireEvent.click(screen.getByRole("button", { name: "Fade" }));
-    expect(document.documentElement.dataset.edges).toBe("fade");
-    fireEvent.click(screen.getByRole("button", { name: "Blur" }));
-    expect(document.documentElement.dataset.edges).toBe("blur");
-  });
-
   it("surfaces are solid until frosted is chosen, and the choice is kept", () => {
     render(<SettingsDialog />);
     expect(document.documentElement.dataset.surface).toBe("solid");
