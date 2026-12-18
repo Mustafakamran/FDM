@@ -18,6 +18,8 @@ import { pickDownloadDest } from "../lib/ingest";
 import { openInFileManager, revealPath, listArchive, extractArchive, type DownloadItem, type ArchiveEntry } from "../lib/tauri/commands";
 import { ReviewPlayer } from "./ReviewPlayer";
 import { ReviewPanel, useReviewComments } from "./ReviewPanel";
+import { AudioMeter } from "./AudioMeter";
+import { useAudioMeter } from "../store/audio-meter";
 import { dragWindow } from "../lib/window-drag";
 import { fileFacts, resolutionLabel, type FileFacts } from "../lib/file-facts";
 import { ShareDialog } from "./ShareDialog";
@@ -78,6 +80,7 @@ function PreviewBody() {
   const many = list.length > 1;
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const meterOn = useAudioMeter((s) => s.on);
   const [noCors, setNoCors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [share, setShare] = useState<{ x: number; y: number } | null>(null);
@@ -556,6 +559,7 @@ function PreviewBody() {
               <X size={17} />
             </button>
           </div>
+          {isVideoFile && meterOn && <AudioMeter />}
           {tab === "review" ? (
             <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
               <ReviewPanel accountId={accountId} target={target} videoRef={videoRef} curTime={curTime} isVideoFile={isVideoFile} />

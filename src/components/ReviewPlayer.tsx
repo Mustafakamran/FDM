@@ -21,9 +21,10 @@ import { onFrame, type Point } from "../lib/frame-marks";
 import { noteText, type ReviewComment } from "../store/review";
 import { useReviewDraft } from "../store/review-draft";
 import { FrameMarks } from "./FrameMarks";
-import { AudioMeter } from "./AudioMeter";
 import { disposeMeterGraph, meterGraph, meterGraphOf, setPlayerLevel, type MeterGraph } from "../lib/audio-graph";
-import { loadRaw, saveRaw } from "../lib/persisted";
+import { Envelope } from "../lib/audio-envelope";
+import { peakDb } from "../lib/audio-meter";
+import { setLevelReader, useAudioMeter } from "../store/audio-meter";
 import {
   playbackMode,
   qualityOptions,
@@ -36,7 +37,6 @@ import {
 /** ~1 frame at 30fps, fps isn't exposed by <video>, so frame-step is approximate. */
 const FRAME = 1 / 30;
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
-const METER_KEY = "review_audio_meter";
 
 interface Props {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -74,8 +74,13 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   const [muted, setMuted] = useState(false);
   // The player's own volume and mute, also kept in refs for the keyboard handler.
   const level = useRef({ volume: 1, muted: false });
-  const [meterOn, setMeterOn] = useState(() => loadRaw(METER_KEY, "1") === "1");
+  const meterOn = useAudioMeter((s) => s.on);
   const [graph, setGraph] = useState<MeterGraph | null>(null);
+  // How the video is playing decides how the meter hears it: hls.js streams are read from their
+  // audio pieces (envelope), a plain file through Web Audio (graph), native HLS not at all.
+  const [path, setPath] = useState<"hls" | "native" | "direct">("direct");
+  const envelope = useRef(new Envelope());
+  const [heard, setHeard] = useState(false); // the envelope has levels
   const [speed, setSpeed] = useState(1);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [fs, setFs] = useState(false);
@@ -108,9 +113,34 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   // the browser would hand Web Audio silence, and the video would go quiet.
   const startMeter = useCallback(() => {
     const el = videoRef.current;
-    if (!el || noCors || !meterOn) return;
+    if (!el || noCors || !meterOn || path !== "direct") return;
     void meterGraph(el).then((g) => g && el === videoRef.current && setGraph(g));
-  }, [videoRef, noCors, meterOn]);
+  }, [videoRef, noCors, meterOn, path]);
+
+  // What the sidebar meter reads, and what it says while it can't.
+  useEffect(() => {
+    const el = videoRef.current;
+    const meter = useAudioMeter.getState();
+    if (path === "hls") {
+      setLevelReader(() => (el && !el.paused ? envelope.current.at(el.currentTime) : null));
+      meter.setStatus(heard ? "live" : "waiting");
+    } else if (path === "direct" && graph) {
+      const buf = new Float32Array(graph.analysers[0].fftSize);
+      setLevelReader(() => {
+        if (!el || el.paused) return null;
+        const read = (a: AnalyserNode) => {
+          a.getFloatTimeDomainData(buf);
+          return peakDb(buf);
+        };
+        return [read(graph.analysers[0]), read(graph.analysers[1])];
+      });
+      meter.setStatus("live");
+    } else {
+      setLevelReader(null);
+      meter.setStatus(path === "native" || noCors ? "unavailable" : "waiting");
+    }
+  }, [path, graph, heard, noCors, videoRef]);
+  useEffect(() => () => setLevelReader(null), []);
 
   // A new <video> (the CORS fallback remounts it) has no meter yet; the old one's goes with it.
   useEffect(() => {
@@ -143,6 +173,8 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
     setFailed(false);
     directRef.current = false;
     attemptedPlay.current = false;
+    envelope.current.clear();
+    setHeard(false);
 
     const clearManifestTimer = () => {
       if (manifestTimer.current) {
@@ -162,6 +194,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       setCurLevel(AUTO_LEVEL);
       setLoadingLevel(AUTO_LEVEL);
       directRef.current = true;
+      setPath("direct");
       if (video.src !== src) video.src = src;
       video.load();
     };
@@ -189,6 +222,8 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         capLevelToPlayerSize: false,
       });
       hlsRef.current = hls;
+      setPath("hls");
+      tapAudio(hls, envelope.current, () => setHeard(true));
       let recoveries = 0; // cap retries so a dead HLS path always falls back
       hls.loadSource(hlsSrc);
       hls.attachMedia(video);
@@ -228,6 +263,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
     } else if (mode === "native" && hlsSrc) {
       // Native HLS (e.g. WKWebView): ABR is automatic; no manual level menu.
       directRef.current = true; // a native-HLS load error is a real failure
+      setPath("native");
       video.src = hlsSrc;
       video.load();
     } else {
@@ -438,8 +474,6 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         </button>
       )}
 
-      {meterOn && !failed && <AudioMeter graph={graph} unavailable={noCors} onStart={startMeter} />}
-
       <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && !failed} showTools={show} onPin={onPin} />
 
       {/* Controls */}
@@ -611,10 +645,9 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
             <button
               onClick={() => {
                 const on = !meterOn;
-                setMeterOn(on);
-                saveRaw(METER_KEY, on ? "1" : "0");
+                useAudioMeter.getState().setOn(on);
                 // The click counts as permission to start audio, so connect now.
-                if (on) {
+                if (on && path === "direct") {
                   const el = v();
                   if (el && !noCors) void meterGraph(el).then((g) => g && el === v() && setGraph(g));
                 }
@@ -668,4 +701,51 @@ function SourceMark({ source }: { source: "dropbox" | "drive" }) {
       <span>{source === "dropbox" ? "Dropbox" : "Google Drive"}</span>
     </div>
   );
+}
+
+/**
+ * Decodes the audio pieces hls.js loads into the envelope the meter reads. Web Audio can't hear a
+ * streamed video on the Mac (WebKit bug 180696), and this way works the same everywhere. Pieces that
+ * arrive before their track's header wait for it.
+ */
+function tapAudio(hls: Hls, envelope: Envelope, onLevels: () => void) {
+  let decoder: BaseAudioContext | null = null;
+  const heads: Record<string, Uint8Array> = {};
+  const waiting: { type: string; start: number; data: Uint8Array }[] = [];
+  const decode = (type: string, start: number, data: Uint8Array) => {
+    const head = heads[type];
+    if (!head) {
+      if (waiting.length < 20) waiting.push({ type, start, data: data.slice() });
+      return;
+    }
+    try {
+      decoder ??= new OfflineAudioContext(2, 1, 48000);
+    } catch {
+      return;
+    }
+    const whole = new Uint8Array(head.length + data.length);
+    whole.set(head);
+    whole.set(data, head.length);
+    decoder
+      .decodeAudioData(whole.buffer)
+      .then((audio) => {
+        envelope.add(start, audio);
+        onLevels();
+      })
+      .catch(() => {});
+  };
+  // hls.js's own types leave this event's tracks out; they're there at runtime.
+  hls.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT, (_e, data) => {
+    const tracks = (data as { tracks?: Record<string, { initSegment?: Uint8Array }> }).tracks ?? {};
+    for (const [type, track] of Object.entries(tracks)) {
+      const head = track.initSegment;
+      if (head && (type === "audio" || type === "audiovideo")) heads[type] = head.slice();
+    }
+    for (const w of waiting.splice(0)) decode(w.type, w.start, w.data);
+  });
+  hls.on(Hls.Events.BUFFER_APPENDING, (_e, data) => {
+    if (data.type !== "audio" && data.type !== "audiovideo") return;
+    if (data.frag.sn === "initSegment") return;
+    decode(data.type, data.part?.start ?? data.frag.start, data.data);
+  });
 }
