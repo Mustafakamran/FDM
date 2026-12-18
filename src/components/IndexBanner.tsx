@@ -16,6 +16,12 @@ export function elapsed(ms: number): string {
   return s < 3600 ? `${Math.floor(s / 60)}m ${two(s % 60)}s` : `${Math.floor(s / 3600)}h ${two(Math.floor((s % 3600) / 60))}m`;
 }
 
+/** A folder's place inside the one being indexed: its last two steps. */
+export function inside(path: string, root?: string): string {
+  const rel = root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  return rel.split("/").filter(Boolean).slice(-2).join(" / ");
+}
+
 const day = (iso?: string) => {
   const t = Date.parse(iso || "");
   return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -101,6 +107,7 @@ function IndexPill({ id, entry, account }: { id: string; entry: IndexEntry; acco
       title={name}
       detail={detail}
       fraction={f}
+      sub={p.current ? inside(p.current, entry.targetPath) : undefined}
       open={open}
       onToggle={() => setOpen((o) => !o)}
       label={`Indexing ${name}: ${detail}`}

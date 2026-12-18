@@ -463,14 +463,14 @@ export function SettingsView() {
                 <Row title="Accent colour" stack hint="Used for primary buttons, selection and progress.">
                   <AccentPicker theme={theme} value={accent} onPick={setAccent} />
                 </Row>
-                <Row title="Surfaces" hint={theme === "dark" && highContrast ? "Frosted glass is off while High contrast is on." : "Cards, menus and dialogs: plain, or frosted glass."}>
+                <Row title="Surfaces" hint="Cards, menus and dialogs: plain, or frosted glass.">
                   <div className="seg" role="group" aria-label="Surfaces">
                     {(["solid", "frosted"] as const).map((v) => (
                       <button key={v} className={surface === v ? "on" : ""} aria-pressed={surface === v} onClick={() => setSurface(v)}>{v === "solid" ? "Solid" : "Frosted"}</button>
                     ))}
                   </div>
                 </Row>
-                {surface === "frosted" && !(theme === "dark" && highContrast) && (
+                {surface === "frosted" && (
                   <Row title="Frost" hint="More frost is clearer glass with a softer blur behind it.">
                     <input
                       type="range"

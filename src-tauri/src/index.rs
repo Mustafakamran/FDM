@@ -269,8 +269,9 @@ fn set_status(
     );
 }
 
-/// Emit the EXTENDED index-progress payload (always; callers throttle).
-fn emit_progress(app: &AppHandle, account_id: &str, done: usize, total: usize, stats: &CrawlStats) {
+/// Emit the EXTENDED index-progress payload (always; callers throttle). `current` is the folder that
+/// was read last ("" when there isn't one); several are read at once.
+fn emit_progress(app: &AppHandle, account_id: &str, done: usize, total: usize, stats: &CrawlStats, current: &str) {
     let _ = app.emit(
         "index-progress",
         json!({
@@ -281,6 +282,7 @@ fn emit_progress(app: &AppHandle, account_id: &str, done: usize, total: usize, s
             "bytes": stats.bytes,
             "dateMin": stats.date_min,
             "dateMax": stats.date_max,
+            "current": current,
         }),
     );
 }
@@ -358,7 +360,7 @@ fn bfs_crawl(
 ) -> Result<Vec<Entry>, Cancelled> {
     let total = seeds.len();
     set_status(app, account_id, "crawling", 0, total, &base_stats, "");
-    emit_progress(app, account_id, 0, total, &base_stats);
+    emit_progress(app, account_id, 0, total, &base_stats, "");
     if total == 0 {
         return Ok(Vec::new());
     }
@@ -465,7 +467,7 @@ fn bfs_crawl(
                 }
             };
             if should_emit {
-                emit_progress(&app, &account_id, d, t, &snapshot);
+                emit_progress(&app, &account_id, d, t, &snapshot, &dir.path);
             }
         }));
     }
@@ -482,7 +484,7 @@ fn bfs_crawl(
     let snapshot = lock(&crawl.stats).clone();
     // Final, always-emitted progress tick.
     set_status(app, account_id, "crawling", done, total, &snapshot, "");
-    emit_progress(app, account_id, done, total, &snapshot);
+    emit_progress(app, account_id, done, total, &snapshot, "");
 
     let out = Arc::try_unwrap(crawl)
         .map(|c| c.out.into_inner().unwrap_or_else(|e| e.into_inner()))
@@ -506,12 +508,12 @@ fn crawl_dropbox_link(app: &AppHandle, account_id: &str) -> Result<Vec<Entry>, S
     let conn = lock(&app.state::<RcloneState>().connection).clone().ok_or_else(|| "rclone not started".to_string())?;
     let empty = CrawlStats::default();
     set_status(app, account_id, "crawling", 0, 1, &empty, "");
-    emit_progress(app, account_id, 0, 1, &empty);
+    emit_progress(app, account_id, 0, 1, &empty, "");
     let raw = crate::dropbox::list_entries(app, &conn, account_id)?;
     let entries: Vec<Entry> = raw.iter().filter_map(parse_entry).collect();
     let stats = stats_of(&entries);
     set_status(app, account_id, "crawling", 1, 1, &stats, "");
-    emit_progress(app, account_id, 1, 1, &stats);
+    emit_progress(app, account_id, 1, 1, &stats, "");
     Ok(entries)
 }
 
@@ -581,7 +583,7 @@ pub fn index_start(app: AppHandle, account_id: String) {
         }
         st.insert(account_id.clone(), IndexStatus { status: "loading".into(), ..Default::default() });
     }
-    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default());
+    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default(), "");
 
     std::thread::spawn(move || {
         let cancel = reset_cancel(&app, &account_id);
@@ -621,7 +623,7 @@ pub fn index_recrawl(app: AppHandle, account_id: String) {
         }
         st.insert(account_id.clone(), IndexStatus { status: "loading".into(), ..Default::default() });
     }
-    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default());
+    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default(), "");
     std::thread::spawn(move || {
         let cancel = reset_cancel(&app, &account_id);
         match do_refresh(&app, &account_id, &cancel) {
@@ -654,7 +656,7 @@ pub fn index_folder(app: AppHandle, account_id: String, folder_path: String) {
         }
         st.insert(account_id.clone(), IndexStatus { status: "loading".into(), ..Default::default() });
     }
-    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default());
+    emit_progress(&app, &account_id, 0, 0, &CrawlStats::default(), "");
 
     std::thread::spawn(move || {
         let cancel = reset_cancel(&app, &account_id);

@@ -8,6 +8,8 @@ interface Props {
   detail?: string;
   /** How far along (0 to 1), or null while that isn't known. */
   fraction?: number | null;
+  /** A quieter second line. It never widens the pill: whatever doesn't fit is cut off. */
+  sub?: string;
   open: boolean;
   onToggle: () => void;
   label: string;
@@ -24,7 +26,7 @@ const HEAD_EXTRA = 14 + 10 + 13 + 13;
 const ACTION_W = 30;
 
 /** Work going on in the background, as a pill at the top centre that opens to show the details. */
-export function StatusPill({ icon, title, detail, fraction = null, open, onToggle, label, action, className = "", innerRef, children }: Props) {
+export function StatusPill({ icon, title, detail, fraction = null, sub, open, onToggle, label, action, className = "", innerRef, children }: Props) {
   // Closed, the pill is exactly as wide as what it says. Measured, so the width can glide from one
   // text to the next (and out to the open size) instead of jumping.
   const text = useRef<HTMLSpanElement>(null);
@@ -51,7 +53,8 @@ export function StatusPill({ icon, title, detail, fraction = null, open, onToggl
       aria-live="polite"
     >
       <div className="flex items-center">
-        <button className="sync-pill-head" onClick={onToggle} aria-expanded={open} aria-label={label}>
+        <button className={`sync-pill-head ${sub ? "has-sub" : ""}`} onClick={onToggle} aria-expanded={open} aria-label={label}>
+          <span className="sync-pill-lines">
           <span ref={text} className="sync-pill-label">
             {icon}
             <span className="sync-pill-title">{title}</span>
@@ -63,6 +66,8 @@ export function StatusPill({ icon, title, detail, fraction = null, open, onToggl
                 </span>
               </>
             )}
+          </span>
+          {sub && <span className="sync-pill-sub">{sub}</span>}
           </span>
           <ChevronDown size={13} className={`shrink-0 text-[var(--mut)] transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
         </button>

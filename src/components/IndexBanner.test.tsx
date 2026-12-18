@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { elapsed, IndexBanner } from "./IndexBanner";
+import { elapsed, IndexBanner, inside } from "./IndexBanner";
 import { useIndex } from "../store/index-store";
 
 const crawling = (over = {}) => ({
@@ -42,6 +42,18 @@ describe("IndexBanner", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop indexing" }));
     expect(cancel).toHaveBeenCalledWith("a1");
     expect(screen.getByRole("button", { name: /^Indexing/ }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("names the folder it just read, when FDM says which", () => {
+    const { progress } = crawling();
+    useIndex.setState({ byAccount: { a1: crawling() } });
+    const { rerender } = render(<IndexBanner />);
+    expect(document.querySelector(".sync-pill-sub")).toBeNull();
+    act(() => useIndex.setState({ byAccount: { a1: crawling({ progress: { ...progress, current: "Weddings/Vada & Corin/Day 2/Cam A" } }) } }));
+    rerender(<IndexBanner />);
+    expect(screen.getByText("Day 2 / Cam A")).toBeTruthy();
+    expect(inside("Weddings/A/B/C/D", "Weddings/A")).toBe("C / D");
+    expect(inside("Music", undefined)).toBe("Music");
   });
 
   it("writes how long it has run", () => {

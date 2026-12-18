@@ -34,6 +34,8 @@ export interface IndexProgressData {
   bytes?: number;
   dateMin?: string; // ISO modTime ("" when none)
   dateMax?: string; // ISO modTime ("" when none)
+  /** Full path of the folder read last. Not sent by FDM 3.4.0 and before. */
+  current?: string;
 }
 
 export interface IndexEntry {
@@ -129,8 +131,9 @@ export const useIndex = create<IndexState>((set, get) => {
           bytes: number;
           dateMin: string;
           dateMax: string;
+          current?: string;
         }>("index-progress", (ev) => {
-          const { accountId, done, total, files, bytes, dateMin, dateMax } = ev.payload;
+          const { accountId, done, total, files, bytes, dateMin, dateMax, current } = ev.payload;
           patch(accountId, {
             status: total > 0 ? "crawling" : "loading",
             progress: {
@@ -140,6 +143,7 @@ export const useIndex = create<IndexState>((set, get) => {
               bytes: bytes ?? 0,
               dateMin: dateMin ?? "",
               dateMax: dateMax ?? "",
+              current: current ?? "",
             },
           });
         });
