@@ -25,20 +25,22 @@ export function FloatingMeter({ area }: { area: React.RefObject<HTMLElement | nu
     const from = { x: e.clientX, y: e.clientY, box: live.current };
     const minW = MIN_W / r.width;
     const minH = MIN_H / r.height;
+    // The latest box, kept here: the release can come before React has drawn the last move.
+    let last = from.box;
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - from.x) / r.width;
       const dy = (ev.clientY - from.y) / r.height;
       const b = from.box;
-      setBox(
+      last =
         mode === "move"
           ? { ...b, x: clamp(b.x + dx, 0, 1 - b.w), y: clamp(b.y + dy, 0, 1 - b.h) }
-          : { ...b, w: clamp(b.w + dx, minW, 1 - b.x), h: clamp(b.h + dy, minH, 1 - b.y) },
-      );
+          : { ...b, w: clamp(b.w + dx, minW, 1 - b.x), h: clamp(b.h + dy, minH, 1 - b.y) };
+      setBox(last);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      useAudioMeter.getState().setBox(live.current);
+      useAudioMeter.getState().setBox(last);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
