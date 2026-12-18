@@ -13,7 +13,7 @@ import { Button, EmptyState, PageHeader } from "../ui";
 import { DrivePickDialog } from "./DrivePickDialog";
 import { StepStrip } from "./StepStrip";
 import { ProjectsOverview } from "./ProjectsOverview";
-import { SyncButton, syncActivity } from "./SyncButton";
+import { SyncButton } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
@@ -113,10 +113,8 @@ export function ProjectsView() {
     );
   }
 
-  const full = syncing === "full" && !loading;
-  const syncLine = full
-    ? syncActivity(listProgress, true)
-    : loading
+  // A full sync's progress shows in the pill at the top (SyncStatus), so here it's just the last sync.
+  const syncLine = loading && syncing !== "full"
     ? listProgress && listProgress.clientsTotal > 0
       ? `Looking up clients ${listProgress.clientsDone}/${listProgress.clientsTotal}…`
       : listProgress

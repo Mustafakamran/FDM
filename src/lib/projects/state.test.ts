@@ -82,3 +82,20 @@ describe("projectState", () => {
     expect(s.action).toMatchObject({ kind: "copy", drive: "Atlas 2TB" });
   });
 });
+
+describe("projectState, Review Focus fixes", () => {
+  it("a project FDM still holds but can't see in Notion keeps its next step", () => {
+    const e = entry({ sources: [{ url: DBX, kind: "dropbox", dir: "/s/x/a", status: "done" }] });
+    const s = projectState(proj({ progress: "" }), e, [DBX], [atlas], [{ drive: "Atlas 2TB", state: "missing" }]);
+    expect(s.stage).toBe("fdm");
+    expect(s.action).toMatchObject({ kind: "copy", drive: "Atlas 2TB" });
+  });
+
+  it("footage downloaded but not copied yet stays visible when Notion moves on", () => {
+    const e = entry({ sources: [{ url: DBX, kind: "dropbox", dir: "/s/x/a", status: "done" }] });
+    const s = projectState(proj({ progress: "In Progress" }), e, [DBX], [atlas], [{ drive: "Atlas 2TB", state: "missing" }]);
+    expect(s.stage).toBe("editor");
+    expect(s.action.kind).toBe("none");
+    expect(s.note).toMatchObject({ kind: "not-copied", text: "Not copied to Atlas 2TB yet", copy: { kind: "copy", drive: "Atlas 2TB" } });
+  });
+});

@@ -152,6 +152,8 @@ export interface ProjectsState {
   loading: boolean;
   /** Live progress of the Notion list call (pages read, clients looked up); null when idle. */
   listProgress: NotionListProgress | null;
+  /** A full sync's steps, as they happen (the sync pill lists them). */
+  syncLog: SyncLogEntry[];
   /** Delivered ("success") projects, loaded on demand for delete suggestions and cached for the session. */
   successProjects: NotionProject[] | null;
   loadSuccessProjects: (force?: boolean) => Promise<NotionProject[]>;
@@ -180,7 +182,8 @@ export interface ProjectsState {
    * Show the cached projects at once, then ask Notion only for cards edited since the last sync. A full
    * listing (active + success) runs without a cache, after 24 h, for another database, or with `full`.
    */
-  sync: (opts?: { full?: boolean }) => Promise<void>;
+  /** quiet: a background check - a failure doesn't show an error (the next check tries again). */
+  sync: (opts?: { full?: boolean; quiet?: boolean }) => Promise<void>;
   /** A status FDM itself set (a review sent, a status picked): on screen and in the saved list at once. */
   noteProgress: (id: string, progress: string) => void;
   /** Alias of `sync()`. */
@@ -244,6 +247,15 @@ export interface ProjectsState {
 
 /** The store's Dropbox poll starter, for resumeAfterRestart (set while the store is created). */
 let resumePoll: ((pageId: string, url: string, poll: NonNullable<SourceState["dropboxPoll"]>, dir: string) => void) | null = null;
+
+/** Statuses FDM itself set lately, so a sync that read Notion just before can't put the old one back. */
+const ownWrites = new Map<string, { progress: string; at: number }>();
+
+export interface SyncLogEntry {
+  text: string;
+  at: number;
+  done: boolean;
+}
 
 export const useProjects = create<ProjectsState>((set, get) => {
   // ---------------------------------------------------------------- ledger
@@ -591,6 +603,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     syncing: null,
     loading: false,
     listProgress: null,
+    syncLog: [],
     successProjects: null,
     hiddenProjects: null,
     confirmedMatches: loadJson<Record<string, string>>(CONFIRMED_KEY, {}),
@@ -600,6 +613,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       saveJson(CONFIRMED_KEY, next);
     },
     noteProgress: (id, progress) => {
+      ownWrites.set(id, { progress, at: Date.now() });
       set((st) => ({ projects: st.projects.map((p) => (p.id === id ? { ...p, progress } : p)) }));
       const cache = loadCache(useSettings.getState().notionDbId);
       const card = cache && [...cache.projects, ...cache.success, ...(cache.hidden ?? [])].find((p) => p.id === id);
@@ -636,7 +650,11 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
       // Show what we had straight away; Notion only has to tell us what changed.
       if (cache) showCache(cache);
-      set({ loading: !cache, syncing: full ? "full" : "quick", commentsLoading: false, listProgress: null, error: null });
+      set({ loading: !cache, syncing: full ? "full" : "quick", commentsLoading: false, listProgress: null, ...(opts.quiet ? {} : { error: null }), ...(full ? { syncLog: [] } : {}) });
+      // A step of a full sync: shown as running, then replaced by what it found.
+      const step = (now: string) => full && gen === refreshGen && set((st) => ({ syncLog: [...st.syncLog, { text: now, at: Date.now(), done: false }] }));
+      const stepDone = (text: string) => full && gen === refreshGen && set((st) => ({ syncLog: st.syncLog.map((l, i) => (i === st.syncLog.length - 1 ? { ...l, text, done: true } : l)) }));
+      const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
       let unlisten: UnlistenFn | null = null;
       // A full listing is three calls: keep counting across them.
       let read = 0;
@@ -657,9 +675,15 @@ export const useProjects = create<ProjectsState>((set, get) => {
         try {
           if (full) {
             const before = new Map([...(cache?.projects ?? []), ...(cache?.success ?? []), ...(cache?.hidden ?? [])].map((x) => [x.id, JSON.stringify(x)]));
+            step("Reading active projects");
             const active = await all("active");
+            stepDone(`Read ${plural(active.length, "active project", "active projects")}`);
+            step("Reading finished projects");
             const success = await all("success");
+            stepDone(`Read ${plural(success.length, "finished project", "finished projects")}`);
+            step("Reading delivered, lost or archived");
             const hidden = await all("hidden");
+            stepDone(`Read ${hidden.length} delivered, lost or archived`);
             changed = [...active, ...success, ...hidden].filter((p) => before.get(p.id) !== JSON.stringify(p)).length;
             // Links already found stay on screen while every card's comments are read again.
             const comments = Object.fromEntries(Object.entries(cache?.comments ?? {}).map(([id, c]) => [id, opts.full ? { ...c, fetchedAt: 0 } : c]));
@@ -687,8 +711,18 @@ export const useProjects = create<ProjectsState>((set, get) => {
           if (gen === refreshGen) set({ listProgress: null });
         }
         if (gen !== refreshGen) return;
+        // Statuses FDM set while this sync was reading Notion are newer than what it read.
+        const mine = [...ownWrites.entries()].filter(([, w]) => w.at >= startedAt);
+        if (mine.length) {
+          const all = [...cache.projects, ...cache.success, ...(cache.hidden ?? [])];
+          const cards = mine.flatMap(([id, w]) => all.filter((c) => c.id === id).map((c) => ({ ...c, progress: w.progress })));
+          cache = { ...applyDelta(cache, cards).cache, syncedAt: cache.syncedAt };
+        }
+        for (const [id, w] of ownWrites) if (Date.now() - w.at > 10 * 60_000) ownWrites.delete(id);
         saveJson(PROJECTS_CACHE_KEY, cache);
         showCache(cache);
+        step("Saving");
+        stepDone(`Saved: ${plural(changed, "card changed", "cards changed")}`);
         set({ loading: false, lastSync: { at: cache.syncedAt, changed, full } });
         syncLedger();
         // Comments are slow (one call per card): check them in the background so the sync is
@@ -696,7 +730,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
         void fetchComments(gen, staleComments(cache, Date.now())).catch(() => {});
       } catch (err) {
         // The cache (and its sync time) stays as it was: the next sync asks for the same window again.
-        if (gen === refreshGen) set({ loading: false, commentsLoading: false, error: errMsg(err) });
+        if (gen === refreshGen) set({ loading: false, commentsLoading: false, ...(opts.quiet ? {} : { error: errMsg(err) }) });
+        stepDone(`Stopped: ${errMsg(err)}`);
       } finally {
         if (gen === refreshGen) set({ syncing: null });
         finished();
@@ -1151,6 +1186,7 @@ resumeAfterRestart();
 // ------------------------------------------------------------- Notion polling
 let projectsPollTimer: ReturnType<typeof setInterval> | null = null;
 const PROJECTS_POLL_MS = 120_000;
+const FOCUS_GAP_MS = 30_000;
 
 /**
  * Ask Notion what changed every two minutes while FDM is in front, and when its window comes back,
@@ -1161,14 +1197,20 @@ export function startProjectsPolling(): () => void {
   const tick = () => {
     const s = useProjects.getState();
     if (!useSettings.getState().notionDbId || s.syncing || document.visibilityState !== "visible") return;
-    void s.sync();
+    void s.sync({ quiet: true });
+  };
+  // Coming back to FDM checks too, but not if the last check was under half a minute ago.
+  const onFocus = () => {
+    const last = Date.parse(useProjects.getState().lastSync?.at ?? "");
+    if (Number.isFinite(last) && Date.now() - last < FOCUS_GAP_MS) return;
+    tick();
   };
   if (!projectsPollTimer) projectsPollTimer = setInterval(tick, PROJECTS_POLL_MS);
-  window.addEventListener("focus", tick);
+  window.addEventListener("focus", onFocus);
   return () => {
     if (projectsPollTimer) clearInterval(projectsPollTimer);
     projectsPollTimer = null;
-    window.removeEventListener("focus", tick);
+    window.removeEventListener("focus", onFocus);
   };
 }
 

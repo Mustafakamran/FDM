@@ -1383,6 +1383,7 @@ describe("staying in step with Notion", () => {
   it("checks Notion every two minutes while FDM is in front, and not while it's hidden", () => {
     vi.useFakeTimers();
     useSettings.setState({ notionDbId: "db" } as never);
+    const realSync = useProjects.getState().sync;
     const sync = vi.fn(async () => {});
     useProjects.setState({ sync, syncing: null } as never);
     let visible = "visible";
@@ -1398,5 +1399,58 @@ describe("staying in step with Notion", () => {
     stop();
     spy.mockRestore();
     vi.useRealTimers();
+    useProjects.setState({ sync: realSync } as never);
+  });
+});
+
+describe("a status FDM sets while a sync is running", () => {
+  it("isn't undone when that sync finishes with the card as it was before", async () => {
+    useSettings.setState({ notionDbId: "db" } as never);
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
+    let release!: (v: unknown) => void;
+    responses.notion_list_changed = () => new Promise((r) => (release = r));
+    const running = useProjects.getState().sync();
+    await vi.waitFor(() => expect(calls("notion_list_changed")).toHaveLength(1));
+    useProjects.getState().noteProgress(P.id, "approved");
+    release([{ ...P, progress: "done", lastEdited: "2026-12-18T10:00:00.000Z" }]);
+    await running;
+    expect(useProjects.getState().projects.find((p) => p.id === P.id)?.progress).toBe("approved");
+    expect(JSON.parse(localStorage.getItem(PROJECTS_CACHE_KEY)!).projects[0].progress).toBe("approved");
+  });
+});
+
+describe("background checks with Notion", () => {
+  it("don't ask again on every switch back to FDM, and stay quiet when Notion can't be reached", async () => {
+    useSettings.setState({ notionDbId: "db" } as never);
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [P], success: [], hidden: [], comments: {} }));
+    responses.notion_list_changed = () => Promise.reject(new Error("offline"));
+    useProjects.setState({ lastSync: { at: new Date().toISOString(), changed: 0, full: false }, syncing: null, error: null } as never);
+    const stop = startProjectsPolling();
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls("notion_list_changed")).toHaveLength(0);
+    useProjects.setState({ lastSync: { at: new Date(Date.now() - 60_000).toISOString(), changed: 0, full: false } } as never);
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(calls("notion_list_changed")).toHaveLength(1));
+    await vi.waitFor(() => expect(useProjects.getState().syncing).toBeNull());
+    expect(useProjects.getState().error).toBeNull();
+    stop();
+  });
+});
+
+describe("a full sync's log", () => {
+  it("lists each step as it happens, for the sync pill", async () => {
+    useSettings.setState({ notionDbId: "db" } as never);
+    localStorage.removeItem(PROJECTS_CACHE_KEY);
+    responses.notion_list_projects = (a: { scope: string }) => (a.scope === "active" ? [P, { ...P, id: "p2" }] : a.scope === "success" ? [{ ...P, id: "s", progress: "success" }] : []);
+    await useProjects.getState().sync({ full: true });
+    const log = useProjects.getState().syncLog;
+    expect(log.map((l) => l.text)).toEqual([
+      "Read 2 active projects",
+      "Read 1 finished project",
+      "Read 0 delivered, lost or archived",
+      "Saved: 3 cards changed",
+    ]);
+    expect(log.every((l) => l.done)).toBe(true);
   });
 });

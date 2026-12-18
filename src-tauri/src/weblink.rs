@@ -77,7 +77,7 @@ fn notion_app_installed() -> bool {
 }
 
 /// Open a web link in the default browser.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_web_link(url: String) -> Result<(), String> {
     let u = safe_web_url(&url).ok_or_else(|| "That isn't a web link".to_string())?;
     system_open(&u)
@@ -85,7 +85,7 @@ pub fn open_web_link(url: String) -> Result<(), String> {
 
 /// Open a Notion page in the Notion app when it's installed, otherwise in the browser. Any other link
 /// opens in the browser.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_notion_link(url: String) -> Result<(), String> {
     let u = safe_web_url(&url).ok_or_else(|| "That isn't a web link".to_string())?;
     if let Some(app) = notion_app_url(&u) {

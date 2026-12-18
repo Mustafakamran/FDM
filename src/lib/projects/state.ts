@@ -27,11 +27,12 @@ export interface ProjectState {
   stage: Stage;
   action: Action;
   /** Something worth saying that isn't the main action: a download that didn't finish. */
-  note?: { kind: "failed" | "late-link"; text: string; retry?: string[] };
+  note?: { kind: "failed" | "late-link" | "not-copied"; text: string; retry?: string[]; copy?: Action };
 }
 
 const NONE: Action = { kind: "none", label: "" };
 const PEOPLE: Stage[] = ["editor", "review", "revision", "approved", "finished"];
+const COPY: Action["kind"][] = ["copy", "copy-new", "choose-drive", "connect-drive"];
 
 /**
  * One project's stage and its one action, from Notion, the drives and what FDM is doing, in that
@@ -52,12 +53,22 @@ export function projectState(
     return { stage: "fdm", action: nextAction(p, entry, sources, drives, opts) };
   }
 
-  const status = stageOfStatus(p.progress);
-  if (PEOPLE.includes(status)) {
+  // A card FDM can't see in Notion any more (no status) is judged by FDM's work alone.
+  const status = p.progress.trim() ? stageOfStatus(p.progress) : null;
+  if (status && PEOPLE.includes(status)) {
     const retry = entry?.sources.filter((s) => s.status === "failed" || s.status === "todo").map((s) => s.url) ?? [];
-    return retry.length && entry?.sources.some((s) => s.status === "failed")
-      ? { stage: status, action: NONE, note: { kind: "failed", text: "Last download didn't finish", retry } }
-      : { stage: status, action: NONE };
+    if (retry.length && entry?.sources.some((s) => s.status === "failed")) {
+      return { stage: status, action: NONE, note: { kind: "failed", text: "Last download didn't finish", retry } };
+    }
+    // Downloaded but not on its drive yet: Notion moving on doesn't make the copy unnecessary.
+    if (entryActive(entry)) {
+      const next = nextAction(p, entry, sources, drives, opts);
+      if (COPY.includes(next.kind)) {
+        const where = next.kind === "copy" && next.drive ? next.drive : "a drive";
+        return { stage: status, action: NONE, note: { kind: "not-copied", text: `Not copied to ${where} yet`, copy: next } };
+      }
+    }
+    return { stage: status, action: NONE };
   }
 
   const found = presence.find((x) => x.state === "on");

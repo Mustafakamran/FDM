@@ -1,3 +1,4 @@
+import { marqueeRadii } from "../lib/marquee";
 import { matches } from "../lib/shortcuts";
 import { CopyButton, copyAndTell } from "./ui/CopyText";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1952,7 +1953,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               width: marquee.x1 - marquee.x0, height: marquee.y1 - marquee.y0,
               opacity: marquee.leaving ? 0 : 1,
               transition: marquee.leaving ? "opacity 320ms ease-out" : "none",
-              clipPath: marqueeClip(marquee),
+              borderRadius: marqueeRadii(marquee, marquee.card).map((v) => `${v}px`).join(" "),
             }}
           />
         )}
@@ -3080,23 +3081,3 @@ function BrowseEmptyState({ q, section }: { q: string; section: Section }) {
   return <EmptyState icon={<Icon size={20} />} title={title} body={body} />;
 }
 
-/**
- * Clips the selection rectangle to the card it's drawn in, rounded corners included, so it never
- * pokes out past the card's curve. Each side is the card's edge where the rectangle reaches it.
- */
-function marqueeClip(m: { x0: number; y0: number; x1: number; y1: number; card?: { l: number; t: number; r: number; b: number; radius: number } }): string | undefined {
-  const c = m.card;
-  if (!c || !c.radius) return undefined;
-  const top = Math.max(0, c.t - m.y0);
-  const right = Math.max(0, m.x1 - c.r);
-  const bottom = Math.max(0, m.y1 - c.b);
-  const left = Math.max(0, c.l - m.x0);
-  // Only corners that sit on the card's own corners are rounded.
-  const near = (a: number, b: number) => Math.abs(a - b) <= c.radius;
-  const tl = near(m.x0, c.l) && near(m.y0, c.t) ? c.radius : 0;
-  const tr = near(m.x1, c.r) && near(m.y0, c.t) ? c.radius : 0;
-  const br = near(m.x1, c.r) && near(m.y1, c.b) ? c.radius : 0;
-  const bl = near(m.x0, c.l) && near(m.y1, c.b) ? c.radius : 0;
-  if (!tl && !tr && !br && !bl) return undefined;
-  return `inset(${top}px ${right}px ${bottom}px ${left}px round ${tl}px ${tr}px ${br}px ${bl}px)`;
-}

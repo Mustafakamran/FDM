@@ -111,7 +111,7 @@ export function AudioMeter({ floating = false }: { floating?: boolean }) {
       aria-label="Audio levels"
     >
       <canvas ref={canvas} className={note ? "is-idle" : ""} aria-hidden />
-      {note && !floating && <span className="audio-meter-note">{note}</span>}
+      {note && <span className="audio-meter-note">{floating && status === "waiting" ? "Play to see levels" : note}</span>}
       <button
         className="audio-meter-more"
         aria-label="Meter placement"

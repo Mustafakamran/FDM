@@ -200,11 +200,11 @@ describe("Projects page", () => {
       expect(sync).toHaveBeenCalledWith({ full: true });
     });
 
-    it("a Full resync spins the button and counts the cards in the header", () => {
+    it("a Full resync spins the button; its progress shows only in the pill, not under the title too", () => {
       seed([mk({ id: "a" })], { syncing: "full", listProgress: { pages: 140, clientsDone: 0, clientsTotal: 0 } } as never);
       render(<ProjectsView />);
       expect(screen.getByRole("button", { name: "Sync Notion" }).getAttribute("data-fb")).toBe("loading");
-      expect(screen.getAllByText("Reading every card from Notion: 140 so far…").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/Reading every card from Notion/)).toBeNull();
       act(() => useProjects.setState({ syncing: null, listProgress: null } as never));
     });
   });

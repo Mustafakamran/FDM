@@ -237,6 +237,15 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         </Section>
       )}
 
+      {note?.kind === "not-copied" && note.copy && (
+        <Section title="Drive">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
+            <span className="min-w-0 text-[12.5px] text-[var(--warn)]">{note.text}</span>
+            <ActionButton action={note.copy} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />
+          </div>
+        </Section>
+      )}
+
       {newUrls.length > 0 && (
         <Section title={lateLinks ? "New links" : "New files"}>
           {newUrls.map((u) => (

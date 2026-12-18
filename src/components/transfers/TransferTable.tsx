@@ -1,3 +1,4 @@
+import { marqueeRadii } from "../../lib/marquee";
 import { matches } from "../../lib/shortcuts";
 import { copyAndTell } from "../ui/CopyText";
 import { loadRaw, saveRaw } from "../../lib/persisted";
@@ -671,7 +672,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number; leaving?: boolean } | null>(null);
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number; leaving?: boolean; radii?: string } | null>(null);
   const suppressClick = useRef(false);
   const startMarquee = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -692,7 +693,13 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       const cx = Math.max(bounds.left, Math.min(ev.clientX, bounds.right));
       const cy = Math.max(bounds.top, Math.min(ev.clientY, bounds.bottom));
       const x = Math.min(sx, cx), y = Math.min(sy, cy), w = Math.abs(cx - sx), h = Math.abs(cy - sy);
-      setMarquee({ x, y, w, h });
+      // Rounded corners that ease into the card's own rounding near its corners.
+      const card = list.closest<HTMLElement>(".ui-panel")?.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(list.closest(".ui-panel") ?? list).borderTopLeftRadius) || 0;
+      const radii = marqueeRadii({ x0: x, y0: y, x1: x + w, y1: y + h }, card && { l: card.left, t: card.top, r: card.right, b: card.bottom, radius })
+        .map((v) => `${v}px`)
+        .join(" ");
+      setMarquee({ x, y, w, h, radii });
       // Auto-scroll when dragging past the list's top/bottom edge.
       if (ev.clientY > bounds.bottom - 24) list.scrollTop += 18;
       else if (ev.clientY < bounds.top + 24) list.scrollTop -= 18;
@@ -851,7 +858,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
         <div
           className="pointer-events-none fixed z-[55] border border-[var(--acc)] bg-[var(--acc)]/10 ease-out"
           style={{
-            left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h,
+            left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h, borderRadius: marquee.radii,
             opacity: marquee.leaving ? 0 : 1,
             transition: marquee.leaving ? "opacity 320ms ease-out" : "none",
           }}
