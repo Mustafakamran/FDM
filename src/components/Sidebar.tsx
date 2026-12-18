@@ -42,6 +42,7 @@ import { FolderLinkIcon, NotionIcon, ProviderIcon, providerName } from "./icons"
 import { useSettings, notionReady } from "../store/settings";
 import { getSecret, SECRET_KEYS } from "../lib/tauri/commands";
 import { useProjects } from "../store/projects";
+import { SyncRing } from "./projects/SyncStatus";
 import { DEFAULT_SIDEBAR_ORDER, normalizeOrder, type SidebarItem } from "../lib/sidebar-order";
 import { useSortable } from "../lib/use-sortable";
 import { useDriveName } from "../lib/projects/use-drive-name";
@@ -331,7 +332,7 @@ export function Sidebar() {
     transfers: <NavRow icon={<ArrowDownUp {...ICON} />} label="Transfers" active={view.kind === "transfers"} collapsed={collapsed} onClick={() => showTransfers()} count={transferCount} />,
   };
   if (showNotion) {
-    navItems.projects = <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} />;
+    navItems.projects = <NavRow icon={<NotionIcon {...ICON} />} label="Projects" active={view.kind === "projects"} collapsed={collapsed} onClick={showProjects} trailing={<SyncRing />} />;
     navItems.drives = (
       <>
             {/* Drives: a fold-out group like Accounts - each connected drive is a row. */}
@@ -536,11 +537,12 @@ export function Sidebar() {
   );
 }
 
-function NavRow({ icon, label, active, collapsed, onClick, count }: { icon: ReactNode; label: string; active?: boolean; collapsed?: boolean; onClick: () => void; count?: number }) {
+function NavRow({ icon, label, active, collapsed, onClick, count, trailing }: { icon: ReactNode; label: string; active?: boolean; collapsed?: boolean; onClick: () => void; count?: number; trailing?: ReactNode }) {
   return (
     <button onClick={onClick} data-tip={collapsed ? label : undefined} aria-label={label} aria-current={active ? "page" : undefined} className={`s-row ${active ? "on" : ""}`}>
       {icon}
       <span className="s-label s-fade">{label}</span>
+      {trailing}
       {count != null && count > 0 && (
         <>
           <span className={`chip s-fade ${active ? "!bg-[color-mix(in_srgb,var(--onacc)_14%,transparent)] !text-[var(--onacc)]" : ""}`}>{count}</span>

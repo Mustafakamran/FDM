@@ -31,6 +31,7 @@ import { DownloadHistoryView } from "./DownloadHistoryView";
 import { ProjectsView } from "./projects/ProjectsView";
 import { DrivesView } from "./projects/DrivesView";
 import { startDrivePolling, startProjectsPolling } from "../store/projects";
+import { SyncPill } from "./projects/SyncStatus";
 import { TooltipLayer } from "./ui/Tooltip";
 import { CopyMenuHost } from "./ui/CopyText";
 import { DownloadsDock } from "./DownloadsDock";
@@ -114,6 +115,7 @@ export function AppShell() {
       className="app-frame flex h-screen flex-col overflow-hidden rounded-[var(--window-radius)] shadow-[inset_0_0_0_1px_var(--edge)]"
       style={{ background: "var(--outer)" }}
     >
+      <SyncPill />
       <TopBar />
       <ToastHost />
       <SavePrompt />

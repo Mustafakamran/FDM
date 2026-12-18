@@ -562,7 +562,6 @@ function PreviewBody() {
             </button>
           </div>
           <div className="flex min-h-0 flex-1">
-          {showMeter && meterLayout === "left" && <AudioMeter />}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "review" ? (
             <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
@@ -607,9 +606,8 @@ function PreviewBody() {
           </div>
           )}
           </div>
-          {showMeter && meterLayout === "right" && <AudioMeter />}
           </div>
-          {showMeter && (meterLayout === "bottom" || meterLayout === "wide") && <AudioMeter />}
+          {showMeter && meterLayout === "panel" && <AudioMeter />}
         </div>
       </aside>
 

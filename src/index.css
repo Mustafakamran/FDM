@@ -4853,8 +4853,8 @@ html:not(.light) .note-marker-dot {
   font-size: 11.5px;
 }
 
-/* Review audio meter (AudioMeter.tsx) in the side panel. Across the bottom, tall at full width at
-   the bottom, or a slim rail down one side (PreviewOverlay places it). */
+/* Review audio meter (AudioMeter.tsx): across the bottom of the side panel, or floating over the
+   video (moved and resized there, see .meter-float). */
 .audio-meter {
   position: relative;
   flex-shrink: 0;
@@ -4862,38 +4862,29 @@ html:not(.light) .note-marker-dot {
   background: var(--well);
   cursor: default;
 }
-.audio-meter.is-bottom {
+.audio-meter.is-panel {
   margin: 0 12px 12px;
   padding: 9px 10px 4px;
 }
-.audio-meter.is-wide {
-  margin: 0 12px 12px;
-  padding: 10px 12px 8px;
+.audio-meter.is-panel canvas {
+  height: 30px;
 }
-.audio-meter.is-left,
-.audio-meter.is-right {
-  width: 48px;
-  margin: 0 0 12px;
-  padding: 8px 5px 6px;
+.audio-meter.is-video {
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px 6px;
+  background: rgb(12 12 12 / 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
-.audio-meter.is-left {
-  margin-left: 10px;
-}
-.audio-meter.is-right {
-  margin-right: 10px;
+.audio-meter.is-video canvas {
+  height: 100%;
 }
 .audio-meter canvas {
   display: block;
   width: 100%;
-  height: 30px;
   transition: opacity 0.2s ease;
-}
-.audio-meter.is-wide canvas {
-  height: 170px;
-}
-.audio-meter.is-left canvas,
-.audio-meter.is-right canvas {
-  height: 100%;
 }
 .audio-meter canvas.is-idle {
   opacity: 0.35;
@@ -4909,14 +4900,9 @@ html:not(.light) .note-marker-dot {
   text-align: center;
   pointer-events: none;
 }
-.audio-meter.is-left .audio-meter-note,
-.audio-meter.is-right .audio-meter-note {
-  writing-mode: vertical-rl;
-  font-size: 10.5px;
-}
 .audio-meter-more {
   position: absolute;
-  top: 4px;
+  top: 50%;
   right: 4px;
   display: grid;
   place-items: center;
@@ -4927,22 +4913,52 @@ html:not(.light) .note-marker-dot {
   background: var(--raised);
   box-shadow: var(--shadow-ring);
   opacity: 0;
-  transition: opacity 0.15s ease;
-}
-.audio-meter.is-bottom .audio-meter-more {
-  top: 50%;
   translate: 0 -50%;
-}
-.audio-meter.is-left .audio-meter-more,
-.audio-meter.is-right .audio-meter-more {
-  top: auto;
-  bottom: 6px;
-  right: 50%;
-  translate: 50% 0;
+  transition: opacity 0.15s ease;
 }
 .audio-meter:hover .audio-meter-more,
 .audio-meter-more:focus-visible {
   opacity: 1;
+}
+/* The floating meter: dragged by its body, resized from the corner. */
+.meter-float {
+  position: absolute;
+  z-index: 4;
+  min-width: 140px;
+  min-height: 30px;
+  cursor: grab;
+  touch-action: none;
+}
+.meter-float:active {
+  cursor: grabbing;
+}
+.meter-float-size {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.meter-float-size::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid rgb(255 255 255 / 0.7);
+  border-bottom: 2px solid rgb(255 255 255 / 0.7);
+  border-bottom-right-radius: 2px;
+}
+.meter-float:hover .meter-float-size {
+  opacity: 1;
+}
+.audio-meter.is-video .audio-meter-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
 }
 .audio-meter-menu {
   position: absolute;
@@ -4957,10 +4973,6 @@ html:not(.light) .note-marker-dot {
   background: var(--raised);
   box-shadow: var(--shadow-pop);
   animation: dropdown-in 0.16s ease both;
-}
-.audio-meter.is-left .audio-meter-menu {
-  left: 0;
-  right: auto;
 }
 .audio-meter-menu button {
   padding: 7px 10px;
@@ -5106,4 +5118,65 @@ html:not(.light) .note-marker-dot {
 }
 .proj-history li + li {
   box-shadow: inset 0 1px 0 var(--line);
+}
+
+/* Full Notion sync, at the top centre of the window (projects/SyncStatus.tsx). */
+.sync-pill {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(560px, calc(100vw - 32px));
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-size: 12.5px;
+  translate: -50% 0;
+  animation: top-toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+.sync-pill-title {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.sync-pill-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mut);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-pill-bar {
+  position: relative;
+  flex-shrink: 0;
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--well);
+}
+.sync-pill-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--acc);
+  transition: width 0.5s var(--ease-out);
+}
+.sync-pill-bar > span.is-busy {
+  width: 35%;
+  animation: sync-pill-busy 1.1s ease-in-out infinite;
+}
+@keyframes sync-pill-busy {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
 }

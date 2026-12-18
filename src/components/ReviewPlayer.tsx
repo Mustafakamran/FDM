@@ -27,6 +27,7 @@ import { Envelope } from "../lib/audio-envelope";
 import { peakDb } from "../lib/audio-meter";
 import { setLevelReader, useAudioMeter } from "../store/audio-meter";
 import { usePlayerPrefs } from "../store/player-prefs";
+import { FloatingMeter } from "./FloatingMeter";
 import {
   playbackMode,
   qualityOptions,
@@ -77,6 +78,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   // The player's own volume and mute, also kept in refs for the keyboard handler.
   const level = useRef({ volume: 1, muted: false });
   const meterOn = useAudioMeter((s) => s.on);
+  const meterLayout = useAudioMeter((s) => s.layout);
   const drawTools = usePlayerPrefs((s) => s.drawTools);
   const [graph, setGraph] = useState<MeterGraph | null>(null);
   // How the video is playing decides how the meter hears it: hls.js streams are read from their
@@ -476,6 +478,8 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
           <Play size={28} className="ml-1" />
         </button>
       )}
+
+      {meterOn && meterLayout === "video" && !failed && <FloatingMeter area={wrapRef} />}
 
       <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && drawTools && !failed} showTools={show} onPin={onPin} />
 
