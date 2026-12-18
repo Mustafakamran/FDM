@@ -1773,7 +1773,6 @@ svg.lucide {
 .proj-table-wrap {
   min-height: 0;
   flex: 0 1 auto;
-  margin-bottom: 16px;
   overflow: auto;
   border-radius: var(--r-win);
   background: var(--panel);
@@ -1815,6 +1814,20 @@ svg.lucide {
 }
 .proj-tr + .proj-tr {
   border-top: 1px solid var(--line);
+}
+/* The name is drawn on its own layer, which can cover the row's line: it carries the line itself. */
+.proj-tr + .proj-tr > :first-child {
+  margin-top: -1px;
+  border-top: 1px solid var(--line);
+}
+/* The line under the header belongs to the header, so it stays while the rows scroll beneath it. */
+.proj-tr.is-head {
+  border-bottom: 1px solid var(--line);
+}
+.proj-tr.is-head + .proj-tr,
+.proj-tr.is-head + .proj-tr > :first-child {
+  margin-top: 0;
+  border-top: 0;
 }
 .proj-tr:not(.is-head):hover {
   --tint: var(--hover);
@@ -2138,7 +2151,10 @@ svg.lucide {
   gap: 12px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 14px;
+}
+/* No room kept for a scrollbar: the columns end level with the sidebar. */
+.proj-board::-webkit-scrollbar {
+  height: 0;
 }
 .proj-col {
   display: flex;
