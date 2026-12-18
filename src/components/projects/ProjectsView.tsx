@@ -213,7 +213,7 @@ export function ProjectsView() {
       {layout === "board" && rows.length > 0 ? (
         <ProjectBoard byStep={byStep} selectedId={selectedId} onSelect={select} onChooseDrive={choose} />
       ) : (
-      <div role="region" aria-label="Project list" className={layout === "table" && rows.length > 0 ? "min-h-0 flex-1 overflow-auto pb-4" : LIST_SCROLL}>
+      <div role="region" aria-label="Project list" className={layout === "table" && rows.length > 0 ? "proj-table-wrap" : LIST_SCROLL}>
       {rows.length === 0 ? (
         <EmptyState
           icon={<Clapperboard size={20} />}
