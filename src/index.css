@@ -5991,32 +5991,23 @@ html:not(.light) .note-marker-dot {
 
 /* ─────────────────────────────────────────────────────────────────────────
    Settings › General › Surfaces, Frosted.
-   The window gets a soft backdrop in the accent colour and every card becomes a pane of glass on it.
-   The backdrop is already smooth, so a card only needs to be see-through: live blur (which costs
+   The window stays one plain tone (off-white, or dark) and every card becomes a pane of glass on it.
+   Nothing busy lies behind a card, so it only needs to be see-through: live blur (which costs
    something on every frame) is kept for what floats over real content - menus, dialogs, pop-ups, and
    headers that rows scroll under. High contrast stays solid.
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"]:not(.hc:not(.light)) {
-  --amb: var(--acc);
-  --outer:
-    radial-gradient(62% 70% at 4% 0%, color-mix(in srgb, var(--amb) 34%, transparent), transparent 72%),
-    radial-gradient(52% 62% at 100% 12%, color-mix(in srgb, var(--amb) 20%, transparent), transparent 74%),
-    radial-gradient(70% 66% at 62% 112%, color-mix(in srgb, var(--amb) 30%, transparent), transparent 72%),
-    var(--outer-flat);
   --well: rgba(255, 255, 255, 0.075);
-  --glass: linear-gradient(rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.05));
+  --glass: rgba(255, 255, 255, 0.065);
   --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 1px 0 rgba(255, 255, 255, 0.12) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.8);
   --frost: color-mix(in srgb, var(--raised) 70%, transparent);
   --frost-fx: blur(26px) saturate(1.7);
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) {
+  --outer-flat: #ededec;
   --well: rgba(0, 0, 0, 0.055);
-  --glass: linear-gradient(rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.54));
+  --glass: rgba(255, 255, 255, 0.72);
   --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 1.5px rgba(0, 0, 0, 0.05), 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
-}
-/* Mono has no colour to give: a cool grey keeps the glass from looking dirty. */
-:root[data-surface="frosted"]:not(.hc:not(.light))[data-accent="mono"] {
-  --amb: #7f90ad;
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)) {
   background: var(--glass);
@@ -6028,6 +6019,11 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .proj-card.is-selected {
   box-shadow: var(--glass-shadow), inset 0 0 0 1.5px var(--acc);
+}
+/* A panel inside a panel is the same pane of glass, not a second one on top. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) .ui-panel .ui-panel {
+  background: transparent;
+  box-shadow: none;
 }
 /* Floating over content: real frost. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .s-sortable[data-dragging], .drag-chip, .proj-card.is-ghost),
