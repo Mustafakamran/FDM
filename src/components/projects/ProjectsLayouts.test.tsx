@@ -283,7 +283,7 @@ describe("Reviewing the editor's link", () => {
     expect(await within(panel()).findByText("PC 2 download")).toBeTruthy();
     expect([...panel().querySelectorAll("dt")].map((d) => d.textContent?.trim())).toEqual(["Clients", "Priority", "progress"]);
     expect(within(panel()).queryByText("note 1")).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Show 2 earlier comments" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Show 8 more comments" }));
     expect(within(panel()).getByText("note 1")).toBeTruthy();
     expect(within(panel()).getByText(/final one/)).toBeTruthy();
     expect(within(panel()).queryByText(LINK)).toBeNull();

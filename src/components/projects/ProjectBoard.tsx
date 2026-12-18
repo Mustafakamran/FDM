@@ -4,6 +4,7 @@ import { canDrag, canDropOn } from "../../lib/projects/views";
 import type { Stage } from "../../lib/projects/state";
 import { dedupeLinks } from "../../lib/projects/links";
 import { useProjects } from "../../store/projects";
+import { Avatar } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { StatusPill } from "../NotionStatus";
 import { ReviewButton, hasWork } from "./ReviewButton";
@@ -143,9 +144,9 @@ function CardText({ row: { p } }: { row: Row }) {
         <span className="line-clamp-2 min-w-0 text-[13px] font-medium leading-snug text-[var(--ink)]">{p.name}</span>
         <CopyButton text={p.name} label="Copy project name" className="on-hover" />
       </div>
-      <div className="truncate text-[12px] text-[var(--mut)]">
-        {p.client || "No client"}
-        {p.assigneeNames?.[0] ? ` · ${p.assigneeNames[0]}` : ""}
+      <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--mut)]">
+        <span className="truncate">{p.client || "No client"}</span>
+        {p.assigneeNames?.[0] && <><Avatar name={p.assigneeNames[0]} size={16} /><span className="truncate">{p.assigneeNames[0]}</span></>}
       </div>
     </>
   );

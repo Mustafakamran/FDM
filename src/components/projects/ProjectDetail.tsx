@@ -1,4 +1,5 @@
 import { CopyButton } from "../ui/CopyText";
+import { People } from "../ui/Avatar";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2 } from "lucide-react";
 import { useProjects } from "../../store/projects";
@@ -90,12 +91,12 @@ export function ProjectDetail({ row, header, onChooseDrive }: { row: Row; header
   const nowIndex = steps.findIndex((s) => !s.done);
   const history = timelineFor(p, entry, presence, row.review, row.uploads);
 
-  const facts = [
-    ["Assignee", (p.assigneeNames ?? []).filter(Boolean).join(", ")],
-    ["Account manager", p.accountManagerNames.filter(Boolean).join(", ")],
+  const facts = ([
+    ["Assignee", (p.assigneeNames ?? []).filter(Boolean)],
+    ["Account manager", p.accountManagerNames.filter(Boolean)],
     ["Start date", shortDay(p.startDate)],
     ["Approved", shortDay(p.approvedDate)],
-  ].filter(([, v]) => v);
+  ] as [string, string | string[]][]).filter(([, v]) => v.length);
 
   const origin = (u: string) => {
     if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";
@@ -181,11 +182,11 @@ export function ProjectDetail({ row, header, onChooseDrive }: { row: Row; header
       )}
 
       {facts.length > 0 && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12.5px]">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 text-[12.5px]">
           {facts.map(([k, v]) => (
             <Fragment key={k}>
               <dt className="text-[var(--faint)]">{k}</dt>
-              <dd className="truncate text-[var(--ink)]" title={v}>{v}</dd>
+              <dd className="truncate text-[var(--ink)]" title={String(v)}>{typeof v === "string" ? v : <People names={v} size={18} />}</dd>
             </Fragment>
           ))}
         </dl>

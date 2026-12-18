@@ -2096,17 +2096,35 @@ svg.lucide {
   -webkit-mask-image: linear-gradient(#000 78%, transparent);
   mask-image: linear-gradient(#000 78%, transparent);
 }
-.ncard-face {
-  display: grid;
-  width: 28px;
-  height: 28px;
+/* A person: initials on their own colour (--h), in both themes. Drawn by CSS, so copying or reading a
+   name never picks the letters up. */
+.avatar {
+  display: inline-grid;
   flex-shrink: 0;
   place-items: center;
   border-radius: 50%;
-  background: var(--well);
-  color: var(--mut);
-  font-size: 12px;
-  font-weight: 600;
+  background: hsl(var(--h) 55% 88%);
+  color: hsl(var(--h) 62% 28%);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+:root:not(.light) .avatar {
+  background: hsl(var(--h) 38% 27%);
+  color: hsl(var(--h) 75% 85%);
+}
+.avatar::before {
+  content: attr(data-initials);
+}
+.avatars {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.avatars > .avatar + .avatar {
+  margin-left: -6px;
+}
+.avatars > .avatar:not(:only-child) {
+  box-shadow: 0 0 0 1.5px var(--panel);
 }
 .comment-box {
   position: relative;
@@ -2139,6 +2157,64 @@ svg.lucide {
 }
 .comment-box textarea::placeholder {
   color: var(--mut);
+}
+.comment-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 10px;
+}
+/* As in Notion: a bare line beside your face, its buttons at the end. */
+.comment-box.is-line,
+.comment-box.is-line:focus-within {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.is-line textarea {
+  padding: 4px 0;
+}
+.comment-send {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  place-items: center;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--acc);
+  color: var(--onacc);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.comment-send:hover:not(:disabled) {
+  background: var(--acc-d);
+}
+.comment-send:disabled {
+  background: var(--well);
+  color: var(--faint);
+}
+.comment-send:focus-visible,
+.comments-more:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+/* The comments folded away: who wrote them, and how many. */
+.comments-more {
+  display: inline-flex;
+  height: 34px;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px 0 6px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+  font-size: 13px;
+  color: var(--ink-soft);
+  transition: background 0.12s ease;
+}
+.comments-more:hover {
+  background: var(--hover);
 }
 .comment-people {
   position: absolute;

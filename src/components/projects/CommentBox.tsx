@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, ImagePlus, Loader2, X } from "lucide-react";
+import { ArrowUp, AtSign, Loader2, Paperclip, X } from "lucide-react";
 import { notionPostComment, notionReviewCard, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
 import { findPeople, mentionAt, toParts } from "../../lib/projects/mentions";
 import { asPng, pastedPicture, type Picture } from "../../lib/picture";
+import { Avatar } from "../ui/Avatar";
 import { useHome } from "../../store/home";
 
 /** Who can be tagged on a card, asked once per card. */
@@ -57,9 +58,10 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
   };
 
   return (
-    <div className="relative mt-2 flex min-w-0 gap-2.5">
-      <span className="ncard-face" aria-hidden>{(author || "F").trim().charAt(0).toUpperCase()}</span>
+    <div className="relative mt-4 flex min-w-0 gap-2.5">
+      <Avatar name={author || "FDM"} size={28} />
       <MentionArea
+        line
         cardId={p.id}
         text={text}
         onText={setText}
@@ -72,8 +74,8 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
         onPicture={(f) => void (f ? addPicture(f) : setPic(null))}
         error={error}
         action={
-          <button type="button" className="btn primary h-[28px] px-3 text-[12.5px]" disabled={busy || !text.trim()} onClick={() => void send()}>
-            {busy && <Loader2 size={13} className="animate-spin" />} Comment
+          <button type="button" className="comment-send" aria-label="Comment" data-tip="Comment" disabled={busy || !text.trim()} onClick={() => void send()}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} strokeWidth={2.4} />}
           </button>
         }
       />
@@ -84,7 +86,7 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
 export const postsAs = (author: string) => `Posts to Notion as ${author ? `FDM · ${author}` : "FDM"}`;
 
 /** The text of a comment, with people to tag offered after an "@". `picked` are the ones chosen so far (see toParts). */
-export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture }: {
+export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false }: {
   cardId: string;
   text: string;
   onText: (t: string) => void;
@@ -98,6 +100,8 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   picture?: Picture | null;
   /** Takes a picture that was pasted or chosen (null takes it away again). Without it, text only. */
   onPicture?: (file: File | null) => void;
+  /** One bare line with its buttons at the end (it grows as you write), instead of a box. */
+  line?: boolean;
 }) {
   const [list, setList] = useState<Person[] | null>(null);
   const [caret, setCaret] = useState(0);
@@ -149,45 +153,68 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
     onText(before + add + text.slice(caret));
   };
 
-  return (
-    <div className="comment-box">
-      <textarea
-        ref={area}
-        rows={1}
-        aria-label="Write a comment"
-        placeholder="Add a comment…"
-        value={text}
-        readOnly={busy}
-        onChange={(e) => { onText(e.target.value); setCaret(e.target.selectionStart); setPick(0); }}
-        onPaste={(e) => {
-          const file = onPicture && !busy ? pastedPicture(e.clipboardData) : null;
-          if (!file) return;
-          e.preventDefault();
-          onPicture!(file);
-        }}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-        onKeyDown={(e) => {
-          if (found.length) {
-            const took = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); };
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              took();
-              return setPick((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length);
-            }
-            if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
-              took();
-              return choose(found[at]);
-            }
-            if (e.key === "Escape") {
-              took();
-              return setAway(asked!.from);
-            }
-          }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            onSubmit?.();
-          }
+  const tagButton = (
+    <button type="button" className={`icon-btn ${line ? "" : "-ml-1"}`} aria-label="Tag someone" data-tip="Tag someone" disabled={busy} onClick={startTag}><AtSign size={15} /></button>
+  );
+  const attach = onPicture && (
+    <>
+      <button type="button" className="icon-btn" aria-label="Attach a picture" data-tip="Attach a picture (or paste one)" disabled={busy} onClick={() => chooser.current?.click()}><Paperclip size={15} /></button>
+      <input
+        ref={chooser}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Choose a picture"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = ""; // so the same one can be chosen again
+          if (f) onPicture(f);
         }}
       />
+    </>
+  );
+  return (
+    <div className={`comment-box ${line ? "is-line" : ""}`}>
+      <div className="comment-row">
+        <textarea
+          ref={area}
+          rows={1}
+          aria-label="Write a comment"
+          placeholder="Add a comment…"
+          value={text}
+          readOnly={busy}
+          onChange={(e) => { onText(e.target.value); setCaret(e.target.selectionStart); setPick(0); }}
+          onPaste={(e) => {
+            const file = onPicture && !busy ? pastedPicture(e.clipboardData) : null;
+            if (!file) return;
+            e.preventDefault();
+            onPicture!(file);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={(e) => {
+            if (found.length) {
+              const took = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); };
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                took();
+                return setPick((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length);
+              }
+              if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
+                took();
+                return choose(found[at]);
+              }
+              if (e.key === "Escape") {
+                took();
+                return setAway(asked!.from);
+              }
+            }
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              onSubmit?.();
+            }
+          }}
+        />
+        {line && <div className="flex h-[28px] shrink-0 items-center gap-0.5">{attach}{tagButton}{action}</div>}
+      </div>
       {picture && (
         <div className="relative my-1 w-max max-w-full">
           <img src={picture.url} alt={picture.name} className="block max-h-[160px] max-w-full rounded-[var(--r-sm)] object-contain shadow-[var(--shadow-ring)]" />
@@ -198,35 +225,23 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
           )}
         </div>
       )}
-      <div className="flex items-center gap-1">
-        <button type="button" className="icon-btn -ml-1" aria-label="Tag someone" data-tip="Tag someone" disabled={busy} onClick={startTag}><AtSign size={15} /></button>
-        {onPicture && (
-          <>
-            <button type="button" className="icon-btn" aria-label="Add a picture" data-tip="Add a picture (or paste one)" disabled={busy} onClick={() => chooser.current?.click()}><ImagePlus size={15} /></button>
-            <input
-              ref={chooser}
-              type="file"
-              accept="image/*"
-              hidden
-              aria-label="Choose a picture"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = ""; // so the same one can be chosen again
-                if (f) onPicture(f);
-              }}
-            />
-          </>
-        )}
-        <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--faint)]">{note}</span>
-        {action}
-      </div>
+      {line ? (
+        note && <p className="truncate text-[11.5px] text-[var(--faint)]">{note}</p>
+      ) : (
+        <div className="flex items-center gap-1">
+          {tagButton}
+          {attach}
+          <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--faint)]">{note}</span>
+          {action}
+        </div>
+      )}
       {error && <p role="alert" className="pb-1 text-[12px] text-[var(--err)] [overflow-wrap:anywhere]">{error}</p>}
       {on && (found.length > 0 || !list) && (
         <div className="comment-people" role="listbox" aria-label="People to tag">
           {!list && <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-[var(--mut)]"><Loader2 size={12} className="animate-spin" /> Finding people…</p>}
           {found.map((who, i) => (
             <button key={who.id} type="button" role="option" aria-selected={i === at} className={`menu-item filter-menu-item w-full ${i === at ? "is-sub-open" : ""}`} onMouseEnter={() => setPick(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(who)}>
-              <span className="truncate">{who.name}</span>
+              <Avatar name={who.name} size={20} /> <span className="truncate">{who.name}</span>
             </button>
           ))}
         </div>

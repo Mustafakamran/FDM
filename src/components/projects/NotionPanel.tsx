@@ -1,10 +1,11 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { AtSign, Briefcase, CalendarDays, CheckSquare, ChevronRight, CircleDashed, Clock, Hash, Link as LinkIcon, List, Loader2, Paperclip, RotateCw, Sigma, Tag, TextQuote, Users, type LucideIcon } from "lucide-react";
+import { ChevronsUpDown, AtSign, Briefcase, CalendarDays, CheckSquare, ChevronRight, CircleDashed, Clock, Hash, Link as LinkIcon, List, Loader2, Paperclip, RotateCw, Sigma, Tag, TextQuote, Users, type LucideIcon } from "lucide-react";
 import { notionCard, notionImage, type CardBlock, type CardComment, type CardProp, type NotionCard, type NotionProject, type TextRun } from "../../lib/tauri/projects";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { useProjects } from "../../store/projects";
 import { COLORS, StatusSelect } from "../NotionStatus";
+import { Avatar, People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { Deliveries } from "./Deliveries";
 import { CommentBox } from "./CommentBox";
@@ -184,6 +185,7 @@ function Value({ c, p }: { c: CardProp; p: NotionProject }) {
       </span>
     );
   }
+  if (c.kind === "people" && Array.isArray(v)) return <People names={v.map(plainText)} wrap />;
   if (c.kind === "url" && typeof v === "string") return <Text p={p} runs={[{ text: v, href: v }]} />;
   return <span className="[overflow-wrap:anywhere]">{plainText(v)}</span>;
 }
@@ -283,17 +285,28 @@ function fileName(url: string): string {
   }
 }
 
-const LAST = 8;
+/** Longer than this, only the newest two comments show until the rest are opened (as Notion does). */
+const FOLD_OVER = 3;
+const LAST = 2;
 function Comments({ p, list }: { p: NotionProject; list: CardComment[] }) {
   const [all, setAll] = useState(false);
   if (!list.length) return <p className="text-[12.5px] text-[var(--faint)]">No comments yet</p>;
-  const hidden = all ? 0 : Math.max(0, list.length - LAST);
+  const older = list.length > FOLD_OVER ? list.slice(0, -LAST) : [];
+  const hidden = all ? 0 : older.length;
+  // Whoever wrote the folded ones, the latest first, each once.
+  const faces = [...new Set(older.map((c) => c.author || "?").reverse())].slice(0, 4).reverse();
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {hidden > 0 && <Fold open={false} onToggle={() => setAll(true)}>Show {hidden} earlier comment{hidden === 1 ? "" : "s"}</Fold>}
+      {older.length > 0 && (
+        <button type="button" className="comments-more" aria-expanded={all} aria-label={all ? "Show fewer comments" : `Show ${older.length} more comments`} onClick={() => setAll(!all)}>
+          <span className="avatars">{faces.map((f) => <Avatar key={f} name={f} size={22} />)}</span>
+          {all ? "Show fewer" : `${older.length} more`}
+          <ChevronsUpDown size={13} className="shrink-0 text-[var(--faint)]" aria-hidden />
+        </button>
+      )}
       {list.slice(hidden).map((c) => (
         <article key={c.id} className="flex min-w-0 gap-2.5">
-          <span className="ncard-face" aria-hidden>{(c.author || "?").trim().charAt(0).toUpperCase()}</span>
+          <Avatar name={c.author || "?"} size={28} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13.5px] leading-[1.5] text-[var(--ink)]">
             <div className="flex min-w-0 items-baseline gap-2">
               <span className="truncate text-[13px] font-semibold">{c.author || "Someone"}</span>

@@ -8,6 +8,7 @@ import { loadJson, saveJson } from "../../lib/persisted";
 import { openNotionLink } from "../../lib/tauri/commands";
 import { useProjects } from "../../store/projects";
 import { StatusPill } from "../NotionStatus";
+import { People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { PlainPopover } from "../ui/PlainPopover";
 import { PlatformIcon, platformOf } from "./LinkChip";
@@ -290,7 +291,7 @@ const TableRow = memo(function TableRow({ row, columns, selected, onSelect }: { 
 });
 
 const text = (s: string | undefined, tip?: string) => (s ? <span className="truncate" data-tip={tip}>{s}</span> : null);
-const people = (names: string[] = []) => text(names.filter(Boolean).join(", "), names.length > 1 ? names.join(", ") : undefined);
+const people = (names: string[] = []) => <People names={names} />;
 
 const CELL: Record<ColumnId, (r: Row) => React.ReactNode> = {
   name: ({ p }) => (
