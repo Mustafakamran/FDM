@@ -2072,7 +2072,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           of popping; it stays mounted until the closing slide has finished. */}
       <div
         aria-hidden={!showPreview}
-        className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ui-panel`}
+        className={`flex min-h-0 shrink-0 overflow-hidden motion-reduce:!transition-none ui-panel side-panel`}
         style={{
           width: showPreview ? 300 : 0,
           marginLeft: showPreview || embedded ? 0 : -14,

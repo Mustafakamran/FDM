@@ -1752,6 +1752,10 @@ svg.lucide {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* A count is never cut short. */
+  .step-strip > button > .n {
+    overflow: visible;
+  }
 }
 .proj-list {
   flex-shrink: 0;
@@ -6066,7 +6070,7 @@ html:not(.light) .note-marker-dot {
   box-shadow: none;
 }
 /* Floating over content: real frost. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   background: var(--grain) 0 0 / 110px, var(--sheen), rgb(var(--frost-tint) / var(--frost-a));
   box-shadow: var(--frost-rim);
   backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
@@ -6074,11 +6078,17 @@ html:not(.light) .note-marker-dot {
 :root.light[data-surface="frosted"][data-surface][data-surface] .settings-backdrop {
   background: transparent;
 }
+/* A panel docked beside the page: the page can run under its edge, so it frosts, but it sits level with the cards. */
+@media (min-width: 900px) {
+  :root[data-surface="frosted"][data-surface][data-surface] .side-panel {
+    box-shadow: var(--glass-shadow);
+  }
+}
 /* Quiet text has colour glowing behind it there, so it's a shade stronger. */
-:root[data-surface="frosted"][data-surface]:not(.light) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+:root[data-surface="frosted"][data-surface]:not(.light) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   --mut: rgba(255, 255, 255, 0.72);
 }
-:root.light[data-surface="frosted"] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+:root.light[data-surface="frosted"] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   --mut: rgba(0, 0, 0, 0.66);
 }
 /* Less dim behind Settings: there has to be something for the glass to show. */
@@ -6095,7 +6105,7 @@ html:not(.light) .note-marker-dot {
   --frost-a: calc(0.9 - 0.4 * var(--frost-n, 0.5));
 }
 /* Inside another frosted or faded layer there is nothing to blur: stay readable instead. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
+:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
   --frost-a: 0.95;
 }
 /* Results scroll under their section titles, which would need a solid strip: let the titles scroll too. */
@@ -6133,7 +6143,7 @@ html:not(.light) .note-marker-dot {
 /* Older WebKit (macOS 14 and before) only has the prefixed blur, and can't take its amount from a variable.
    View transitions came in the same WebKit (18); testing backdrop-filter itself gets rewritten by the build. */
 @supports not (view-transition-name: none) {
-  :root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]),
+  :root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]),
   :root[data-surface="frosted"][data-surface][data-surface] .is-scrolled .proj-tr:not(.is-head) > :first-child {
     -webkit-backdrop-filter: blur(18px) saturate(1.8);
   }

@@ -85,7 +85,7 @@ export function DockedPanel({
             transform: entered ? "translateX(0)" : "translateX(24px)",
             transition: "transform 0.38s var(--side-ease)",
           }}
-          className={`ui-panel flex shrink-0 flex-col overflow-y-auto motion-reduce:!transform-none ${panelClassName}`}
+          className={`ui-panel side-panel flex shrink-0 flex-col overflow-y-auto motion-reduce:!transform-none ${panelClassName}`}
         >
           {children}
         </div>

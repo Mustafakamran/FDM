@@ -229,7 +229,7 @@ export function LibraryList({
           </div>
         </div>
 
-        <aside aria-label="Details" className="ui-panel hidden w-[300px] shrink-0 flex-col p-5 lg:flex">
+        <aside aria-label="Details" className="ui-panel side-panel hidden w-[300px] shrink-0 flex-col p-5 lg:flex">
           {selected ? (
             <>
               <div className="flex flex-col items-center gap-3 pt-4 text-center">

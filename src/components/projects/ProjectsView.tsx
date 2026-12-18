@@ -51,7 +51,8 @@ const LAYOUTS: Array<{ id: ProjectsLayout; label: string; icon: typeof Rows3 }> 
 type PanelStyle = "fdm" | "notion";
 const STYLE_KEY = "projects_panel_style";
 const CARD_W_KEY = "projects_card_width";
-const clampCard = (w: number) => Math.round(Math.min(Math.max(420, window.innerWidth - 640), Math.max(400, Number.isFinite(w) ? w : 560)));
+/** Leaves the list enough room for its search, filters and view buttons. */
+const clampCard = (w: number) => Math.round(Math.min(Math.max(420, window.innerWidth - 740), Math.max(400, Number.isFinite(w) ? w : 560)));
 
 /** The filters in use (per machine). */
 const FILTERS_KEY = "projects_filters";
@@ -103,7 +104,22 @@ export function ProjectsView() {
     setStyleState(s);
     saveJson(STYLE_KEY, s);
   };
-  const [cardW, setCardW] = useState(() => clampCard(loadJson<number>(CARD_W_KEY, 560)));
+  const [cardW, setCardW] = useState(() => loadJson<number>(CARD_W_KEY, 560));
+  // A smaller window narrows the card too (the width that was chosen comes back with the window).
+  const [, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setWinW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  // Too narrow for the view buttons' names: their icons alone, so nothing runs under the side panel.
+  const [tight, setTight] = useState(false);
+  const watchBar = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const size = new ResizeObserver(() => setTight(el.clientWidth < 660));
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
   const [panel, setPanel] = useState(() => ({ list: loadJson<boolean>(PANEL_KEY, true), wide: loadJson<boolean>(PANEL_WIDE_KEY, false) }));
   const wide = layout !== "list";
   const showPanel = wide ? panel.wide : panel.list;
@@ -278,8 +294,8 @@ export function ProjectsView() {
       {/* The board's columns already carry the stages and their counts. */}
       {layout !== "board" && <StepStrip counts={counts} active={activeStep} onPick={jump} />}
 
-      <div className="flex shrink-0 items-center gap-3">
-        <label className="relative flex min-w-[220px] max-w-[360px] flex-1 items-center">
+      <div ref={watchBar} className="flex shrink-0 flex-wrap items-center gap-3">
+        <label className={`relative flex ${tight ? "min-w-[140px]" : "min-w-[220px]"} max-w-[360px] flex-1 items-center`}>
           <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
           <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
@@ -288,8 +304,8 @@ export function ProjectsView() {
         {layout === "table" && <ColumnsMenu setup={setup} onSetup={setSetup} />}
         <div className="seg" role="group" aria-label="View">
           {LAYOUTS.map((l) => (
-            <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} onClick={() => setLayout(l.id)}>
-              <l.icon size={14} /> {l.label}
+            <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} aria-label={l.label} data-tip={tight ? l.label : undefined} onClick={() => setLayout(l.id)}>
+              <l.icon size={14} /> {!tight && l.label}
             </button>
           ))}
         </div>
@@ -361,7 +377,7 @@ export function ProjectsView() {
       {/* Slides open/closed on the sidebar's curve (width + the gap), like the Files details panel. */}
       <DockedPanel
         open={panelOpen}
-        width={card ? cardW : 300}
+        width={card ? clampCard(cardW) : 300}
         onResize={card ? (w, done) => { const v = clampCard(w); setCardW(v); if (done) saveJson(CARD_W_KEY, v); } : undefined}
         className={selected ? "" : "max-[899px]:hidden"}
         panelClassName={
