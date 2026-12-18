@@ -7,6 +7,7 @@ import { ReviewNotion } from "./ReviewNotion";
 import { useProjects } from "../store/projects";
 import { useReview, fileKey } from "../store/review";
 import { useSettings } from "../store/settings";
+import { useHome } from "../store/home";
 
 const base = { rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [], assigneeIds: [], hardDrives: [], sizeGb: null, date: null, url: "" };
 const target = { path: "x/Lori & Teven HLF.mov", name: "Lori & Teven HLF.mov", fileId: "", size: 1, ext: "mov" };
@@ -64,15 +65,42 @@ describe("sending a review to Notion", () => {
     expect(useSettings.getState().reviewAlsoTag).toEqual([{ id: "al", name: "Alishba" }]);
   });
 
-  it("approves with GTG and the account manager, without a PDF", async () => {
+  it("approves with GTG and the account manager, and the PDF when the cut has notes", async () => {
     show();
+    await link();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("@Junaid");
+    await screen.findByText("Lori & Teven HLF, review.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ to: "approved", comment: { parts: [{ text: "GTG " }, { user: "am" }], pdfBase64: "UEQ=" } });
+  });
+
+  it("approves a cut with no notes without a PDF", async () => {
+    useReview.setState({ byFile: { [fileKey("a", target.path)]: { status: "in_progress", comments: [] } } });
+    render(<ReviewNotion accountId="a" target={target} notes={0} makePdf={pdf} />);
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await screen.findByText("@Junaid");
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ to: "approved", comment: { parts: [{ text: "GTG " }, { user: "am" }], pdfBase64: null } });
+    expect(sent()[0]).toMatchObject({ comment: { pdfBase64: null } });
     expect(pdf).not.toHaveBeenCalled();
+  });
+
+  it("puts the file's link under the comment and signs it with your name from Home", async () => {
+    const was = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (cmd: string, a: unknown) => (cmd === "share_info" ? { link: { url: "https://www.dropbox.com/scl/fi/x/a.mov" } } : was(cmd, a)));
+    useHome.setState({ userName: "Mustafa" } as never);
+    render(<ReviewNotion accountId="dropbox_t" target={target} notes={0} makePdf={pdf} />);
+    await link();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("FDM · Mustafa");
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("GTG\nhttps://www.dropbox.com/scl/fi/x/a.mov"));
+    fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0].comment).toMatchObject({ author: "Mustafa", parts: [{ text: "GTG\nhttps://www.dropbox.com/scl/fi/x/a.mov " }, { user: "am" }] });
+    useHome.setState({ userName: "" } as never);
   });
 
   it("never posts the comment twice when only the progress failed", async () => {

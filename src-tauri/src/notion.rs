@@ -717,7 +717,16 @@ pub async fn notion_set_progress(page_id: String, from: String, to: String) -> R
 /// Body for a plain-text comment on a page (one text object, capped at Notion's 2000 characters).
 /// Who a comment is from. Without it Notion can show "Unnamed bot" even when the integration has a name.
 fn display_name() -> Value {
-    json!({ "type": "custom", "custom": { "name": "FDM" } })
+    display_name_for(None)
+}
+
+/// "FDM", or "FDM · Mustafa" when the reviewer has given FDM their name.
+fn display_name_for(author: Option<&str>) -> Value {
+    let name = match author.map(str::trim).filter(|a| !a.is_empty()) {
+        Some(a) => format!("FDM · {}", a.chars().take(60).collect::<String>()),
+        None => "FDM".to_string(),
+    };
+    json!({ "type": "custom", "custom": { "name": name } })
 }
 
 fn comment_body(page_id: &str, text: &str) -> Value {
@@ -799,6 +808,9 @@ pub struct ReviewComment {
     pub parts: Vec<CommentPart>,
     pub pdf_base64: Option<String>,
     pub pdf_name: Option<String>,
+    /// The reviewer's name from Home ("Mustafa"): the comment shows as "FDM · Mustafa".
+    #[serde(default)]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -921,7 +933,12 @@ fn review_card_blocking(page_id: &str) -> Result<ReviewCard, String> {
     Ok(ReviewCard { progress: progress_of(&page), editors, account_managers, people: all, statuses })
 }
 
+#[cfg(test)]
 fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>) -> Value {
+    review_comment_body_from(page_id, parts, upload_id, None)
+}
+
+fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>, author: Option<&str>) -> Value {
     let rich: Vec<Value> = parts
         .iter()
         .filter_map(|p| match p {
@@ -933,7 +950,7 @@ fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&
             }
         })
         .collect();
-    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich, "display_name": display_name() });
+    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich, "display_name": display_name_for(author) });
     if let Some(id) = upload_id {
         body["attachments"] = json!([{ "type": "file_upload", "file_upload_id": id }]);
     }
@@ -997,7 +1014,7 @@ fn send_review_blocking(page_id: &str, comment: Option<ReviewComment>, from: &st
             }
             None => None,
         };
-        let body = review_comment_body(page_id, &cm.parts, upload.as_deref());
+        let body = review_comment_body_from(page_id, &cm.parts, upload.as_deref(), cm.author.as_deref());
         send_with(c.post(format!("{API}/comments")).json(&body), &tok, REVIEW_VERSION, true).map_err(|e| match e.status {
             403 => "Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".to_string(),
             TRANSPORT | 502..=504 => format!("{} The comment may have been posted - check the card before sending again.", e.msg),
@@ -1059,6 +1076,19 @@ mod tests {
         assert_eq!(b["attachments"], serde_json::json!([{ "type": "file_upload", "file_upload_id": "f1" }]));
         assert!(review_comment_body("p1", &parts, None).get("attachments").is_none());
         assert_eq!(b["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM" } }));
+    }
+
+    #[test]
+    fn review_comment_is_signed_by_the_reviewer_when_fdm_knows_their_name() {
+        use super::{review_comment_body_from, CommentPart};
+        let parts: Vec<CommentPart> = serde_json::from_value(serde_json::json!([{ "text": "GTG" }])).unwrap();
+        let b = review_comment_body_from("p1", &parts, None, Some("Mustafa"));
+        assert_eq!(b["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM · Mustafa" } }));
+        let blank = review_comment_body_from("p1", &parts, None, Some("  "));
+        assert_eq!(blank["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM" } }));
+        // An app that doesn't send a name (an older interface) still posts as FDM.
+        let old: super::ReviewComment = serde_json::from_value(serde_json::json!({ "parts": [], "pdfBase64": null, "pdfName": null })).unwrap();
+        assert!(old.author.is_none());
     }
 
     #[test]

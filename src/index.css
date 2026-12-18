@@ -1892,6 +1892,48 @@ ul > li + li > .proj-more {
   background: var(--hover);
   color: var(--ink);
 }
+/* Links: never wider than their column (long hostnames used to run under the next column). */
+.proj-links {
+  overflow: hidden;
+}
+.chip.link-chip {
+  max-width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--ink-soft);
+}
+.chip.link-chip > svg {
+  flex-shrink: 0;
+}
+/* A known platform: its logo in its colour on a faint tint of it. */
+.chip.link-chip.is-brand {
+  background: color-mix(in srgb, var(--brand) 11%, var(--well));
+}
+.chip.link-chip.is-brand > svg {
+  color: var(--brand);
+}
+.chip.link-chip.is-brand:hover {
+  background: color-mix(in srgb, var(--brand) 18%, var(--well));
+}
+.chip.link-chip.is-other {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--mut);
+  cursor: default;
+}
+/* On the selected (tinted) row the chips sit on the panel colour so they stay crisp. */
+.proj-row.is-selected .chip.link-chip {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.proj-row.is-selected .chip.link-chip.is-brand {
+  background: color-mix(in srgb, var(--brand) 9%, var(--panel));
+}
+.proj-row.is-selected .chip.link-chip.is-other {
+  background: transparent;
+}
 /* Docked panel content: when it changes, its sections settle in top to bottom - a small rise and a
    fade, each a beat after the one above. */
 @keyframes panel-item-in {
@@ -4753,11 +4795,33 @@ html:not(.light) .note-marker-dot {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+.note-bubble {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(5px) scale(0.96);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s linear 0.2s;
+}
+.note-bubble.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s;
+}
 .note-bubble.at-start {
+  transform-origin: 0 100%;
   left: 0;
   translate: 0 0;
 }
 .note-bubble.at-end {
+  transform-origin: 100% 100%;
   left: auto;
   right: 0;
   translate: 0 0;
@@ -4769,20 +4833,47 @@ html:not(.light) .note-marker-dot {
   font-size: 11.5px;
 }
 
-/* Review audio meter (AudioMeter.tsx), docked under the side panel's header. */
+/* Review audio meter (AudioMeter.tsx) in the side panel. Across the bottom, tall at full width at
+   the bottom, or a slim rail down one side (PreviewOverlay places it). */
 .audio-meter {
   position: relative;
-  margin: 0 12px 10px;
-  padding: 9px 10px 4px;
+  flex-shrink: 0;
   border-radius: var(--r-inner);
   background: var(--well);
   cursor: default;
+}
+.audio-meter.is-bottom {
+  margin: 0 12px 12px;
+  padding: 9px 10px 4px;
+}
+.audio-meter.is-wide {
+  margin: 0 12px 12px;
+  padding: 10px 12px 8px;
+}
+.audio-meter.is-left,
+.audio-meter.is-right {
+  width: 48px;
+  margin: 0 0 12px;
+  padding: 8px 5px 6px;
+}
+.audio-meter.is-left {
+  margin-left: 10px;
+}
+.audio-meter.is-right {
+  margin-right: 10px;
 }
 .audio-meter canvas {
   display: block;
   width: 100%;
   height: 30px;
   transition: opacity 0.2s ease;
+}
+.audio-meter.is-wide canvas {
+  height: 170px;
+}
+.audio-meter.is-left canvas,
+.audio-meter.is-right canvas {
+  height: 100%;
 }
 .audio-meter canvas.is-idle {
   opacity: 0.35;
@@ -4795,5 +4886,188 @@ html:not(.light) .note-marker-dot {
   color: var(--mut);
   font-size: 11.5px;
   font-weight: 500;
+  text-align: center;
   pointer-events: none;
+}
+.audio-meter.is-left .audio-meter-note,
+.audio-meter.is-right .audio-meter-note {
+  writing-mode: vertical-rl;
+  font-size: 10.5px;
+}
+.audio-meter-more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--mut);
+  background: var(--raised);
+  box-shadow: var(--shadow-ring);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.audio-meter.is-bottom .audio-meter-more {
+  top: 50%;
+  translate: 0 -50%;
+}
+.audio-meter.is-left .audio-meter-more,
+.audio-meter.is-right .audio-meter-more {
+  top: auto;
+  bottom: 6px;
+  right: 50%;
+  translate: 50% 0;
+}
+.audio-meter:hover .audio-meter-more,
+.audio-meter-more:focus-visible {
+  opacity: 1;
+}
+.audio-meter-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 5px;
+  border-radius: var(--r-inner);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  animation: dropdown-in 0.16s ease both;
+}
+.audio-meter.is-left .audio-meter-menu {
+  left: 0;
+  right: auto;
+}
+.audio-meter-menu button {
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+}
+.audio-meter-menu button:hover {
+  background: var(--hover);
+}
+.audio-meter-menu button.on {
+  color: var(--acc);
+  font-weight: 600;
+}
+
+/* Review panel's Notion card (ReviewNotion.tsx): folds open and shut, shows when it's reading,
+   and a status that changes in Notion settles in. */
+.notion-card-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.3s var(--side-ease),
+    opacity 0.2s ease;
+}
+.notion-card-body.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.notion-card {
+  transition: box-shadow 0.3s ease;
+}
+.notion-card.is-reading {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 22%, transparent);
+}
+.notion-status-in {
+  display: inline-flex;
+  animation: notion-status-in 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes notion-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.96);
+  }
+}
+.notion-skeleton {
+  display: block;
+  width: 92px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--hover) 25%, color-mix(in srgb, var(--hover) 40%, transparent) 50%, var(--hover) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notion-card-body,
+  .notion-status-in,
+  .notion-skeleton {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* A button inside a toast ("Upload complete · … Review"). */
+.toast-action {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+  pointer-events: auto;
+}
+.toast-action:hover {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+/* Local reviews: a review's notes, opened under its row (LocalReviewsView.tsx). */
+.review-notes {
+  margin: 10px 16px 4px 0;
+  padding: 6px;
+  border-radius: var(--r-inner);
+  background: var(--well);
+  list-style: none;
+  font-size: 12.5px;
+}
+.review-notes li {
+  display: grid;
+  grid-template-columns: 22px 56px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.review-notes li + li {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.review-notes li:hover {
+  background: var(--hover);
+  box-shadow: none;
+}
+.review-notes li:hover + li {
+  box-shadow: none;
+}
+.review-notes-n {
+  color: var(--faint);
+  font-size: 11.5px;
+  text-align: right;
+}
+.review-notes-time {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accw);
+  color: var(--acc);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.review-notes-text {
+  min-width: 0;
+  color: var(--ink);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.review-notes-mark {
+  align-self: center;
+  color: var(--mut);
 }

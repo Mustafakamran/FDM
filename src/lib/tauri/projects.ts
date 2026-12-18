@@ -55,7 +55,7 @@ export interface ReviewCard { progress: string; editors: Person[]; accountManage
 export interface StatusOption { name: string; color: string; group: string }
 /** A piece of a Notion comment: text, or someone to tag. */
 export type CommentPart = { text: string } | { user: string };
-export interface ReviewCommentBody { parts: CommentPart[]; pdfBase64: string | null; pdfName: string | null }
+export interface ReviewCommentBody { parts: CommentPart[]; pdfBase64: string | null; pdfName: string | null; author?: string | null }
 /** The card's progress, editor, account manager and who can be tagged, read fresh. */
 export const notionReviewCard = (pageId: string) => invoke<ReviewCard>("notion_review_card", { pageId });
 /** Post the comment (null = it's already there), then move progress from -> to. */

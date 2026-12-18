@@ -63,3 +63,20 @@ export function waitingForReview(projects: NotionProject[], max = 8): NotionProj
     .sort((a, b) => (b.lastEdited ?? "").localeCompare(a.lastEdited ?? ""))
     .slice(0, max);
 }
+
+/** Words in a file name that say what it is, not who it's for. */
+const NOT_A_NAME = /^(hlf|hl|flf|film|full|feature|teaser|trailer|reels?|highlights?|final|revised|revisions?|done|edit|cut|v\d+|version|ceremony|speech(es)?|dances?|wedding|the|of|new|copy)$/i;
+
+/**
+ * The couple's first names in a render's file name ("Lori & Teven HLF FINAL" → lori, teven), for a
+ * live Notion search that also finds delivered and finished cards. Empty when there's no pair.
+ */
+export function coupleWords(file: string): string[] {
+  const s = plain(file.replace(/\.[^./\\]+$/, "")).toLowerCase();
+  const m = s.match(/^(.*?)\s*(?:&|\+|\band\b)\s*(.*)$/u);
+  if (!m) return [];
+  const names = (part: string) => part.split(/\s+/).filter((w) => /^\p{L}{2,}$/u.test(w) && !NOT_A_NAME.test(w));
+  const left = names(m[1]);
+  const right = names(m[2]);
+  return left.length && right.length ? [left[left.length - 1], right[0]] : [];
+}

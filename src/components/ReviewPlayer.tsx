@@ -14,6 +14,7 @@ import {
   Gauge,
   Settings,
   AudioLines,
+  PenLine,
 } from "lucide-react";
 import { timecode } from "../lib/review";
 import { matches } from "../lib/shortcuts";
@@ -25,6 +26,7 @@ import { disposeMeterGraph, meterGraph, meterGraphOf, setPlayerLevel, type Meter
 import { Envelope } from "../lib/audio-envelope";
 import { peakDb } from "../lib/audio-meter";
 import { setLevelReader, useAudioMeter } from "../store/audio-meter";
+import { usePlayerPrefs } from "../store/player-prefs";
 import {
   playbackMode,
   qualityOptions,
@@ -75,6 +77,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   // The player's own volume and mute, also kept in refs for the keyboard handler.
   const level = useRef({ volume: 1, muted: false });
   const meterOn = useAudioMeter((s) => s.on);
+  const drawTools = usePlayerPrefs((s) => s.drawTools);
   const [graph, setGraph] = useState<MeterGraph | null>(null);
   // How the video is playing decides how the meter hears it: hls.js streams are read from their
   // audio pieces (envelope), a plain file through Web Audio (graph), native HLS not at all.
@@ -474,7 +477,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         </button>
       )}
 
-      <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && !failed} showTools={show} onPin={onPin} />
+      <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && drawTools && !failed} showTools={show} onPin={onPin} />
 
       {/* Controls */}
       <div
@@ -519,14 +522,13 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                   style={{ left: pct(c.time) }}
                 >
                   <span className="note-marker-dot" />
-                  {open && (
-                    <span className={`note-bubble ${at < 0.2 ? "at-start" : at > 0.8 ? "at-end" : ""}`}>
-                      <span className="tnum note-bubble-time">
-                        {i + 1}. {timecode(c.time)}
-                      </span>
-                      <span className="line-clamp-4">{noteText(c)}</span>
+                  {/* Always there, so it can ease in and out instead of popping. */}
+                  <span className={`note-bubble ${at < 0.2 ? "at-start" : at > 0.8 ? "at-end" : ""} ${open ? "is-open" : ""}`} aria-hidden={!open}>
+                    <span className="tnum note-bubble-time">
+                      {i + 1}. {timecode(c.time)}
                     </span>
-                  )}
+                    <span className="line-clamp-4">{noteText(c)}</span>
+                  </span>
                 </button>
               );
             })}
@@ -642,6 +644,21 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                 </div>
               )}
             </div>
+            {reviewing && (
+              <button
+                onClick={() => {
+                  const on = !drawTools;
+                  usePlayerPrefs.getState().setDrawTools(on);
+                  if (!on) useReviewDraft.getState().setTool(null);
+                }}
+                aria-label={drawTools ? "Hide drawing tools" : "Show drawing tools"}
+                aria-pressed={drawTools}
+                title={drawTools ? "Hide drawing tools" : "Show drawing tools"}
+                className={`flex h-8 w-8 items-center justify-center rounded hover:bg-white/15 hover:text-white ${drawTools ? "text-white" : "text-white/55"}`}
+              >
+                <PenLine size={16} />
+              </button>
+            )}
             <button
               onClick={() => {
                 const on = !meterOn;

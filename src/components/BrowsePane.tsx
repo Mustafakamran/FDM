@@ -560,7 +560,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number } | null>(null);
   // Marquee (click-drag rubber-band) selection rectangle, in viewport coords.
   // `leaving` drives the macOS-style fade-out on release.
-  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; leaving?: boolean } | null>(null);
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; leaving?: boolean; card?: { l: number; t: number; r: number; b: number; radius: number } } | null>(null);
   const [share, setShare] = useState<{ item: RcItem; anchor: { x: number; y: number } } | null>(null);
   // The full Share dialog (people, roles, link access) - Drive and Dropbox accounts.
   const [shareFull, setShareFull] = useState<RcItem | null>(null);
@@ -660,6 +660,11 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     // Keep the rectangle (and hit-test) inside the file section - never spill
     // over the sidebar or the preview panel.
     const cr = container.getBoundingClientRect();
+    // The rounded card the list sits in: the rectangle is clipped to its corners, not just its sides.
+    let cardEl: HTMLElement | null = container;
+    while (cardEl && parseFloat(getComputedStyle(cardEl).borderTopLeftRadius) === 0) cardEl = cardEl.parentElement;
+    const cardBox = cardEl?.getBoundingClientRect();
+    const card = cardBox ? { l: cardBox.left, t: cardBox.top, r: cardBox.right, b: cardBox.bottom, radius: parseFloat(getComputedStyle(cardEl!).borderTopLeftRadius) } : undefined;
     const clampX = (v: number) => Math.max(cr.left, Math.min(v, cr.right));
     const clampY = (v: number) => Math.max(cr.top, Math.min(v, cr.bottom));
     const sx = clampX(e.clientX), sy = clampY(e.clientY);
@@ -672,7 +677,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
       const cx = clampX(ev.clientX), cy = clampY(ev.clientY);
       const x0 = Math.min(sx, cx), y0 = Math.min(sy, cy);
       const x1 = Math.max(sx, cx), y1 = Math.max(sy, cy);
-      setMarquee({ x0, y0, x1, y1 });
+      setMarquee({ x0, y0, x1, y1, card });
       const hits: SelectedItem[] = [];
       container.querySelectorAll<HTMLElement>("[data-path]").forEach((el) => {
         const r = el.getBoundingClientRect();
@@ -1947,6 +1952,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
               width: marquee.x1 - marquee.x0, height: marquee.y1 - marquee.y0,
               opacity: marquee.leaving ? 0 : 1,
               transition: marquee.leaving ? "opacity 320ms ease-out" : "none",
+              clipPath: marqueeClip(marquee),
             }}
           />
         )}
@@ -3072,4 +3078,25 @@ function BrowseEmptyState({ q, section }: { q: string; section: Section }) {
       ? "Starred items show up here."
       : "No files here.";
   return <EmptyState icon={<Icon size={20} />} title={title} body={body} />;
+}
+
+/**
+ * Clips the selection rectangle to the card it's drawn in, rounded corners included, so it never
+ * pokes out past the card's curve. Each side is the card's edge where the rectangle reaches it.
+ */
+function marqueeClip(m: { x0: number; y0: number; x1: number; y1: number; card?: { l: number; t: number; r: number; b: number; radius: number } }): string | undefined {
+  const c = m.card;
+  if (!c || !c.radius) return undefined;
+  const top = Math.max(0, c.t - m.y0);
+  const right = Math.max(0, m.x1 - c.r);
+  const bottom = Math.max(0, m.y1 - c.b);
+  const left = Math.max(0, c.l - m.x0);
+  // Only corners that sit on the card's own corners are rounded.
+  const near = (a: number, b: number) => Math.abs(a - b) <= c.radius;
+  const tl = near(m.x0, c.l) && near(m.y0, c.t) ? c.radius : 0;
+  const tr = near(m.x1, c.r) && near(m.y0, c.t) ? c.radius : 0;
+  const br = near(m.x1, c.r) && near(m.y1, c.b) ? c.radius : 0;
+  const bl = near(m.x0, c.l) && near(m.y1, c.b) ? c.radius : 0;
+  if (!tl && !tr && !br && !bl) return undefined;
+  return `inset(${top}px ${right}px ${bottom}px ${left}px round ${tl}px ${tr}px ${br}px ${bl}px)`;
 }

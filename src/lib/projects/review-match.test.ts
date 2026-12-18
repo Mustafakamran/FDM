@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchProjects, waitingForReview } from "./review-match";
+import { coupleWords, matchProjects, waitingForReview } from "./review-match";
 import type { NotionProject } from "../tauri/projects";
 
 const p = (id: string, name: string, client = "", progress = "In Progress") =>
@@ -37,5 +37,17 @@ describe("which card a video belongs to", () => {
   it("offers one-name matches last, and nothing when nothing fits", () => {
     expect(ids("Lori and Teven.mov").slice(-1)[0]).toBe("lg");
     expect(ids("C0001.mp4")).toEqual([]);
+  });
+});
+
+describe("coupleWords", () => {
+  it("takes the couple's names from a render's file name, without the film type or version", () => {
+    expect(coupleWords("LORI & TEVEN HLF FINAL.mp4")).toEqual(["lori", "teven"]);
+    expect(coupleWords("Lori & Teven hlf revision done.mov")).toEqual(["lori", "teven"]);
+    expect(coupleWords("Alex & Daniel HLF .mp4")).toEqual(["alex", "daniel"]);
+  });
+  it("finds nothing to search for in a file without names", () => {
+    expect(coupleWords("REEL.mp4")).toEqual([]);
+    expect(coupleWords("hlf.mp4")).toEqual([]);
   });
 });

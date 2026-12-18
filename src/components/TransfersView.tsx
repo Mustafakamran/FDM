@@ -5,7 +5,7 @@ import { buildFs, type RcItem } from "../lib/rc/browse";
 import type { Account } from "../lib/tauri/commands";
 import { useToasts } from "../store/toast";
 import { loadJson, saveJson } from "../lib/persisted";
-import { ArrowDownUp } from "lucide-react";
+import { ArrowDownUp, CheckSquare } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useApp, type TransferFilter } from "../store/app";
 import { useTransfers } from "../store/transfers";
@@ -35,6 +35,7 @@ const DETAILS_KEY = "transfers_details_v1";
 
 export function TransfersView({ filter }: { filter: TransferFilter }) {
   // Right-hand details panel, toggleable like the file browser's (remembered).
+  const [selectMode, setSelectMode] = useState(false);
   const [showDetails, setShowDetailsRaw] = useState(() => loadJson<boolean>(DETAILS_KEY, true));
   const setShowDetails = (f: (v: boolean) => boolean) =>
     setShowDetailsRaw((v) => {
@@ -235,6 +236,16 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
           })}
         </div>
         <div className="flex-1" />
+        {rows.length > 0 && (
+          <button
+            onClick={() => setSelectMode((on) => !on)}
+            aria-pressed={selectMode}
+            data-tip={selectMode ? "Stop selecting" : "Pick several transfers"}
+            className={`btn h-[30px] gap-1.5 px-2.5 text-[12.5px] ${selectMode ? "select-on" : ""}`}
+          >
+            <CheckSquare size={14} /> {selectMode ? "Done" : "Select"}
+          </button>
+        )}
         {hasHistory && (
           <Button variant="ghost" onClick={() => clearHistory()}>
             Clear history
@@ -260,6 +271,7 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
         ) : (
           <TransferTable
             rows={rows}
+            selectMode={selectMode}
             showDetails={showDetails}
             onToggleDetails={() => setShowDetails((v) => !v)}
             speedHistory={speedHistory}

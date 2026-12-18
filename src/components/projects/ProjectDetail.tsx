@@ -13,7 +13,7 @@ import { ActionButton, startLinks } from "./ActionButton";
 import { DriveCheck } from "./DriveCheck";
 import { FolderIcon } from "../ui/FileIcon";
 import { PresenceList } from "./PresenceList";
-import { PlatformIcon, platformOf } from "./LinkChip";
+import { PlatformIcon, brandColor, platformOf } from "./LinkChip";
 import { friendlyPath } from "../../lib/projects/location";
 import { groupLinks } from "../../lib/projects/link-groups";
 import { dedupeLinks } from "../../lib/projects/links";
@@ -176,12 +176,13 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
           {isOpen(g.title) && (
           <ul className="fold-in flex flex-col gap-1.5">
             {g.links.map(({ url: u, by }) => (
-              <li key={u} className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
-                    <PlatformIcon url={u} size={13} /> {platformOf(u).label}
+              <li key={u} className="min-w-0 rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]" title={platformOf(u).label}>
+                    <span className="shrink-0" style={{ color: brandColor(u) }}><PlatformIcon url={u} size={13} /></span>
+                    <span className="truncate">{platformOf(u).label}</span>
                   </span>
-                  {by && <span className="truncate text-[11.5px] text-[var(--faint)]">by {by}</span>}
+                  {by && <span className="max-w-[45%] shrink-0 truncate text-[11.5px] text-[var(--faint)]">by {by}</span>}
                 </div>
                 <button
                   type="button"

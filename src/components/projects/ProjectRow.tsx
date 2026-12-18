@@ -5,7 +5,7 @@ import { nextAction, presenceOf } from "../../lib/projects/flow";
 import type { Row } from "./model";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
-import { LinkChip } from "./LinkChip";
+import { LinkChip, OtherLinksChip, platformOf } from "./LinkChip";
 import { CopyButton } from "../ui/CopyText";
 
 export const KIND_LABEL: Record<LinkKind, string> = {
@@ -51,6 +51,9 @@ export function ProjectRow({
   const presence = useMemo(() => presenceOf(p, drives, scans, clients()), [p, drives, scans, clients]);
   const action = nextAction(p, entry, sources, drives, { commentsKnown });
   const fromComment = (u: string) => !!authors?.[u.trim()];
+  // Links on a known platform show as their own chips; the rest (CRMs, NAS addresses…) fold into one.
+  const known = sources.filter((u) => platformOf(u).glyph || classifyLink(u) !== "other");
+  const other = sources.filter((u) => !known.includes(u));
   const manager = p.accountManagerNames[0];
   const statusLine = row.orphanStatus ? `Notion: ${row.orphanStatus}` : p.progress || "No status";
 
@@ -81,15 +84,18 @@ export function ProjectRow({
           {manager ? ` · ${manager}` : ""}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="proj-links flex min-w-0 flex-wrap items-center gap-1.5">
         {quiet || step(row) === "check" ? (
           <span className="text-[12.5px] text-[var(--mut)]">{statusLine}</span>
         ) : sources.length === 0 ? null : (
-          sources.slice(0, 3).map((u) => (
-            <LinkChip key={u} url={u} postedBy={fromComment(u) ? authors![u.trim()] : undefined} />
-          ))
+          <>
+            {known.slice(0, 2).map((u) => (
+              <LinkChip key={u} url={u} postedBy={fromComment(u) ? authors![u.trim()] : undefined} />
+            ))}
+            {known.length > 2 && <span className="chip link-chip is-other" data-tip={known.slice(2).map((u) => platformOf(u).label).join(" · ")}>+{known.length - 2}</span>}
+            {other.length > 0 && <OtherLinksChip urls={other} />}
+          </>
         )}
-        {!quiet && step(row) !== "check" && sources.length > 3 && <span className="text-[12px] text-[var(--faint)]">+{sources.length - 3}</span>}
       </div>
       <PresenceList presence={presence} compact target={row.step === "download" || (row.step === "fdm" && action.kind !== "on-drive")} />
       <div className="flex min-w-0 justify-end">

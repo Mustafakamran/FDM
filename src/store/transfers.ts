@@ -35,6 +35,7 @@ function logActivity(jobId: number, name: string, accountId: string, dest: strin
   });
 }
 import { useApp } from "./app";
+import { uploadDoneToast } from "../components/transfers/upload-toast";
 import { useBrowse } from "./browse";
 import { loadJson, loadRaw, saveJson, saveRaw } from "../lib/persisted";
 
@@ -695,7 +696,8 @@ export const useTransfers = create<TransfersState>((set, get) => ({
         // Transfers screen keeps showing it after dismissal or a restart.
         useHistory.getState().recordUpload(u);
         if (u.success) {
-          useToasts.getState().push(`Upload complete · ${u.name}`, "success");
+          const done = uploadDoneToast(u.accountId, u.dest, u.name, u.totalBytes || u.bytes);
+          useToasts.getState().push(done.message, "success", done.ttl);
           logActivity(u.jobId, u.name, u.accountId, u.dest, u.totalBytes || u.bytes, "upload");
           notifyTransferComplete(u.name, "upload");
           // Refresh the destination folder's listing so the new file shows up

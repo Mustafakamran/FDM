@@ -3,7 +3,7 @@ import { copyAndTell } from "../ui/CopyText";
 import { loadRaw, saveRaw } from "../../lib/persisted";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../ui/Dialog";
-import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp } from "lucide-react";
+import { Pause, Play, X, Square, Zap, Trash2, RotateCcw, Copy, Link2, FolderOpen, FolderSymlink, AlertCircle, ExternalLink, FileArchive, Check, ArrowUp, MessageSquareText } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { useRowHover } from "../../lib/use-row-hover";
 /** Where the hover icons are centred across the Name column: midway through the room between a
@@ -14,6 +14,8 @@ import { laneOf } from "../../lib/lane";
 import { isArchive } from "../../lib/review";
 import { openInFileManager, extractArchive, revealPath } from "../../lib/tauri/commands";
 import { uploadSource } from "../../store/upload-sources";
+import { usePreview } from "../../store/preview";
+import { uploadReviewTarget } from "../../lib/review-upload";
 
 const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 import { useToasts } from "../../store/toast";
@@ -51,6 +53,9 @@ interface TransferTableProps {
   /** Details panel expanded (true) or collapsed to a one-line strip (false). It's always there. */
   showDetails?: boolean;
   onToggleDetails?: () => void;
+  /** Select mode (the Select button above): checkboxes and the selection pill show only while on.
+   *  Outside it a click just highlights one transfer for the details panel, like Files. */
+  selectMode?: boolean;
   /** Live speed samples per jobId, for the info-panel graph. */
   speedHistory?: Record<number, number[]>;
   statsFor?: (jobId: number) => RowStats | undefined;
@@ -74,7 +79,7 @@ interface TransferTableProps {
   onReupload?: (row: TransferRow, localPath: string) => void;
 }
 
-type RowActions = Omit<TransferTableProps, "rows" | "speedHistory" | "statsFor">;
+type RowActions = Omit<TransferTableProps, "rows" | "speedHistory" | "statsFor" | "selectMode">;
 
 /** Right-click menu items for a row, based on its state. `onRequestDelete` opens
  *  the confirm dialog (list-only vs list + files). */
@@ -97,6 +102,10 @@ function buildMenu(row: TransferRow, a: RowActions, onRequestDelete: (r: Transfe
   const original = row.upload ? uploadSource(row.accountId, row.dest, row.name) : undefined;
   if (row.upload && original && (row.state === "failed" || row.state === "cancelled") && a.onReupload) {
     items.push({ label: "Upload again", icon: RotateCcw, onClick: () => a.onReupload!(row, original) });
+  }
+  const review = row.upload && row.state === "completed" ? uploadReviewTarget(row.accountId, row.dest, row.name, row.size) : null;
+  if (review) {
+    items.push({ label: "Review in FDM", icon: MessageSquareText, onClick: () => usePreview.getState().open(row.accountId, review, [review], "review") });
   }
   if (row.upload && original) {
     items.push({ label: "Open file", icon: ExternalLink, separator: items.length > 0, onClick: () => void openInFileManager(original) });
@@ -164,6 +173,8 @@ const COLS: Record<Density, string> = {
   mid: "22px minmax(0,1fr) 84px 168px",
   compact: "22px minmax(0,1fr) 150px",
 };
+/** The checkbox column is there only in Select mode. */
+const cols = (d: Density, selecting: boolean) => (selecting ? COLS[d] : COLS[d].replace(/^22px /, ""));
 
 const STATE_COLOR: Record<TransferState, string> = {
   downloading: "var(--dl)",
@@ -268,9 +279,10 @@ function RowActionCluster({ row, actions, onRequestDelete }: { row: TransferRow;
 }
 
 const Row = memo(function Row({
-  row, index, selected, onSelect, onToggle, onContext, onRequestDelete, actions, density,
+  row, index, selected, onSelect, onToggle, onContext, onRequestDelete, actions, density, selecting,
 }: {
   density: Density;
+  selecting: boolean;
   onToggle: (shift: boolean) => void;
   row: TransferRow;
   index: number;
@@ -291,7 +303,7 @@ const Row = memo(function Row({
       onContextMenu={onContext}
       aria-rowindex={index + 1}
       className={`group relative isolate grid cursor-pointer select-none items-center gap-3 px-5 py-[9px] text-[13px] transition-colors ${selected ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
-      style={{ gridTemplateColumns: COLS[density] }}
+      style={{ gridTemplateColumns: cols(density, selecting) }}
     >
       {fill && (
         <span
@@ -301,13 +313,15 @@ const Row = memo(function Row({
           style={{ "--p": `${fill.pct}%`, "--pn": fill.pct / 100, "--c": STATE_COLOR[row.state] } as React.CSSProperties}
         />
       )}
-      <input
-        type="checkbox"
-        aria-label={`Select ${row.name}`}
-        checked={selected}
-        onChange={() => {}}
-        onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey); }}
-      />
+      {selecting && (
+        <input
+          type="checkbox"
+          aria-label={`Select ${row.name}`}
+          checked={selected}
+          onChange={() => {}}
+          onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey); }}
+        />
+      )}
       <span className="relative flex min-w-0 items-center gap-3 self-stretch">
         <RowActionCluster row={row} actions={actions} onRequestDelete={onRequestDelete} />
         <span className="relative shrink-0">
@@ -585,7 +599,7 @@ function DeleteTransfersDialog({
   );
 }
 
-export function TransferTable({ rows, speedHistory, statsFor, showDetails = true, onToggleDetails, ...actions }: TransferTableProps) {
+export function TransferTable({ rows, speedHistory, statsFor, showDetails = true, onToggleDetails, selectMode = false, ...actions }: TransferTableProps) {
   // Pointer-driven row hover (stays correct while the list scrolls under a
   // still cursor - WKWebView doesn't re-hit-test :hover on scroll).
   useRowHover();
@@ -605,6 +619,13 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
     setPrevRows(rows);
     const carried = carrySelection(sel, prevRows, rows);
     if (carried !== sel) setSel(carried);
+  }
+
+  // Leaving Select mode drops the picks, like Done in Files.
+  const [prevMode, setPrevMode] = useState(selectMode);
+  if (prevMode !== selectMode) {
+    setPrevMode(selectMode);
+    if (!selectMode && sel.size > 1) setSel(new Set());
   }
 
   const selectedRows = useMemo(() => rows.filter((r) => sel.has(r.id)), [rows, sel]);
@@ -720,6 +741,11 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       return;
     }
     const id = r.id;
+    // In Select mode a plain click adds or removes the row, as its checkbox would.
+    if (selectMode && !e.shiftKey) {
+      toggleRow(r, false);
+      return;
+    }
     if (e.metaKey || e.ctrlKey) {
       setSel((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
       anchorRef.current = id;
@@ -785,14 +811,16 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       {/* Column header */}
       <div
         className="mx-2 grid items-center gap-3 border-b border-[var(--edge)] px-3 py-2.5 text-[12.5px] text-[var(--mut)]"
-        style={{ gridTemplateColumns: COLS[density] }}
+        style={{ gridTemplateColumns: cols(density, selectMode) }}
       >
-        <input
-          type="checkbox"
-          aria-label="Select all"
-          checked={rows.length > 0 && sel.size === rows.length}
-          onChange={() => setSel(sel.size === rows.length ? new Set() : new Set(rows.map((r) => r.id)))}
-        />
+        {selectMode && (
+          <input
+            type="checkbox"
+            aria-label="Select all"
+            checked={rows.length > 0 && sel.size === rows.length}
+            onChange={() => setSel(sel.size === rows.length ? new Set() : new Set(rows.map((r) => r.id)))}
+          />
+        )}
         <span>Name</span>
         {density !== "compact" && <span className="text-right">Size</span>}
         <span>Status</span>
@@ -814,6 +842,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
             onRequestDelete={setPendingDelete}
             actions={actions}
             density={density}
+            selecting={selectMode}
           />
         ))}
       </div>
@@ -851,7 +880,7 @@ export function TransferTable({ rows, speedHistory, statsFor, showDetails = true
       )}
 
       {/* Floating selection pill (same pattern as the file browser). */}
-      {sel.size > 0 && (
+      {selectMode && sel.size > 0 && (
         <SelectionPill
           rows={selectedRows}
           actions={actions}

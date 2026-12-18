@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, FileText, Loader2, Plus, Search, X } from "lucide-react";
-import { matchProjects, waitingForReview } from "../lib/projects/review-match";
+import { ArrowRight, ChevronDown, FileText, Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
+import { coupleWords, matchProjects, waitingForReview } from "../lib/projects/review-match";
+import { notionFindCoupleCards } from "../lib/tauri/projects";
+import { reviewFileLink } from "../lib/review-link";
+import { loadRaw, saveRaw } from "../lib/persisted";
+import { useHome } from "../store/home";
 import { notionReviewCard, notionSendReview, type CommentPart, type NotionProject, type Person, type ReviewCard } from "../lib/tauri/projects";
 import { openWebLink } from "../lib/tauri/commands";
 import type { PdfNote } from "../lib/review-pdf";
@@ -32,10 +36,13 @@ const showProgress = (id: string, progress: string) => useProjects.setState((s) 
 function useCard(id: string | undefined) {
   const [card, setCard] = useState<ReviewCard | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(0);
   const want = useRef(id);
   want.current = id;
   const load = useCallback(async () => {
     if (!id) return;
+    setLoading(true);
     try {
       const c = await notionReviewCard(id);
       if (want.current !== id) return;
@@ -43,8 +50,11 @@ function useCard(id: string | undefined) {
       showProgress(id, c.progress);
       setCard(c);
       setError("");
+      setCheckedAt(Date.now());
     } catch (e) {
       if (want.current === id) setError(message(e));
+    } finally {
+      if (want.current === id) setLoading(false);
     }
   }, [id]);
   useEffect(() => {
@@ -52,8 +62,55 @@ function useCard(id: string | undefined) {
     setError("");
     void load();
   }, [load]);
-  return { card, error, load, setProgress: (progress: string) => setCard((c) => (c ? { ...c, progress } : c)) };
+  // Someone may move the card in Notion while you watch: look again every minute while FDM is in front.
+  useEffect(() => {
+    if (!id) return;
+    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), 60_000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [id, load]);
+  return { card, error, loading, checkedAt, load, setProgress: (progress: string) => setCard((c) => (c ? { ...c, progress } : c)) };
 }
+
+/** "just now", "3 min ago": when the card was last read. Re-renders itself each half minute. */
+function Ago({ at }: { at: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const min = Math.floor((Date.now() - at) / 60_000);
+  return <>{min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}</>;
+}
+
+/**
+ * Cards for this file read live from Notion by the couple's names, any status: the regular sync
+ * leaves out delivered and finished projects, but a render is often of one of those.
+ */
+function useLiveMatches(fileName: string, enabled: boolean) {
+  const [found, setFound] = useState<NotionProject[]>([]);
+  useEffect(() => {
+    const words = coupleWords(fileName);
+    const db = useSettings.getState().notionDbId;
+    if (!enabled || !words.length || !db) return;
+    let alive = true;
+    notionFindCoupleCards(db, words).then((list) => alive && setFound(Array.isArray(list) ? list : []), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [fileName, enabled]);
+  return found;
+}
+
+const unique = (lists: NotionProject[][]) => {
+  const seen = new Set<string>();
+  return lists.flat().filter((p) => !seen.has(p.id) && !!seen.add(p.id));
+};
+const OPEN_KEY = "review_notion_open";
 
 /** In the Review panel: the Notion card this video belongs to, its status, and sending the review there. */
 export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId: string; target: ReviewTarget; notes: number; makePdf: () => Promise<ReviewPdfFile> }) {
@@ -66,14 +123,23 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
   const [sending, setSending] = useState<Kind | null>(null);
   const [moving, setMoving] = useState(false);
   const linked = review?.project;
-  const { card, error, load, setProgress } = useCard(ready ? linked?.id : undefined);
+  const { card, error, loading, checkedAt, load, setProgress } = useCard(ready ? linked?.id : undefined);
+  const [open, setOpenRaw] = useState(() => loadRaw(OPEN_KEY, "1") === "1");
+  const setOpen = (o: boolean) => {
+    saveRaw(OPEN_KEY, o ? "1" : "0");
+    setOpenRaw(o);
+  };
+  const live = useLiveMatches(target.name, ready && !linked);
 
   // The cards may not have been read yet this session (Projects never opened).
   useEffect(() => {
     const p = useProjects.getState();
     if (ready && !p.projectsLoaded && !p.loading) void p.sync();
   }, [ready]);
-  const matches = useMemo(() => (linked ? [] : matchProjects(target.path, projects).map((m) => m.project)), [linked, target.path, projects]);
+  const matches = useMemo(
+    () => (linked ? [] : unique([matchProjects(target.path, projects).map((m) => m.project), live])),
+    [linked, target.path, projects, live],
+  );
 
   if (!ready) return null;
   const progress = card?.progress ?? projects.find((p) => p.id === linked?.id)?.progress ?? "";
@@ -98,21 +164,45 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
   return (
     <div className="px-4 pb-3">
       {linked ? (
-        <div className="group/card rounded-[var(--r-inner)] bg-[var(--well)] p-3">
+        <div className={`notion-card group/card rounded-[var(--r-inner)] bg-[var(--well)] p-3 ${loading ? "is-reading" : ""}`}>
           <div className="flex items-start gap-2.5">
             <NotionIcon size={16} className="mt-[2px] shrink-0 text-[var(--mut)]" />
             <button onClick={() => void openWebLink(linked.url)} className="min-w-0 flex-1 text-left" data-tip="Open in Notion">
-              <span className="line-clamp-2 block text-[13.5px] font-semibold leading-snug text-[var(--ink)]">{linked.name}</span>
-              <span className="block truncate text-[12px] text-[var(--mut)]">{linked.client || "No client"}</span>
+              <span className={`${open ? "line-clamp-2" : "truncate"} block text-[13.5px] font-semibold leading-snug text-[var(--ink)]`}>{linked.name}</span>
+              {open && <span className="block truncate text-[12px] text-[var(--mut)]">{linked.client || "No client"}</span>}
             </button>
-            <button className="icon-btn -mr-1 -mt-1 shrink-0" onClick={() => patchFile(accountId, target.path, { project: undefined, sent: undefined })} aria-label="Unlink project" data-tip="Unlink project">
-              <X size={14} />
+            {!open && progress && <StatusPill name={progress} />}
+            <button className="icon-btn -mt-1 shrink-0" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Collapse" : "Expand"} data-tip={open ? "Collapse" : "Expand"}>
+              <ChevronDown size={14} className={`transition-transform duration-200 ${open ? "" : "-rotate-90"}`} />
             </button>
+            {open && (
+              <button className="icon-btn -mr-1 -mt-1 shrink-0" onClick={() => patchFile(accountId, target.path, { project: undefined, sent: undefined })} aria-label="Unlink project" data-tip="Unlink project">
+                <X size={14} />
+              </button>
+            )}
           </div>
+          <div className={`notion-card-body ${open ? "is-open" : ""}`}>
+          <div className="min-h-0 overflow-hidden">
           <div className="mt-2.5 flex min-h-[24px] items-center gap-2">
-            {card ? <StatusSelect label="Status" align="left" value={progress} busy={moving} onChange={(to) => void changeStatus(to)} /> : progress ? <StatusPill name={progress} /> : null}
-            {review?.sent && <span className="ml-auto truncate text-[11.5px] text-[var(--mut)]">{`${review.sent.kind === "approved" ? "Approved" : "Sent"} ${when(review.sent.at)}`}</span>}
+            {card ? (
+              <span key={progress} className="notion-status-in">
+                <StatusSelect label="Status" align="left" value={progress} busy={moving} onChange={(to) => void changeStatus(to)} />
+              </span>
+            ) : progress ? (
+              <StatusPill name={progress} />
+            ) : (
+              <span className="notion-skeleton" aria-label="Reading the card" />
+            )}
+            <button
+              onClick={() => void load()}
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[11.5px] text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              data-tip="Check Notion again"
+            >
+              <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
+              {loading ? "Checking…" : checkedAt ? <Ago at={checkedAt} /> : "Check"}
+            </button>
           </div>
+          {review?.sent && <p className="mt-1.5 truncate text-[11.5px] text-[var(--mut)]">{`${review.sent.kind === "approved" ? "Approved" : "Revisions sent"} ${when(review.sent.at)}`}</p>}
           {error && (
             <p className="mt-2 text-[12px] leading-snug text-[var(--err)]">
               {error}{" "}
@@ -128,6 +218,8 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
             <button className="btn h-[30px] flex-1 justify-center px-2 text-[12px]" onClick={() => setSending("revisions")} disabled={!card || notes === 0} data-tip={notes === 0 ? "Add a comment first" : undefined}>
               Send revisions
             </button>
+          </div>
+          </div>
           </div>
         </div>
       ) : (
@@ -154,6 +246,8 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
       )}
       {sending && linked && card && (
         <SendReview
+          accountId={accountId}
+          target={target}
           first={sending}
           file={target.name}
           notes={notes}
@@ -181,8 +275,28 @@ function PickProject({ file, matches, onPick, onClose }: { file: string; matches
   const error = useProjects((s) => s.error);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
+  // What you type is also looked up live in Notion, so delivered and finished projects show too.
+  const [found, setFound] = useState<{ q: string; list: NotionProject[] } | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const words = q.split(/\s+/).filter((w) => w.length >= 2);
+    const db = useSettings.getState().notionDbId;
+    if (!words.length || !db) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      setSearching(true);
+      notionFindCoupleCards(db, words)
+        .then((list) => alive && setFound({ q, list: Array.isArray(list) ? list : [] }))
+        .catch(() => {})
+        .finally(() => alive && setSearching(false));
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [q]);
   const sections = q
-    ? [{ title: "", list: all.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${p.client}`.toLowerCase().includes(w))).slice(0, 40) }]
+    ? [{ title: "", list: unique([all.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${p.client}`.toLowerCase().includes(w))), found?.q === q ? found.list : []]).slice(0, 40) }]
     : [
         { title: "Matches this file", list: matches },
         { title: "Waiting for review", list: waitingForReview(all).filter((p) => !matches.includes(p)) },
@@ -218,7 +332,8 @@ function PickProject({ file, matches, onPick, onClose }: { file: string; matches
             ))}
           </section>
         ))}
-        {!top && (
+        {searching && <p className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-[var(--mut)]"><Loader2 size={12} className="animate-spin" /> Also looking in delivered and finished projects…</p>}
+        {!top && !searching && (
           <p className="px-6 py-10 text-center text-[13px] leading-relaxed text-[var(--mut)]">
             {loading && !all.length ? "Reading your Notion projects…" : error && !all.length ? error : q ? `No project or client called "${query.trim()}".` : "Nothing matches this file name. Type the couple's or the client's name."}
           </p>
@@ -230,8 +345,10 @@ function PickProject({ file, matches, onPick, onClose }: { file: string; matches
 
 /** The comment as it will look in Notion, and where the card goes. Nothing is posted until Send. */
 function SendReview({
-  first, file, notes, project, card, reload, makePdf, onClose, onSent,
+  accountId, target, first, file, notes, project, card, reload, makePdf, onClose, onSent,
 }: {
+  accountId: string;
+  target: ReviewTarget;
   first: Kind;
   file: string;
   notes: number;
@@ -247,6 +364,23 @@ function SendReview({
   const revisions = kind === "revisions";
   // Each side keeps its own words, people and status while you look at the other.
   const [texts, setTexts] = useState<Record<Kind, string>>({ revisions: `Revisions for ${file}: ${notes} note${notes === 1 ? "" : "s"} in the PDF.`, approved: "GTG" });
+  // The file's link goes in by default (its existing share link or its address in the cloud), on a
+  // line of its own; nothing is shared to get it. Added once it's known, unless you've typed by then.
+  const typed = useRef<Record<Kind, boolean>>({ revisions: false, approved: false });
+  useEffect(() => {
+    let alive = true;
+    reviewFileLink(accountId, target).then((link) => {
+      if (!alive || !link) return;
+      setTexts((t) => ({
+        revisions: typed.current.revisions ? t.revisions : `${t.revisions}\n${link}`,
+        approved: typed.current.approved ? t.approved : `${t.approved}\n${link}`,
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [tagged, setTagged] = useState<Record<Kind, Person[]>>(() => ({
     revisions: [...card.editors, ...useSettings.getState().reviewAlsoTag.filter((p) => !card.editors.some((m) => m.id === p.id))],
     approved: card.accountManagers,
@@ -261,20 +395,23 @@ function SendReview({
   const [adding, setAdding] = useState(false);
   const [find, setFind] = useState("");
 
+  // The PDF goes with revisions, and with an approval too when there are notes on the cut.
+  const withNotes = revisions || notes > 0;
   const asked = useRef(false);
   useEffect(() => {
-    if (!revisions || asked.current) return;
+    if (!withNotes || asked.current) return;
     asked.current = true;
     makePdf().then(setPdf, (e) => setError(`Couldn't make the PDF: ${message(e)}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revisions]);
+  }, [withNotes]);
 
   const tags = tagged[kind];
   const setTags = (list: Person[]) => setTagged({ ...tagged, [kind]: list });
   const text = texts[kind];
   const to = targets[kind];
   const main = revisions ? card.editors : card.accountManagers;
-  const ready = (!revisions || !!pdf) && (text.trim() !== "" || tags.length > 0);
+  const ready = (!withNotes || !!pdf) && (text.trim() !== "" || tags.length > 0);
+  const author = useHome((s) => s.userName);
   const others = card.people.filter((p) => !tags.some((t) => t.id === p.id) && p.name.toLowerCase().includes(find.trim().toLowerCase()));
 
   const send = async () => {
@@ -283,9 +420,9 @@ function SendReview({
     const people: CommentPart[] = tags.flatMap((t, i) => (i ? [{ text: " " }, { user: t.id }] : [{ user: t.id }]));
     const words = text.trim();
     const parts: CommentPart[] = !people.length ? [{ text: words }] : revisions ? [...people, { text: ` ${words}` }] : words ? [{ text: `${words} ` }, ...people] : people;
-    const withPdf = revisions && pdf;
+    const withPdf = withNotes && pdf;
     try {
-      const r = await notionSendReview(project.id, posted ? null : { parts, pdfBase64: withPdf ? pdf.base64 : null, pdfName: withPdf ? pdf.name : null }, card.progress, to);
+      const r = await notionSendReview(project.id, posted ? null : { parts, pdfBase64: withPdf ? pdf.base64 : null, pdfName: withPdf ? pdf.name : null, author: author || null }, card.progress, to);
       if (revisions && !posted) useSettings.getState().setReviewAlsoTag(tags.filter((t) => !card.editors.some((e) => e.id === t.id)));
       onSent(kind, r.progressError ? card.progress : to);
       if (r.progressError) {
@@ -356,12 +493,15 @@ function SendReview({
             <LogoMark size={28} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-semibold leading-[18px] text-[var(--ink)]">FDM</div>
+            <div className="text-[13px] font-semibold leading-[18px] text-[var(--ink)]">{author ? `FDM · ${author}` : "FDM"}</div>
             <div className="mt-2 rounded-[var(--r-inner)] bg-[var(--well)] p-3 focus-within:shadow-[inset_0_0_0_1.5px_var(--acc)]">
               {revisions && <div className="mb-2 flex flex-wrap items-center gap-1.5">{chips}</div>}
-              <textarea rows={revisions ? 2 : 1} aria-label="Comment" value={text} onChange={(e) => setTexts({ ...texts, [kind]: e.target.value })} className="block w-full resize-none bg-transparent text-[13.5px] leading-[1.45] text-[var(--ink)] focus:outline-none" />
+              <textarea rows={3} aria-label="Comment" value={text} onChange={(e) => {
+                  typed.current[kind] = true;
+                  setTexts({ ...texts, [kind]: e.target.value });
+                }} className="block w-full resize-none bg-transparent text-[13.5px] leading-[1.45] text-[var(--ink)] focus:outline-none" />
               {!revisions && <div className="mt-2 flex flex-wrap items-center gap-1.5">{chips}</div>}
-              {revisions && (
+              {withNotes && (
                 <div className="mt-3 rounded-[var(--r-ctl)] bg-[var(--panel)] p-2.5 shadow-[inset_0_0_0_1px_var(--edge)]">
                   <div className="flex items-center gap-2 text-[12.5px]">
                     {pdf ? <FileText size={15} className="shrink-0 text-[var(--mut)]" /> : <Loader2 size={15} className="shrink-0 animate-spin text-[var(--mut)]" />}

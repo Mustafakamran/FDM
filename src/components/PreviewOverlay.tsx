@@ -81,6 +81,7 @@ function PreviewBody() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const meterOn = useAudioMeter((s) => s.on);
+  const meterLayout = useAudioMeter((s) => s.layout);
   const [noCors, setNoCors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [share, setShare] = useState<{ x: number; y: number } | null>(null);
@@ -107,6 +108,7 @@ function PreviewBody() {
   }, [accountId, target.path, target.fileId, account]);
   const [dims, setDims] = useState<{ w: number; h: number; dur?: number } | null>(null);
   const { url, hlsUrl, isImg, isVideoFile, isAudioFile, isPdfFile, docKind, err, setErr, diag, localDest, fast } = useMediaSource(accountId, target);
+  const showMeter = isVideoFile && meterOn && !err;
 
   const ft = fileType(target.name, false);
   const toggleInfo = () => {
@@ -559,7 +561,9 @@ function PreviewBody() {
               <X size={17} />
             </button>
           </div>
-          {isVideoFile && meterOn && <AudioMeter />}
+          <div className="flex min-h-0 flex-1">
+          {showMeter && meterLayout === "left" && <AudioMeter />}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === "review" ? (
             <div key="review" className="viewer-tab flex min-h-0 flex-1 flex-col">
               <ReviewPanel accountId={accountId} target={target} videoRef={videoRef} curTime={curTime} isVideoFile={isVideoFile} />
@@ -602,6 +606,10 @@ function PreviewBody() {
             </div>
           </div>
           )}
+          </div>
+          {showMeter && meterLayout === "right" && <AudioMeter />}
+          </div>
+          {showMeter && (meterLayout === "bottom" || meterLayout === "wide") && <AudioMeter />}
         </div>
       </aside>
 

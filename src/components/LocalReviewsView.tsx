@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, FileQuestion, FolderOpen, Link2, Loader2, MonitorPlay, Search, Trash2, Unplug } from "lucide-react";
+import { ChevronDown, FileQuestion, FolderOpen, Link2, Loader2, MapPin, MonitorPlay, PenLine, Search, Trash2, Unplug } from "lucide-react";
 import { checkLocalFiles, libraryRows, nearestFolder, relinkLocalFile, type Footage, type LibraryRow } from "../lib/local-library";
 import { localDir, openLocalFile, pickLocalFile, REVIEW_EXTENSIONS } from "../lib/local-review";
 import { extOf, isVideo, timecode } from "../lib/review";
@@ -293,15 +293,23 @@ export function LocalReviewsView() {
   );
 }
 
+/** A review's notes: numbered, each time in its own column, with a mark where it has a drawing or pin. */
 function Notes({ comments, indent }: { comments: ReviewComment[]; indent: number }) {
+  const sorted = [...comments].sort((a, b) => a.time - b.time);
   return (
-    <ul style={{ paddingLeft: indent }} className="mt-2 flex flex-col gap-1.5 text-[12.5px]">
-      {comments.map((c) => (
-        <li key={c.id} className="flex gap-3">
-          <span className="tnum w-[52px] shrink-0 font-medium text-[var(--acc)]">{timecode(c.time)}</span>
-          <span className="min-w-0 select-text whitespace-pre-wrap break-words text-[var(--ink-soft)]">{noteText(c)}</span>
+    <ol style={{ marginLeft: indent }} className="review-notes">
+      {sorted.map((c, i) => (
+        <li key={c.id}>
+          <span className="tnum review-notes-n">{i + 1}</span>
+          <span className="tnum review-notes-time">{timecode(c.time)}</span>
+          <span className="review-notes-text">{noteText(c)}</span>
+          {(c.pin || c.shapes?.length) && (
+            <span className="review-notes-mark" data-tip={c.pin ? "Pinned on the frame" : "Drawn on the frame"}>
+              {c.pin ? <MapPin size={12} /> : <PenLine size={12} />}
+            </span>
+          )}
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }
