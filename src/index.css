@@ -5949,6 +5949,7 @@ html:not(.light) .note-marker-dot {
   --frost-tint: 40 40 42;
   --frost-a: calc(0.76 - 0.5 * var(--frost-n, 0.5));
   --frost-blur: calc(8px + 20px * var(--frost-n, 0.5));
+  --frost-lift: 1;
   --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 20px 48px -16px rgba(0, 0, 0, 0.8);
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) {
@@ -5959,6 +5960,8 @@ html:not(.light) .note-marker-dot {
   --glass: rgb(255 255 255 / calc(0.98 - 0.22 * var(--frost-n, 0.5)));
   --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
   --frost-tint: 255 255 255;
+  /* The off-white behind comes through as white, so menus and dialogs match the cards. */
+  --frost-lift: 1.06;
   --frost-a: calc(0.86 - 0.5 * var(--frost-n, 0.5));
   --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 0 0 0 1.5px rgba(255, 255, 255, 0.75) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
 }
@@ -5968,7 +5971,7 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)),
 :root[data-surface="frosted"]:not(.hc:not(.light)) .search-wrap:not(.is-open) .search-shell {
-  background: var(--grain), var(--glass);
+  background: var(--grain) 0 0 / 110px, var(--glass);
   box-shadow: var(--glass-shadow);
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .proj-card.is-selected {
@@ -5981,12 +5984,17 @@ html:not(.light) .note-marker-dot {
 }
 /* Floating over content: real frost. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
-  background: var(--grain), rgb(var(--frost-tint) / var(--frost-a));
+  background: var(--grain) 0 0 / 110px, rgb(var(--frost-tint) / var(--frost-a));
   box-shadow: var(--frost-rim);
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) .settings-backdrop {
-  background: rgba(0, 0, 0, 0.05);
+  background: transparent;
+}
+/* The one solid card carries the same grain. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) .ui-tile.accent {
+  background-image: var(--grain);
+  background-size: 110px;
 }
 /* Dialogs hold more to read, so a little more body. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow) {
@@ -6022,7 +6030,7 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr:not(.is-head) > :first-child {
   background: linear-gradient(var(--tint), var(--tint)), color-mix(in srgb, var(--panel) 76%, transparent);
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr.is-head > :first-child {
   background: var(--panel);

@@ -65,7 +65,8 @@ export function ProjectsView() {
   const ledger = useProjects((s) => s.ledger);
   const success = useProjects((s) => s.successProjects);
   const loading = useProjects((s) => s.loading);
-  const listProgress = useProjects((s) => s.listProgress);
+  // Only a first, quick read says how far it is here: a full sync ticks many times a second, for the pill.
+  const listProgress = useProjects((s) => (s.loading && s.syncing !== "full" ? s.listProgress : null));
   const lastSync = useProjects((s) => s.lastSync);
   const syncing = useProjects((s) => s.syncing);
   const error = useProjects((s) => s.error);

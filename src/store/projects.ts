@@ -9,8 +9,10 @@ import {
   type DriveProjectFolder,
 } from "../lib/tauri/projects";
 import { driveFolderPath, openWebLink } from "../lib/tauri/commands";
-import { splitComments, type RenderLink } from "../lib/projects/renders";
-import { classifyLink, dedupeLinks, driveFolderId } from "../lib/projects/links";
+import type { RenderLink } from "../lib/projects/renders";
+import { buildView, type CacheView } from "../lib/projects/view";
+import { loadView } from "../lib/projects/view-load";
+import { classifyLink, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
 import {
@@ -537,33 +539,71 @@ export const useProjects = create<ProjectsState>((set, get) => {
   }
 
 
-  /** Put a cache on screen: projects (templates hidden), sources incl. comment links, who posted them. */
-  function showCache(cache: ProjectsCache) {
+  let showSeq = 0;
+  let showing: Promise<void> | null = null;
+
+  /** What was there before, wherever nothing changed: only the rows that did change redraw. */
+  const keep = <T,>(was: Record<string, T>, now: Record<string, T>): Record<string, T> => {
+    let same = Object.keys(was).length === Object.keys(now).length;
+    const out: Record<string, T> = {};
+    for (const [id, v] of Object.entries(now)) {
+      out[id] = id in was && JSON.stringify(was[id]) === JSON.stringify(v) ? was[id] : v;
+      if (out[id] !== was[id]) same = false;
+    }
+    return same ? was : out;
+  };
+
+  const applyView = (cache: ProjectsCache, view: CacheView) => {
+    const st = get();
+    // The cards themselves come from the cache: the worker's are copies.
     const projects = cache.projects.filter((p) => !isTemplateCard(p));
-    const sources: Record<string, string[]> = {};
-    const commentAuthors: Record<string, Record<string, string>> = {};
-    const renders: Record<string, RenderLink[]> = {};
-    for (const p of [...projects, ...cache.success, ...(cache.hidden ?? [])]) {
-      const c = cache.comments[p.id];
-      if (c?.links.length) renders[p.id] = splitComments(p, c.links).renders;
-    }
-    for (const p of projects) {
-      const links = splitComments(p, cache.comments[p.id]?.links ?? []).footage;
-      sources[p.id] = dedupeLinks([...p.rawLinks, ...p.briefLinks, ...links.map((l) => l.url)]);
-      const names: Record<string, string> = {};
-      for (const l of links) {
-        const i = p.accountManagerIds.indexOf(l.authorId);
-        names[l.url.trim()] = (i >= 0 && p.accountManagerNames[i]) || "account manager";
-      }
-      commentAuthors[p.id] = names;
-    }
-    const commentsKnown = Object.fromEntries(projects.map((p) => [p.id, !!cache.comments[p.id]?.fetchedAt]));
+    const sameCards = projects.length === st.projects.length && projects.every((p, i) => p === st.projects[i]);
     set({
-      projects, sources, commentAuthors, renders, commentsKnown, successProjects: cache.success,
+      projects: sameCards ? st.projects : projects,
+      sources: keep(st.sources, view.sources),
+      commentAuthors: keep(st.commentAuthors, view.commentAuthors),
+      renders: keep(st.renders, view.renders),
+      commentsKnown: keep(st.commentsKnown, view.commentsKnown),
+      successProjects: cache.success,
       // An older cache without the hidden list leaves it to the lazy loader (the next full listing fills it).
       ...(Array.isArray(cache.hidden) ? { hiddenProjects: cache.hidden } : {}),
       projectsLoaded: true,
     });
+  };
+
+  /**
+   * Put a cache on screen. The links are sorted in a background worker; if a newer cache is shown
+   * meanwhile, this waits for that one instead.
+   */
+  function showCache(cache: ProjectsCache): Promise<void> {
+    const mine = ++showSeq;
+    const view = loadView(cache);
+    if (!(view instanceof Promise)) {
+      applyView(cache, view);
+      return Promise.resolve();
+    }
+    const run: Promise<void> = view.then((v) => {
+      if (mine !== showSeq) return showing ?? undefined;
+      showing = null;
+      applyView(cache, v);
+    });
+    showing = run;
+    return run;
+  }
+
+  /** One card changed: redo that card alone, at once (all of them would hold the window up). */
+  function showCard(cache: ProjectsCache, id: string) {
+    const only = (l: NotionProject[] | undefined) => (l ?? []).filter((p) => p.id === id);
+    const v = buildView({ ...cache, projects: only(cache.projects), success: only(cache.success), hidden: only(cache.hidden) });
+    const st = get();
+    applyView(cache, {
+      sources: { ...st.sources, ...v.sources },
+      commentAuthors: { ...st.commentAuthors, ...v.commentAuthors },
+      renders: { ...st.renders, ...v.renders },
+      commentsKnown: { ...st.commentsKnown, ...v.commentsKnown },
+    });
+    // Anything still being sorted is from before this change.
+    if (showing) void showCache(cache).catch(() => {});
   }
 
   /** Fetch comment links for `ids` (2 at a time), saving each into the cache as it arrives. */
@@ -589,7 +629,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       written += got.size;
       got.clear();
       saveBig(PROJECTS_CACHE_KEY, updated);
-      if (news) showCache(updated);
+      if (news) void showCache(updated).catch(() => {});
     };
     const worker = async () => {
       while (next < ids.length && gen === refreshGen) {
@@ -602,7 +642,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           const links = (await notionCommentLinks(p.id)) ?? [];
           if (gen !== refreshGen) return;
           got.set(id, { links, fetchedAt: Date.now(), pageEdited: p.lastEdited ?? "" });
-          if (got.size + written === ids.length || Date.now() - saved > 1500) save();
+          if (got.size + written === ids.length || Date.now() - saved > 3000) save();
         } catch (err) {
           failures.push(`${p.name}: ${errMsg(err)}`);
         }
@@ -647,7 +687,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       if (!cache || !card) return;
       const { cache: next } = applyDelta(cache, [{ ...card, progress }]);
       saveBig(PROJECTS_CACHE_KEY, next);
-      showCache(next);
+      showCard(next, id);
     },
     commentsLoading: false,
     error: null,
@@ -676,7 +716,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         });
       }
       // Show what we had straight away; Notion only has to tell us what changed.
-      if (cache) showCache(cache);
+      if (cache) void showCache(cache).catch(() => {});
       set({ loading: !cache, syncing: full ? "full" : "quick", commentsLoading: false, listProgress: null, ...(opts.quiet ? {} : { error: null }), ...(full ? { syncLog: [] } : {}) });
       // A step of a full sync: shown as running, then replaced by what it found.
       const step = (now: string) => full && gen === refreshGen && set((st) => ({ syncLog: [...st.syncLog, { text: now, at: Date.now(), done: false }] }));
@@ -749,7 +789,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
         }
         for (const [id, w] of ownWrites) if (Date.now() - w.at > 10 * 60_000) ownWrites.delete(id);
         saveBig(PROJECTS_CACHE_KEY, cache);
-        showCache(cache);
+        await showCache(cache);
+        if (gen !== refreshGen) return;
         step("Saving");
         stepDone(`Saved: ${plural(changed, "card changed", "cards changed")}`);
         set({ loading: false, lastSync: { at: cache.syncedAt, changed, full } });
