@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { ExternalLink, FolderOpen, Loader2, Play } from "lucide-react";
+import { ExternalLink, FolderOpen, Loader2, Play, Scale } from "lucide-react";
 import { openWebLink } from "../../lib/tauri/commands";
-import { openLinkFolder, reviewLinks, useLinkKinds, type LinkKind } from "../../lib/projects/open-render";
+import { openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, type LinkKind } from "../../lib/projects/open-render";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { linkKey } from "../../lib/projects/links";
 import type { NotionProject } from "../../lib/tauri/projects";
+import { useApp } from "../../store/app";
+import type { Account } from "../../lib/tauri/commands";
+import { ConfirmSizeDialog, type SizedFolder } from "./ConfirmSizeDialog";
 import { useToasts } from "../../store/toast";
 import { PlatformIcon, brandColor, platformOf } from "./LinkChip";
 
@@ -30,6 +33,33 @@ export function OpenFolder({ p, url, label = true }: { p: NotionProject; url: st
     <button type="button" className={label ? "link-act" : "icon-btn -my-1.5 shrink-0"} aria-label="Open folder in FDM" data-tip={label ? undefined : "Open folder in FDM"} disabled={busy} onClick={(e) => void open(e)}>
       {busy ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />} {label && "Open folder"}
     </button>
+  );
+}
+
+/** Counts a link's folder and posts its size and number of files on the card, to be confirmed before downloading. */
+export function ConfirmSize({ p, url }: { p: NotionProject; url: string }) {
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<{ account: Account; folder: SizedFolder } | null>(null);
+  const open = async () => {
+    setBusy(true);
+    try {
+      const at = await placeOfLink(p, url);
+      const account = at && useApp.getState().accounts.find((a) => a.id === at.accountId);
+      if (!at || !account) throw new Error("This folder isn't in any of your accounts yet, so FDM can't count it.");
+      setAsk({ account, folder: { path: at.path, name: at.name, date: "" } });
+    } catch (err) {
+      useToasts.getState().push(said(err), "error", 6000, { title: "Couldn't count the folder" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="link-act" disabled={busy} onClick={(e) => { e.stopPropagation(); void open(); }}>
+        {busy ? <Loader2 size={13} className="animate-spin" /> : <Scale size={13} />} Confirm size
+      </button>
+      {ask && <ConfirmSizeDialog account={ask.account} folders={[ask.folder]} project={p} onClose={() => setAsk(null)} />}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 //! One Notion card in full, for the Notion-style side panel: every property, the page's text and its
 //! comments. Read-only.
 
-use crate::notion::{client, client_name, plain, review_comment_body_from, send_with, token, user_name, CommentPart, NotionErr, API, REVIEW_VERSION};
+use crate::notion::{client, client_name, plain, review_comment_body_from, send_with, token, upload_file, user_name, CommentPart, NotionErr, API, REVIEW_VERSION};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -201,9 +201,16 @@ fn in_pieces(parts: Vec<CommentPart>) -> Vec<CommentPart> {
         .collect()
 }
 
+/// A picture to post with a comment, as FDM drew it.
+#[derive(serde::Deserialize)]
+pub struct CommentPicture {
+    name: String,
+    base64: String,
+}
+
 /// Post a comment the user wrote on a card. Sent once: a lost answer is never tried again by itself.
 #[tauri::command]
-pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, author: Option<String>) -> Result<CardComment, String> {
+pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, author: Option<String>, picture: Option<CommentPicture>) -> Result<CardComment, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let parts = in_pieces(parts);
         if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text } if !text.trim().is_empty())) {
@@ -214,7 +221,18 @@ pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, autho
         }
         let tok = token()?;
         let c = client();
-        let body = review_comment_body_from(&page_id, &parts, None, author.as_deref());
+        let upload = match &picture {
+            Some(p) => {
+                use base64::Engine;
+                let png = base64::engine::general_purpose::STANDARD.decode(&p.base64).map_err(|e| e.to_string())?;
+                if !png.starts_with(b"\x89PNG") || png.len() as u64 > MAX_IMAGE {
+                    return Err("The picture couldn't be made".into());
+                }
+                Some(upload_file(&c, &tok, "picture", &p.name, "image/png", &png)?)
+            }
+            None => None,
+        };
+        let body = review_comment_body_from(&page_id, &parts, upload.as_deref(), author.as_deref());
         match send_with(c.post(format!("{API}/comments")).json(&body), &tok, REVIEW_VERSION, true) {
             Ok(m) => Ok(card_comment(&m, &mut |u| user_name(&c, &tok, u["id"].as_str().unwrap_or("")))),
             Err(e) if e.status == 403 => Err("Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".into()),

@@ -10,7 +10,7 @@ import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton, startLinks } from "./ActionButton";
 import { Deliveries } from "./Deliveries";
-import { OpenFolder } from "./LinkActions";
+import { ConfirmSize, OpenFolder } from "./LinkActions";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { DriveCheck } from "./DriveCheck";
 import { FolderIcon } from "../ui/FileIcon";
@@ -238,7 +238,7 @@ export function ProjectDetail({ row, header, onChooseDrive }: { row: Row; header
                   <span className="truncate">{u.replace(/^https?:\/\//, "")}</span>
                   <ExternalLink size={11} className="shrink-0" aria-hidden />
                 </button>
-                {canOpenInFdm(u) && <div className="mt-1"><OpenFolder p={p} url={u} /></div>}
+                {canOpenInFdm(u) && <div className="mt-1 flex flex-wrap gap-1.5"><OpenFolder p={p} url={u} />{row.stage === "download" && <ConfirmSize p={p} url={u} />}</div>}
                 {!past && <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
                 {!lateLinks && <DriveCheck p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
               </li>

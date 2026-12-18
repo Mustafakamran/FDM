@@ -1026,34 +1026,35 @@ pub(crate) fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upl
     body
 }
 
-/// The PDF as a multipart form with its one `file` field.
-fn pdf_form(boundary: &str, name: &str, pdf: &[u8]) -> Vec<u8> {
+/// A file as a multipart form with its one `file` field.
+fn file_form(boundary: &str, name: &str, mime: &str, data: &[u8]) -> Vec<u8> {
     let safe: String = name.chars().map(|c| if c == '"' || c == '\\' || c.is_control() { '_' } else { c }).collect();
     let mut out = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe}\"\r\nContent-Type: application/pdf\r\n\r\n"
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe}\"\r\nContent-Type: {mime}\r\n\r\n"
     )
     .into_bytes();
-    out.extend_from_slice(pdf);
+    out.extend_from_slice(data);
     out.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     out
 }
 
-fn upload_pdf(c: &reqwest::blocking::Client, tok: &str, name: &str, pdf: &[u8]) -> Result<String, String> {
+/// Upload a file for a comment; answers with the id to attach. `what` names it in messages ("PDF", "picture").
+pub(crate) fn upload_file(c: &reqwest::blocking::Client, tok: &str, what: &str, name: &str, mime: &str, data: &[u8]) -> Result<String, String> {
     let explain = |e: NotionErr| match e.status {
-        403 => "Notion didn't allow the PDF: turn on \"Insert content\" for the FDM integration in Notion.".to_string(),
-        _ => format!("Couldn't upload the PDF: {}", e.msg),
+        403 => format!("Notion didn't allow the {what}: turn on \"Insert content\" for the FDM integration in Notion."),
+        _ => format!("Couldn't upload the {what}: {}", e.msg),
     };
-    let body = json!({ "filename": name, "content_type": "application/pdf" });
+    let body = json!({ "filename": name, "content_type": mime });
     let made = send_with(c.post(format!("{API}/file_uploads")).json(&body), tok, REVIEW_VERSION, false).map_err(explain)?;
-    let id = made["id"].as_str().ok_or("Couldn't upload the PDF: Notion gave no upload id")?.to_string();
+    let id = made["id"].as_str().ok_or_else(|| format!("Couldn't upload the {what}: Notion gave no upload id"))?.to_string();
     let boundary = format!("fdm-{id}");
     let req = c
         .post(format!("{API}/file_uploads/{id}/send"))
         .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
-        .body(pdf_form(&boundary, name, pdf));
+        .body(file_form(&boundary, name, mime, data));
     let sent = send_with(req, tok, REVIEW_VERSION, false).map_err(explain)?;
     if sent["status"] != "uploaded" {
-        return Err("Couldn't upload the PDF: Notion didn't finish receiving it".into());
+        return Err(format!("Couldn't upload the {what}: Notion didn't finish receiving it"));
     }
     Ok(id)
 }
@@ -1079,7 +1080,7 @@ fn send_review_blocking(page_id: &str, comment: Option<ReviewComment>, from: &st
                 if pdf.len() > MAX_UPLOAD {
                     return Err("The PDF is over Notion's 20 MB limit".into());
                 }
-                Some(upload_pdf(&c, &tok, cm.pdf_name.as_deref().unwrap_or("review.pdf"), &pdf)?)
+                Some(upload_file(&c, &tok, "PDF", cm.pdf_name.as_deref().unwrap_or("review.pdf"), "application/pdf", &pdf)?)
             }
             None => None,
         };
@@ -1181,7 +1182,7 @@ mod tests {
 
     #[test]
     fn pdf_form_is_one_file_field() {
-        let f = super::pdf_form("B", "Remy \"&\" Jude.pdf", b"%PDF");
+        let f = super::file_form("B", "Remy \"&\" Jude.pdf", "application/pdf", b"%PDF");
         assert_eq!(
             String::from_utf8(f).unwrap(),
             "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Remy _&_ Jude.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--B--\r\n"

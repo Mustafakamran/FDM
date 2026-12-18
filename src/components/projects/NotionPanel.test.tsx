@@ -46,7 +46,7 @@ describe("writing a comment on a card", () => {
     expect(box().value).toBe("please check @Tobin Ray ");
     type("please check @Tobin Ray today");
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_post_comment", { pageId: `p${seq}`, parts: [{ text: "please check " }, { user: "u2" }, { text: " today" }], author: "Corin" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_post_comment", { pageId: `p${seq}`, parts: [{ text: "please check " }, { user: "u2" }, { text: " today" }], author: "Corin", picture: null }));
     expect(await screen.findByText("it's on the card")).toBeTruthy();
     expect(box().value).toBe("");
   });

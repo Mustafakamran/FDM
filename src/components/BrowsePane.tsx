@@ -25,6 +25,8 @@ import { useSettings } from "../store/settings";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { providerName, ProviderIcon } from "./icons";
 import { Skeleton, EmptyState } from "./ui";
+import { ConfirmSizeDialog, type SizedFolder } from "./projects/ConfirmSizeDialog";
+import { NotionIcon } from "./icons";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FileIcon } from "./ui/FileIcon";
 import { MorphPopover } from "./ui/MorphPopover";
@@ -564,6 +566,9 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; leaving?: boolean; card?: { l: number; t: number; r: number; b: number; radius: number } } | null>(null);
   const [share, setShare] = useState<{ item: RcItem; anchor: { x: number; y: number } } | null>(null);
   // The full Share dialog (people, roles, link access) - Drive and Dropbox accounts.
+  // Folders whose size and file count are being sent to their Notion card.
+  const [confirmSize, setConfirmSize] = useState<SizedFolder[] | null>(null);
+  const notionOn = useSettings((s) => !!s.notionDbId);
   const [shareFull, setShareFull] = useState<RcItem | null>(null);
   const canShareFull = (account.provider === "drive" || account.provider === "dropbox") && !account.id.startsWith("dropboxlink_");
   const [moveItems, setMoveItems] = useState<RcItem[] | null>(null);
@@ -1466,6 +1471,16 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     }
     out.push({ label: "Download", icon: Download, onClick: () => void enqueueItems([item]) });
     out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path, item) });
+    if (item.IsDir && notionOn) {
+      out.push({
+        label: "Confirm size in Notion…",
+        icon: NotionIcon as unknown as MenuItem["icon"],
+        onClick: () => {
+          const folders = selected.has(item.Path) ? items.filter((i) => i.IsDir && selected.has(i.Path)) : [item];
+          setConfirmSize(folders.map((i) => ({ path: i.Path, name: i.Name, date: dateOf(i), ...(folderIndexed(i.Path) ? { bytes: sizeOf(i), files: fileCountOf(i) } : {}) })));
+        },
+      });
+    }
     if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
     out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
     if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
@@ -2152,6 +2167,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           onClose={() => setShareFull(null)}
         />
       )}
+      {confirmSize && <ConfirmSizeDialog account={account} folders={confirmSize} onClose={() => setConfirmSize(null)} />}
       {moveItems && moveItems.length > 0 && <MoveDialog account={account} items={moveItems} onClose={() => setMoveItems(null)} onMoved={() => setMoveItems(null)} />}
     </div>
   );

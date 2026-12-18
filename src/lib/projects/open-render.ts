@@ -84,19 +84,24 @@ export async function reviewLinks(p: NotionProject, links: string[]): Promise<vo
   throw new Error(links.length > 1 ? "None of the editor's links has a video in it." : "There's no video in that link. The editor may still be uploading.");
 }
 
+/** Where a link's folder is among the user's accounts, or null when it's in none of them by path. */
+export async function placeOfLink(p: NotionProject, link: string): Promise<{ accountId: string; path: string; name: string } | null> {
+  if (driveFolderId(link)) {
+    const found = await useProjects.getState().checkDriveLink(p, link);
+    if (found?.exact) return { accountId: found.exact.accountId, path: found.exact.path, name: found.exact.name };
+  }
+  const { folder, name } = await linkContents(link);
+  return folder && !folder.folderId ? { accountId: folder.accountId, path: folder.path, name: folder.path.split("/").pop() || name } : null;
+}
+
 /**
  * Show a link's folder in Files, in whichever of the user's accounts has it. Rejects when it isn't in
  * any of them (the link can still be opened in the browser).
  */
 export async function openLinkFolder(p: NotionProject, link: string): Promise<void> {
-  const go = (accountId: string, path: string) => useApp.getState().setView({ kind: "browse", accountId, section: "all", path });
-  const id = driveFolderId(link);
-  if (id) {
-    const found = await useProjects.getState().checkDriveLink(p, link);
-    if (found?.exact) return go(found.exact.accountId, found.exact.path);
-  }
+  const at = await placeOfLink(p, link);
+  if (at) return useApp.getState().setView({ kind: "browse", accountId: at.accountId, section: "all", path: at.path });
   const { folder, name } = await linkContents(link);
-  if (folder && !folder.folderId) return go(folder.accountId, folder.path);
   if (folder) return openShortcutFolder(folder.accountId, name, folder.folderId);
   throw new Error(`"${name}" isn't in any of your ${classifyLink(link) === "dropbox" ? "Dropbox" : "Google"} accounts. You can open the link in your browser.`);
 }

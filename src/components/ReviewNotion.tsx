@@ -91,7 +91,7 @@ function Ago({ at }: { at: number }) {
  * Cards for this file read live from Notion by the couple's names, any status: the regular sync
  * leaves out delivered and finished projects, but a render is often of one of those.
  */
-function useLiveMatches(fileName: string, enabled: boolean) {
+export function useLiveMatches(fileName: string, enabled: boolean) {
   const [found, setFound] = useState<NotionProject[]>([]);
   useEffect(() => {
     const words = coupleWords(fileName);
@@ -269,7 +269,7 @@ export function ReviewNotion({ accountId, target, notes, makePdf }: { accountId:
 }
 
 /** Find the card: this file's matches first, then what's waiting for a review; typing searches them all. */
-function PickProject({ file, matches, onPick, onClose }: { file: string; matches: NotionProject[]; onPick: (p: NotionProject) => void; onClose: () => void }) {
+export function PickProject({ file, matches, title = "Link a project", onPick, onClose }: { title?: string; file: string; matches: NotionProject[]; onPick: (p: NotionProject) => void; onClose: () => void }) {
   const all = useProjects((s) => s.projects);
   const loading = useProjects((s) => s.loading);
   const error = useProjects((s) => s.error);
@@ -303,7 +303,7 @@ function PickProject({ file, matches, onPick, onClose }: { file: string; matches
       ].filter((s) => s.list.length);
   const top = sections[0]?.list[0];
   return (
-    <Dialog onClose={onClose} width={520} title="Link a project" subtitle={file}>
+    <Dialog onClose={onClose} width={520} title={title} subtitle={file}>
       <label className="relative flex items-center">
         <Search size={15} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
         <input
