@@ -1,13 +1,12 @@
 import { useState } from "react";
-import { ChevronsUpDown, CornerUpLeft, Loader2, MoreHorizontal, Paperclip, Pencil, Trash2 } from "lucide-react";
+import { ChevronsUpDown, CornerUpLeft, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { notionDeleteComment, notionEditComment, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
-import { openWebLink } from "../../lib/tauri/commands";
 import { toParts } from "../../lib/projects/mentions";
 import { useHome } from "../../store/home";
 import { Avatar } from "../ui/Avatar";
 import { ContextMenu } from "../ui/ContextMenu";
 import { Dialog } from "../ui/Dialog";
-import { longDate, Picture, Text } from "./CardText";
+import { FileButton, longDate, Picture, Text } from "./CardText";
 import { CommentBox, MentionArea } from "./CommentBox";
 import { ago } from "./model";
 
@@ -78,7 +77,7 @@ function Comment({ p, c, changes, onReply }: { p: NotionProject; c: CardComment;
           <Text p={p} runs={c.text} />
         )}
         {c.files.map((f, i) => f.image ? <Picture key={i} url={f.url} name={f.name} /> : (
-          <button key={i} type="button" className="link-act self-start" onClick={() => void openWebLink(f.url)}><Paperclip size={13} /> <span className="truncate">{f.name || "Attachment"}</span></button>
+          <FileButton key={i} p={p} url={f.url} name={f.name || "Attachment"} />
         ))}
       </div>
       {!editing && (

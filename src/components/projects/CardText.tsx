@@ -1,7 +1,8 @@
 import { createContext, Fragment, useContext, useEffect, useState } from "react";
-import { Paperclip } from "lucide-react";
+import { Download, Loader2, Paperclip } from "lucide-react";
 import { notionImage, type NotionProject, type TextRun } from "../../lib/tauri/projects";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
+import { saveCardFile } from "../../lib/projects/card-file";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { LinkCard } from "./LinkActions";
 
@@ -60,6 +61,20 @@ export function fileName(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** A file on the card: a click asks where to save it, then downloads it. */
+export function FileButton({ p, url, name }: { p: NotionProject; url: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button" className="link-act max-w-full self-start" disabled={busy} aria-label={`Download ${name}`} data-tip="Download"
+      onClick={() => { setBusy(true); void saveCardFile(p.id, { name, url }).finally(() => setBusy(false)); }}
+    >
+      <Paperclip size={13} className="shrink-0" /> <span className="truncate">{name}</span>
+      {busy ? <Loader2 size={13} className="shrink-0 animate-spin text-[var(--mut)]" /> : <Download size={13} className="shrink-0 text-[var(--mut)]" />}
+    </button>
+  );
 }
 
 /** A picture's address without its signature, which Notion renews each time the card is read. */

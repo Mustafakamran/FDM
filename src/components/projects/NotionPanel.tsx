@@ -7,7 +7,8 @@ import { COLORS, StatusSelect } from "../NotionStatus";
 import { People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { Deliveries } from "./Deliveries";
-import { bare, fileName, longDate, picture, Picture, ShowPicture, Text } from "./CardText";
+import { inNotion } from "../../lib/projects/card-file";
+import { bare, FileButton, fileName, longDate, picture, Picture, ShowPicture, Text } from "./CardText";
 import { Comments, type CommentChanges } from "./Comments";
 import { ImageLightbox } from "../ui/ImageLightbox";
 import { changeStatus } from "./moveCard";
@@ -217,6 +218,7 @@ function Blocks({ p, blocks }: { p: NotionProject; blocks: CardBlock[] }) {
         const pad = { paddingLeft: b.depth * 20 };
         if (b.kind === "divider") return <hr key={i} className="my-1 border-[var(--line)]" />;
         if (b.kind === "image" && b.url) return <Picture key={i} url={b.url} name="Picture on the card" />;
+        if (b.url && inNotion(b.url)) return <div key={i} style={pad} className="flex min-w-0"><FileButton p={p} url={b.url} name={fileName(b.url)} /></div>;
         if (b.url) return <div key={i} style={pad}><Text p={p} runs={[{ text: b.text?.map((r) => r.text).join("") || fileName(b.url), href: b.url }]} /></div>;
         if (!b.text) return null;
         const mark = b.kind === "bulleted_list_item" || b.kind === "toggle" ? "•" : b.kind === "numbered_list_item" ? `${n}.` : null;
