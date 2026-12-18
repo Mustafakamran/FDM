@@ -5979,11 +5979,10 @@ html:not(.light) .note-marker-dot {
   background: transparent;
   box-shadow: none;
 }
-/* Floating over content: real frost. The prefixed blur is written out, as older WebKit ignores a variable there. */
+/* Floating over content: real frost. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   background: var(--grain), rgb(var(--frost-tint) / var(--frost-a));
   box-shadow: var(--frost-rim);
-  -webkit-backdrop-filter: blur(18px) saturate(1.8);
   backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) .settings-backdrop {
@@ -6023,11 +6022,19 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr:not(.is-head) > :first-child {
   background: linear-gradient(var(--tint), var(--tint)), color-mix(in srgb, var(--panel) 76%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.8);
   backdrop-filter: blur(var(--frost-blur)) saturate(1.8);
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr.is-head > :first-child {
   background: var(--panel);
+}
+
+/* Older WebKit (macOS 14 and before) only has the prefixed blur, and can't take its amount from a variable.
+   View transitions came in the same WebKit (18); testing backdrop-filter itself gets rewritten by the build. */
+@supports not (view-transition-name: none) {
+  :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]),
+  :root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr:not(.is-head) > :first-child {
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  }
 }
 
 /* A thin slider: the filled part in the accent colour (--at is how far along it is). */
