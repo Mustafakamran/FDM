@@ -310,31 +310,6 @@ export function deleteDownloadFiles(dest: string, name: string): Promise<void> {
   return invoke("delete_download_files", { dest, name });
 }
 
-/** Bilal-Drive-Man sync-agent config. */
-export interface BdmConfig {
-  enabled: boolean;
-  portalUrl: string;
-  machine: string;
-  destRoot: string;
-  hasKey: boolean;
-  status: string;
-}
-
-export function bdmGetConfig(): Promise<BdmConfig> {
-  return invoke<BdmConfig>("bdm_get_config");
-}
-
-/** Save BDM sync config; apiKey is stored in the OS keychain (omit to keep existing). */
-export function bdmSetConfig(
-  enabled: boolean,
-  portalUrl: string,
-  machine: string,
-  destRoot: string,
-  apiKey?: string,
-): Promise<void> {
-  return invoke("bdm_set_config", { enabled, portalUrl, machine, destRoot, apiKey });
-}
-
 /** Open a web link (http/https only) in the default browser. Links come from Notion cards, so any other scheme is ignored. */
 /** Open a web link in the default browser. */
 export function openWebLink(url: string): Promise<void> {

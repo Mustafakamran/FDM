@@ -431,7 +431,7 @@ pub async fn account_email(
 
 /// Core: create a `drivelink_*` remote reusing a connected Drive account's token,
 /// with extra Drive params — `root_folder_id` for a folder, or `team_drive` for a
-/// Shared Drive. Shared by the folder-link and Shared-Drive paths + the BDM agent.
+/// Shared Drive. Shared by the folder-link and Shared-Drive paths.
 fn create_drivelink(
     conn: &RcConnection,
     base_account_id: &str,
@@ -471,7 +471,7 @@ fn create_drivelink(
 }
 
 /// Create a `drivelink_*` remote rooted at a folder id. Shared by `add_drive_link`
-/// and the BDM agent.
+/// and the Shared-Drive path.
 pub fn create_drive_link(
     conn: &RcConnection,
     base_account_id: &str,
@@ -711,7 +711,7 @@ pub async fn get_or_create_drive_link(
 }
 
 /// Delete a remote by name (used to clean up a transient `drivelink_*` after a
-/// BDM download completes).
+/// download completes).
 pub fn delete_remote(conn: &RcConnection, name: &str) {
     let _ = rc_post(conn, "config/delete", &serde_json::json!({ "name": name }));
 }

@@ -176,7 +176,7 @@ pub fn list_entries(app: &AppHandle, conn: &RcConnection, account_id: &str) -> R
 
 /// Core: register a Dropbox shared-link as a `dropboxlink_*` account (verify the
 /// borrowed token resolves it, then store {url, base}). Shared by the
-/// `add_dropbox_link` command and the BDM agent.
+/// `add_dropbox_link` command.
 pub fn create_dropbox_link(
     app: &AppHandle,
     conn: &RcConnection,

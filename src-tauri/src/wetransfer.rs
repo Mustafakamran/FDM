@@ -1,5 +1,5 @@
-//! Native WeTransfer downloader (anonymous shares), mirroring BDM's
-//! `wetransfer_provider.py`. Reverse-engineered web API (no creds):
+//! Native WeTransfer downloader (anonymous shares), the way WeTransfer's own web page downloads.
+//! Reverse-engineered web API (no creds):
 //!   resolve we.tl 302 → canonical /downloads/<id>/<hash>
 //!   POST /api/v4/transfers/<id>/prepare-download {security_hash, intent:entire_transfer} → files
 //!   POST /api/v4/transfers/<id>/download {security_hash, intent:single_file, file_ids:[id]} → direct_link (~5min)
@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const API: &str = "https://wetransfer.com/api/v4/transfers";
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 BilalDriveMan/1.0";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 fn client() -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder()

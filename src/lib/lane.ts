@@ -4,8 +4,8 @@
  * Every download belongs to exactly one lane, decided purely by its source
  * account id - never by user choice:
  *
- * - PRIMARY   - Google Drive, Dropbox, their share-links, and BDM-dispatched
- *               jobs. Account ids beginning `drive`, `drivelink`, `dropbox`,
+ * - PRIMARY   - Google Drive, Dropbox, and their share-links.
+ *               Account ids beginning `drive`, `drivelink`, `dropbox`,
  *               or `dropboxlink`.
  * - SECONDARY - everything else (e.g. generic HTTP URL downloads, whose
  *               account id is `http`). Later: browser captures, torrents.

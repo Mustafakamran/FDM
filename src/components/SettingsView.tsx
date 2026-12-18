@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
 import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from "@tauri-apps/plugin-autostart";
-import { getSecret, setSecret, SECRET_KEYS, bdmGetConfig, bdmSetConfig, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
+import { getSecret, setSecret, SECRET_KEYS, ingestToken, prepareExtension, revealPath, quitApp } from "../lib/tauri/commands";
 import { Button, TextField } from "./ui";
 import { LogoMark } from "./ui/Logo";
 import { NotionIcon as NotionMark } from "./icons";
@@ -45,7 +45,7 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "transfers" | "files" | "keyboard" | "extension" | "apis" | "sync" | "notion" | "advanced" | "about";
+type Tab = "general" | "transfers" | "files" | "keyboard" | "extension" | "apis" | "notion" | "advanced" | "about";
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -66,7 +66,6 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
       { key: "apis", label: "Cloud API keys", icon: KeyRound },
       { key: "notion", label: "Notion", icon: NotionIcon },
       { key: "extension", label: "Browser extension", icon: Puzzle },
-      // BDM sync is hidden (not used in the current workflow); its tab still exists.
     ],
   },
   {
@@ -85,7 +84,6 @@ const SUB: Record<Tab, string> = {
   keyboard: "Click a key, then press the one you want instead.",
   extension: "Send downloads from Chrome straight to FDM.",
   apis: "Your own OAuth apps for Google Drive and Dropbox.",
-  sync: "Take downloads assigned from the Bilal-Drive-Man portal.",
   notion: "Pull projects from Notion, download them and report back.",
   advanced: "Tools for troubleshooting.",
   about: "Your version, what changed, and who makes FDM.",
@@ -251,30 +249,6 @@ export function SettingsView() {
     setDevtools(on);
     setDevtoolsEnabled(on);
     toast(on ? `Developer tools enabled - press ${DEVTOOLS_SHORTCUT}` : "Developer tools disabled", "success");
-  }
-
-  const [bdm, setBdm] = useState({
-    enabled: false,
-    portalUrl: "https://bilal-drive-man.vercel.app",
-    machine: "FDM-PC1",
-    destRoot: "",
-    hasKey: false,
-    status: "",
-  });
-  const [bdmKey, setBdmKey] = useState("");
-  useEffect(() => {
-    bdmGetConfig().then((c) => c && setBdm(c)).catch(() => {});
-  }, []);
-  async function saveBdm() {
-    await bdmSetConfig(bdm.enabled, bdm.portalUrl, bdm.machine, bdm.destRoot, bdmKey || undefined);
-    setBdmKey("");
-    const c = await bdmGetConfig().catch(() => null);
-    if (c) setBdm(c);
-    markSaved("bdm", "Sync settings saved");
-  }
-  async function pickDestRoot() {
-    const picked = await pickFolder({ title: "BDM download folder", startDir: bdm.destRoot || undefined, purpose: "bdm" });
-    if (picked) setBdm((b) => ({ ...b, destRoot: picked }));
   }
 
   useEffect(() => {
@@ -628,36 +602,6 @@ export function SettingsView() {
                 </Row>
               </Section>
             </>
-          )}
-
-          {tab === "sync" && (
-            <Section title="Sync agent">
-              <Row title="Enable sync" hint={bdm.status ? `Status: ${bdm.status}` : "Check the portal for assigned downloads."}>
-                <Switch on={bdm.enabled} onChange={(v) => setBdm((b) => ({ ...b, enabled: v }))} label="Enable sync agent" />
-              </Row>
-              <Row stack>
-                <div className="grid grid-cols-2 gap-3">
-                  <TextField label="Portal URL" value={bdm.portalUrl} onChange={(e) => setBdm((b) => ({ ...b, portalUrl: e.target.value }))} />
-                  <TextField label="Machine name" value={bdm.machine} onChange={(e) => setBdm((b) => ({ ...b, machine: e.target.value }))} />
-                </div>
-                <TextField
-                  label={bdm.hasKey ? "API key (saved - leave blank to keep)" : "API key (x-api-key)"}
-                  type="password"
-                  placeholder={bdm.hasKey ? "••••••••" : ""}
-                  value={bdmKey}
-                  onChange={(e) => setBdmKey(e.target.value)}
-                />
-              </Row>
-              <Row title="Download folder" wide hint="Downloads go to <folder>/client/couple.">
-                <PathBox>{bdm.destRoot || "Not set"}</PathBox>
-                <Button variant="secondary" onClick={pickDestRoot}>
-                  <FolderOpen size={15} /> Choose…
-                </Button>
-              </Row>
-              <div className="flex items-center justify-end gap-3 border-t border-[var(--line)] py-3.5">
-                <FeedbackButton onAction={saveBdm}>Save sync settings</FeedbackButton>
-              </div>
-            </Section>
           )}
 
           {tab === "notion" && (

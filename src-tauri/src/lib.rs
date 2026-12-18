@@ -5,7 +5,6 @@ pub mod ui_update;
 pub mod dropbox_player;
 pub mod file_facts;
 pub mod archive;
-pub mod bdm;
 pub mod cloudcopy;
 pub mod health;
 pub mod extdrives;
@@ -21,7 +20,6 @@ pub mod notify;
 pub mod hls;
 pub mod index;
 pub mod ingest;
-pub mod locate;
 pub mod provider;
 pub mod rclone;
 pub mod search;
@@ -187,6 +185,18 @@ fn write_binary_file(path: String, base64: String) -> Result<(), String> {
 /// Reveal a local path in the OS file manager (Finder / Explorer / xdg). Used by
 /// the Transfers "Open destination" action. Spawns detached so a slow/failing
 /// launcher (e.g. Explorer's non-zero exit) never blocks or errors the caller.
+/// FDM used to have a sync agent for a downloads portal (removed): drop its API key from the
+/// keychain and its settings file, once. Best effort.
+fn forget_sync_agent(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let cfg = dir.join("bdm.json");
+    if cfg.exists() {
+        let _ = std::fs::remove_file(&cfg);
+        let _ = secrets::delete_secret("bdm_api_key");
+    }
+}
+
 #[tauri::command]
 fn open_in_file_manager(path: String) -> Result<(), String> {
     show_in_file_manager(&path)
@@ -296,7 +306,6 @@ pub fn run() {
         .manage(index::IndexState::default())
         .manage(stream::StreamState::default())
         .manage(hls::HlsState::default())
-        .manage(bdm::BdmState::default())
         .manage(speedtest::SpeedTestState::default())
         .manage(health::Heartbeat::default())
         .manage(health::FocusedSince::default())
@@ -326,8 +335,6 @@ pub fn run() {
             prepare_for_update,
             ingest::prepare_extension,
             ingest::reveal_path,
-            bdm::bdm_get_config,
-            bdm::bdm_set_config,
             accounts::list_accounts,
             cloudcopy::dropbox_link_meta,
             cloudcopy::dropbox_find_saved,
@@ -578,8 +585,8 @@ pub fn run() {
                 // Resolve the ffmpeg/ffprobe sidecars + HLS cache dir (best-effort;
                 // failure just leaves HLS unavailable and the player uses direct /media).
                 hls::setup(&handle);
-                // BDM sync agent (no-op until enabled + configured in Settings → Sync).
-                bdm::start_agent(&handle);
+                // The retired downloads-portal sync agent: forget its key and settings.
+                forget_sync_agent(&handle);
             });
             Ok(())
         })

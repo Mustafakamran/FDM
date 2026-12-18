@@ -268,8 +268,6 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         { id: "td2", name: "Fieldhouse Edit" },
         { id: "td3", name: "North Fjord 2023" },
       ];
-    case "bdm_get_config":
-      return { enabled: false, portalUrl: "", machine: "", destRoot: "", hasKey: false, status: "" };
     case "start_hidden":
       return false;
     case "allow_local_media":
