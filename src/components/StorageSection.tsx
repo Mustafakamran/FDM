@@ -27,7 +27,7 @@ export function StorageSection() {
 
   return (
     <section className="ui-card px-5 pb-1 pt-4">
-      <div className="flex items-center justify-between gap-5">
+      <div data-setting="Clear all" className="flex items-center justify-between gap-5">
         <div className="min-w-0">
           <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">Cache</h2>
           <p className="tnum mt-0.5 text-[12.5px] text-[var(--mut)]">{total == null ? "Measuring…" : `${formatBytes(total)} in total`}</p>
@@ -36,7 +36,7 @@ export function StorageSection() {
       </div>
       <div className="mt-3">
         {ROWS.map((r) => (
-          <div key={r.id} className="flex items-center justify-between gap-5 border-t border-[var(--line)] py-3.5">
+          <div key={r.id} data-setting={r.title} className="flex items-center justify-between gap-5 border-t border-[var(--line)] py-3.5">
             <div className="flex min-w-0 flex-col gap-0.5">
               <div className="text-[13.5px] font-medium text-[var(--ink)]">{r.title}</div>
               <div className="text-[12.5px] leading-snug text-[var(--mut)]">{r.hint}</div>

@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { ArrowUpRight, Globe } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { ChevronRight, ExternalLink, Globe } from "lucide-react";
 import { openWebLink } from "../lib/tauri/commands";
-import { formatUiBuild, UI_BUILD } from "../lib/ui-build";
+import { useUpdater } from "../store/updater";
+import { UI_BUILD } from "../lib/ui-build";
 import { LogoMark } from "./ui/Logo";
 import { UpdateStatus } from "./UpdateStatus";
 
@@ -72,57 +73,59 @@ const LINKS: { name: string; handle: string; url: string; icon: ReactNode }[] = 
   { name: "Website", handle: "mustafakurd.com", url: "https://mustafakurd.com", icon: <Globe size={18} strokeWidth={1.75} /> },
 ];
 
-/** Settings › About & updates: which FDM this is (app and interface), and whether it's up to date. */
-export function AppSection({ appVersion }: { appVersion: string }) {
-  const built = formatUiBuild(UI_BUILD);
+/** A line of the About card that opens something. */
+function LinkRow({ title, onClick, out = true }: { title: string; onClick: () => void; out?: boolean }) {
   return (
-    <section className="ui-card px-5 pb-3 pt-5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-4">
-        <LogoMark size={48} />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[var(--ink)]">FDM</h2>
-          <p className="text-[12.5px] text-[var(--mut)]">Footage Download Manager</p>
+    <button type="button" data-setting={title} onClick={onClick} className="about-row group w-full text-left">
+      <span className="min-w-0 flex-1 text-[13.5px] text-[var(--ink)]">{title}</span>
+      {out ? <ExternalLink size={15} className="about-go" aria-label="Opens in your browser" /> : <ChevronRight size={16} className="about-go" aria-hidden />}
+    </button>
+  );
+}
+
+const SITE = "https://fdm.mustafakurd.com";
+
+/** Settings › About: which FDM this is, whether it's up to date, and where to go next. */
+export function AppSection({ appVersion }: { appVersion: string }) {
+  // Opening the page is asking whether there's something newer.
+  useEffect(() => {
+    void useUpdater.getState().check(true);
+  }, []);
+  return (
+    <section className="ui-card overflow-hidden">
+      <div className="flex items-center gap-4 px-6 py-5">
+        <LogoMark size={46} />
+        <div className="min-w-0">
+          <h2 className="text-[21px] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">FDM</h2>
+          <p className="text-[13px] text-[var(--mut)]">Footage Download Manager</p>
         </div>
-        <dl className="tnum grid select-text grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[12.5px]">
-          <dt className="text-[var(--mut)]">App</dt>
-          <dd className="text-[var(--ink)]">{appVersion || "-"}</dd>
-          {built && (
-            <>
-              <dt className="text-[var(--mut)]">Interface</dt>
-              <dd className="text-[var(--ink)]">{built}</dd>
-            </>
-          )}
-        </dl>
       </div>
-      <div className="border-t border-[var(--line)] pt-2">
+      <div data-setting="Version and updates" className="border-t border-[var(--line)] px-6 py-4">
         <UpdateStatus appVersion={appVersion} />
       </div>
+      <LinkRow title="What's new" out={false} onClick={() => window.dispatchEvent(new Event("fdm:show-whats-new"))} />
+      <LinkRow title="Report a problem" onClick={() => void openWebLink(`${GITHUB_REPO}/issues/new`)} />
+      <LinkRow title="Website" onClick={() => void openWebLink(SITE)} />
+      <LinkRow title="Privacy Policy" onClick={() => void openWebLink(`${SITE}/privacy`)} />
     </section>
   );
 }
 
-/** Settings › About & updates: who makes FDM, and where to find them. */
+/** Settings › About: who makes FDM, where to find them, and whose it is. */
 export function CreatorSection() {
   return (
-      <section className="ui-card px-5 pb-2 pt-5">
-        <h2 className="select-text text-[17px] font-semibold tracking-[-0.015em] text-[var(--ink)]">Mustafa Kurd</h2>
-        <p className="text-[12.5px] text-[var(--mut)]">Creator and developer of FDM</p>
-        <div className="-mx-2.5 mt-3 grid grid-cols-1 gap-0.5 sm:grid-cols-2">
-          {LINKS.map((l) => (
-            <button
-              key={l.name}
-              onClick={() => void openWebLink(l.url)}
-              className="group flex items-center gap-3 rounded-[var(--r-ctl)] px-2.5 py-2 text-left text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              {l.icon}
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium text-[var(--ink)]">{l.name}</span>
-                <span className="block truncate text-[12px] text-[var(--mut)]">{l.handle}</span>
-              </span>
-              <ArrowUpRight size={14} className="shrink-0 text-[var(--faint)] transition-colors group-hover:text-[var(--ink)]" />
-            </button>
-          ))}
-        </div>
-      </section>
+    <section data-setting="Creator" className="ui-card flex flex-wrap items-center gap-x-5 gap-y-3 px-6 py-5">
+      <div className="min-w-0 flex-1">
+        <h2 className="select-text text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">Made by Mustafa Kurd</h2>
+        <p className="mt-0.5 text-[12.5px] text-[var(--mut)]">Copyright © {new Date(UI_BUILD ? UI_BUILD * 1000 : Date.now()).getFullYear()} Mustafa Kurd. All rights reserved.</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {LINKS.map((l) => (
+          <button key={l.name} type="button" className="icon-btn h-[36px] w-[36px]" aria-label={`${l.name}: ${l.handle}`} data-tip={`${l.name} · ${l.handle}`} onClick={() => void openWebLink(l.url)}>
+            {l.icon}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

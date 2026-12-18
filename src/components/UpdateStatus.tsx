@@ -1,11 +1,12 @@
-import { AlertCircle, Check, Clock, Download, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, CircleArrowUp, Clock, Download, Loader2, RefreshCw } from "lucide-react";
+import { formatUiBuild, UI_BUILD } from "../lib/ui-build";
 import { useUpdater } from "../store/updater";
 import { formatBytes } from "../lib/format";
 import { FeedbackButton } from "./ui/FeedbackButton";
 import { useRestartForUpdate } from "./useRestartForUpdate";
 
 /**
- * Settings → About & updates: what the updater is doing - checking, the
+ * Settings → About: what the updater is doing - checking, the
  * background download (with progress), ready to restart, or up to date - plus Check for updates.
  */
 export function UpdateStatus({ appVersion }: { appVersion: string }) {
@@ -16,22 +17,26 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
       ? Math.min(100, Math.round((u.downloaded / u.total) * 100))
       : null;
 
+  const built = formatUiBuild(UI_BUILD);
+  const version = [`Version ${appVersion || "-"}`, built && `interface ${built}`].filter(Boolean).join(" · ");
+  // With nothing else to say about the update, the line is the version itself.
+  const quiet = ["idle", "checking", "uptodate"].includes(u.phase);
+  const working = ["downloading", "checking", "installing"].includes(u.phase);
+
   return (
-    <div className="flex flex-col gap-3 py-1">
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-[var(--accw)] text-[var(--acc)]">
-          {u.phase === "downloading" ||
-          u.phase === "checking" ||
-          u.phase === "installing" ? (
-            <Loader2 size={16} className="animate-spin" />
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-4">
+        <span className={`grid w-[46px] shrink-0 place-items-center ${u.phase === "error" ? "text-[var(--err)]" : "text-[var(--acc)]"}`}>
+          {working ? (
+            <Loader2 size={21} className="animate-spin" />
           ) : u.phase === "ready" || u.phase === "waiting" ? (
-            <Download size={16} />
+            <Download size={21} />
           ) : u.phase === "error" ? (
-            <AlertCircle size={16} className="text-[var(--err)]" />
+            <AlertCircle size={21} />
           ) : u.phase === "notready" ? (
-            <Clock size={16} />
+            <Clock size={21} />
           ) : (
-            <Check size={16} />
+            <CircleArrowUp size={22} />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -51,11 +56,11 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
                         : u.phase === "notready"
                           ? "A new version is on its way"
                         : u.phase === "uptodate"
-                          ? "You're on the latest version"
-                          : "Updates"}
+                          ? "FDM is up to date"
+                          : "FDM"}
           </div>
-          <div className="text-[12.5px] text-[var(--mut)]">
-            {u.phase === "waiting" ? (
+          <div className="tnum select-text text-[12.5px] text-[var(--mut)]">
+            {quiet ? version : u.phase === "waiting" ? (
               "It downloads after your transfers finish, so they keep full speed."
             ) : u.phase === "downloading" ? (
               "In the background - keep working, you'll be asked to restart when it's done."
@@ -66,7 +71,7 @@ export function UpdateStatus({ appVersion }: { appVersion: string }) {
             ) : u.phase === "notready" ? (
               "It's still being prepared for this computer. FDM will get it by itself when it's ready."
             ) : (
-              "FDM checks automatically and downloads updates in the background."
+              version
             )}
           </div>
         </div>

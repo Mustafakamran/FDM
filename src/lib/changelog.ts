@@ -49,10 +49,10 @@ const BUILT_IN: ChangeEntry[] = [
   },
 ];
 
-/** Release notes as short items: one per line or ";", without markdown bullets or heading marks. */
+/** Release notes as short items: one per line (or ";" when they come on a single line), without markdown bullets or heading marks. */
 export function noteItems(raw: string): string[] {
   return raw
-    .split(/[\n;]+/)
+    .split(/\n/.test(raw.trim()) ? /\n+/ : /;+/)
     .map((n) => n.replace(/^\s*(#{1,6}\s+|[-*•]\s+)/, "").trim())
     .filter(Boolean);
 }

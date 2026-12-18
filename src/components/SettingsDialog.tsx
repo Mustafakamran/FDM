@@ -9,7 +9,8 @@ export function SettingsDialog() {
   // Esc closes the dialog (standard dialog affordance).
   useEffect(() => {
     if (!settingsOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeSettings();
+    // What's new opens on top of Settings: Esc there closes only that.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".wn-scrim") && closeSettings();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [settingsOpen, closeSettings]);
@@ -24,7 +25,7 @@ export function SettingsDialog() {
       aria-label="Settings"
     >
       <div
-        className="animate-pop relative my-auto w-full max-w-[920px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] dlg-shadow"
+        className="animate-pop relative my-auto w-full max-w-[1120px] overflow-hidden rounded-[var(--r-win)] bg-[var(--outer-flat)] dlg-shadow"
         onClick={(e) => e.stopPropagation()}
       >
         <button

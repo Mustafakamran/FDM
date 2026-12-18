@@ -40,7 +40,8 @@ describe("Settings → Software update", () => {
   it("otherwise you can check now", () => {
     useUpdater.setState({ phase: "uptodate", version: "", install, check } as never);
     render(<UpdateStatus appVersion="3.1.3" />);
-    expect(screen.getByText(/latest version/)).toBeTruthy();
+    expect(screen.getByText("FDM is up to date")).toBeTruthy();
+    expect(screen.getByText(/Version 3\.1\.3/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Check for updates/ }));
     expect(check).toHaveBeenCalledWith(true);
   });

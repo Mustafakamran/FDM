@@ -1,26 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatUiBuild, UI_BUILD, UI_NOTES } from "../lib/ui-build";
-import {
-  ArrowDownUp,
-  Folder,
-  Gamepad2,
-  Globe,
-  History,
-  Keyboard,
-  Shapes,
-  ChevronDown,
-  LayoutGrid,
-  PieChart,
-  PlayCircle,
-  RefreshCw,
-  Search,
-  Check,
-  Copy,
-  Info,
-  MonitorPlay,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
+import { iconsFor } from "../lib/change-icons";
 import { useUiUpdate } from "../store/ui-update";
 import { CubeGlyph } from "./ui/Logo";
 import { GITHUB_REPO, GitHubMark } from "./AboutSection";
@@ -29,29 +10,6 @@ import { dayLabel, loadChangelog, splitItem, syncChangelog, takeUnseen, type Cha
 
 /** Sidebar / Settings / dev menu: open What's new on demand. */
 export const SHOW_WHATS_NEW_EVENT = "fdm:show-whats-new";
-
-/** A fitting icon for a change, from its wording. */
-// Matched against the change's title, most specific first.
-const ICONS: [RegExp, LucideIcon][] = [
-  [/review|footage/i, MonitorPlay],
-  [/copy|copied/i, Copy],
-  [/\babout\b/i, Info],
-  [/history|connection/i, History],
-  [/browser|extension/i, Globe],
-  [/update|version|what's new/i, RefreshCw],
-  [/game|dice|snake|tic-tac/i, Gamepad2],
-  [/home|widget|greeting/i, LayoutGrid],
-  [/search|filter/i, Search],
-  [/storage|ring/i, PieChart],
-  [/viewer|preview|video/i, PlayCircle],
-  [/icon/i, Shapes],
-  [/shortcut|key/i, Keyboard],
-  [/transfer|download|upload/i, ArrowDownUp],
-  [/file|folder/i, Folder],
-];
-function iconFor(title: string): LucideIcon {
-  return ICONS.find(([re]) => re.test(title))?.[1] ?? Check;
-}
 
 function entryName(e: ChangeEntry): string {
   return e.kind === "app" ? `FDM ${e.version}` : "Interface update";
@@ -62,11 +20,12 @@ function entryWhen(e: ChangeEntry): string {
 
 /** One update's changes, each with an icon, a short title and the detail. */
 export function ChangeItems({ entry, animate = false }: { entry: ChangeEntry; animate?: boolean }) {
+  const icons = iconsFor(entry.items);
   return (
     <ul className="wn-items">
       {entry.items.map((raw, i) => {
         const { title, body } = splitItem(raw);
-        const Icon = iconFor(title);
+        const Icon = icons[i];
         return (
           <li key={raw} className={animate ? "animate-item" : ""} style={animate ? { animationDelay: `${80 + i * 40}ms` } : undefined}>
             <span className="wn-icon">
@@ -175,52 +134,18 @@ export function WhatsNewDialog() {
               <X size={16} />
             </button>
           </header>
-          <div className="wn-scroll">
+          <div className="wn-scroll scroll-fade">
             <ChangeItems entry={entry} animate />
           </div>
           <footer className="wn-foot">
+            <button className="btn h-[36px] mr-auto" onClick={() => void openWebLink(`${GITHUB_REPO}/releases`)}>
+              <GitHubMark /> All updates on GitHub
+            </button>
             <button onClick={close} className="btn primary h-[36px] px-5" autoFocus>
               Got it
             </button>
           </footer>
         </section>
-      </div>
-    </div>
-  );
-}
-
-/** How many updates Settings lists; the rest are on GitHub. */
-const RECENT = 5;
-
-/** Settings › Updates: the latest updates this install received, newest open, older ones folded. */
-export function WhatsNewHistory() {
-  const list = useMemo(() => loadChangelog().slice(0, RECENT), []);
-  const [openId, setOpenId] = useState(list[0]?.id ?? "");
-  return (
-    <div className="wn-history">
-      {list.map((e) => {
-        const isOpen = e.id === openId;
-        return (
-          <div key={e.id} className={`wn-hist ${isOpen ? "is-open" : ""}`}>
-            <button className="wn-hist-row" onClick={() => setOpenId(isOpen ? "" : e.id)} aria-expanded={isOpen}>
-              <span className="wn-rail-name">{entryName(e)}</span>
-              <span className="wn-rail-when ml-auto">
-                {entryWhen(e)} · {e.items.length} {e.items.length === 1 ? "change" : "changes"}
-              </span>
-              <ChevronDown size={15} className="wn-hist-chev" />
-            </button>
-            {isOpen && (
-              <div className="pb-2">
-                <ChangeItems entry={e} />
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <div className="flex justify-end pb-3 pt-3">
-        <button className="btn" onClick={() => void openWebLink(`${GITHUB_REPO}/releases`)}>
-          <GitHubMark /> All updates on GitHub
-        </button>
       </div>
     </div>
   );

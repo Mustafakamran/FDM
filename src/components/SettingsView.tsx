@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, Search, X, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
@@ -9,15 +9,17 @@ import { Button, TextField } from "./ui";
 import { LogoMark } from "./ui/Logo";
 import { NotionIcon as NotionMark } from "./icons";
 import { FeedbackButton } from "./ui/FeedbackButton";
-import { WhatsNewHistory } from "./WhatsNewDialog";
 import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools as toggleDevtoolsWindow } from "../lib/ui-health";
+import { searchSettings, type SettingEntry, type SettingsTab } from "../lib/settings-search";
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
 import { StorageSection } from "./StorageSection";
 import { KeyboardSection } from "./KeyboardSection";
 import { AppSection, CreatorSection } from "./AboutSection";
-import { useTheme, ACCENTS, type Accent } from "../store/theme";
+import { useTheme } from "../store/theme";
+import { switchThemeWithReveal } from "../lib/theme-reveal";
+import { AccentPicker } from "./AccentPicker";
 import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
 import { getAskWhereToSave, setAskWhereToSave } from "../lib/ask-where";
@@ -25,28 +27,10 @@ import { FOLDER_KEY } from "../lib/ingest";
 import { loadRaw, saveRaw } from "../lib/persisted";
 import { parseNotionId, notionTest } from "../lib/tauri/projects";
 
-/** Swatch color shown for each accent preset (the dark-mode shade - reads fine on either background at swatch size). */
-const ACCENT_SWATCH: Record<Accent, string> = {
-  mono: "linear-gradient(135deg, #f3f3f3 50%, #1c1c1c 50%)",
-  blue: "#5b9cf6",
-  purple: "#a78bfa",
-  rose: "#fb7185",
-  orange: "#fb923c",
-  teal: "#2dd4bf",
-};
-const ACCENT_LABEL: Record<Accent, string> = {
-  mono: "Mono",
-  blue: "Blue",
-  purple: "Purple",
-  rose: "Rose",
-  orange: "Orange",
-  teal: "Teal",
-};
-
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "transfers" | "files" | "keyboard" | "storage" | "extension" | "apis" | "notion" | "advanced" | "about";
+type Tab = SettingsTab;
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -73,7 +57,7 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
   {
     group: "FDM",
     items: [
-      { key: "about", label: "About & updates", icon: Info },
+      { key: "about", label: "About", icon: Info },
       { key: "advanced", label: "Developer", icon: Code2 },
     ],
   },
@@ -89,14 +73,14 @@ const SUB: Record<Tab, string> = {
   apis: "Your own OAuth apps for Google Drive and Dropbox.",
   notion: "Pull projects from Notion, download them and report back.",
   advanced: "Tools for troubleshooting.",
-  about: "Your version, what changed, and who makes FDM.",
+  about: "Your version, updates, and who makes FDM.",
 };
 
 /* ---------- building blocks: a titled section of label | control rows ---------- */
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="ui-card px-5 pb-1 pt-4">
+    <section data-setting={title} className="ui-card px-5 pb-1 pt-4">
       <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">{title}</h2>
       {hint && <p className="mt-0.5 text-[12.5px] text-[var(--mut)]">{hint}</p>}
       <div className="mt-2">{children}</div>
@@ -109,7 +93,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function Row({ title, hint, children, stack, wide }: { title?: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; wide?: boolean }) {
   const below = stack || wide;
   return (
-    <div className={`border-t border-[var(--line)] py-3.5 first:border-t-0 ${below ? "flex flex-col gap-3" : "flex items-center justify-between gap-5"}`}>
+    <div data-setting={typeof title === "string" ? title : undefined} className={`border-t border-[var(--line)] py-3.5 first:border-t-0 ${below ? "flex flex-col gap-3" : "flex items-center justify-between gap-5"}`}>
       {(title || hint) && (
         <div className="flex min-w-0 flex-col gap-0.5">
           {title && <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>}
@@ -157,6 +141,12 @@ export function SettingsView() {
   const completionPopups = useSettings((s) => s.completionPopups);
   const sidebarOrder = useSettings((s) => s.sidebarOrder);
   const setSidebarOrder = useSettings((s) => s.setSidebarOrder);
+  const showScrollbars = useSettings((s) => s.showScrollbars);
+  const setShowScrollbars = useSettings((s) => s.setShowScrollbars);
+  const scrollEdges = useSettings((s) => s.scrollEdges);
+  const setScrollEdges = useSettings((s) => s.setScrollEdges);
+  const surface = useSettings((s) => s.surface);
+  const setSurface = useSettings((s) => s.setSurface);
   const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
   const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
@@ -348,16 +338,86 @@ export function SettingsView() {
       </span>
     ) : null;
 
+  // ---- search: what's typed replaces the menu with what it finds
+  const [query, setQuery] = useState("");
+  const [pick, setPick] = useState(0);
+  const found = searchSettings(query);
+  const at = Math.min(pick, Math.max(0, found.length - 1));
+  const page = useRef<HTMLDivElement>(null);
+  /** The setting to show, once its page is drawn. A new object each time, so the same one can be found twice. */
+  const [goal, setGoal] = useState<SettingEntry | null>(null);
+  const show = (e: SettingEntry) => {
+    setTab(e.tab);
+    setGoal({ ...e });
+  };
+  useEffect(() => {
+    if (!goal || goal.tab !== tab) return;
+    const el = [...(page.current?.querySelectorAll<HTMLElement>("[data-setting]") ?? [])].find((x) => x.dataset.setting === goal.title);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "center" });
+    el.classList.add("is-found");
+    const t = window.setTimeout(() => el.classList.remove("is-found"), 1800);
+    return () => {
+      window.clearTimeout(t);
+      el.classList.remove("is-found");
+    };
+  }, [goal, tab]);
+  const labelOf = (t: Tab) => NAV.flatMap((g) => g.items).find((i) => i.key === t)?.label ?? "";
+
   const activeLabel = NAV.flatMap((g) => g.items).find((i) => i.key === tab)?.label ?? "Settings";
   return (
-    <div className="flex h-[74vh] max-h-[700px] min-h-[460px] gap-3 p-3">
+    <div className="flex h-[84vh] max-h-[860px] min-h-[460px] gap-3 p-3">
       {/* Left nav: its own panel, grouped sections. */}
-      <nav className="ui-card flex w-[214px] shrink-0 flex-col overflow-y-auto p-2">
+      <nav className="ui-card flex w-[240px] shrink-0 flex-col overflow-y-auto p-2">
         <div className="flex items-center gap-2 px-2.5 pb-3 pt-2">
           <LogoMark size={22} />
           <span className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink)]">Settings</span>
         </div>
-        {NAV.map((grp) => (
+        <label className="relative mb-2 flex shrink-0 items-center">
+          <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
+          <input
+            autoFocus
+            className="field h-[34px] w-full !pl-8 !pr-8 text-[13px]"
+            placeholder="Search"
+            aria-label="Search settings"
+            role="combobox"
+            aria-expanded={!!query.trim()}
+            aria-controls="settings-found"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPick(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                // The first Esc clears the search; the next one closes Settings.
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setQuery("");
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                if (found.length) setPick((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length);
+              } else if (e.key === "Enter" && found[at]) show(found[at]);
+            }}
+          />
+          {query && <button type="button" className="absolute right-1.5 grid h-6 w-6 place-items-center rounded-[var(--r-sm)] text-[var(--mut)] hover:text-[var(--ink)]" aria-label="Clear search" onClick={() => setQuery("")}><X size={13} /></button>}
+        </label>
+        {query.trim() ? (
+          <div id="settings-found" role="listbox" aria-label="Settings found" className="flex flex-col gap-0.5">
+            {found.map((e, i) => (
+              <button
+                key={`${e.tab}-${e.title}`}
+                type="button"
+                role="option"
+                aria-selected={i === at}
+                onMouseEnter={() => setPick(i)}
+                onClick={() => show(e)}
+                className={`flex w-full flex-col rounded-[var(--r-ctl)] px-3 py-2 text-left ${i === at ? "bg-[var(--hover)]" : ""}`}
+              >
+                <span className="w-full truncate text-[13.5px] text-[var(--ink)]">{e.title}</span>
+                <span className="w-full truncate text-[12px] text-[var(--mut)]">{labelOf(e.tab)}</span>
+              </button>
+            ))}
+            {!found.length && <p className="px-3 py-3 text-[13px] text-[var(--mut)]">No setting called &ldquo;{query.trim()}&rdquo;</p>}
+          </div>
+        ) : NAV.map((grp) => (
           <div key={grp.group} className="mb-2">
             <div className="px-3 pb-1 pt-1.5 text-[11.5px] font-medium text-[var(--mut)]">{grp.group}</div>
             <div className="flex flex-col gap-0.5">
@@ -366,7 +426,7 @@ export function SettingsView() {
                 return (
                   <button
                     key={it.key}
-                    onClick={() => setTab(it.key)}
+                    onClick={() => { setGoal(null); setTab(it.key); }}
                     aria-current={on ? "page" : undefined}
                     className={`focus-accent flex h-[36px] w-full items-center gap-[10px] rounded-[var(--r-ctl)] px-3 text-left text-[13.5px] ${on ? "bg-[var(--acc)] text-[var(--onacc)] shadow-[var(--shadow-panel)]" : "text-[var(--ink-soft)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"}`}
                   >
@@ -381,7 +441,7 @@ export function SettingsView() {
 
       {/* Right pane - the active section. */}
       <div className="scroll-fade min-w-0 flex-1 overflow-y-auto pb-4 pl-2 pr-3 pt-3">
-        <div key={tab} className="screen-in flex flex-col gap-3">
+        <div key={tab} ref={page} className="screen-in flex flex-col gap-3">
           <div className="mb-1 pr-10">
             <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink)]">{activeLabel}</h1>
             <p className="mt-0.5 text-[13px] text-[var(--mut)]">{SUB[tab]}</p>
@@ -392,29 +452,21 @@ export function SettingsView() {
               <Section title="Appearance">
                 <Row title="Theme" hint="Light or dark interface.">
                   <div className="seg">
-                    <button onClick={() => setTheme("light")} className={theme === "light" ? "on" : ""}>
+                    <button onClick={(e) => theme !== "light" && switchThemeWithReveal(e.currentTarget, "light", setTheme)} className={theme === "light" ? "on" : ""}>
                       <Sun size={13} /> Light
                     </button>
-                    <button onClick={() => setTheme("dark")} className={theme === "dark" ? "on" : ""}>
+                    <button onClick={(e) => theme !== "dark" && switchThemeWithReveal(e.currentTarget, "dark", setTheme)} className={theme === "dark" ? "on" : ""}>
                       <Moon size={13} /> Dark
                     </button>
                   </div>
                 </Row>
-                <Row title="Accent colour" hint="Used for primary buttons, selection and progress.">
-                  <div className="flex items-center gap-2">
-                    {ACCENTS.map((a) => (
-                      <button
-                        key={a}
-                        onClick={() => setAccent(a)}
-                        aria-label={`${ACCENT_LABEL[a]} accent`}
-                        data-tip={ACCENT_LABEL[a]}
-                        className={`relative flex h-[30px] w-[30px] items-center justify-center rounded-full ring-2 ring-offset-2 ring-offset-[var(--panel)] transition-shadow ${
-                          accent === a ? "ring-[var(--acc)]" : "ring-transparent hover:ring-[var(--edge-strong)]"
-                        }`}
-                      >
-                        <span className="h-[22px] w-[22px] rounded-full" style={{ background: ACCENT_SWATCH[a] }} />
-                        {accent === a && <Check size={12} className="absolute text-white mix-blend-difference" />}
-                      </button>
+                <Row title="Accent colour" stack hint="Used for primary buttons, selection and progress.">
+                  <AccentPicker theme={theme} value={accent} onPick={setAccent} />
+                </Row>
+                <Row title="Surfaces" hint={theme === "dark" && highContrast ? "Frosted glass is off while High contrast is on." : "Cards, menus and dialogs: plain, or frosted glass tinted by your accent colour."}>
+                  <div className="seg" role="group" aria-label="Surfaces">
+                    {(["solid", "frosted"] as const).map((v) => (
+                      <button key={v} className={surface === v ? "on" : ""} aria-pressed={surface === v} onClick={() => setSurface(v)}>{v === "solid" ? "Solid" : "Frosted"}</button>
                     ))}
                   </div>
                 </Row>
@@ -423,6 +475,16 @@ export function SettingsView() {
                   hint={theme === "dark" ? "Pitch-black background with brighter accents." : "Applies in dark mode: pitch-black background with brighter accents."}
                 >
                   <Switch on={highContrast} onChange={setHighContrast} label="High contrast" />
+                </Row>
+                <Row title="Show scrollbars" hint="While you scroll. Off, they stay hidden and everything still scrolls.">
+                  <Switch on={showScrollbars} onChange={setShowScrollbars} label="Show scrollbars" />
+                </Row>
+                <Row title="Scroll edges" hint="How content leaves the top and bottom of a list.">
+                  <div className="seg" role="group" aria-label="Scroll edges">
+                    {(["blur", "fade"] as const).map((e) => (
+                      <button key={e} className={scrollEdges === e ? "on" : ""} aria-pressed={scrollEdges === e} onClick={() => setScrollEdges(e)}>{e === "blur" ? "Blur" : "Fade"}</button>
+                    ))}
+                  </div>
                 </Row>
                 <Row title="Sidebar order" hint="Drag sidebar items to rearrange them.">
                   <Button variant="secondary" onClick={() => setSidebarOrder([])} disabled={sidebarOrder.length === 0}>
@@ -526,9 +588,6 @@ export function SettingsView() {
           {tab === "about" && (
             <>
               <AppSection appVersion={appVersion} />
-              <Section title="What's new">
-                <WhatsNewHistory />
-              </Section>
               <CreatorSection />
             </>
           )}

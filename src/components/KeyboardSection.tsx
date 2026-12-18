@@ -51,7 +51,7 @@ export function KeyboardSection() {
     const keys = custom[a.id] ?? a.keys;
     const mine = rec?.id === a.id;
     return (
-      <div key={a.id} role="group" aria-label={a.label} className="group border-t border-[var(--line)] py-2 first:border-t-0">
+      <div key={a.id} data-setting={a.label} role="group" aria-label={a.label} className="group border-t border-[var(--line)] py-2 first:border-t-0">
         <div className="flex min-h-[28px] items-center gap-3">
           <span className="min-w-0 flex-1 text-[13px] text-[var(--ink)]">{a.label}</span>
           {custom[a.id] && (

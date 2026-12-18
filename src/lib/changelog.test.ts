@@ -4,8 +4,9 @@ import { addEntry, noteItems, splitItem, dayLabel, syncChangelog, recordAppUpdat
 const e = (id: string, at: number): ChangeEntry => ({ id, kind: "interface", at, items: [id] });
 
 describe("noteItems", () => {
-  it("splits on ; and new lines and strips markdown bullets and headings", () => {
-    expect(noteItems("## Changes\n- One thing\n* Two;Three\n\n")).toEqual(["Changes", "One thing", "Two", "Three"]);
+  it("takes one item per line and strips markdown bullets and headings", () => {
+    expect(noteItems("## Changes\n- One thing\n* Two; with more\n\n")).toEqual(["Changes", "One thing", "Two; with more"]);
+    expect(noteItems("One;Two")).toEqual(["One", "Two"]);
   });
 });
 

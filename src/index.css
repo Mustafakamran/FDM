@@ -944,6 +944,16 @@ input[type="checkbox"]:active {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Settings › General › Show scrollbars, off: nothing is drawn and no room is kept, but it all scrolls. */
+.no-scrollbars,
+.no-scrollbars * {
+  scrollbar-width: none !important;
+}
+.no-scrollbars ::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
 
 /* =====================================================================
    Sidebar (TimerOS): one continuous motion.
@@ -1235,6 +1245,61 @@ svg.lucide {
 @keyframes scroll-fade-bot {
   from { --fade-bot: 56px; }
   to { --fade-bot: 0px; }
+}
+/* Settings › General › Scroll edges, Blur: the same edges, but what passes under them goes out of
+   focus instead of fading. A strip at each end sticks to the scroller and blurs what's behind it;
+   like the fade, it's only there while there's more that way. Without scroll-driven animations it's
+   the fade. */
+@supports (animation-timeline: scroll()) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-edges="blur"] .scroll-fade {
+    --edge-h: 80px;
+    --edge-gap: 0px;
+    /* No fade on top of it: a half-transparent scroller lets the sharp text show through the blur. */
+    animation: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  /* The strips take no room: they also give back the gap a flex or grid parent puts around them. */
+  [data-edges="blur"] .scroll-fade.gap-\[14px\] { --edge-gap: 14px; }
+  [data-edges="blur"] .scroll-fade.gap-4 { --edge-gap: 16px; }
+  [data-edges="blur"] .scroll-fade.gap-1\.5 { --edge-gap: 6px; }
+  [data-edges="blur"] .scroll-fade::before,
+  [data-edges="blur"] .scroll-fade::after {
+    content: "";
+    position: sticky;
+    z-index: 6;
+    display: block;
+    height: var(--edge-h);
+    flex: none;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    pointer-events: none;
+    opacity: 0;
+    -webkit-backdrop-filter: blur(9px);
+    backdrop-filter: blur(9px);
+    animation: scroll-edge-in linear both;
+    animation-timeline: scroll(nearest);
+  }
+  /* A sticky strip stops at the scroller's padding, so each reaches past it (up to 24px) to the edge itself. */
+  [data-edges="blur"] .scroll-fade::before {
+    top: -24px;
+    margin-bottom: calc(-1 * (var(--edge-h) + var(--edge-gap)));
+    -webkit-mask-image: linear-gradient(#000 45%, transparent);
+    mask-image: linear-gradient(#000 45%, transparent);
+    animation-range: 0 56px;
+  }
+  [data-edges="blur"] .scroll-fade::after {
+    bottom: -24px;
+    margin-top: calc(-1 * (var(--edge-h) + var(--edge-gap)));
+    -webkit-mask-image: linear-gradient(transparent, #000 55%);
+    mask-image: linear-gradient(transparent, #000 55%);
+    animation-direction: reverse;
+    animation-range: calc(100% - 56px) 100%;
+  }
+}
+@keyframes scroll-edge-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* A trigger button while its MorphPopover is open: its own fill is handed to
@@ -4197,8 +4262,7 @@ body.is-sorting * {
   letter-spacing: -0.01em;
   color: var(--ink);
 }
-.wn-rail-item,
-.wn-hist-row {
+.wn-rail-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -4209,8 +4273,7 @@ body.is-sorting * {
   text-align: left;
   transition: background-color 0.15s ease;
 }
-.wn-rail-item:hover,
-.wn-hist-row:hover {
+.wn-rail-item:hover {
   background: var(--hover);
 }
 .wn-rail-item.on {
@@ -4311,41 +4374,6 @@ body.is-sorting * {
   color: var(--mut);
 }
 /* Settings history: plain rows split by hairlines - no filled blocks. */
-.wn-history {
-  display: flex;
-  flex-direction: column;
-}
-.wn-hist + .wn-hist {
-  border-top: 1px solid var(--edge);
-}
-.wn-hist-row {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 4px;
-  border-radius: 0;
-}
-.wn-hist-row:hover {
-  background: transparent;
-}
-.wn-hist-row:hover .wn-rail-name {
-  color: var(--acc);
-}
-.wn-hist-chev {
-  flex: none;
-  color: var(--mut);
-  transform: rotate(-90deg);
-  transition: transform 0.2s var(--ease-out);
-}
-.wn-hist.is-open .wn-hist-chev {
-  transform: none;
-}
-.wn-hist .wn-items > li {
-  padding: 10px 4px;
-}
-.wn-hist .wn-items > li + li {
-  border-top: none;
-}
 @media (max-width: 640px) {
   .wn-rail {
     display: none;
@@ -5832,4 +5860,209 @@ html:not(.light) .note-marker-dot {
   to {
     left: 100%;
   }
+}
+
+/* Settings › About: one card of plain rows. */
+.about-row {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  border-top: 1px solid var(--line);
+  transition: background 0.12s ease;
+}
+.about-row:hover {
+  background: var(--hover);
+}
+.about-go {
+  flex-shrink: 0;
+  color: var(--mut);
+  transition: color 0.12s ease;
+}
+.about-row:hover .about-go {
+  color: var(--ink);
+}
+/* A setting found by search: a soft tint that fades, so the eye lands on it. */
+@keyframes setting-found {
+  0%,
+  45% {
+    background-color: var(--accw);
+    box-shadow: 0 0 0 8px var(--accw);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+[data-setting].is-found:not(.ui-card) {
+  border-radius: var(--r-sm);
+  animation: setting-found 1.7s ease both;
+}
+.ui-card.is-found {
+  animation: setting-found-card 1.7s ease both;
+}
+@keyframes setting-found-card {
+  0%,
+  45% {
+    box-shadow: var(--shadow-panel), inset 0 0 0 2px var(--acc);
+  }
+  100% {
+    box-shadow: var(--shadow-panel), inset 0 0 0 2px transparent;
+  }
+}
+
+/* Accent colour: each choice is a small piece of FDM in that colour. */
+.accent-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.accent-tile {
+  --tile: var(--t);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 6px 9px;
+  border-radius: var(--r-inner);
+  color: var(--mut);
+  font-size: 12.5px;
+  text-align: center;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow 0.16s ease, color 0.16s ease;
+}
+.accent-tile:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+}
+.accent-tile[aria-checked="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 2px var(--tile);
+}
+.accent-tile:focus-visible {
+  outline: 2px solid var(--tile);
+  outline-offset: 2px;
+}
+.accent-scene {
+  display: flex;
+  height: 62px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px;
+  border-radius: calc(var(--r-inner) - 5px);
+  background: color-mix(in srgb, var(--tile) 11%, var(--well));
+}
+.accent-scene .bar {
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tile) 24%, transparent);
+}
+.accent-scene .bar > span {
+  display: block;
+  width: 64%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tile);
+}
+.accent-scene .knob {
+  display: flex;
+  width: 30px;
+  height: 18px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--tile);
+}
+.accent-scene .knob > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--on-tile);
+}
+.accent-scene .go {
+  width: 34px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--tile);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Settings › General › Surfaces, Frosted.
+   The window gets a soft backdrop in the accent colour and every card becomes a pane of glass on it.
+   The backdrop is already smooth, so a card only needs to be see-through: live blur (which costs
+   something on every frame) is kept for what floats over real content - menus, dialogs, pop-ups, and
+   headers that rows scroll under. High contrast stays solid.
+   ───────────────────────────────────────────────────────────────────────── */
+:root[data-surface="frosted"]:not(.hc:not(.light)) {
+  --amb: var(--acc);
+  --outer:
+    radial-gradient(62% 70% at 4% 0%, color-mix(in srgb, var(--amb) 34%, transparent), transparent 72%),
+    radial-gradient(52% 62% at 100% 12%, color-mix(in srgb, var(--amb) 20%, transparent), transparent 74%),
+    radial-gradient(70% 66% at 62% 112%, color-mix(in srgb, var(--amb) 30%, transparent), transparent 72%),
+    var(--outer-flat);
+  --well: rgba(255, 255, 255, 0.075);
+  --glass: linear-gradient(rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.05));
+  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 1px 0 rgba(255, 255, 255, 0.12) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.8);
+  --frost: color-mix(in srgb, var(--raised) 70%, transparent);
+  --frost-fx: blur(26px) saturate(1.7);
+}
+:root.light[data-surface="frosted"]:not(.hc:not(.light)) {
+  --well: rgba(0, 0, 0, 0.055);
+  --glass: linear-gradient(rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.54));
+  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 1.5px rgba(0, 0, 0, 0.05), 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
+}
+/* Mono has no colour to give: a cool grey keeps the glass from looking dirty. */
+:root[data-surface="frosted"]:not(.hc:not(.light))[data-accent="mono"] {
+  --amb: #7f90ad;
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)) {
+  background: var(--glass);
+  box-shadow: var(--glass-shadow);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .search-wrap:not(.is-open) .search-shell {
+  background: var(--glass);
+  box-shadow: var(--glass-shadow);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .proj-card.is-selected {
+  box-shadow: var(--glass-shadow), inset 0 0 0 1.5px var(--acc);
+}
+/* Floating over content: real frost. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .s-sortable[data-dragging], .drag-chip, .proj-card.is-ghost),
+:root[data-surface="frosted"]:not(.hc:not(.light)) .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\] {
+  background: var(--frost);
+  -webkit-backdrop-filter: var(--frost-fx);
+  backdrop-filter: var(--frost-fx);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .dlg-shadow {
+  background: color-mix(in srgb, var(--outer-flat) 74%, transparent);
+}
+/* A dimmed layer that fades in is its own little world: a dialog inside it would have nothing to blur. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) .animate-fade:has(> :is(.dlg-card, .dlg-shadow)) {
+  animation: none;
+}
+/* Rows pass under headers: nearly solid there. The name column frosts, as columns slide beneath it. */
+:root[data-surface="frosted"]:not(.hc:not(.light)) :is(tr, thead).sticky {
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .proj-tr:not(.is-head) {
+  background: var(--tint);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .proj-tr.is-head {
+  border-radius: var(--r-win) var(--r-win) 0 0;
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .proj-table-wrap:not(.is-scrolled) .proj-tr > :first-child {
+  border-color: transparent;
+  background: transparent;
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr:not(.is-head) > :first-child {
+  background: linear-gradient(var(--tint), var(--tint)), color-mix(in srgb, var(--panel) 76%, transparent);
+  -webkit-backdrop-filter: var(--frost-fx);
+  backdrop-filter: var(--frost-fx);
+}
+:root[data-surface="frosted"]:not(.hc:not(.light)) .is-scrolled .proj-tr.is-head > :first-child {
+  background: var(--panel);
 }
