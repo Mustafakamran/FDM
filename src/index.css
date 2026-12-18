@@ -5699,6 +5699,46 @@ html:not(.light) .note-marker-dot {
 .sync-pill.is-open {
   border-radius: var(--r-win);
 }
+/* Indexing: the same pill, in a stack under the Notion one. */
+.index-stack {
+  position: fixed;
+  top: calc(62px + var(--sync-pill-h, 0px));
+  left: 0;
+  right: 0;
+  z-index: 69;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  transition: top var(--side-dur) var(--side-ease);
+}
+.sync-pill.is-stacked {
+  position: relative;
+  top: 0;
+  pointer-events: auto;
+}
+.is-stacked .sync-pill-title {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 18px;
+  width: min(var(--sync-open-w, 440px), calc(100vw - 32px));
+  padding: 10px 14px 13px;
+  border-top: 1px solid var(--line);
+  line-height: 1.35;
+}
+.sync-facts dt {
+  color: var(--mut);
+}
+.sync-facts dd {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .sync-pill-head {
   display: flex;
   width: 100%;
@@ -5943,35 +5983,44 @@ html:not(.light) .note-marker-dot {
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"]:not(.hc:not(.light)) {
   --well: rgba(255, 255, 255, 0.075);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .2 0 0 0 -.08'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  --glass: rgb(255 255 255 / calc(0.04 + 0.05 * var(--frost-n, 0.5)));
-  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.8);
-  --frost-tint: 40 40 42;
-  --frost-a: calc(0.76 - 0.5 * var(--frost-n, 0.5));
-  --frost-blur: calc(8px + 20px * var(--frost-n, 0.5));
-  --frost-lift: 1;
-  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 20px 48px -16px rgba(0, 0, 0, 0.8);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .07 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Dark glass is clear: what makes it glass is the light on it - a sheen falling from the top left, a
+     lit top edge, and a fainter one coming back off the bottom. */
+  --sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 26%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.03) 100%);
+  --glass: rgb(255 255 255 / 0.022);
+  --glass-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 0 0 1px rgba(255, 255, 255, 0.085) inset, 0 -1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 14px 24px -18px rgba(255, 255, 255, 0.14) inset, 0 0 0 1px rgba(0, 0, 0, 0.35), 0 18px 36px -20px rgba(0, 0, 0, 0.9);
+  --frost-tint: 20 20 23;
+  --frost-a: calc(0.78 - 0.32 * var(--frost-n, 0.5));
+  --frost-blur: calc(8px + 14px * var(--frost-n, 0.5));
+  /* Colours behind glow through. */
+  --frost-lift: 1.05;
+  --frost-rim:
+    0 1px 0 rgba(255, 255, 255, 0.42) inset, 0 0 0 1px rgba(255, 255, 255, 0.13) inset, 0 -1px 0 rgba(255, 255, 255, 0.1) inset,
+    0 18px 28px -20px rgba(255, 255, 255, 0.22) inset, 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 56px -14px rgba(0, 0, 0, 0.85);
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) {
   --outer-flat: #f1f1f0;
   --panel: #fcfcfc;
   --well: rgba(0, 0, 0, 0.055);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .14 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --sheen: linear-gradient(transparent, transparent);
   --glass: rgb(255 255 255 / calc(0.98 - 0.22 * var(--frost-n, 0.5)));
   --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
   --frost-tint: 255 255 255;
   /* The off-white behind comes through as white, so menus and dialogs match the cards. */
   --frost-lift: 1.06;
-  --frost-a: calc(0.86 - 0.5 * var(--frost-n, 0.5));
+  --frost-a: calc(0.86 - 0.36 * var(--frost-n, 0.5));
   --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 0 0 0 1.5px rgba(255, 255, 255, 0.75) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
 }
 /* The timeline viewer is always dark, so its pop-ups are too. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) .proj-view {
-  --frost-tint: 40 40 42;
+  --frost-tint: 20 20 23;
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-table-wrap, .proj-card:not(.is-ghost)),
 :root[data-surface="frosted"]:not(.hc:not(.light)) .search-wrap:not(.is-open) .search-shell {
-  background: var(--grain) 0 0 / 110px, var(--glass);
+  background: var(--grain) 0 0 / 110px, var(--sheen), var(--glass);
   box-shadow: var(--glass-shadow);
 }
 :root[data-surface="frosted"]:not(.hc:not(.light)) .proj-card.is-selected {
@@ -5984,12 +6033,23 @@ html:not(.light) .note-marker-dot {
 }
 /* Floating over content: real frost. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
-  background: var(--grain) 0 0 / 110px, rgb(var(--frost-tint) / var(--frost-a));
+  background: var(--grain) 0 0 / 110px, var(--sheen), rgb(var(--frost-tint) / var(--frost-a));
   box-shadow: var(--frost-rim);
   backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
 }
 :root.light[data-surface="frosted"]:not(.hc:not(.light)) .settings-backdrop {
   background: transparent;
+}
+/* Quiet text has colour glowing behind it there, so it's a shade stronger. */
+:root[data-surface="frosted"]:not(.hc):not(.light) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+  --mut: rgba(255, 255, 255, 0.68);
+}
+:root.light[data-surface="frosted"] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+  --mut: rgba(0, 0, 0, 0.66);
+}
+/* Less dim behind Settings: there has to be something for the glass to show. */
+:root[data-surface="frosted"]:not(.hc):not(.light) .settings-backdrop {
+  background: rgba(0, 0, 0, 0.1);
 }
 /* The one solid card carries the same grain. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) .ui-tile.accent {
@@ -5998,7 +6058,7 @@ html:not(.light) .note-marker-dot {
 }
 /* Dialogs hold more to read, so a little more body. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow) {
-  --frost-a: calc(0.9 - 0.5 * var(--frost-n, 0.5));
+  --frost-a: calc(0.9 - 0.4 * var(--frost-n, 0.5));
 }
 /* Inside another frosted or faded layer there is nothing to blur: stay readable instead. */
 :root[data-surface="frosted"]:not(.hc:not(.light)) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {

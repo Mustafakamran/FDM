@@ -60,7 +60,7 @@ function TopStack() {
         setExpanded(false);
         resume();
       }}
-      className="top-stack pointer-events-auto fixed left-1/2 top-[calc(58px+var(--sync-pill-h,0px))] z-[270] w-[360px] -translate-x-1/2"
+      className="top-stack pointer-events-auto fixed left-1/2 top-[calc(58px+var(--sync-pill-h,0px)+var(--index-pill-h,0px))] z-[270] w-[360px] -translate-x-1/2"
       style={{ height: expanded ? n * (TOP_ROW + TOP_GAP) - TOP_GAP : TOP_ROW + (Math.min(n, TOP_VISIBLE) - 1) * 11 }}
     >
       {items.map((t) => {

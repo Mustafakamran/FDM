@@ -162,7 +162,7 @@ export function AppShell() {
             {/* App-wide Shared Drive dock (tab rail + slide-over) - outside the
                 keyed screen so its tabs persist across navigation. */}
           </main>
-          {/* Indexing status floats bottom-left, everywhere. */}
+          {/* Indexing status floats at the top centre, everywhere. */}
           <IndexBanner />
         </div>
       </div>
