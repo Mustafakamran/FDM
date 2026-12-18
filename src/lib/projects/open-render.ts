@@ -1,22 +1,62 @@
-import { reviewLinkFiles, type LinkFile, type NotionProject } from "../tauri/projects";
-import { isVideo } from "../review";
+import { create } from "zustand";
+import { reviewLinkFiles, type LinkContents, type LinkFile, type NotionProject } from "../tauri/projects";
+import { isAudio, isVideo } from "../review";
+import { projectApp } from "../file-types";
+import { loadJson, saveJson } from "../persisted";
+import { openShortcutFolder } from "../drive-link";
+import { classifyLink, driveFolderId, linkKey } from "./links";
+import type { RenderLink } from "./renders";
 import { fileKey, useReview } from "../../store/review";
 import { usePreview } from "../../store/preview";
-import type { ReviewTarget } from "../../store/app";
+import { useProjects } from "../../store/projects";
+import { useApp, type ReviewTarget } from "../../store/app";
+
+/** What a link turned out to hold. Editors post renders, but also their project files and song ideas. */
+export type LinkKind = "video" | "project" | "music" | "other" | "empty";
+
+export function kindOfFiles(files: Pick<LinkFile, "name">[]): LinkKind {
+  if (files.some((f) => isVideo(f.name))) return "video";
+  if (files.some((f) => projectApp(f.name))) return "project";
+  if (!files.length) return "empty";
+  return files.every((f) => isAudio(f.name)) ? "music" : "other";
+}
+
+const KINDS_KEY = "projects_link_kinds_v1";
+const KINDS_MAX = 2000;
+/** What each link held when FDM last looked, so the table knows which link is the render without asking again. */
+export const useLinkKinds = create<{ byLink: Record<string, LinkKind>; learn: (url: string, kind: LinkKind) => void }>((set, get) => ({
+  byLink: loadJson<Record<string, LinkKind>>(KINDS_KEY, {}),
+  learn: (url, kind) => {
+    const k = linkKey(url);
+    if (get().byLink[k] === kind) return;
+    const all = Object.entries(get().byLink).filter(([x]) => x !== k);
+    // An empty folder is probably still uploading: never remembered.
+    const byLink = Object.fromEntries([...all.slice(-KINDS_MAX), ...(kind === "empty" ? [] : [[k, kind] as const])]);
+    saveJson(KINDS_KEY, byLink);
+    set({ byLink });
+  },
+}));
+
+/** The links that hold a render, or haven't been looked into yet. Pure. */
+export const maybeRenders = (links: RenderLink[], kinds: Record<string, LinkKind>) => links.filter((l) => (kinds[linkKey(l.url)] ?? "video") === "video");
 
 /** What was behind a link, kept a little while: the panel, the table and the board all ask. */
 const TTL_MS = 2 * 60_000;
-const cache = new Map<string, { at: number; files: Promise<LinkFile[]> }>();
+const cache = new Map<string, { at: number; contents: Promise<LinkContents> }>();
 
-/** The videos behind an editor's link, newest first. */
-export function linkVideos(url: string, fresh = false): Promise<LinkFile[]> {
-  const hit = cache.get(url);
-  if (hit && !fresh && Date.now() - hit.at < TTL_MS) return hit.files;
-  const files = reviewLinkFiles(url).then((all) => (all ?? []).filter((f) => isVideo(f.name)));
-  cache.set(url, { at: Date.now(), files });
-  files.catch(() => cache.delete(url));
-  return files;
+export function linkContents(url: string, fresh = false): Promise<LinkContents> {
+  const key = linkKey(url);
+  const hit = cache.get(key);
+  if (hit && !fresh && Date.now() - hit.at < TTL_MS) return hit.contents;
+  const contents = reviewLinkFiles(url).then((c) => {
+    useLinkKinds.getState().learn(url, kindOfFiles(c.files));
+    return c;
+  });
+  cache.set(key, { at: Date.now(), contents });
+  contents.catch(() => cache.delete(key));
+  return contents;
 }
+export const videosOf = (c: LinkContents) => c.files.filter((f) => isVideo(f.name));
 
 const target = (f: LinkFile, link: string): ReviewTarget => ({
   path: f.path, name: f.name, fileId: f.fileId, size: f.size, ext: (f.name.split(".").pop() ?? "").toLowerCase(), modTime: f.modified || undefined, link,
@@ -26,18 +66,37 @@ const target = (f: LinkFile, link: string): ReviewTarget => ({
 export function openLinkVideo(p: NotionProject, link: string, files: LinkFile[], f: LinkFile): void {
   const { byFile, patchFile } = useReview.getState();
   if (!byFile[fileKey(f.accountId, f.path)]?.project) patchFile(f.accountId, f.path, { project: { id: p.id, name: p.name, client: p.client, url: p.url } });
-  const list = files.filter((x) => x.accountId === f.accountId).map((x) => target(x, link));
-  usePreview.getState().open(f.accountId, target(f, link), list, "review");
+  usePreview.getState().open(f.accountId, target(f, link), files.map((x) => target(x, link)), "review");
 }
 
-export const NO_VIDEO = "There's no video in that link yet. The editor may still be uploading.";
-
-/** Find the newest video behind a link and open it. Rejects with why it can't. */
-export async function reviewLink(p: NotionProject, link: string): Promise<void> {
-  const files = await linkVideos(link);
-  if (!files.length) {
-    cache.delete(link);
-    throw new Error(NO_VIDEO);
+/** Find the newest render among these links (newest first) and open it. Rejects with why it can't. */
+export async function reviewLinks(p: NotionProject, links: string[]): Promise<void> {
+  let failed: unknown = null;
+  for (const link of links.slice(0, 8)) {
+    try {
+      const files = videosOf(await linkContents(link));
+      if (files.length) return openLinkVideo(p, link, files, files[0]);
+    } catch (e) {
+      failed ??= e;
+    }
   }
-  openLinkVideo(p, link, files, files[0]);
+  if (failed) throw failed;
+  throw new Error(links.length > 1 ? "None of the editor's links has a video in it." : "There's no video in that link. The editor may still be uploading.");
+}
+
+/**
+ * Show a link's folder in Files, in whichever of the user's accounts has it. Rejects when it isn't in
+ * any of them (the link can still be opened in the browser).
+ */
+export async function openLinkFolder(p: NotionProject, link: string): Promise<void> {
+  const go = (accountId: string, path: string) => useApp.getState().setView({ kind: "browse", accountId, section: "all", path });
+  const id = driveFolderId(link);
+  if (id) {
+    const found = await useProjects.getState().checkDriveLink(p, link);
+    if (found?.exact) return go(found.exact.accountId, found.exact.path);
+  }
+  const { folder, name } = await linkContents(link);
+  if (folder && !folder.folderId) return go(folder.accountId, folder.path);
+  if (folder) return openShortcutFolder(folder.accountId, name, folder.folderId);
+  throw new Error(`"${name}" isn't in any of your ${classifyLink(link) === "dropbox" ? "Dropbox" : "Google"} accounts. You can open the link in your browser.`);
 }

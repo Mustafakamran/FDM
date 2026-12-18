@@ -6,7 +6,7 @@ import { loadJson, saveJson } from "../lib/persisted";
 import { PlainPopover } from "./ui/PlainPopover";
 
 /** Notion's own colours for its status dots. */
-const COLORS: Record<string, string> = {
+export const COLORS: Record<string, string> = {
   default: "#9b9a97", gray: "#9b9a97", brown: "#a0704f", orange: "#d9730d", yellow: "#cb912f",
   green: "#448361", blue: "#337ea9", purple: "#9065b0", pink: "#c14c8a", red: "#d44c47",
 };

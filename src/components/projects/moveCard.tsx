@@ -42,8 +42,13 @@ export async function moveToStage(p: NotionProject, stage: Stage): Promise<void>
     toasts.push(`Your Notion database has no status for "${STEPS.find((s) => s.id === stage)?.title}"`, "error", 6000);
     return;
   }
+  await changeStatus(p, to);
+}
+
+/** Set a card's status from FDM, with a way back. */
+export async function changeStatus(p: NotionProject, next: string): Promise<void> {
+  const toasts = useToasts.getState();
   const from = p.progress;
-  const next = to;
   if (!(await setStatus(p, from, next))) return;
   const id = toasts.push(
     <span className="flex items-center gap-3">

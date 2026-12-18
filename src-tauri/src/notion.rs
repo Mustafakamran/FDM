@@ -13,7 +13,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 use std::time::Duration;
 
-const API: &str = "https://api.notion.com/v1";
+pub(crate) const API: &str = "https://api.notion.com/v1";
 const NOTION_VERSION: &str = "2022-06-28";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -90,7 +90,7 @@ pub fn extract_links(text: &str) -> Vec<String> {
     out
 }
 
-fn plain(runs: &Value) -> String {
+pub(crate) fn plain(runs: &Value) -> String {
     runs.as_array()
         .map(|a| a.iter().filter_map(|r| r["plain_text"].as_str()).collect::<String>())
         .unwrap_or_default()
@@ -206,23 +206,23 @@ pub fn guard_progress(current: &str, from: &str) -> bool {
 
 // ─── HTTP ────────────────────────────────────────────────────────────────────
 
-fn client() -> reqwest::blocking::Client {
+pub(crate) fn client() -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
         .unwrap_or_else(|_| reqwest::blocking::Client::new())
 }
 
-fn token() -> Result<String, String> {
+pub(crate) fn token() -> Result<String, String> {
     crate::secrets::get_secret("notion_token")?
         .filter(|t| !t.trim().is_empty())
         .ok_or_else(|| "Notion isn't connected".to_string())
 }
 
 /// Error from a Notion call; `status` is the HTTP status (0 = transport/parse).
-struct NotionErr {
-    status: u16,
-    msg: String,
+pub(crate) struct NotionErr {
+    pub(crate) status: u16,
+    pub(crate) msg: String,
 }
 
 const MAX_RETRIES: u32 = 4;
@@ -269,7 +269,7 @@ fn send_raw(req: reqwest::blocking::RequestBuilder, tok: &str) -> Result<Value, 
 
 /// `once`: the request must never reach Notion twice (posting a comment), so only a rate limit -
 /// which means it wasn't accepted - is tried again.
-fn send_with(req: reqwest::blocking::RequestBuilder, tok: &str, version: &str, once: bool) -> Result<Value, NotionErr> {
+pub(crate) fn send_with(req: reqwest::blocking::RequestBuilder, tok: &str, version: &str, once: bool) -> Result<Value, NotionErr> {
     let retry_delay = |status: u16, after: Option<&str>, attempt: u32| {
         if once && status != 429 { None } else { retry_delay(status, after, attempt) }
     };
@@ -467,7 +467,7 @@ fn encode_component(s: &str) -> String {
 /// Title of a related page (a client). Auth failures (401/403) propagate; any
 /// other failure yields `Ok((None, cacheable))` so one unreadable client doesn't
 /// sink the list; `cacheable` is false for transient failures.
-fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<(Option<String>, bool), String> {
+pub(crate) fn client_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> Result<(Option<String>, bool), String> {
     match send_raw(c.get(format!("{API}/pages/{id}")), tok) {
         Ok(p) => Ok((
             p["properties"]
@@ -601,7 +601,7 @@ fn list_projects_blocking(
 }
 
 /// A person's name by id, looked up once per session: lists and comments leave out guests' names.
-fn user_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> String {
+pub(crate) fn user_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> String {
     static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(n) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
@@ -832,7 +832,7 @@ pub async fn notion_add_comment(page_id: String, text: String) -> Result<(), Str
 // ---------------------------------------------------------------------------
 
 /// The version whose docs describe comment attachments and file uploads.
-const REVIEW_VERSION: &str = "2026-03-11";
+pub(crate) const REVIEW_VERSION: &str = "2026-03-11";
 /// Notion's limit for a file sent in one piece.
 const MAX_UPLOAD: usize = 20 * 1024 * 1024;
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Clapperboard, Columns3, Rows3, Search, Table2 } from "lucide-react";
+import { ChevronDown, Clapperboard, Columns3, ExternalLink, Rows3, Search, Table2, X } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
 import { presenceOf } from "../../lib/projects/flow";
 import type { Stage } from "../../lib/projects/state";
-import { dedupeLinks } from "../../lib/projects/links";
+import { dedupeLinks, linkKey } from "../../lib/projects/links";
 import { emptyCache, finishedRecent } from "../../lib/projects/cache";
 import { useReview } from "../../store/review";
 import { useHistory } from "../../store/history";
@@ -23,6 +23,10 @@ import { notionReviewCard } from "../../lib/tauri/projects";
 import { useStatuses } from "../NotionStatus";
 import { ProjectBoard } from "./ProjectBoard";
 import type { ProjectsLayout } from "../../lib/projects/views";
+import { NotionPanel } from "./NotionPanel";
+import { linkContents, maybeRenders, useLinkKinds } from "../../lib/projects/open-render";
+import { canOpenInFdm } from "../../lib/projects/renders";
+import { openNotionLink } from "../../lib/tauri/commands";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
 import { PaneGlyph } from "../ui/PaneGlyph";
@@ -42,6 +46,12 @@ const LAYOUTS: Array<{ id: ProjectsLayout; label: string; icon: typeof Rows3 }> 
   { id: "table", label: "Table", icon: Table2 },
   { id: "board", label: "Board", icon: Columns3 },
 ];
+
+/** How a project's details look: FDM's own panel, or its whole Notion card (per machine). */
+type PanelStyle = "fdm" | "notion";
+const STYLE_KEY = "projects_panel_style";
+const CARD_W_KEY = "projects_card_width";
+const clampCard = (w: number) => Math.round(Math.min(Math.max(420, window.innerWidth - 640), Math.max(400, Number.isFinite(w) ? w : 560)));
 
 /** The filters in use (per machine). */
 const FILTERS_KEY = "projects_filters";
@@ -87,6 +97,12 @@ export function ProjectsView() {
     setFiltersState(f);
     saveJson(FILTERS_KEY, f);
   };
+  const [style, setStyleState] = useState<PanelStyle>(() => (loadJson<string>(STYLE_KEY, "fdm") === "notion" ? "notion" : "fdm"));
+  const setStyle = (s: PanelStyle) => {
+    setStyleState(s);
+    saveJson(STYLE_KEY, s);
+  };
+  const [cardW, setCardW] = useState(() => clampCard(loadJson<number>(CARD_W_KEY, 560)));
   const [panel, setPanel] = useState(() => ({ list: loadJson<boolean>(PANEL_KEY, true), wide: loadJson<boolean>(PANEL_WIDE_KEY, false) }));
   const wide = layout !== "list";
   const showPanel = wide ? panel.wide : panel.list;
@@ -113,7 +129,10 @@ export function ProjectsView() {
   const drives = useProjects((s) => s.drives);
   const scans = useProjects((s) => s.scans);
   const knownClients = useProjects((s) => s.knownClients);
-  const renders = useProjects((s) => s.renders);
+  const posted = useProjects((s) => s.renders);
+  // Links known to hold project files or songs aren't what "Latest render" means.
+  const kinds = useLinkKinds((s) => s.byLink);
+  const renders = useMemo(() => Object.fromEntries(Object.entries(posted).map(([id, l]) => [id, maybeRenders(l, kinds)])), [posted, kinds]);
   // The database's statuses (names, colours, order), for the pills and the Progress filter.
   const firstCard = projects[0]?.id;
   useEffect(() => {
@@ -154,6 +173,23 @@ export function ProjectsView() {
   const select = useCallback((id: string) => setSelectedId(id), []);
   const choose = useCallback((r: Row) => setPicking(r), []);
 
+  // Cards waiting on a review: look into their newest link in the background, one at a time, so the
+  // table knows which link is the render before anyone clicks.
+  const tried = useRef(new Set<string>());
+  const [looked, setLooked] = useState(0);
+  const peek = useMemo(() => {
+    void looked;
+    return rows.find((r) => (r.stage === "review" || r.stage === "revision") && r.delivery && canOpenInFdm(r.delivery.url) && !kinds[linkKey(r.delivery.url)] && !tried.current.has(r.delivery.url))?.delivery?.url;
+  }, [rows, kinds, looked]);
+  useEffect(() => {
+    if (!peek) return;
+    const t = window.setTimeout(() => {
+      tried.current.add(peek);
+      void linkContents(peek).catch(() => {}).then(() => setLooked((n) => n + 1));
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [peek]);
+
   const jump = (s: Stage) => {
     // In the table a stage filters it (a second click shows everything again); in the list it scrolls there.
     if (layout === "table") return setActiveStep((a) => (a === s ? null : s));
@@ -187,6 +223,22 @@ export function ProjectsView() {
 
   // The panel is open when the user wants it, and always when a project is picked.
   const panelOpen = showPanel || !!selected;
+
+  const card = !!selected && style === "notion";
+  const header = selected && (
+    <div className="flex items-center gap-1">
+      <div className="seg" role="group" aria-label="Details style">
+        {([["fdm", "Details"], ["notion", "Notion card"]] as const).map(([id, label]) => (
+          <button key={id} className={style === id ? "on" : ""} aria-pressed={style === id} onClick={() => setStyle(id)}>{label}</button>
+        ))}
+      </div>
+      <span className="flex-1" />
+      {card && selected.p.url && (
+        <button className="icon-btn" aria-label="Open in Notion" data-tip="Open in Notion" onClick={() => void openNotionLink(selected.p.url)}><ExternalLink size={15} /></button>
+      )}
+      <button className="icon-btn" aria-label="Close details" onClick={() => setSelectedId(null)}><X size={15} /></button>
+    </div>
+  );
 
   return (
     // Same frame as the Files view: header across the top, then the content and a docked details panel.
@@ -308,6 +360,8 @@ export function ProjectsView() {
       {/* Slides open/closed on the sidebar's curve (width + the gap), like the Files details panel. */}
       <DockedPanel
         open={panelOpen}
+        width={card ? cardW : 300}
+        onResize={card ? (w, done) => { const v = clampCard(w); setCardW(v); if (done) saveJson(CARD_W_KEY, v); } : undefined}
         className={selected ? "" : "max-[899px]:hidden"}
         panelClassName={
           selected
@@ -317,8 +371,10 @@ export function ProjectsView() {
       >
         {/* Keyed so each new project (or back to the overview) slides in on the sidebar's curve. */}
         <div key={selected?.p.id ?? "overview"} className="panel-swap">
-          {selected ? (
-            <ProjectDetail row={selected} onClose={() => setSelectedId(null)} onChooseDrive={() => setPicking(selected)} />
+          {selected && card ? (
+            <NotionPanel row={selected} header={header} />
+          ) : selected ? (
+            <ProjectDetail row={selected} header={header} onChooseDrive={() => setPicking(selected)} />
           ) : (
             <ProjectsOverview syncLine={syncLine} />
           )}

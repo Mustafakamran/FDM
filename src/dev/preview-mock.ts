@@ -299,6 +299,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         return [
           { url: "https://www.dropbox.com/scl/fo/cut1/a?rlkey=k&st=1&dl=0", authorId: "e2", author: "Noor Aziz", at: at(70), note: "First cut" },
           { url: "https://www.dropbox.com/scl/fo/cut2/a?rlkey=k&st=1&dl=0", authorId: "e2", author: "Noor Aziz", at: at(3), note: "Changed the song and trimmed the first half. Runtime is now 6 minutes 30." },
+          { url: "https://www.dropbox.com/scl/fo/proj/a?rlkey=k&st=1&dl=0", authorId: "e2", author: "Noor Aziz", at: at(1), note: "" },
         ];
       }
       // Ivy & Max's link was posted by the account manager in a comment (an unsupported host).
@@ -343,15 +344,37 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "compare_project":
       // Twin-drive preview: Atlas 2 2 is nearly full, so copying there needs space.
       return (args as { dst: string }).dst.includes("Atlas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
-    case "review_link_files":
-      return new Promise((r) => setTimeout(() => r(
-        (args as { url: string }).url.includes("cut2")
-          ? [
-              { accountId: "dropboxlink_rv1", path: "Vada & Corin HLF v2.mp4", name: "Vada & Corin HLF v2.mp4", fileId: "", size: 2.4e9, modified: new Date(Date.now() - 3.2 * 3600_000).toISOString() },
-              { accountId: "dropboxlink_rv1", path: "Teaser v2.mp4", name: "Teaser v2.mp4", fileId: "", size: 3.1e8, modified: new Date(Date.now() - 4 * 3600_000).toISOString() },
-            ]
-          : [],
-      ), 500));
+    case "review_link_files": {
+      const u = (args as { url: string }).url;
+      const f = (path: string, size: number, h: number) => ({ accountId: "dropboxlink_rv1", path, name: path, fileId: "", size, modified: new Date(Date.now() - h * 3600_000).toISOString() });
+      const got = u.includes("cut2") ? { name: "Vada & Corin v2", files: [f("Vada & Corin HLF v2.mp4", 2.4e9, 3.2), f("Teaser v2.mp4", 3.1e8, 4)] }
+        : u.includes("cut1") ? { name: "Vada & Corin", files: [f("Vada & Corin HLF.mp4", 2.6e9, 71)] }
+        : { name: "project file", files: [f("vada & corin.drp", 2.1e7, 1), f("song.mp3", 9e6, 1)] };
+      return new Promise((r) => setTimeout(() => r({ ...got, folder: { accountId: "dropbox_northlight", path: got.name, folderId: "" } }), 500));
+    }
+    case "notion_card": {
+      const t = (text: string, o: object = {}) => ({ text, ...o });
+      const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+      const url = "https://www.dropbox.com/scl/fo/cut2/a?rlkey=k&st=1&dl=0";
+      return new Promise((r) => setTimeout(() => r({
+        title: "Vada & Corin HLF",
+        props: [
+          { name: "Clients", kind: "relation", value: ["Juniper Films"] }, { name: "Data checked", kind: "checkbox", value: false },
+          { name: "tag", kind: "multi_select", value: [{ name: "HLF", color: "gray" }, { name: "trailer", color: "brown" }] },
+          { name: "Date", kind: "date", value: { start: "2026-12-01", end: null } }, { name: "Due", kind: "date", value: { start: "2026-12-20T11:37:00.000Z", end: null } },
+          { name: "assignee", kind: "people", value: ["Noor Aziz"] }, { name: "Priority", kind: "select", value: [{ name: "High", color: "red" }] },
+          { name: "progress", kind: "status", value: [{ name: "done", color: "green" }] }, { name: "Account Manager", kind: "people", value: ["Remy Rivera"] },
+          { name: "Hard Drive", kind: "multi_select", value: [{ name: "Granite 8TB", color: "yellow" }] }, { name: "Initial Project Value", kind: "number", value: 2.5 },
+          { name: "start date", kind: "date", value: { start: "2026-12-08T11:37:00.000Z", end: null } }, { name: "Completion Date", kind: "date", value: null }, { name: "Reviewer Feedback", kind: "rich_text", value: null },
+          { name: "Brief", kind: "rich_text", value: [t("Length: "), t("cinematic highlight film, 7 to 10 minutes", { bold: true }), t(", plus a trailer of 30 to 60 seconds.\n\nFootage part 1: "), t("we.tl/t-demo", { href: "https://we.tl/t-demo" }), t("\n\n"), t("Music:", { bold: true }), t("\nPlease suggest a few tracks first.\n\n".repeat(6))] },
+        ],
+        blocks: [{ kind: "paragraph", depth: 0, text: [t("PC 2 > Download")] }],
+        comments: [
+          { id: "1", author: "Remy Rivera", at: at(90), text: [t("@Noor Aziz", { mention: true }), t(" the client is happy with the songs, go ahead.")], files: [] },
+          { id: "2", author: "Noor Aziz", at: at(3), text: [t(url, { href: url }), t("\n"), t("@Remy Rivera", { mention: true }), t(" changed the song and trimmed the first half. Runtime is now 6 minutes 30.")], files: [] },
+        ],
+      }), 600));
+    }
     case "storage_sizes":
       return { video: 412 * 1024 ** 2, indexes: 35 * 1024 ** 2 };
     case "notion_review_card":

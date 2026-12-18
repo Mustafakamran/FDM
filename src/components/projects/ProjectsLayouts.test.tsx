@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -12,6 +12,8 @@ import { useProjects } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useToasts } from "../../store/toast";
 import { usePreview } from "../../store/preview";
+import { useApp } from "../../store/app";
+import { useLinkKinds } from "../../lib/projects/open-render";
 import { useReview } from "../../store/review";
 import { useStatuses } from "../NotionStatus";
 import type { NotionProject } from "../../lib/tauri/projects";
@@ -134,30 +136,28 @@ describe("Projects filters", () => {
 describe("Projects table columns", () => {
   const heads = () => screen.getAllByRole("columnheader").map((h) => h.dataset.col);
   const head = (id: string) => screen.getAllByRole("columnheader").find((h) => h.dataset.col === id)!;
-  /** Columns 100 px wide, side by side, in the order shown. */
-  const layOut = () =>
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const i = this.dataset.col ? heads().indexOf(this.dataset.col) : 0;
-      return { left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 38, height: 38, x: i * 100, y: 0, toJSON: () => ({}) } as DOMRect;
-    });
-
   it("dragging a column's name moves it and doesn't sort; the project's name stays first", async () => {
     const { unmount } = render(<ProjectsView />);
     show("Table");
-    layOut();
     const before = names();
+    const settled = () => new Promise((r) => setTimeout(r, 220));
     expect(heads().slice(0, 4)).toEqual(["name", "client", "stage", "status"]);
     fireEvent.pointerDown(head("client"), { button: 0, clientX: 150 });
-    fireEvent.pointerMove(window, { clientX: 360 });
+    fireEvent.pointerMove(window, { clientX: 350 });
+    // Live: the column is under the pointer and the ones it passed have made room.
+    expect(screen.getByRole("table").style.getPropertyValue("--m-client")).toBe("200px");
+    expect(screen.getByRole("table").style.getPropertyValue("--m-stage")).toBe("-150px");
     fireEvent.pointerUp(window);
     fireEvent.click(within(head("client")).getByRole("button"));
+    await act(settled);
+    expect(screen.getByRole("table").style.getPropertyValue("--m-client")).toBe("");
     expect(heads().slice(0, 4)).toEqual(["name", "stage", "status", "client"]);
     expect(names()).toEqual(before);
     fireEvent.pointerDown(head("status"), { button: 0, clientX: 250 });
-    fireEvent.pointerMove(window, { clientX: 5 });
+    fireEvent.pointerMove(window, { clientX: -900 });
     fireEvent.pointerUp(window);
+    await act(settled);
     expect(heads().slice(0, 3)).toEqual(["name", "status", "stage"]);
-    await new Promise((r) => setTimeout(r, 5)); // the click that follows a real release is ignored for a moment
     unmount();
     render(<ProjectsView />);
     expect(heads().slice(0, 4)).toEqual(["name", "status", "stage", "client"]);
@@ -202,11 +202,12 @@ describe("Reviewing the editor's link", () => {
   const withLink = (link: string, files: unknown) => {
     useProjects.setState({ renders: { a: [{ url: link, by: "Maren", at: Date.now() - 3600_000, note: "shorter now" }] } });
     const base = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => (cmd === "review_link_files" ? files : base(cmd, args)));
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => (cmd === "review_link_files" ? { name: "Cut", folder: null, files } : base(cmd, args)));
   };
   beforeEach(() => {
     usePreview.setState({ current: null });
     useReview.setState({ byFile: {} });
+    useLinkKinds.setState({ byLink: {} });
   });
 
   it("one click opens the newest video in the reviewer, linked to the project, with the others to step to", async () => {
@@ -235,12 +236,73 @@ describe("Reviewing the editor's link", () => {
     expect(invokeMock).not.toHaveBeenCalledWith("dropbox_link_meta", expect.anything());
   });
 
+  it("skips the editor's newer links that hold project files or songs, and labels them", async () => {
+    const at = (h: number) => Date.now() - h * 3600_000;
+    const url = (id: string) => `https://www.dropbox.com/scl/fo/${id}/x?rlkey=k&dl=0`;
+    const inside: Record<string, unknown> = {
+      proj: { name: "project file", folder: { accountId: "dropbox_tobin", path: "Work/project file", folderId: "" }, files: [{ ...FILES[0], name: "film.drp", path: "film.drp" }, { ...FILES[0], name: "a.mp3", path: "a.mp3" }] },
+      film: { name: "Cut", folder: null, files: FILES },
+      songs: { name: "Songs", folder: null, files: [{ ...FILES[0], name: "a.mp3", path: "a.mp3" }] },
+    };
+    useProjects.setState({ renders: { a: [{ url: url("proj"), by: "Maren", at: at(1), note: "" }, { url: url("film"), by: "Tobin", at: at(5), note: "" }, { url: url("songs"), by: "Maren", at: at(9), note: "" }] } });
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: { url?: string }) => (cmd === "review_link_files" ? inside[args!.url!.split("/")[5]] : base(cmd, args)));
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(document.querySelector('[data-project="a"]')!);
+    const panel = screen.getByRole("complementary", { name: "Project details" });
+    expect(await within(panel).findByRole("button", { name: "Review HLF v2.mp4" })).toBeTruthy();
+    expect(within(panel).getByText("Project files")).toBeTruthy();
+    expect(within(panel).getByText("Songs")).toBeTruthy();
+    // The table learned it too: its button is the film's link now.
+    expect(await screen.findByRole("button", { name: "Review Dropbox link from Tobin" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Open folder in FDM" }));
+    await waitFor(() => expect(useApp.getState().view).toEqual({ kind: "browse", accountId: "dropbox_tobin", section: "all", path: "Work/project file" }));
+  });
+
+  it("the Notion card view shows the card, changes its status, and is remembered", async () => {
+    const run = (text: string, href?: string) => ({ text, ...(href ? { href } : {}) });
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => cmd === "notion_card" ? {
+      title: "Wynne & Bram",
+      props: [
+        { name: "Zebra", kind: "rich_text", value: null },
+        { name: "Priority", kind: "select", value: [{ name: "High", color: "red" }] },
+        { name: "progress", kind: "status", value: [{ name: "done", color: "green" }] },
+        { name: "Clients", kind: "relation", value: ["Kestrel Films"] },
+      ],
+      blocks: [{ kind: "paragraph", depth: 0, text: [run("PC 2 download")] }],
+      comments: Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, author: "Maren", at: "2026-12-10T10:00:00Z", text: i === 9 ? [run(LINK, LINK), run(" final one")] : [run(`note ${i}`)], files: [] })),
+    } : base(cmd, args));
+    useStatuses.setState({ list: STATUSES });
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(document.querySelector('[data-project="a"]')!);
+    fireEvent.click(screen.getByRole("button", { name: "Notion card" }));
+    const panel = () => screen.getByRole("complementary", { name: "Project details" });
+    expect(await within(panel()).findByText("PC 2 download")).toBeTruthy();
+    expect([...panel().querySelectorAll("dt")].map((d) => d.textContent?.trim())).toEqual(["Clients", "Priority", "progress"]);
+    expect(within(panel()).queryByText("note 1")).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Show 2 earlier comments" }));
+    expect(within(panel()).getByText("note 1")).toBeTruthy();
+    expect(within(panel()).getByText(/final one/)).toBeTruthy();
+    expect(within(panel()).queryByText(LINK)).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Open folder in FDM" })).toBeTruthy();
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Change status/ }));
+    fireEvent.click(screen.getByRole("option", { name: "approved" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_send_review", { pageId: "a", comment: null, from: "done", to: "approved" }));
+    unmount();
+    render(<ProjectsView />);
+    fireEvent.click(document.querySelector('[data-project="a"]')!);
+    expect(screen.getByRole("button", { name: "Notion card" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("says when the link has no video yet", async () => {
     withLink(LINK.replace("cut", "cut3"), []);
     render(<ProjectsView />);
     show("Board");
     fireEvent.click(screen.getByRole("button", { name: "Review Dropbox link from Maren" }));
-    await waitFor(() => expect(String(useToasts.getState().toasts.slice(-1)[0]?.message)).toMatch(/no video in that link yet/));
+    await waitFor(() => expect(String(useToasts.getState().toasts.slice(-1)[0]?.message)).toMatch(/no video in that link/));
     expect(usePreview.getState().current).toBeNull();
   });
 });

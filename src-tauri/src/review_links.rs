@@ -29,6 +29,25 @@ pub struct LinkFile {
     pub modified: String,
 }
 
+/// Where a link's folder (or the folder holding its file) is in one of the user's own accounts.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnFolder {
+    pub account_id: String,
+    /// Dropbox: the folder's path. Google Drive: "" (its place is found by `folder_id`).
+    pub path: String,
+    pub folder_id: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkContents {
+    pub name: String,
+    pub folder: Option<OwnFolder>,
+    /// Newest first.
+    pub files: Vec<LinkFile>,
+}
+
 /// The same link however it was copied: `st` and `dl` change on every copy.
 fn stable_url(url: &str) -> String {
     let (base, query) = url.trim().split_once('?').unwrap_or((url.trim(), ""));
@@ -51,39 +70,95 @@ fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") }
 }
 
-fn dropbox_files(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<Vec<LinkFile>, String> {
+/// What a folder holds at its top level, to tell whether two folders are the same one.
+fn fingerprint(entries: &[Value]) -> Vec<(String, i64)> {
+    let mut v: Vec<(String, i64)> = entries.iter().map(|e| (text(e, "name").to_lowercase(), e["size"].as_i64().unwrap_or(-1))).collect();
+    v.sort();
+    v
+}
+
+/// One folder's entries, every page of them (up to MAX_FILES).
+fn dropbox_list(client: &reqwest::blocking::Client, token: &str, args: Value) -> Result<Option<Vec<Value>>, String> {
+    let Some(mut page) = dropbox_post(client, token, "files/list_folder", &args)? else { return Ok(None) };
+    let mut out: Vec<Value> = Vec::new();
+    loop {
+        out.extend(page["entries"].as_array().into_iter().flatten().cloned());
+        if !page["has_more"].as_bool().unwrap_or(false) || out.len() >= MAX_FILES {
+            return Ok(Some(out));
+        }
+        page = dropbox_post(client, token, "files/list_folder/continue", &json!({ "cursor": page["cursor"] }))?
+            .ok_or("Dropbox stopped listing this link's folder")?;
+    }
+}
+
+/// The link's file or folder in this account, by the link's own path or id: never a guess.
+fn dropbox_own_path(client: &reqwest::blocking::Client, token: &str, meta: &Value) -> Option<String> {
+    ["path_lower", "id"].iter().filter_map(|k| meta[*k].as_str()).filter(|p| !p.is_empty()).find_map(|p| {
+        let m = dropbox_post(client, token, "files/get_metadata", &json!({ "path": p })).ok().flatten()?;
+        m["path_display"].as_str().map(|s| s.trim_start_matches('/').to_string())
+    })
+}
+
+/// A folder with the link's name and exactly its contents, when Dropbox doesn't say it's this one
+/// (a folder shared by a teammate and kept in the user's account).
+fn dropbox_same_folder(client: &reqwest::blocking::Client, token: &str, name: &str, want: &[(String, i64)]) -> Option<String> {
+    if want.is_empty() {
+        return None;
+    }
+    let found = dropbox_post(client, token, "files/search_v2", &json!({ "query": name, "options": { "filename_only": true, "max_results": 20, "file_categories": ["folder"] } })).ok().flatten()?;
+    found["matches"].as_array()?.iter().map(|m| &m["metadata"]["metadata"]).filter(|m| text(m, "name").eq_ignore_ascii_case(name)).take(5).find_map(|m| {
+        let path = m["path_lower"].as_str()?;
+        let here = dropbox_list(client, token, json!({ "path": path })).ok().flatten()?;
+        (fingerprint(&here) == want).then(|| text(m, "path_display").trim_start_matches('/').to_string())
+    })
+}
+
+fn parent(path: &str) -> String {
+    path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default()
+}
+
+fn dropbox_contents(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<LinkContents, String> {
     let client = http()?;
-    let accounts = accounts_with_prefix(conn, "dropbox")?;
-    if accounts.is_empty() {
+    let names = accounts_with_prefix(conn, "dropbox")?;
+    if names.is_empty() {
         return Err("Connect a Dropbox account to open this link in FDM".into());
     }
-    let mut found: Option<(String, String, Value)> = None;
-    // The account that has the file itself comes first; any other can still read the link.
-    let mut own: Option<String> = None;
-    for acct in accounts {
-        let Ok(token) = fetch_token(conn, Kind::Dropbox, &acct) else { continue };
-        let Ok(Some(meta)) = dropbox_post(&client, &token, "sharing/get_shared_link_metadata", &json!({ "url": url })) else { continue };
-        // `path_lower` is only there when it's in this account; make sure it really opens there.
-        let here = meta["path_lower"].as_str().filter(|p| !p.is_empty()).and_then(|p| {
-            let m = dropbox_post(&client, &token, "files/get_metadata", &json!({ "path": p })).ok().flatten()?;
-            m["path_display"].as_str().map(|s| s.trim_start_matches('/').to_string())
-        });
-        if here.is_some() {
-            own = here;
-            found = Some((acct, token, meta));
+    let accounts: Vec<(String, String)> = names.into_iter().filter_map(|a| fetch_token(conn, Kind::Dropbox, &a).ok().map(|t| (a, t))).collect();
+    // Any account can read the link; the one that has the folder itself is where it opens.
+    let mut reader: Option<(&(String, String), Value)> = None;
+    let mut own: Option<(&(String, String), String)> = None;
+    for acct in &accounts {
+        let Ok(Some(meta)) = dropbox_post(&client, &acct.1, "sharing/get_shared_link_metadata", &json!({ "url": url })) else { continue };
+        if let Some(path) = dropbox_own_path(&client, &acct.1, &meta) {
+            own = Some((acct, path));
+            reader = Some((acct, meta));
             break;
         }
-        if found.is_none() {
-            found = Some((acct, token, meta));
-        }
+        reader.get_or_insert((acct, meta));
     }
-    let Some((acct, token, meta)) = found else {
+    let Some((read_as, meta)) = reader else {
         return Err("Dropbox couldn't open this link. It may have been removed or need access.".into());
     };
-    let id = if own.is_some() { acct.clone() } else { link_id(url) };
-    if own.is_none() {
-        crate::dropbox::remember_review_link(app, &id, url, &acct)?;
+    let name = text(&meta, "name");
+    let is_file = meta[".tag"] == "file";
+    let list = |dir: &str| {
+        let path = if dir.is_empty() { String::new() } else { format!("/{dir}") };
+        dropbox_list(&client, &read_as.1, json!({ "path": path, "shared_link": { "url": url } }))
+    };
+    let top = if is_file { Vec::new() } else { list("")?.ok_or("Dropbox couldn't list this link's folder")? };
+    if own.is_none() && !is_file {
+        let want = fingerprint(&top);
+        own = accounts.iter().find_map(|a| dropbox_same_folder(&client, &a.1, &name, &want).map(|p| (a, p)));
     }
+
+    let id = match &own {
+        Some((a, _)) => a.0.clone(),
+        None => {
+            let id = link_id(url);
+            crate::dropbox::remember_review_link(app, &id, url, &read_as.0)?;
+            id
+        }
+    };
     let file = |v: &Value, path: String| LinkFile {
         account_id: id.clone(),
         path,
@@ -92,39 +167,34 @@ fn dropbox_files(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<Vec<
         size: v["size"].as_i64().unwrap_or(0),
         modified: text(v, "server_modified"),
     };
-    if meta[".tag"] == "file" {
-        let path = own.unwrap_or_else(|| text(&meta, "name"));
-        return Ok(vec![file(&meta, path)]);
+    let root = own.as_ref().map(|(_, p)| p.clone());
+    let folder = own.as_ref().map(|(a, p)| OwnFolder { account_id: a.0.clone(), path: if is_file { parent(p) } else { p.clone() }, folder_id: String::new() });
+    if is_file {
+        return Ok(LinkContents { files: vec![file(&meta, root.unwrap_or_else(|| name.clone()))], name, folder });
     }
-    let mut out = Vec::new();
-    let mut queue = VecDeque::from([String::new()]);
+    let mut files = Vec::new();
+    let mut queue: VecDeque<(String, Option<Vec<Value>>)> = VecDeque::from([(String::new(), Some(top))]);
     let mut read = 0;
-    while let Some(dir) = queue.pop_front() {
+    while let Some((dir, entries)) = queue.pop_front() {
         read += 1;
-        if read > MAX_FOLDERS || out.len() >= MAX_FILES {
+        if read > MAX_FOLDERS || files.len() >= MAX_FILES {
             break;
         }
-        let path = if dir.is_empty() { String::new() } else { format!("/{dir}") };
-        let mut page = dropbox_post(&client, &token, "files/list_folder", &json!({ "path": path, "shared_link": { "url": url } }))?
-            .ok_or("Dropbox couldn't list this link's folder")?;
-        loop {
-            for e in page["entries"].as_array().into_iter().flatten() {
-                // Built from names: the path in the reply isn't always relative to the link.
-                let rel = join(&dir, &text(e, "name"));
-                match e[".tag"].as_str() {
-                    Some("folder") => queue.push_back(rel),
-                    Some("file") => out.push(file(e, own.as_deref().map_or(rel.clone(), |root| join(root, &rel)))),
-                    _ => {}
-                }
+        let entries = match entries {
+            Some(e) => e,
+            None => list(&dir)?.unwrap_or_default(),
+        };
+        for e in &entries {
+            // Built from names: the path in the reply isn't always relative to the link.
+            let rel = join(&dir, &text(e, "name"));
+            match e[".tag"].as_str() {
+                Some("folder") => queue.push_back((rel, None)),
+                Some("file") => files.push(file(e, root.as_deref().map_or(rel.clone(), |r| join(r, &rel)))),
+                _ => {}
             }
-            if !page["has_more"].as_bool().unwrap_or(false) || out.len() >= MAX_FILES {
-                break;
-            }
-            page = dropbox_post(&client, &token, "files/list_folder/continue", &json!({ "cursor": page["cursor"] }))?
-                .ok_or("Dropbox stopped listing this link's folder")?;
         }
     }
-    Ok(out)
+    Ok(LinkContents { name, folder, files })
 }
 
 /// The file or folder id in a Google Drive link.
@@ -139,7 +209,7 @@ const DRIVE: &str = "https://www.googleapis.com/drive/v3/files";
 const FIELDS: &str = "id,name,mimeType,size,modifiedTime,shortcutDetails(targetId,targetMimeType)";
 const FOLDER: &str = "application/vnd.google-apps.folder";
 
-fn drive_files(conn: &RcConnection, url: &str) -> Result<Vec<LinkFile>, String> {
+fn drive_contents(conn: &RcConnection, url: &str) -> Result<LinkContents, String> {
     let id = drive_id(url).ok_or("This isn't a Google Drive file or folder link")?;
     let client = http()?;
     let get = |token: &str, path: &str, query: &[(&str, &str)]| -> Option<Value> {
@@ -167,8 +237,9 @@ fn drive_files(conn: &RcConnection, url: &str) -> Result<Vec<LinkFile>, String> 
         modified: text(v, "modifiedTime"),
     };
     if root["mimeType"] != FOLDER {
-        return Ok(vec![file(&root, id, text(&root, "name"))]);
+        return Ok(LinkContents { name: text(&root, "name"), folder: None, files: vec![file(&root, id, text(&root, "name"))] });
     }
+    let folder = Some(OwnFolder { account_id: acct.clone(), path: String::new(), folder_id: id.clone() });
     let mut out = Vec::new();
     let mut queue = VecDeque::from([(id, text(&root, "name"))]);
     let mut seen = std::collections::HashSet::new();
@@ -207,17 +278,17 @@ fn drive_files(conn: &RcConnection, url: &str) -> Result<Vec<LinkFile>, String> 
             }
         }
     }
-    Ok(out)
+    Ok(LinkContents { name: text(&root, "name"), folder, files: out })
 }
 
-/// Every file behind a Dropbox or Google Drive link, newest first.
+/// What is behind a Dropbox or Google Drive link, and where that folder is in the user's own accounts.
 #[tauri::command]
-pub async fn review_link_files(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String) -> Result<Vec<LinkFile>, String> {
+pub async fn review_link_files(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String) -> Result<LinkContents, String> {
     let conn = connection(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut files = if url.contains("dropbox.com/") { dropbox_files(&app, &conn, &url)? } else { drive_files(&conn, &url)? };
-        files.sort_by(|a, b| b.modified.cmp(&a.modified));
-        Ok(files)
+        let mut c = if url.contains("dropbox.com/") { dropbox_contents(&app, &conn, &url)? } else { drive_contents(&conn, &url)? };
+        c.files.sort_by(|a, b| b.modified.cmp(&a.modified));
+        Ok(c)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -233,6 +304,16 @@ mod tests {
         assert_eq!(a, link_id(" https://www.dropbox.com/scl/fo/abc/xyz?rlkey=k1&st=yihd72u8&dl=1 "));
         assert_ne!(a, link_id("https://www.dropbox.com/scl/fo/abd/xyz?rlkey=k1"));
         assert_eq!(crate::provider::kind_of(&a), Kind::DropboxLink);
+    }
+
+    #[test]
+    fn only_a_folder_with_the_same_contents_counts_as_the_same() {
+        let a = [json!({"name": "Film.mp4", "size": 10}), json!({"name": "Songs"})];
+        let same = [json!({"name": "songs"}), json!({"name": "film.MP4", "size": 10})];
+        assert_eq!(fingerprint(&a), fingerprint(&same));
+        assert_ne!(fingerprint(&a), fingerprint(&[json!({"name": "Film.mp4", "size": 11}), json!({"name": "Songs"})]));
+        assert_eq!(parent("A/B/film.mp4"), "A/B");
+        assert_eq!(parent("film.mp4"), "");
     }
 
     #[test]

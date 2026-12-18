@@ -20,7 +20,7 @@ export interface Row {
   upload: RenderUpload | null;
   /** Every render uploaded for it, newest first. */
   uploads: RenderUpload[];
-  /** The newest link to finished work the editor posted on the card. */
+  /** The newest link that holds (or may hold) a render, posted on the card by the editor. */
   delivery?: RenderLink | null;
   /** The card left the shown list (Success, delivered…) while FDM still works on it: its Notion status. */
   orphanStatus?: string;

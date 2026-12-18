@@ -16,6 +16,7 @@ pub mod filemail;
 pub mod frameio;
 pub mod mega;
 pub mod notion;
+pub mod notion_card;
 pub mod notify;
 pub mod hls;
 pub mod index;
@@ -430,6 +431,8 @@ pub fn run() {
             notion::notion_review_card,
             notion::notion_send_review,
             notion::notion_test,
+            notion_card::notion_card,
+            notion_card::notion_image,
         ])
         .setup(|app| {
             // Magnet deep links (macOS delivers them via an Apple event to the

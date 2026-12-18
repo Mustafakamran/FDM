@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import { sortRows, type Sort, type SortKey } from "../../lib/projects/views";
-import { COLUMNS, DEFAULT_SETUP, clampWidth, moveColumn, shownColumns, widthOf, type ColumnId, type ColumnSetup } from "../../lib/projects/columns";
+import { COLUMNS, DEFAULT_SETUP, clampWidth, moveColumn, slideColumns, shownColumns, widthOf, type ColumnId, type ColumnSetup } from "../../lib/projects/columns";
 import { displayDriveName } from "../../lib/projects/couples";
 import { dedupeLinks } from "../../lib/projects/links";
 import { loadJson, saveJson } from "../../lib/persisted";
@@ -15,9 +15,18 @@ import { ReviewButton } from "./ReviewButton";
 import { STEPS, ago, shortDay, type Row } from "./model";
 
 const SORT_KEY = "projects_table_sort";
+/** How long a dropped column takes to slide into place (matches .is-settling). */
+const SETTLE_MS = 170;
 /** How far the pointer goes before a press on a column's name moves the column. */
 const DRAG_PX = 5;
+const ROW_H = 40;
+/** Rows drawn beyond what's in view, so scrolling never shows a gap. */
+const SPARE = 12;
 const TITLE = Object.fromEntries(STEPS.map((s) => [s.id, s.title]));
+
+/** Where a column is while one is being dragged. */
+const SLIDE = Object.fromEntries(COLUMNS.map((c) => [c.id, { "--m": `var(--m-${c.id}, 0px)` }])) as unknown as Record<ColumnId, React.CSSProperties>;
+const slide = (id: ColumnId) => SLIDE[id];
 
 /** Every column's width, then a stretchy end so a wide window has no gap at the side. */
 const template = (s: ColumnSetup) => `${shownColumns(s).map((c) => `${widthOf(s, c.id)}px`).join(" ")} minmax(0, 1fr)`;
@@ -39,12 +48,34 @@ export function ProjectTable({ rows, selectedId, onSelect, setup, onSetup }: {
   const columns = useMemo(() => shownColumns(setup), [setup]);
   const ids = useMemo(() => columns.map((c) => c.id), [columns]);
   const table = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  /** The column being moved, and the line where it would land. */
-  const [move, setMove] = useState<{ id: ColumnId; before: ColumnId | null; x: number } | null>(null);
+  /** The column being moved (its cells ride above the others'). */
+  const [moving, setMoving] = useState<ColumnId | null>(null);
+  // Only the rows in view are drawn: hundreds of projects with every column would make dragging stutter.
+  const [view, setView] = useState({ first: 0, count: Infinity });
+  const measure = useCallback(() => {
+    const el = wrap.current;
+    if (!el || !el.clientHeight) return;
+    const first = Math.max(0, Math.floor(el.scrollTop / ROW_H / 4) * 4 - SPARE);
+    const count = Math.ceil(el.clientHeight / ROW_H) + SPARE * 2 + 4;
+    setView((v) => (v.first === first && v.count === count ? v : { first, count }));
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+    if (typeof ResizeObserver === "undefined" || !wrap.current) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap.current);
+    return () => ro.disconnect();
+  }, [measure, rows.length]);
+  const shown = sorted.slice(view.first, view.first + view.count);
   const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => stop.current?.(), []);
+  /** Finishes a column that's still settling, at once. */
+  const settle = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    stop.current?.();
+    settle.current?.();
+  }, []);
 
   const setSort = (key: SortKey, descFirst = false) => {
     const next = sort.key === key ? { key, desc: !sort.desc } : { key, desc: descFirst };
@@ -102,43 +133,85 @@ export function ProjectTable({ rows, selectedId, onSelect, setup, onSetup }: {
     );
   };
 
+  /**
+   * Drag a column by its name: the whole column lifts and follows the pointer, and the others slide out
+   * of its way as it passes them. Everything moves through CSS variables, so no row is redrawn.
+   */
   const startMove = (e: React.PointerEvent, id: ColumnId) => {
     if (e.button !== 0 || id === "name") return;
+    const el = table.current!;
+    const box = wrap.current!;
+    const widths = ids.map((c) => ({ id: c, w: widthOf(setup, c) }));
+    const grab = e.clientX - el.getBoundingClientRect().left;
     const from = e.clientX;
-    let at: { id: ColumnId; before: ColumnId | null; x: number } | null = null;
+    let at = e.clientX;
+    let frame = 0;
+    let state: ReturnType<typeof slideColumns> | null = null;
+    const place = (s: ReturnType<typeof slideColumns>) => {
+      for (const c of ids) el.style.setProperty(`--m-${c}`, `${s.shift[c] ?? 0}px`);
+    };
+    const update = () => {
+      // Measured each time: the table itself moves when it scrolls.
+      state = slideColumns(widths, id, at - el.getBoundingClientRect().left - grab);
+      place(state);
+    };
+    const tick = () => {
+      const r = box.getBoundingClientRect();
+      const left = r.left + widths[0].w;
+      const by = at > r.right - 48 ? 10 : at < left + 24 && at > left - 60 ? -10 : 0;
+      if (by) {
+        const was = box.scrollLeft;
+        box.scrollLeft += by;
+        if (box.scrollLeft !== was) update();
+      }
+      frame = requestAnimationFrame(tick);
+    };
     track(
       (ev) => {
-        if (!at && Math.abs(ev.clientX - from) < DRAG_PX) return;
-        document.body.style.cursor = "grabbing";
-        const left = table.current!.getBoundingClientRect().left;
-        const cells = [...head.current!.querySelectorAll<HTMLElement>("[data-col]")].map((el) => ({ id: el.dataset.col as ColumnId, r: el.getBoundingClientRect() }));
-        const rest = cells.filter((c) => c.id !== "name");
-        const before = rest.find((c) => ev.clientX < c.r.left + c.r.width / 2) ?? null;
-        const last = rest[rest.length - 1];
-        at = { id, before: before?.id ?? null, x: (before ? before.r.left : last.r.right) - left };
-        setMove(at);
+        at = ev.clientX;
+        if (!state) {
+          if (Math.abs(at - from) < DRAG_PX) return;
+          setMoving(id);
+          document.body.style.cursor = "grabbing";
+          frame = requestAnimationFrame(tick);
+        }
+        update();
       },
       (ok) => {
-        setMove(null);
-        if (!at) return;
+        cancelAnimationFrame(frame);
+        if (!state) return;
         // Letting go also clicks the name; a drag doesn't sort.
         const swallow = (ev: MouseEvent) => ev.stopPropagation();
         window.addEventListener("click", swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-        if (ok && at.before !== id) onSetup(moveColumn(setup, id, at.before));
+        // The column settles into its place, then the new order takes over without a jump.
+        const end = ok ? state : slideColumns(widths, id, 0);
+        el.classList.add("is-settling");
+        place({ ...end, shift: { ...end.shift, [id]: end.settle } });
+        const finish = () => {
+          window.clearTimeout(timer);
+          settle.current = null;
+          el.classList.remove("is-settling");
+          for (const c of ids) el.style.removeProperty(`--m-${c}`);
+          setMoving(null);
+          if (end.before !== id) onSetup(moveColumn(setup, id, end.before));
+        };
+        const timer = window.setTimeout(finish, SETTLE_MS);
+        settle.current = finish;
       },
       "",
     );
   };
 
   return (
-    <div role="region" aria-label="Project list" className={`proj-table-wrap ${scrolled ? "is-scrolled" : ""}`} onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}>
-      <div ref={table} className="proj-table" role="table" aria-label="Projects" aria-rowcount={rows.length + 1} style={{ "--cols": template(setup), "--cols-w": `${total(setup)}px` } as React.CSSProperties}>
-        <div ref={head} className="proj-tr is-head" role="row">
+    <div ref={wrap} role="region" aria-label="Project list" className={`proj-table-wrap ${scrolled ? "is-scrolled" : ""}`} onScroll={(e) => { setScrolled(e.currentTarget.scrollLeft > 0); measure(); }}>
+      {moving && <style>{`.proj-table.is-moving .proj-tr > [data-c="${moving}"]{z-index:2;transition:none;background:var(--panel);box-shadow:var(--shadow-col)}.proj-table.is-settling .proj-tr > [data-c="${moving}"]{transition:transform ${SETTLE_MS}ms var(--side-ease)}`}</style>}
+      <div ref={table} className={`proj-table ${moving ? "is-moving" : ""}`} role="table" aria-label="Projects" aria-rowcount={rows.length + 1} style={{ "--cols": template(setup), "--cols-w": `${total(setup)}px` } as React.CSSProperties}>
+        <div className="proj-tr is-head" role="row">
           {columns.map((c) => {
             const on = !!c.sort && sort.key === c.sort;
             return (
-              <div key={c.id} role="columnheader" data-col={c.id} className={move?.id === c.id ? "is-moving" : ""} aria-sort={on ? (sort.desc ? "descending" : "ascending") : undefined} onPointerDown={(e) => startMove(e, c.id)}>
+              <div key={c.id} role="columnheader" data-col={c.id} data-c={c.id} style={slide(c.id)} aria-sort={on ? (sort.desc ? "descending" : "ascending") : undefined} onPointerDown={(e) => startMove(e, c.id)}>
                 {c.sort ? (
                   <button className={on ? "on" : ""} onClick={() => setSort(c.sort!, c.descFirst)}>
                     <span className="truncate">{c.label}</span>
@@ -159,8 +232,9 @@ export function ProjectTable({ rows, selectedId, onSelect, setup, onSetup }: {
             );
           })}
         </div>
-        {sorted.map((r) => <TableRow key={r.p.id} row={r} columns={ids} selected={r.p.id === selectedId} onSelect={onSelect} />)}
-        {move && <span className="col-drop" style={{ left: move.x }} aria-hidden />}
+        {view.first > 0 && <div style={{ height: view.first * ROW_H }} aria-hidden />}
+        {shown.map((r) => <TableRow key={r.p.id} row={r} columns={ids} selected={r.p.id === selectedId} onSelect={onSelect} />)}
+        {sorted.length > view.first + shown.length && <div style={{ height: (sorted.length - view.first - shown.length) * ROW_H }} aria-hidden />}
       </div>
     </div>
   );
@@ -210,7 +284,7 @@ const TableRow = memo(function TableRow({ row, columns, selected, onSelect }: { 
         onSelect(p.id);
       }}
     >
-      {columns.map((id) => <div key={id} role="cell">{CELL[id](row)}</div>)}
+      {columns.map((id) => <div key={id} role="cell" data-c={id} style={slide(id)}>{CELL[id](row)}</div>)}
     </div>
   );
 });

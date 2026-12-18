@@ -1,6 +1,6 @@
 import { CopyButton } from "../ui/CopyText";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2 } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
 import { allSourcesDone, newSourceUrls, projectStage, type SourceState } from "../../lib/projects/pipeline";
@@ -10,6 +10,8 @@ import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton, startLinks } from "./ActionButton";
 import { Deliveries } from "./Deliveries";
+import { OpenFolder } from "./LinkActions";
+import { canOpenInFdm } from "../../lib/projects/renders";
 import { DriveCheck } from "./DriveCheck";
 import { FolderIcon } from "../ui/FileIcon";
 import { PresenceList } from "./PresenceList";
@@ -28,7 +30,7 @@ const COMMENT_REFRESH_MS = 60_000;
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** The selected project: its steps, every link and who posted it, where the files go, drive copies. */
-export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClose?: () => void; onChooseDrive: () => void }) {
+export function ProjectDetail({ row, header, onChooseDrive }: { row: Row; header?: React.ReactNode; onChooseDrive: () => void }) {
   const { p, entry } = row;
   const stored = useProjects((s) => s.sources[p.id]);
   const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
@@ -121,7 +123,8 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   };
 
   return (
-    <aside className="flex flex-col gap-4 p-[18px]" aria-label="Project details">
+    <aside className="flex flex-col gap-4 p-[18px] pb-20" aria-label="Project details">
+      {header}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 data-copy={p.name} className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink)]">
@@ -139,11 +142,6 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
             )}
           </div>
         </div>
-        {onClose && (
-          <button className="icon-btn" aria-label="Close details" onClick={onClose}>
-            <X size={15} />
-          </button>
-        )}
       </div>
 
       {hasDeliveries(row.stage) && !!renders?.length && (
@@ -240,6 +238,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
                   <span className="truncate">{u.replace(/^https?:\/\//, "")}</span>
                   <ExternalLink size={11} className="shrink-0" aria-hidden />
                 </button>
+                {canOpenInFdm(u) && <div className="mt-1"><OpenFolder p={p} url={u} /></div>}
                 {!past && <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
                 {!lateLinks && <DriveCheck p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
               </li>

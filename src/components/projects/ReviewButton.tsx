@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, Play } from "lucide-react";
 import { openWebLink } from "../../lib/tauri/commands";
-import { reviewLink } from "../../lib/projects/open-render";
+import { maybeRenders, reviewLinks, useLinkKinds } from "../../lib/projects/open-render";
+import { useProjects } from "../../store/projects";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { usePreview } from "../../store/preview";
 import { useToasts } from "../../store/toast";
@@ -41,7 +42,9 @@ export function ReviewButton({ row, small = false }: { row: Row; small?: boolean
     if (!here) return void openWebLink(work.link);
     setBusy(true);
     try {
-      await reviewLink(row.p, work.link);
+      const all = useProjects.getState().renders[row.p.id] ?? [];
+      const links = maybeRenders(all, useLinkKinds.getState().byLink).map((l) => l.url).filter(canOpenInFdm);
+      await reviewLinks(row.p, [work.link, ...links.filter((u) => u !== work.link)]);
     } catch (err) {
       useToasts.getState().push(err instanceof Error ? err.message : String(err), "error", 6000, { title: `Couldn't open ${row.p.name}` });
     } finally {

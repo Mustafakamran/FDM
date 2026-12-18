@@ -11,6 +11,7 @@ export function DockedPanel({
   width = 300,
   className = "",
   panelClassName = "",
+  onResize,
   children,
 }: {
   open: boolean;
@@ -19,6 +20,8 @@ export function DockedPanel({
   className?: string;
   /** Extra classes on the panel surface itself. */
   panelClassName?: string;
+  /** Makes the panel's left edge draggable: the width asked for, and whether the drag has ended. */
+  onResize?: (width: number, done: boolean) => void;
   children: ReactNode;
 }) {
   const [mounted, setMounted] = useState(open);
@@ -40,20 +43,41 @@ export function DockedPanel({
     return () => window.clearTimeout(t);
   }, [open]);
 
+  const [dragging, setDragging] = useState(false);
+  const grab = (e: React.PointerEvent) => {
+    if (e.button !== 0 || !onResize) return;
+    e.preventDefault();
+    const from = e.clientX;
+    let last = width;
+    setDragging(true);
+    document.body.style.cursor = "col-resize";
+    const move = (ev: PointerEvent) => onResize((last = width + from - ev.clientX), false);
+    const end = () => {
+      for (const t of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(t, end);
+      window.removeEventListener("pointermove", move);
+      document.body.style.cursor = "";
+      setDragging(false);
+      onResize(last, true);
+    };
+    window.addEventListener("pointermove", move);
+    for (const t of ["pointerup", "pointercancel", "blur"]) window.addEventListener(t, end);
+  };
+
   return (
     <div
       aria-hidden={!open}
       // 1px of room on every side (offset by -1px margins) so the clip for the slide doesn't shave
       // the panel's 1px border ring.
-      className={`-my-px flex min-h-0 shrink-0 overflow-hidden p-px motion-reduce:!transition-none ${className}`}
+      className={`relative -my-px flex min-h-0 shrink-0 overflow-hidden p-px motion-reduce:!transition-none ${className}`}
       style={{
         width: entered ? width + 2 : 0,
         marginLeft: entered ? -1 : -14,
         marginRight: -1,
         opacity: entered ? 1 : 0,
-        transition: "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
+        transition: dragging ? "none" : "width 0.38s var(--side-ease), margin-left 0.38s var(--side-ease), opacity 0.24s ease",
       }}
     >
+      {mounted && onResize && <span className="panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize details" onPointerDown={grab} />}
       {mounted && (
         <div
           style={{

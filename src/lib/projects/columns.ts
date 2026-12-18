@@ -56,3 +56,42 @@ export function moveColumn(s: ColumnSetup, id: ColumnId, before: ColumnId | null
   order.splice(before ? order.indexOf(before) : order.length, 0, id);
   return { ...s, order };
 }
+
+export interface Slide {
+  /** How far each column moves from its place, px. */
+  shift: Partial<Record<ColumnId, number>>;
+  /** Where the dragged one would rest, px from its place. */
+  settle: number;
+  /** The column it would come right before (null: last; itself: unmoved). */
+  before: ColumnId | null;
+}
+
+/**
+ * Columns while `id` is dragged `by` px: it follows the pointer (never over the project's name, never
+ * past the end) and each column it has passed the middle of slides over by its width. Pure.
+ */
+export function slideColumns(cols: { id: ColumnId; w: number }[], id: ColumnId, by: number): Slide {
+  const left: number[] = [];
+  cols.reduce((x, c, i) => ((left[i] = x), x + c.w), 0);
+  const from = cols.findIndex((c) => c.id === id);
+  const w = cols[from].w;
+  const last = cols.length - 1;
+  const x = Math.min(left[last] + cols[last].w - w, Math.max(cols[0].w, left[from] + by));
+  const shift: Slide["shift"] = { [id]: x - left[from] };
+  let to = from;
+  let settle = 0;
+  cols.forEach((c, i) => {
+    if (i === 0 || i === from) return;
+    const middle = left[i] + c.w / 2;
+    if (i > from && x + w > middle) {
+      shift[c.id] = -w;
+      settle += c.w;
+      to = Math.max(to, i);
+    } else if (i < from && x < middle) {
+      shift[c.id] = w;
+      settle -= c.w;
+      to = Math.min(to, i);
+    }
+  });
+  return { shift, settle, before: to === from ? id : to > from ? cols[to + 1]?.id ?? null : cols[to].id };
+}
