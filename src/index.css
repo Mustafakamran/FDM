@@ -4768,3 +4768,55 @@ html:not(.light) .note-marker-dot {
   color: rgb(255 255 255 / 0.6);
   font-size: 11.5px;
 }
+
+/* Review player audio meter (AudioMeter.tsx): a slim column on the video's right edge, under the
+   source wordmark and clear of the controls. */
+.audio-meter {
+  position: absolute;
+  top: 42px;
+  right: 10px;
+  bottom: 84px;
+  z-index: 2;
+  width: 51px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: rgb(12 12 12 / 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.audio-meter-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.audio-meter-clips {
+  position: absolute;
+  top: 6px;
+  display: flex;
+}
+.audio-meter-clip {
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 1.5px;
+  background: rgb(229 72 58 / 0.22);
+  cursor: default;
+}
+.audio-meter-clip.is-on {
+  background: #e5483a;
+  box-shadow: 0 0 6px rgb(229 72 58 / 0.8);
+  cursor: pointer;
+}
+.audio-meter-note {
+  position: absolute;
+  inset: 24px 0 8px auto;
+  width: 51px;
+  display: grid;
+  place-items: center;
+  writing-mode: vertical-rl;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+}

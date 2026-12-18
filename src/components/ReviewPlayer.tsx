@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Gauge,
   Settings,
+  AudioLines,
 } from "lucide-react";
 import { timecode } from "../lib/review";
 import { matches } from "../lib/shortcuts";
@@ -20,6 +21,9 @@ import { onFrame, type Point } from "../lib/frame-marks";
 import { noteText, type ReviewComment } from "../store/review";
 import { useReviewDraft } from "../store/review-draft";
 import { FrameMarks } from "./FrameMarks";
+import { AudioMeter } from "./AudioMeter";
+import { disposeMeterGraph, meterGraph, meterGraphOf, setPlayerLevel, type MeterGraph } from "../lib/audio-graph";
+import { loadRaw, saveRaw } from "../lib/persisted";
 import {
   playbackMode,
   qualityOptions,
@@ -32,6 +36,7 @@ import {
 /** ~1 frame at 30fps, fps isn't exposed by <video>, so frame-step is approximate. */
 const FRAME = 1 / 30;
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
+const METER_KEY = "review_audio_meter";
 
 interface Props {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -67,6 +72,10 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
+  // The player's own volume and mute, also kept in refs for the keyboard handler.
+  const level = useRef({ volume: 1, muted: false });
+  const [meterOn, setMeterOn] = useState(() => loadRaw(METER_KEY, "1") === "1");
+  const [graph, setGraph] = useState<MeterGraph | null>(null);
   const [speed, setSpeed] = useState(1);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [fs, setFs] = useState(false);
@@ -85,6 +94,31 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
   const [qualityOpen, setQualityOpen] = useState(false);
 
   const v = () => videoRef.current;
+
+  /** Volume and mute: on the video, or after the meter once it's connected (lib/audio-graph). */
+  const applyLevel = useCallback((volume: number, mute: boolean) => {
+    level.current = { volume, muted: mute };
+    setVolume(volume);
+    setMuted(mute);
+    const el = videoRef.current;
+    if (el) setPlayerLevel(el, volume, mute);
+  }, [videoRef]);
+
+  // Connect the meter on a click or play (audio can only start after one). Never without CORS:
+  // the browser would hand Web Audio silence, and the video would go quiet.
+  const startMeter = useCallback(() => {
+    const el = videoRef.current;
+    if (!el || noCors || !meterOn) return;
+    void meterGraph(el).then((g) => g && el === videoRef.current && setGraph(g));
+  }, [videoRef, noCors, meterOn]);
+
+  // A new <video> (the CORS fallback remounts it) has no meter yet; the old one's goes with it.
+  useEffect(() => {
+    const el = videoRef.current;
+    setGraph(meterGraphOf(el) ?? null);
+    return () => disposeMeterGraph(el);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noCors]);
 
   // First frame is ready: drop the spinner and try to autoplay (browsers may block
   // autoplay-with-audio, that's fine, the Play button stays). Runs on `canplay`.
@@ -264,7 +298,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         "video.nextFrame": () => seek(t + FRAME),
         "video.start": () => seek(0),
         "video.end": () => seek(vid.duration),
-        "video.mute": () => (vid.muted = !vid.muted),
+        "video.mute": () => applyLevel(level.current.volume, !level.current.muted),
         "video.fullscreen": toggleFullscreen,
       };
       const id = Object.keys(run).find((k) => matches(e, k));
@@ -276,7 +310,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seek, togglePlay, flashControls]);
+  }, [seek, togglePlay, flashControls, applyLevel]);
 
   useEffect(() => {
     const onFs = () => setFs(document.fullscreenElement === wrapRef.current);
@@ -329,6 +363,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
       className="group relative flex h-full w-full items-center justify-center overflow-hidden rounded-[var(--r-ctl)] bg-black"
       onPointerMove={flashControls}
       onMouseLeave={() => playing && setShow(false)}
+      onPointerDown={startMeter}
     >
       {source && <SourceMark source={source} />}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -354,6 +389,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
         }}
         onPlay={() => {
           setPlaying(true);
+          startMeter();
           flashControls();
           const d = useReviewDraft.getState();
           d.setTool(null);
@@ -368,6 +404,9 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
           if (b.length) setBuffered(b.end(b.length - 1));
         }}
         onVolumeChange={(e) => {
+          // Once the meter is connected the video stays at full level; the player's level lives in the gain.
+          if (meterGraphOf(e.currentTarget)) return;
+          level.current = { volume: e.currentTarget.volume, muted: e.currentTarget.muted };
           setVolume(e.currentTarget.volume);
           setMuted(e.currentTarget.muted);
         }}
@@ -398,6 +437,8 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
           <Play size={28} className="ml-1" />
         </button>
       )}
+
+      {meterOn && !failed && <AudioMeter graph={graph} unavailable={noCors} onStart={startMeter} />}
 
       <FrameMarks videoRef={videoRef} comments={comments} current={current} playing={playing} duration={duration} editable={reviewing && !failed} showTools={show} onPin={onPin} />
 
@@ -486,7 +527,7 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
           </Ctrl>
 
           {/* Volume */}
-          <Ctrl onClick={() => v() && (v()!.muted = !v()!.muted)} label="Mute">
+          <Ctrl onClick={() => applyLevel(level.current.volume, !level.current.muted)} label="Mute">
             {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </Ctrl>
           <input
@@ -496,11 +537,8 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
             step={0.05}
             value={muted ? 0 : volume}
             onChange={(e) => {
-              const el = v();
-              if (el) {
-                el.volume = Number(e.target.value);
-                el.muted = Number(e.target.value) === 0;
-              }
+              const to = Number(e.target.value);
+              applyLevel(to, to === 0);
             }}
             aria-label="Volume"
             title="Volume"
@@ -570,6 +608,24 @@ export function ReviewPlayer({ videoRef, src, hlsSrc, noCors, comments, duration
                 </div>
               )}
             </div>
+            <button
+              onClick={() => {
+                const on = !meterOn;
+                setMeterOn(on);
+                saveRaw(METER_KEY, on ? "1" : "0");
+                // The click counts as permission to start audio, so connect now.
+                if (on) {
+                  const el = v();
+                  if (el && !noCors) void meterGraph(el).then((g) => g && el === v() && setGraph(g));
+                }
+              }}
+              aria-label={meterOn ? "Hide audio meter" : "Show audio meter"}
+              aria-pressed={meterOn}
+              title={meterOn ? "Hide audio meter" : "Show audio meter"}
+              className={`flex h-8 w-8 items-center justify-center rounded hover:bg-white/15 hover:text-white ${meterOn ? "text-white" : "text-white/55"}`}
+            >
+              <AudioLines size={17} />
+            </button>
             <Ctrl onClick={toggleFullscreen} label="Fullscreen">
               {fs ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </Ctrl>
