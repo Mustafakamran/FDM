@@ -1,4 +1,5 @@
 import type { CommentLink, NotionProject } from "../tauri/projects";
+import { stageOfStatus } from "./state";
 
 /** Where a card lives in the cache: the Projects page list, the Success list, or nowhere. */
 export type Bucket = "shown" | "success" | "drop";
@@ -19,7 +20,11 @@ export interface CommentCache {
   pageEdited: string;
 }
 
+/** Raised when FDM starts reading more from each card: an older cache is then read again in full. */
+const CACHE_V = 2;
+
 export interface ProjectsCache {
+  v?: number;
   dbId: string;
   /** ISO of the last successful sync (full or delta). */
   syncedAt: string;
@@ -33,11 +38,14 @@ export interface ProjectsCache {
 }
 
 export const emptyCache = (dbId: string): ProjectsCache => ({
-  dbId, syncedAt: "", fullAt: "", projects: [], success: [], hidden: [], comments: {},
+  v: CACHE_V, dbId, syncedAt: "", fullAt: "", projects: [], success: [], hidden: [], comments: {},
 });
 
 const FULL_EVERY_MS = 24 * 3600_000;
 export const COMMENT_TTL_MS = 30 * 60_000;
+/** A comment doesn't change its card's edit time, so cards waiting on a delivery are asked more often. */
+const REVIEW_COMMENT_TTL_MS = 5 * 60_000;
+export const oldCache = (c: ProjectsCache | null) => !!c && c.v !== CACHE_V;
 /** A delta asks for cards edited since the last sync minus this overlap (clock skew, in-flight edits). */
 export const DELTA_OVERLAP_MS = 120_000;
 
@@ -76,7 +84,7 @@ export function applyDelta(cache: ProjectsCache, changed: NotionProject[]): { ca
 }
 
 export function needsFull(cache: ProjectsCache | null, dbId: string, now: number): boolean {
-  if (!cache || cache.dbId !== dbId || !cache.fullAt || !Array.isArray(cache.hidden)) return true;
+  if (!cache || oldCache(cache) || cache.dbId !== dbId || !cache.fullAt || !Array.isArray(cache.hidden)) return true;
   const t = Date.parse(cache.fullAt);
   return !Number.isFinite(t) || now - t > FULL_EVERY_MS;
 }
@@ -86,7 +94,8 @@ export function staleComments(cache: ProjectsCache, now: number): string[] {
   return cache.projects
     .filter((p) => {
       const c = cache.comments[p.id];
-      return !c || c.fetchedAt === 0 || now - c.fetchedAt > COMMENT_TTL_MS;
+      const ttl = ["review", "revision"].includes(stageOfStatus(p.progress)) ? REVIEW_COMMENT_TTL_MS : COMMENT_TTL_MS;
+      return !c || c.fetchedAt === 0 || now - c.fetchedAt > ttl;
     })
     .map((p) => p.id);
 }

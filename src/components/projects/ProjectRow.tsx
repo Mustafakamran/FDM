@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useProjects } from "../../store/projects";
 import { classifyLink, dedupeLinks, type LinkKind } from "../../lib/projects/links";
-import { usePreview } from "../../store/preview";
 import { ago } from "./model";
 import type { Row } from "./model";
+import { ReviewButton, hasWork } from "./ReviewButton";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
 import { LinkChip, OtherLinksChip, platformOf } from "./LinkChip";
@@ -46,7 +46,7 @@ export function ProjectRow({
   const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
-  const { presence, state, review, upload } = row;
+  const { presence, state, review } = row;
   const action = state.action;
   void commentsKnown;
   const fromComment = (u: string) => !!authors?.[u.trim()];
@@ -104,19 +104,8 @@ export function ProjectRow({
       </div>
       <PresenceList presence={presence} compact target={row.stage === "download" || (row.stage === "fdm" && action.kind !== "on-drive")} />
       <div className="flex min-w-0 justify-end">
-        {action.kind === "none" && upload && (row.stage === "review" || row.stage === "revision") ? (
-          <button
-            className="btn h-[30px] gap-1.5 px-3 text-[12.5px]"
-            aria-label={`Review ${upload.name}`}
-            data-tip={`Review ${upload.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              const t = { path: upload.path, name: upload.name, fileId: "", size: upload.size, ext: (upload.name.split(".").pop() ?? "").toLowerCase() };
-              usePreview.getState().open(upload.accountId, t, [t], "review");
-            }}
-          >
-            Review
-          </button>
+        {action.kind === "none" && hasWork(row) && (row.stage === "review" || row.stage === "revision") ? (
+          <ReviewButton row={row} />
         ) : action.kind === "on-drive" && !entry && presence.some((x) => x.state === "on") ? null : (
           // (Found on the drive with nothing left to do: the drive column already says so.)
           <ActionButton action={action} p={p} entry={entry} sources={sources} onChooseDrive={onChooseDrive} />

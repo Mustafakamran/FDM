@@ -6,7 +6,7 @@ import type { StatusOption } from "../tauri/projects";
 /** How the Projects page shows its projects. */
 export type ProjectsLayout = "list" | "table" | "board";
 
-export type SortKey = "name" | "client" | "stage" | "drive" | "manager" | "review" | "edited";
+export type SortKey = "name" | "client" | "stage" | "drive" | "manager" | "review" | "edited" | "render" | "assignee" | "start" | "approved";
 export interface Sort { key: SortKey; desc: boolean }
 
 const ORDER: Stage[] = ["download", "fdm", "on-drive", "editor", "review", "revision", "approved", "finished"];
@@ -19,6 +19,10 @@ const VALUE: Record<SortKey, (r: Row) => string | number> = {
   manager: (r) => (r.p.accountManagerNames[0] ?? "").trim().toLowerCase(),
   review: (r) => r.review?.at ?? 0,
   edited: (r) => Date.parse(r.p.lastEdited ?? "") || 0,
+  render: (r) => Math.max(r.delivery?.at ?? 0, r.upload?.at ?? 0),
+  assignee: (r) => (r.p.assigneeNames?.[0] ?? "").trim().toLowerCase(),
+  start: (r) => Date.parse(r.p.startDate ?? "") || 0,
+  approved: (r) => Date.parse(r.p.approvedDate ?? "") || 0,
 };
 
 /** Rows in a column's order. Rows with nothing in that column stay at the bottom either way; ties go by name. */

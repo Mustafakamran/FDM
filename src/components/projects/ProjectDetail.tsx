@@ -1,5 +1,5 @@
 import { CopyButton } from "../ui/CopyText";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2, X } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
@@ -9,6 +9,7 @@ import { AsyncButton } from "../ui/AsyncButton";
 import { Dialog } from "../ui/Dialog";
 import type { Row } from "./model";
 import { ActionButton, startLinks } from "./ActionButton";
+import { Deliveries } from "./Deliveries";
 import { DriveCheck } from "./DriveCheck";
 import { FolderIcon } from "../ui/FileIcon";
 import { PresenceList } from "./PresenceList";
@@ -18,11 +19,11 @@ import { groupLinks } from "../../lib/projects/link-groups";
 import { dedupeLinks } from "../../lib/projects/links";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
 import { timelineFor } from "../../lib/projects/timeline";
-import { ago } from "./model";
+import { ago, hasDeliveries, shortDay } from "./model";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
 const panelFetchedAt = new Map<string, number>();
-const COMMENT_REFRESH_MS = 5 * 60_000;
+const COMMENT_REFRESH_MS = 60_000;
 
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -33,6 +34,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   const sources = useMemo(() => stored ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]), [stored, p.rawLinks, p.briefLinks]);
   const authors = useProjects((s) => s.commentAuthors[p.id]);
   const commentsKnown = useProjects((s) => !!s.commentsKnown[p.id]);
+  const renders = useProjects((s) => s.renders[p.id]);
   const dropDrive = useProjects((s) => s.dropDrive);
   const startSource = useProjects((s) => s.startSource);
   const removeLocal = useProjects((s) => s.removeLocal);
@@ -56,16 +58,18 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
 
   useEffect(() => {
     const last = panelFetchedAt.get(p.id) ?? 0;
-    if (Date.now() - last < COMMENT_REFRESH_MS || !p.accountManagerIds.length) return;
+    if (Date.now() - last < COMMENT_REFRESH_MS) return;
     panelFetchedAt.set(p.id, Date.now());
     void refreshComments(p.id);
-  }, [p.id, p.accountManagerIds.length, refreshComments]);
+  }, [p.id, refreshComments]);
 
   const { action, note } = row.state;
   const presence = row.presence;
   // Links posted after the work moved on: shown, but not pushed as the next thing to do.
   const lateLinks = !["download", "fdm", "on-drive"].includes(row.stage);
-  const newUrls = newSourceUrls(stored, entry);
+  // Once an editor has worked on it the footage is long since down: links are only for reference.
+  const past = ["review", "revision", "approved", "finished"].includes(row.stage);
+  const newUrls = past ? [] : newSourceUrls(stored, entry);
   const stage = projectStage(entry);
   const status = norm(p.progress);
   const downloaded = (entry && allSourcesDone(entry)) || ["downloaded", "copied", "copying"].includes(status) || !["download", "fdm", "on-drive"].includes(row.stage);
@@ -83,6 +87,13 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
   ];
   const nowIndex = steps.findIndex((s) => !s.done);
   const history = timelineFor(p, entry, presence, row.review, row.uploads);
+
+  const facts = [
+    ["Assignee", (p.assigneeNames ?? []).filter(Boolean).join(", ")],
+    ["Account manager", p.accountManagerNames.filter(Boolean).join(", ")],
+    ["Start date", shortDay(p.startDate)],
+    ["Approved", shortDay(p.approvedDate)],
+  ].filter(([, v]) => v);
 
   const origin = (u: string) => {
     if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";
@@ -135,6 +146,12 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         )}
       </div>
 
+      {hasDeliveries(row.stage) && !!renders?.length && (
+        <Section title="Renders from the editor">
+          <Deliveries key={p.id} p={p} renders={renders} />
+        </Section>
+      )}
+
       {["download", "fdm", "on-drive"].includes(row.stage) && (
       <ol className="proj-timeline">
         {steps.map((s, i) => (
@@ -163,6 +180,17 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
             ))}
           </ol>
         </Section>
+      )}
+
+      {facts.length > 0 && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12.5px]">
+          {facts.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="text-[var(--faint)]">{k}</dt>
+              <dd className="truncate text-[var(--ink)]" title={v}>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
       )}
 
       {action.kind !== "none" && (
@@ -212,8 +240,8 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
                   <span className="truncate">{u.replace(/^https?:\/\//, "")}</span>
                   <ExternalLink size={11} className="shrink-0" aria-hidden />
                 </button>
-                <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
-                <DriveCheck p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />
+                {!past && <SourceNote p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
+                {!lateLinks && <DriveCheck p={p} url={u} src={entry?.sources.find((x) => x.url === u)} />}
               </li>
             ))}
           </ul>
@@ -259,6 +287,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         </Section>
       )}
 
+      {!lateLinks && (
       <Section title="Where the files go">
         <div className="rounded-[var(--r-inner)] bg-[var(--well)] px-3 py-2 text-[12px] leading-relaxed text-[var(--mut)]">
           <div className="break-words" title={entry?.projectDir}>{staging ?? "You'll choose the PC and folder when you start the download"}</div>
@@ -267,6 +296,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
           ))}
         </div>
       </Section>
+      )}
 
       {entry && Object.keys(entry.drives).length > 0 && (
         <Section title="Drive copies">

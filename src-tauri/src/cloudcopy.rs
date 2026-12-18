@@ -85,14 +85,14 @@ fn drive_is_folder(v: &Value) -> Option<String> {
     }
 }
 
-fn http() -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn http() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())
 }
 
-fn connection(state: &tauri::State<'_, RcloneState>) -> Result<RcConnection, String> {
+pub(crate) fn connection(state: &tauri::State<'_, RcloneState>) -> Result<RcConnection, String> {
     state
         .connection
         .lock()
@@ -103,7 +103,7 @@ fn connection(state: &tauri::State<'_, RcloneState>) -> Result<RcConnection, Str
 
 /// Connected plain accounts (`<prefix>_<slug>`), excluding link-type remotes
 /// (`dropboxlink_*`, `drivelink_*`, `teamdrive_*`).
-fn accounts_with_prefix(conn: &RcConnection, prefix: &str) -> Result<Vec<String>, String> {
+pub(crate) fn accounts_with_prefix(conn: &RcConnection, prefix: &str) -> Result<Vec<String>, String> {
     let resp = rc_post(conn, "config/listremotes", &json!({}))?;
     let want = format!("{prefix}_");
     Ok(resp
@@ -121,7 +121,7 @@ fn accounts_with_prefix(conn: &RcConnection, prefix: &str) -> Result<Vec<String>
 
 /// POST a Dropbox API call; `Ok(Some(json))` on 200, `Ok(None)` on a non-200
 /// (not found / no access), `Err` on transport failure.
-fn dropbox_post(
+pub(crate) fn dropbox_post(
     client: &reqwest::blocking::Client,
     token: &str,
     endpoint: &str,

@@ -6,6 +6,7 @@ import { dedupeLinks } from "../../lib/projects/links";
 import { useProjects } from "../../store/projects";
 import { CopyButton } from "../ui/CopyText";
 import { StatusPill } from "../NotionStatus";
+import { ReviewButton, hasWork } from "./ReviewButton";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
 import { moveToStage } from "./moveCard";
@@ -144,7 +145,7 @@ function CardText({ row: { p } }: { row: Row }) {
       </div>
       <div className="truncate text-[12px] text-[var(--mut)]">
         {p.client || "No client"}
-        {p.accountManagerNames[0] ? ` · ${p.accountManagerNames[0]}` : ""}
+        {p.assigneeNames?.[0] ? ` · ${p.assigneeNames[0]}` : ""}
       </div>
     </>
   );
@@ -187,6 +188,7 @@ const BoardCard = memo(function BoardCard({ row, selected, lifted, onSelect, onC
       {VARIED.includes(row.stage) && <div className="mt-0.5 flex"><StatusPill name={row.orphanStatus ?? p.progress} /></div>}
       {footage && presence.length > 0 && <PresenceList presence={presence} compact target={row.stage === "download"} />}
       {state.note && <div className="truncate text-[11.5px] text-[var(--warn)]">{state.note.text}</div>}
+      {!action && hasWork(row) && (row.stage === "review" || row.stage === "revision") && <div className="mt-1 flex"><ReviewButton row={row} /></div>}
       {action && <div className="mt-1 flex"><ActionButton action={state.action} p={p} entry={entry} sources={sources} onChooseDrive={() => onChooseDrive(row)} /></div>}
     </div>
   );

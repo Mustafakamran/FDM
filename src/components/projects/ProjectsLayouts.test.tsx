@@ -11,6 +11,8 @@ import { ToastHost } from "../ToastHost";
 import { useProjects } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useToasts } from "../../store/toast";
+import { usePreview } from "../../store/preview";
+import { useReview } from "../../store/review";
 import { useStatuses } from "../NotionStatus";
 import type { NotionProject } from "../../lib/tauri/projects";
 
@@ -47,7 +49,7 @@ beforeEach(() => {
   useStatuses.setState({ list: [] });
   useSettings.setState({ notionDbId: "fe9df8c79660474bb91ea2b1c0d5a3f4" });
   useProjects.setState({
-    projects: CARDS, sources: {}, ledger: {}, drives: [], scans: {}, commentAuthors: {}, commentsKnown: {}, successProjects: [], hiddenProjects: [],
+    projects: CARDS, sources: {}, ledger: {}, drives: [], scans: {}, commentAuthors: {}, commentsKnown: {}, renders: {}, successProjects: [], hiddenProjects: [],
     loading: false, error: null, projectsLoaded: true, lastSync: { at: new Date().toISOString(), changed: 0, full: false },
   });
 });
@@ -90,6 +92,156 @@ describe("Projects table", () => {
     unmount();
     render(<ProjectsView />);
     expect(screen.getByRole("table", { name: "Projects" })).toBeTruthy();
+  });
+});
+
+describe("Projects filters", () => {
+  const open = (prop: string) => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Filter" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: prop }));
+  };
+
+  it("narrows every view by what's picked, remembers it, and clears", () => {
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    open("Client");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Kestrel Films/ }));
+    expect(names()).toEqual(["Wynne & Bram"]);
+    expect(screen.getByRole("button", { name: "Client: Kestrel Films" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Condition/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "is not" }));
+    expect(names()).toEqual(["Mia & Leo", "Vada & Corin"]);
+    unmount();
+    render(<ProjectsView />);
+    expect(names()).toEqual(["Mia & Leo", "Vada & Corin"]);
+    show("Board");
+    expect(screen.queryByText("Wynne & Bram")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByText("Wynne & Bram")).toBeTruthy();
+  });
+
+  it("says so when nothing matches, with a way back", () => {
+    render(<ProjectsView />);
+    show("Table");
+    open("Approved date");
+    fireEvent.click(screen.getByRole("radio", { name: "Today" }));
+    expect(screen.getByText("No projects match")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show every project" }));
+    expect(names()).toHaveLength(3);
+  });
+});
+
+describe("Projects table columns", () => {
+  const heads = () => screen.getAllByRole("columnheader").map((h) => h.dataset.col);
+  const head = (id: string) => screen.getAllByRole("columnheader").find((h) => h.dataset.col === id)!;
+  /** Columns 100 px wide, side by side, in the order shown. */
+  const layOut = () =>
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const i = this.dataset.col ? heads().indexOf(this.dataset.col) : 0;
+      return { left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 38, height: 38, x: i * 100, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+
+  it("dragging a column's name moves it and doesn't sort; the project's name stays first", async () => {
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    layOut();
+    const before = names();
+    expect(heads().slice(0, 4)).toEqual(["name", "client", "stage", "status"]);
+    fireEvent.pointerDown(head("client"), { button: 0, clientX: 150 });
+    fireEvent.pointerMove(window, { clientX: 360 });
+    fireEvent.pointerUp(window);
+    fireEvent.click(within(head("client")).getByRole("button"));
+    expect(heads().slice(0, 4)).toEqual(["name", "stage", "status", "client"]);
+    expect(names()).toEqual(before);
+    fireEvent.pointerDown(head("status"), { button: 0, clientX: 250 });
+    fireEvent.pointerMove(window, { clientX: 5 });
+    fireEvent.pointerUp(window);
+    expect(heads().slice(0, 3)).toEqual(["name", "status", "stage"]);
+    await new Promise((r) => setTimeout(r, 5)); // the click that follows a real release is ignored for a moment
+    unmount();
+    render(<ProjectsView />);
+    expect(heads().slice(0, 4)).toEqual(["name", "status", "stage", "client"]);
+  });
+
+  it("dragging a column's edge resizes it, never to nothing, and Esc puts it back", () => {
+    render(<ProjectsView />);
+    show("Table");
+    const cols = () => screen.getByRole("table").style.getPropertyValue("--cols").split(" ")[1];
+    const edge = screen.getByRole("separator", { name: "Resize Client" });
+    const drag = (by: number) => {
+      fireEvent.pointerDown(edge, { button: 0, clientX: 100 });
+      fireEvent.pointerMove(window, { clientX: 100 + by });
+    };
+    drag(50);
+    fireEvent.pointerUp(window);
+    expect(cols()).toBe("200px");
+    drag(-900);
+    expect(cols()).toBe("70px");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(cols()).toBe("200px");
+  });
+
+  it("a column can be hidden and brought back", () => {
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Links" }));
+    expect(heads()).not.toContain("links");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reset columns" }));
+    expect(heads()).toContain("links");
+  });
+});
+
+describe("Reviewing the editor's link", () => {
+  const LINK = "https://www.dropbox.com/scl/fo/cut/x?rlkey=k&dl=0";
+  const FILES = [
+    { accountId: "dropboxlink_rv1", path: "HLF v2.mp4", name: "HLF v2.mp4", fileId: "", size: 5, modified: "2026-12-18T00:00:00Z" },
+    { accountId: "dropboxlink_rv1", path: "notes.txt", name: "notes.txt", fileId: "", size: 5, modified: "2026-12-17T00:00:00Z" },
+    { accountId: "dropboxlink_rv1", path: "Teaser.mp4", name: "Teaser.mp4", fileId: "", size: 5, modified: "2026-12-16T00:00:00Z" },
+  ];
+  const withLink = (link: string, files: unknown) => {
+    useProjects.setState({ renders: { a: [{ url: link, by: "Maren", at: Date.now() - 3600_000, note: "shorter now" }] } });
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => (cmd === "review_link_files" ? files : base(cmd, args)));
+  };
+  beforeEach(() => {
+    usePreview.setState({ current: null });
+    useReview.setState({ byFile: {} });
+  });
+
+  it("one click opens the newest video in the reviewer, linked to the project, with the others to step to", async () => {
+    withLink(LINK, FILES);
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(screen.getByRole("button", { name: "Review Dropbox link from Maren" }));
+    await waitFor(() => expect(usePreview.getState().current?.target.name).toBe("HLF v2.mp4"));
+    expect(usePreview.getState().tab).toBe("review");
+    expect(usePreview.getState().current!.list.map((t) => t.name)).toEqual(["HLF v2.mp4", "Teaser.mp4"]);
+    expect(usePreview.getState().current!.target.link).toBe(LINK);
+    expect(useReview.getState().byFile["dropboxlink_rv1|HLF v2.mp4"].project).toMatchObject({ id: "a", name: "Wynne & Bram" });
+  });
+
+  it("the details list the link's videos, and nothing about downloading on a done project", async () => {
+    withLink(LINK.replace("cut", "cut2"), FILES);
+    useProjects.setState({ projects: CARDS.map((c) => (c.id === "a" ? { ...c, rawLinks: ["https://www.dropbox.com/scl/fo/raw/x?rlkey=k"] } : c)) });
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(document.querySelector('[data-project="a"]')!);
+    const panel = screen.getByRole("complementary", { name: "Project details" });
+    expect(await within(panel).findByRole("button", { name: "Review Teaser.mp4" })).toBeTruthy();
+    expect(within(panel).getByText("shorter now")).toBeTruthy();
+    expect(within(panel).queryByText(/download/i)).toBeNull();
+    expect(within(panel).queryByText("Where the files go")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("dropbox_link_meta", expect.anything());
+  });
+
+  it("says when the link has no video yet", async () => {
+    withLink(LINK.replace("cut", "cut3"), []);
+    render(<ProjectsView />);
+    show("Board");
+    fireEvent.click(screen.getByRole("button", { name: "Review Dropbox link from Maren" }));
+    await waitFor(() => expect(String(useToasts.getState().toasts.slice(-1)[0]?.message)).toMatch(/no video in that link yet/));
+    expect(usePreview.getState().current).toBeNull();
   });
 });
 

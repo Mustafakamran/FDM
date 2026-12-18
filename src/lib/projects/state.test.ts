@@ -36,12 +36,26 @@ describe("stageOfStatus", () => {
 });
 
 describe("projectState", () => {
-  it("keeps an approved card approved when its last download failed: a note, not a Download button", () => {
+  it("a card an editor has worked on says nothing about downloads, whatever FDM last saw", () => {
     const e = entry({ sources: [{ url: DBX, kind: "dropbox", dir: "/s/x/a", status: "failed" }] });
-    const s = projectState(proj({ progress: "approved" }), e, [DBX], [atlas], offline);
-    expect(s.stage).toBe("approved");
+    for (const progress of ["done", "first done", "Reviewed", "In Revision", "approved", "delivered"]) {
+      const s = projectState(proj({ progress }), e, [DBX], [atlas], offline);
+      expect([s.action.kind, s.note]).toEqual(["none", undefined]);
+    }
+  });
+
+  it("with the editor, a failed download is a note, not a Download button", () => {
+    const e = entry({ sources: [{ url: DBX, kind: "dropbox", dir: "/s/x/a", status: "failed" }] });
+    const s = projectState(proj({ progress: "In Progress" }), e, [DBX], [atlas], offline);
+    expect(s.stage).toBe("editor");
     expect(s.action.kind).toBe("none");
     expect(s.note).toMatchObject({ kind: "failed", retry: [DBX] });
+  });
+
+  it("a card somebody is downloading isn't with the editor, and FDM doesn't offer to download it too", () => {
+    const s = projectState(proj({ progress: "Downloading" }), undefined, [DBX], [atlas], offline);
+    expect(s.stage).toBe("download");
+    expect(s.action.kind).toBe("none");
   });
 
   it("shows footage found on the drive as on the drive, even when Notion still says Not Downloaded", () => {

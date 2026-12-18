@@ -299,7 +299,7 @@ function PreviewBody() {
       {facts?.shared !== undefined && (
         <InfoRow label="Sharing" value={facts.shared ? (account?.provider === "dropbox" ? "Has a share link" : "Shared") : "Private"} />
       )}
-      <InfoRow label={isLocal ? "Location" : "Account"} value={isLocal ? "This computer" : account ? accountLabelOf(account) : accountId} />
+      <InfoRow label={isLocal ? "Location" : "Account"} value={isLocal ? "This computer" : account ? accountLabelOf(account) : target.link ? "Editor's link" : accountId} />
       <InfoRow label="Folder" value={isLocal ? folder : folder ? `/${folder}` : "Top level"} mono />
       {localFile && !isLocal && <InfoRow label="On this computer" value={localFile} mono />}
       {facts?.description && <InfoRow label="Description" value={facts.description} />}

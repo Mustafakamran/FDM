@@ -3,6 +3,8 @@ import type { LedgerEntry } from "../../lib/projects/pipeline";
 import { entryActive, type Presence } from "../../lib/projects/flow";
 import { projectState, type ProjectState, type Stage } from "../../lib/projects/state";
 import { lastReview, uploadsByProject, type RenderUpload, type ReviewEvent } from "../../lib/projects/activity";
+import type { RenderLink } from "../../lib/projects/renders";
+import { dayOf } from "../../lib/projects/filters";
 import type { FileReview } from "../../store/review";
 import type { HistoryEntry } from "../../store/history";
 
@@ -18,6 +20,8 @@ export interface Row {
   upload: RenderUpload | null;
   /** Every render uploaded for it, newest first. */
   uploads: RenderUpload[];
+  /** The newest link to finished work the editor posted on the card. */
+  delivery?: RenderLink | null;
   /** The card left the shown list (Success, delivered…) while FDM still works on it: its Notion status. */
   orphanStatus?: string;
 }
@@ -30,6 +34,7 @@ export interface RowContext {
   commentsKnown: (id: string) => boolean;
   byFile: Record<string, FileReview>;
   uploads: HistoryEntry[];
+  renders?: Record<string, RenderLink[]>;
 }
 
 export const STEPS: Array<{ id: Stage; title: string; desc: string; quiet?: boolean }> = [
@@ -43,6 +48,9 @@ export const STEPS: Array<{ id: Stage; title: string; desc: string; quiet?: bool
   { id: "finished", title: "Finished", desc: "Last 30 days", quiet: true },
 ];
 
+/** Before the editor has it, a teammate's link on the card is footage, not finished work. */
+export const hasDeliveries = (s: Stage) => !["download", "fdm", "on-drive"].includes(s);
+
 /**
  * Every row on the Projects page: each shown card, finished cards from the last 30 days, and any
  * project FDM is still working on whose card left the list (built from the ledger snapshot). Each
@@ -55,7 +63,7 @@ export function buildRows(
   const row = (p: NotionProject, entry: LedgerEntry | undefined, orphanStatus?: string): Row => {
     const presence = ctx.presence(p);
     const state = projectState(p, entry, ctx.sources(p), ctx.drives, presence, { commentsKnown: ctx.commentsKnown(p.id) });
-    return { p, entry, stage: state.stage, state, presence, review: lastReview(p.id, ctx.byFile), upload: renders.get(p.id)?.[0] ?? null, uploads: renders.get(p.id) ?? [], orphanStatus };
+    return { p, entry, stage: state.stage, state, presence, review: lastReview(p.id, ctx.byFile), upload: renders.get(p.id)?.[0] ?? null, uploads: renders.get(p.id) ?? [], delivery: hasDeliveries(state.stage) ? ctx.renders?.[p.id]?.[0] ?? null : null, orphanStatus };
   };
   const rows: Row[] = projects.map((p) => row(p, ledger[p.id]));
   const shown = new Set(projects.map((p) => p.id));
@@ -90,4 +98,12 @@ export function ago(iso: string | undefined, now = Date.now()): string {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   const d = Math.round(s / 86400);
   return `${d} day${d === 1 ? "" : "s"} ago`;
+}
+
+/** "Dec 12", with the year when it isn't this one. A plain Notion date keeps the day it says. */
+export function shortDay(iso: string | null | undefined, now = new Date()): string {
+  const day = iso ? dayOf(iso) : "";
+  if (!day) return "";
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(y === now.getFullYear() ? {} : { year: "numeric" }) });
 }

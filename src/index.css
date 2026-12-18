@@ -1770,51 +1770,64 @@ svg.lucide {
 }
 /* Projects as a table: every project one line, the header stays while it scrolls. */
 .proj-table-wrap {
-  container-type: inline-size;
   min-height: 0;
   flex: 1;
   overflow: auto;
   padding-bottom: 16px;
+  border-radius: var(--r-win) var(--r-win) 0 0;
 }
 .proj-table {
-  /* The columns' smallest widths, gaps and padding together: narrower would spill out of the panel. */
-  min-width: 866px;
+  position: relative;
+  width: max(100%, var(--cols-w));
   border-radius: var(--r-win);
   background: var(--panel);
   box-shadow: var(--shadow-panel);
 }
 .proj-tr {
+  --tint: transparent;
   display: grid;
-  grid-template-columns: minmax(150px, 2.2fr) minmax(96px, 1.2fr) 104px 136px 84px minmax(96px, 1fr) minmax(104px, 1fr) 124px 84px;
-  align-items: center;
-  column-gap: 14px;
+  grid-template-columns: var(--cols);
+  align-items: stretch;
   height: 40px;
-  padding: 0 16px;
+  padding: 0 8px 0 0;
   font-size: 12.5px;
   color: var(--mut);
   cursor: pointer;
-  transition: background 0.12s ease;
-  /* Rows out of view cost nothing to draw. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 40px;
+  background: linear-gradient(var(--tint), var(--tint)), var(--panel);
 }
-.proj-tr > [role="cell"] {
+.proj-tr > div {
   display: flex;
   min-width: 0;
   align-items: center;
+  padding: 0 8px;
+}
+/* The project's name stays in view while the other columns scroll under it. */
+.proj-tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 16px;
+  background: inherit;
+}
+.is-scrolled .proj-tr > :first-child {
+  box-shadow: 1px 0 0 var(--line);
 }
 .proj-tr + .proj-tr {
-  box-shadow: inset 0 1px 0 var(--line);
+  border-top: 1px solid var(--line);
 }
 .proj-tr:not(.is-head):hover {
-  background: var(--hover);
+  --tint: var(--hover);
 }
 .proj-tr.is-selected,
 .proj-tr.is-selected:hover {
-  background: var(--accw);
+  --tint: var(--accw);
 }
-.proj-tr:last-child {
-  border-radius: 0 0 var(--r-win) var(--r-win);
+.proj-tr:last-of-type,
+.proj-tr:last-of-type > :first-child {
+  border-bottom-left-radius: var(--r-win);
+}
+.proj-tr:last-of-type {
+  border-bottom-right-radius: var(--r-win);
 }
 .proj-tr:hover .copy-btn.on-hover {
   opacity: 1;
@@ -1822,45 +1835,163 @@ svg.lucide {
 .proj-tr.is-head {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   height: 38px;
   border-radius: var(--r-win) var(--r-win) 0 0;
-  background: var(--panel);
   font-size: 12px;
   cursor: default;
-  content-visibility: visible;
 }
 .proj-tr.is-head > div {
-  display: flex;
-  min-width: 0;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.proj-tr.is-head > :first-child {
+  position: sticky;
+  /* Above the other columns' resize edges. */
+  z-index: 3;
+  border-top-left-radius: var(--r-win);
+}
+.proj-tr.is-head > .is-moving {
+  opacity: 0.45;
 }
 .proj-tr.is-head button {
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: 3px;
+  cursor: inherit;
   transition: color 0.12s ease;
 }
 .proj-tr.is-head button:hover,
 .proj-tr.is-head button.on {
   color: var(--ink);
 }
-/* Short of room, the last review goes first, then the account manager (both are in the details). */
-@container (max-width: 1121px) {
-  .proj-tr {
-    grid-template-columns: minmax(150px, 2.2fr) minmax(96px, 1.2fr) 104px 136px 84px minmax(96px, 1fr) minmax(104px, 1fr) 84px;
-  }
-  .proj-tr > :nth-child(8) {
-    display: none !important;
-  }
+/* A column's right edge: a thin line on hover, easy to grab on both sides of it. */
+.col-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -5px;
+  z-index: 2;
+  width: 10px;
+  cursor: col-resize;
 }
-@container (max-width: 983px) {
-  .proj-tr {
-    grid-template-columns: minmax(150px, 2.2fr) minmax(96px, 1.2fr) 104px 136px 84px minmax(96px, 1fr) 84px;
-  }
-  .proj-tr > :nth-child(7) {
-    display: none !important;
-  }
+.col-resize::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+.is-head:hover .col-resize::after {
+  background: var(--line);
+}
+.is-head .col-resize:hover::after,
+.is-head .col-resize:active::after {
+  background: var(--acc);
+}
+.col-drop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--acc);
+  pointer-events: none;
+}
+.proj-render {
+  display: inline-flex;
+  max-width: 100%;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.proj-render:hover {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.proj-render > svg {
+  flex-shrink: 0;
+}
+.delivery-file {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 6px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.delivery-file:hover {
+  background: var(--hover);
+}
+.delivery-play {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.delivery-file:hover .delivery-play {
+  background: var(--acc);
+  color: var(--onacc);
+}
+/* Filters on the Projects page. */
+.filter-btn.filter-chip {
+  max-width: 300px;
+  background: var(--well);
+}
+.filter-btn.filter-chip.is-on {
+  background: var(--accw);
+}
+.filter-option {
+  min-height: 30px;
+  gap: 9px;
+  padding-block: 2px;
+  padding-right: 8px;
+  font-size: 12.5px;
+}
+.filter-box {
+  display: grid;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--onacc);
+  box-shadow: inset 0 0 0 1.5px var(--edge-strong);
+}
+.filter-box.is-on {
+  background: var(--acc);
+  box-shadow: none;
+}
+.filter-box.is-part::after {
+  content: "";
+  width: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--mut);
 }
 .proj-tlink {
   display: inline-flex;

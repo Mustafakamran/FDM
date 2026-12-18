@@ -46,7 +46,8 @@ export function driveFolderId(url: string): string | null {
 }
 
 /** Query parameters that don't change what a link points at (sharing / tracking / view flags). */
-const NOISE = /^(usp|dl|raw|utm_.*|fbclid|gclid|si|feature)$/i;
+// `st` and `e` are new every time a Dropbox link is copied.
+const NOISE = /^(st|e|usp|dl|raw|utm_.*|fbclid|gclid|si|feature)$/i;
 
 /** One key per thing a link points at: a Drive folder by its id, anything else by its URL minus noise. */
 export function linkKey(url: string): string {

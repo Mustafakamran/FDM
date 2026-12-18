@@ -9,6 +9,7 @@ import {
   type DriveProjectFolder,
 } from "../lib/tauri/projects";
 import { driveFolderPath, openWebLink } from "../lib/tauri/commands";
+import { splitComments, type RenderLink } from "../lib/projects/renders";
 import { classifyLink, dedupeLinks, driveFolderId } from "../lib/projects/links";
 import { safeFolderName } from "../lib/projects/match";
 import { clientTokens, coupleKey, driveKey, sameDrive } from "../lib/projects/couples";
@@ -17,7 +18,7 @@ import {
   type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
 } from "../lib/projects/pipeline";
 import {
-  applyDelta, bucketOf, DELTA_OVERLAP_MS, emptyCache, isTemplateCard, needsFull, staleComments, type CommentCache, type ProjectsCache,
+  applyDelta, bucketOf, DELTA_OVERLAP_MS, emptyCache, isTemplateCard, needsFull, oldCache, staleComments, type CommentCache, type ProjectsCache,
 } from "../lib/projects/cache";
 import { formatBytes } from "../lib/format";
 import { useSettings, effectiveStaging } from "./settings";
@@ -173,6 +174,8 @@ export interface ProjectsState {
   syncLedger: () => void;
   /** Link url -> who posted it ("Shayan Ismail"), per page, for links that came from comments. */
   commentAuthors: Record<string, Record<string, string>>;
+  /** Work the editors delivered: links they posted on the card, newest first (per page id). */
+  renders: Record<string, RenderLink[]>;
   /** Per page: comment links have been fetched at least once (so "no link" is final). */
   commentsKnown: Record<string, boolean>;
   /** The last successful sync: when, how many cards changed, and whether it was a full listing. */
@@ -539,8 +542,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
     const projects = cache.projects.filter((p) => !isTemplateCard(p));
     const sources: Record<string, string[]> = {};
     const commentAuthors: Record<string, Record<string, string>> = {};
+    const renders: Record<string, RenderLink[]> = {};
+    for (const p of [...projects, ...cache.success, ...(cache.hidden ?? [])]) {
+      const c = cache.comments[p.id];
+      if (c?.links.length) renders[p.id] = splitComments(p, c.links).renders;
+    }
     for (const p of projects) {
-      const links = cache.comments[p.id]?.links ?? [];
+      const links = splitComments(p, cache.comments[p.id]?.links ?? []).footage;
       sources[p.id] = dedupeLinks([...p.rawLinks, ...p.briefLinks, ...links.map((l) => l.url)]);
       const names: Record<string, string> = {};
       for (const l of links) {
@@ -551,7 +559,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     }
     const commentsKnown = Object.fromEntries(projects.map((p) => [p.id, !!cache.comments[p.id]?.fetchedAt]));
     set({
-      projects, sources, commentAuthors, commentsKnown, successProjects: cache.success,
+      projects, sources, commentAuthors, renders, commentsKnown, successProjects: cache.success,
       // An older cache without the hidden list leaves it to the lazy loader (the next full listing fills it).
       ...(Array.isArray(cache.hidden) ? { hiddenProjects: cache.hidden } : {}),
       projectsLoaded: true,
@@ -588,10 +596,10 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const id = ids[next++];
         const dbId = useSettings.getState().notionDbId;
         const cache = loadCache(dbId);
-        const p = cache?.projects.find((x) => x.id === id);
+        const p = cache && [...cache.projects, ...cache.success, ...(cache.hidden ?? [])].find((x) => x.id === id);
         if (!cache || !p) continue;
         try {
-          const links = await notionCommentLinks(p.id, p.accountManagerIds);
+          const links = (await notionCommentLinks(p.id)) ?? [];
           if (gen !== refreshGen) return;
           got.set(id, { links, fetchedAt: Date.now(), pageEdited: p.lastEdited ?? "" });
           if (got.size + written === ids.length || Date.now() - saved > 1500) save();
@@ -616,6 +624,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     projectsLoaded: false,
     sources: {},
     commentAuthors: {},
+    renders: {},
     commentsKnown: {},
     lastSync: null,
     syncing: null,
@@ -704,7 +713,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
             stepDone(`Read ${hidden.length} delivered, lost or archived`);
             changed = [...active, ...success, ...hidden].filter((p) => before.get(p.id) !== JSON.stringify(p)).length;
             // Links already found stay on screen while every card's comments are read again.
-            const comments = Object.fromEntries(Object.entries(cache?.comments ?? {}).map(([id, c]) => [id, opts.full ? { ...c, fetchedAt: 0 } : c]));
+            const reread = opts.full || oldCache(cache);
+            const comments = Object.fromEntries(Object.entries(cache?.comments ?? {}).map(([id, c]) => [id, reread ? { ...c, fetchedAt: 0 } : c]));
             cache = {
               ...emptyCache(dbId),
               comments,

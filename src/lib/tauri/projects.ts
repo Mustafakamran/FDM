@@ -10,6 +10,10 @@ export interface NotionProject {
   accountManagerIds: string[];
   accountManagerNames: string[];
   assigneeIds: string[];
+  /** These three: optional so older caches still load. */
+  assigneeNames?: string[];
+  startDate?: string | null;
+  approvedDate?: string | null;
   progress: string;
   hardDrives: string[];
   sizeGb: number | null;
@@ -20,8 +24,12 @@ export interface NotionProject {
   created?: string;
 }
 
-/** A link from an Account Manager's comment, with who posted it. */
-export interface CommentLink { url: string; authorId: string }
+/** A link from a comment, with who posted it, when, and what else they wrote. */
+export interface CommentLink { url: string; authorId: string; author?: string; at?: string; note?: string }
+/** A file behind a Dropbox or Google Drive link, playable as `accountId` + `path` / `fileId`. */
+export interface LinkFile { accountId: string; path: string; name: string; fileId: string; size: number; modified: string }
+/** Every file behind a link, newest first. Read-only: nothing is added to an account or shared. */
+export const reviewLinkFiles = (url: string) => invoke<LinkFile[]>("review_link_files", { url });
 
 export type WriteOutcome = { outcome: "Updated" } | { outcome: "Skipped"; current: string };
 
@@ -44,7 +52,8 @@ export const notionListChanged = (dbId: string, since: string) =>
 /** Every card (any status) whose name contains all of `words`, read live: a couple's film, teaser, reels… */
 export const notionFindCoupleCards = (dbId: string, words: string[]) =>
   invoke<NotionProject[]>("notion_find_couple_cards", { databaseId: dbId, words });
-export const notionCommentLinks =(pageId: string, authorIds: string[]) => invoke<CommentLink[]>("notion_comment_links", { pageId, authorIds });
+/** Every link in a card's comments, oldest first. */
+export const notionCommentLinks = (pageId: string) => invoke<CommentLink[]>("notion_comment_links", { pageId });
 export const notionAddComment = (pageId: string, text: string) => invoke<void>("notion_add_comment", { pageId, text });
 export const notionSetProgress = (pageId: string, from: string, to: string) => invoke<WriteOutcome>("notion_set_progress", { pageId, from, to });
 /** Read-only: one page's current `progress`, re-read fresh (used right before every drive delete). */

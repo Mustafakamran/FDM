@@ -124,9 +124,10 @@ const PROJECTS = [
   { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "North Fjord", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Remy Rivera"], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
   { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Coastline Media", rawLinks: [], accountManagerNames: ["Remy Rivera"], progress: "Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
   { ...PROJECT_BASE, id: "pr8", name: "Lena & Omar Teaser", client: "Fieldhouse Edit", rawLinks: ["https://wetransfer.com/downloads/demo8/hash"], accountManagerNames: ["Jules Park"], progress: "Downloaded", hardDrives: ["Granite 8TB"], sizeGb: 120, url: "https://www.notion.so/pr8" },
-  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Juniper Films", rawLinks: [], accountManagerNames: ["Remy Rivera"], progress: "In Progress", hardDrives: ["Atlas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
-  { ...PROJECT_BASE, id: "pr10", name: "Ava & Noah Reels", client: "North Fjord", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Atlas 2 2", "Granite 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
-  { ...PROJECT_BASE, id: "pr11", name: "Hana & Leo", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
+  { ...PROJECT_BASE, id: "pr9", assigneeIds: ["e1"], assigneeNames: ["Rowan Hale"], startDate: "2026-12-14", name: "Priya & Dev Highlight", client: "Juniper Films", rawLinks: [], accountManagerNames: ["Remy Rivera"], progress: "In Progress", hardDrives: ["Atlas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
+  { ...PROJECT_BASE, id: "pr10", assigneeIds: ["e2"], assigneeNames: ["Noor Aziz"], startDate: "2026-12-02", name: "Ava & Noah Reels", client: "North Fjord", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Atlas 2 2", "Granite 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
+  { ...PROJECT_BASE, id: "pr13", assigneeIds: ["e2"], assigneeNames: ["Noor Aziz"], startDate: "2026-12-08", name: "Vada & Corin HLF", client: "Juniper Films", rawLinks: ["https://www.dropbox.com/scl/fo/raw13/a?rlkey=r&dl=0"], accountManagerIds: ["u1"], accountManagerNames: ["Remy Rivera"], progress: "done", hardDrives: ["Granite 8TB"], sizeGb: 310, url: "https://www.notion.so/pr13" },
+  { ...PROJECT_BASE, id: "pr11", assigneeIds: ["e1"], assigneeNames: ["Rowan Hale"], startDate: "2026-11-20", approvedDate: "2026-12-11", name: "Hana & Leo", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
 ];
 
 let tick = 0;
@@ -293,6 +294,13 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "notion_list_changed":
       return [];
     case "notion_comment_links":
+      if ((args as { pageId: string }).pageId === "pr13") {
+        const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+        return [
+          { url: "https://www.dropbox.com/scl/fo/cut1/a?rlkey=k&st=1&dl=0", authorId: "e2", author: "Noor Aziz", at: at(70), note: "First cut" },
+          { url: "https://www.dropbox.com/scl/fo/cut2/a?rlkey=k&st=1&dl=0", authorId: "e2", author: "Noor Aziz", at: at(3), note: "Changed the song and trimmed the first half. Runtime is now 6 minutes 30." },
+        ];
+      }
       // Ivy & Max's link was posted by the account manager in a comment (an unsupported host).
       return (args as { pageId: string }).pageId === "pr3" ? [{ url: "https://mab.to/t/demoLink/eu2", authorId: "u1" }] : [];
     case "drive_tree": {
@@ -335,6 +343,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "compare_project":
       // Twin-drive preview: Atlas 2 2 is nearly full, so copying there needs space.
       return (args as { dst: string }).dst.includes("Atlas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
+    case "review_link_files":
+      return new Promise((r) => setTimeout(() => r(
+        (args as { url: string }).url.includes("cut2")
+          ? [
+              { accountId: "dropboxlink_rv1", path: "Vada & Corin HLF v2.mp4", name: "Vada & Corin HLF v2.mp4", fileId: "", size: 2.4e9, modified: new Date(Date.now() - 3.2 * 3600_000).toISOString() },
+              { accountId: "dropboxlink_rv1", path: "Teaser v2.mp4", name: "Teaser v2.mp4", fileId: "", size: 3.1e8, modified: new Date(Date.now() - 4 * 3600_000).toISOString() },
+            ]
+          : [],
+      ), 500));
     case "storage_sizes":
       return { video: 412 * 1024 ** 2, indexes: 35 * 1024 ** 2 };
     case "notion_review_card":

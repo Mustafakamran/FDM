@@ -38,7 +38,7 @@ fn name_from_drive_file(v: &Value) -> Option<String> {
 }
 
 /// Percent-encode a value for an x-www-form-urlencoded body.
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

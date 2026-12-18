@@ -54,7 +54,38 @@ fn save_store(app: &AppHandle, store: &HashMap<String, LinkInfo>) -> Result<(), 
 
 /// The link metadata for an account id, if it's a stored Dropbox link.
 pub fn link_info(app: &AppHandle, account_id: &str) -> Option<LinkInfo> {
+    if account_id.starts_with(REVIEW_PREFIX) {
+        return load_review_links(app).get(account_id).cloned();
+    }
     load_store(app).get(account_id).cloned()
+}
+
+/// Links opened from a project to review a render: playable like any other, but kept in their own
+/// file so they never show among the user's Shared Links.
+const REVIEW_PREFIX: &str = "dropboxlink_rv";
+
+fn load_review_links(app: &AppHandle) -> HashMap<String, LinkInfo> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .and_then(|d| std::fs::read_to_string(d.join("review_links.json")).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn remember_review_link(app: &AppHandle, id: &str, url: &str, base: &str) -> Result<(), String> {
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = load_review_links(app);
+    if all.get(id).is_some_and(|i| i.url == url && i.base == base) {
+        return Ok(());
+    }
+    all.insert(id.to_string(), LinkInfo { url: url.to_string(), base: base.to_string() });
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("review_links.json");
+    // The player reads this file while a video plays: swap it in whole.
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
 /// All Dropbox-link accounts (so `list_accounts` can surface them alongside the

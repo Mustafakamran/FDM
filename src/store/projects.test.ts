@@ -116,7 +116,7 @@ describe("sync: cached delta", () => {
   const hour = 3600_000;
   const seedCache = (over: Record<string, unknown> = {}) =>
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
-      dbId: "db", syncedAt: new Date(Date.now() - hour).toISOString(), fullAt: new Date(Date.now() - hour).toISOString(),
+      v: 2, dbId: "db", syncedAt: new Date(Date.now() - hour).toISOString(), fullAt: new Date(Date.now() - hour).toISOString(),
       projects: [{ ...P, id: "a" }, { ...P, id: "b", progress: "In Progress" }], success: [], hidden: [],
       comments: { a: { links: [], fetchedAt: Date.now(), pageEdited: "" } }, ...over,
     }));
@@ -276,7 +276,7 @@ describe("refresh / newSources", () => {
     expect(useProjects.getState().sources["page2"]).toBeUndefined();
     expect(useProjects.getState().successProjects?.map((p) => p.id)).toEqual(["page2"]);
     expect(calls("notion_comment_links")).toHaveLength(1);
-    expect(calls("notion_comment_links")[0][1]).toEqual({ pageId: P.id, authorIds: ["am1"] });
+    expect(calls("notion_comment_links")[0][1]).toEqual({ pageId: P.id });
   });
 
   it("records a refresh failure in `error`", async () => {
@@ -1001,7 +1001,7 @@ describe("refresh: projects first, comments in the background", () => {
     expect(mid.loading).toBe(false);
     expect(mid.commentsLoading).toBe(true);
     expect(mid.sources["a"]).toEqual(["https://x/a"]);
-    release([{ url: "https://c/1", authorId: "am" }, { url: "https://x/a", authorId: "am" }]);
+    release([{ url: "https://c/1", authorId: "am1" }, { url: "https://x/a", authorId: "am1" }]);
     await run;
     await vi.waitFor(() => expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/1"]));
     await vi.waitFor(() => expect(useProjects.getState().commentsLoading).toBe(false));
@@ -1022,13 +1022,13 @@ describe("refresh: projects first, comments in the background", () => {
     let releaseOld!: (v: { url: string; authorId: string }[]) => void;
     let n = 0;
     responses.notion_list_projects = () => [mkp("a", "Not Downloaded")];
-    responses.notion_comment_links = () => (n++ === 0 ? new Promise<{ url: string; authorId: string }[]>((r) => { releaseOld = r; }) : [{ url: "https://c/new", authorId: "am" }]);
+    responses.notion_comment_links = () => (n++ === 0 ? new Promise<{ url: string; authorId: string }[]>((r) => { releaseOld = r; }) : [{ url: "https://c/new", authorId: "am1" }]);
     const first = useProjects.getState().refresh();
     await tick();
     await tick();
     await useProjects.getState().refresh();
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
-    releaseOld([{ url: "https://c/stale", authorId: "am" }]);
+    releaseOld([{ url: "https://c/stale", authorId: "am1" }]);
     await first;
     expect(useProjects.getState().sources["a"]).toEqual(["https://x/a", "https://c/new"]);
   });
@@ -1041,7 +1041,7 @@ describe("refresh keeps known comment links until the new fetch finishes", () =>
     responses.notion_comment_links = () => new Promise<{ url: string; authorId: string }[]>((r) => { release = r; });
     // Cached comment links (stale) are shown until the fresh fetch lands.
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({
-      dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), success: [], hidden: [],
+      v: 2, dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), success: [], hidden: [],
       projects: [{ ...P, rawLinks: ["https://x/a"] }],
       comments: { [P.id]: { links: [{ url: "https://c/old", authorId: "am1" }], fetchedAt: 0, pageEdited: "" } },
     }));
@@ -1373,7 +1373,7 @@ describe("final review fixes", () => {
 describe("staying in step with Notion", () => {
   it("noteProgress changes a card on screen and in the saved list, so a sync doesn't flip it back", () => {
     useSettings.setState({ notionDbId: "db" } as never);
-    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: "x", fullAt: "x", projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ v: 2, dbId: "db", syncedAt: "x", fullAt: "x", projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
     useProjects.setState({ projects: [{ ...P, progress: "done" }] });
     useProjects.getState().noteProgress(P.id, "approved");
     expect(useProjects.getState().projects[0].progress).toBe("approved");
@@ -1406,7 +1406,7 @@ describe("staying in step with Notion", () => {
 describe("a status FDM sets while a sync is running", () => {
   it("isn't undone when that sync finishes with the card as it was before", async () => {
     useSettings.setState({ notionDbId: "db" } as never);
-    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ v: 2, dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [{ ...P, progress: "done" }], success: [], hidden: [], comments: {} }));
     let release!: (v: unknown) => void;
     responses.notion_list_changed = () => new Promise((r) => (release = r));
     const running = useProjects.getState().sync();
@@ -1422,7 +1422,7 @@ describe("a status FDM sets while a sync is running", () => {
 describe("background checks with Notion", () => {
   it("don't ask again on every switch back to FDM, and stay quiet when Notion can't be reached", async () => {
     useSettings.setState({ notionDbId: "db" } as never);
-    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [P], success: [], hidden: [], comments: {} }));
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ v: 2, dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: [P], success: [], hidden: [], comments: {} }));
     responses.notion_list_changed = () => Promise.reject(new Error("offline"));
     useProjects.setState({ lastSync: { at: new Date().toISOString(), changed: 0, full: false }, syncing: null, error: null } as never);
     const stop = startProjectsPolling();
@@ -1459,7 +1459,7 @@ describe("reading every card's comments", () => {
   it("saves and redraws a few times, not once per card", async () => {
     useSettings.setState({ notionDbId: "db" } as never);
     const cards = Array.from({ length: 60 }, (_, i) => ({ ...P, id: `c${i}`, name: `Card ${i}` }));
-    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: cards, success: [], hidden: [], comments: {} }));
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ v: 2, dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: cards, success: [], hidden: [], comments: {} }));
     responses.notion_list_changed = () => [];
     responses.notion_comment_links = () => [{ url: "https://we.tl/t-x", authorId: "am1" }];
     const writes = vi.spyOn(Storage.prototype, "setItem");

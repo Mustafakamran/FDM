@@ -96,6 +96,11 @@ pub fn fetch_token(conn: &RcConnection, kind: Kind, token_acct: &str) -> Result<
     }
 }
 
+/// A Dropbox link to a single file (`/scl/fi/…`, or the older `/s/…`), not a folder.
+pub fn link_is_file(url: &str) -> bool {
+    url.contains("dropbox.com/scl/fi/") || url.contains("dropbox.com/s/")
+}
+
 /// Issue a ranged request for one file. `fid` is used for Drive; `path`
 /// (root-relative, no leading slash) for Dropbox; `link_url` + `path` for a
 /// Dropbox shared link. Inclusive byte range [start, end].
@@ -131,7 +136,8 @@ pub fn send_range(
             .header("Range", range)
             .send(),
         Kind::DropboxLink => {
-            let arg = if path.is_empty() {
+            // A link to one file takes no path inside it.
+            let arg = if path.is_empty() || link_is_file(link_url) {
                 json!({ "url": link_url })
             } else {
                 json!({ "url": link_url, "path": format!("/{}", path.trim_start_matches('/')) })
@@ -156,6 +162,14 @@ pub fn send_range(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_file_links_from_folder_links() {
+        assert!(link_is_file("https://www.dropbox.com/scl/fi/a/film.mp4?rlkey=k"));
+        assert!(link_is_file("https://www.dropbox.com/s/a/film.mp4"));
+        assert!(!link_is_file("https://www.dropbox.com/scl/fo/a/b?rlkey=k"));
+        assert!(!link_is_file("https://www.dropbox.com/sh/a/b"));
+    }
 
     #[test]
     fn classifies_account_ids() {

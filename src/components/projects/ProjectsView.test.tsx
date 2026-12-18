@@ -95,7 +95,7 @@ describe("Projects page", () => {
     const row = within(section).getByRole("button", { name: /Ivy & Max/ });
     expect(within(row).queryByText("Download")).toBeNull();
     expect(within(row).queryByText("Add to Dropbox")).toBeNull();
-    expect(within(row).getByText("Last download didn't finish")).toBeTruthy();
+    expect(within(row).queryByText("Last download didn't finish")).toBeNull();
   });
 
   it("a Not Downloaded card whose footage is already on its drive shows On drive, not Download", () => {

@@ -15,7 +15,12 @@ import { StepStrip } from "./StepStrip";
 import { ProjectsOverview } from "./ProjectsOverview";
 import { SyncButton } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
-import { ProjectTable } from "./ProjectTable";
+import { ColumnsMenu, ProjectTable } from "./ProjectTable";
+import { AddFilter, FilterChips } from "./FilterBar";
+import { applyFilters, cleanFilters, filterActive, type Filter, type FilterProp } from "../../lib/projects/filters";
+import { loadSetup, saveSetup, type ColumnSetup } from "../../lib/projects/columns";
+import { notionReviewCard } from "../../lib/tauri/projects";
+import { useStatuses } from "../NotionStatus";
 import { ProjectBoard } from "./ProjectBoard";
 import type { ProjectsLayout } from "../../lib/projects/views";
 import { ProjectDetail } from "./ProjectDetail";
@@ -37,6 +42,9 @@ const LAYOUTS: Array<{ id: ProjectsLayout; label: string; icon: typeof Rows3 }> 
   { id: "table", label: "Table", icon: Table2 },
   { id: "board", label: "Board", icon: Columns3 },
 ];
+
+/** The filters in use (per machine). */
+const FILTERS_KEY = "projects_filters";
 
 const COLLAPSE_AT = 5;
 const LIST_SCROLL = "scroll-fade -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4";
@@ -68,6 +76,17 @@ export function ProjectsView() {
     setActiveStep(null);
     saveJson(LAYOUT_KEY, l);
   };
+  const [setup, setSetupState] = useState<ColumnSetup>(loadSetup);
+  const setSetup = (s: ColumnSetup) => {
+    setSetupState(s);
+    saveSetup(s);
+  };
+  const [filters, setFiltersState] = useState<Filter[]>(() => cleanFilters(loadJson<unknown>(FILTERS_KEY, [])));
+  const [openFilter, setOpenFilter] = useState<FilterProp | null>(null);
+  const setFilters = (f: Filter[]) => {
+    setFiltersState(f);
+    saveJson(FILTERS_KEY, f);
+  };
   const [panel, setPanel] = useState(() => ({ list: loadJson<boolean>(PANEL_KEY, true), wide: loadJson<boolean>(PANEL_WIDE_KEY, false) }));
   const wide = layout !== "list";
   const showPanel = wide ? panel.wide : panel.list;
@@ -94,6 +113,13 @@ export function ProjectsView() {
   const drives = useProjects((s) => s.drives);
   const scans = useProjects((s) => s.scans);
   const knownClients = useProjects((s) => s.knownClients);
+  const renders = useProjects((s) => s.renders);
+  // The database's statuses (names, colours, order), for the pills and the Progress filter.
+  const firstCard = projects[0]?.id;
+  useEffect(() => {
+    if (!firstCard || useStatuses.getState().list.length) return;
+    notionReviewCard(firstCard).then((c) => useStatuses.getState().remember(c?.statuses ?? [])).catch(() => {});
+  }, [firstCard]);
   const byFile = useReview((s) => s.byFile);
   const uploads = useHistory((s) => s.uploads);
   const hidden = useProjects((s) => s.hiddenProjects);
@@ -106,19 +132,23 @@ export function ProjectsView() {
       commentsKnown: (id) => !!commentsKnown[id],
       byFile,
       uploads,
+      renders,
     }, finishedRecent({ ...emptyCache(""), success: success ?? [], hidden: hidden ?? [] }, Date.now()));
-  }, [projects, ledger, success, hidden, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads]);
+  }, [projects, ledger, success, hidden, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads, renders]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? rows.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : rows;
-  }, [rows, query]);
+    const kept = applyFilters(rows, filters);
+    return q ? kept.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : kept;
+  }, [rows, query, filters]);
+  const narrowed = !!query.trim() || filters.some(filterActive);
   const byStep = useMemo(() => {
     const out = Object.fromEntries(STEPS.map((s) => [s.id, [] as Row[]])) as Record<Stage, Row[]>;
     for (const r of filtered) out[r.stage].push(r);
     return out;
   }, [filtered]);
   const counts = Object.fromEntries(STEPS.map((s) => [s.id, byStep[s.id].length])) as Record<Stage, number>;
-  const selected = filtered.find((r) => r.p.id === selectedId) ?? null;
+  // Found in every row: changing a filter doesn't close the project that's open.
+  const selected = rows.find((r) => r.p.id === selectedId) ?? null;
 
   const tableRows = useMemo(() => (activeStep ? filtered.filter((r) => r.stage === activeStep) : filtered), [filtered, activeStep]);
   const select = useCallback((id: string) => setSelectedId(id), []);
@@ -200,28 +230,38 @@ export function ProjectsView() {
           <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
           <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <div className="seg ml-auto shrink-0 order-last" role="group" aria-label="View">
+        {filters.length === 0 && <AddFilter filters={filters} onAdd={(prop) => { setFilters([{ prop, op: "is", values: [] }]); setOpenFilter(prop); }} />}
+        <div className="order-last ml-auto flex shrink-0 items-center gap-2">
+        {layout === "table" && <ColumnsMenu setup={setup} onSetup={setSetup} />}
+        <div className="seg" role="group" aria-label="View">
           {LAYOUTS.map((l) => (
             <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} onClick={() => setLayout(l.id)}>
               <l.icon size={14} /> {l.label}
             </button>
           ))}
         </div>
+        </div>
         {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
       </div>
+      <FilterChips rows={rows} filters={filters} onChange={setFilters} opened={openFilter} onOpened={setOpenFilter} />
 
-      {layout === "board" && rows.length > 0 ? (
+      {rows.length > 0 && (layout === "table" ? tableRows : filtered).length === 0 && (narrowed || activeStep) ? (
+        <div className="flex flex-col items-center gap-3">
+          <EmptyState icon={<Search size={20} />} title="No projects match" body="Change the search or the filters to see more." />
+          <Button variant="secondary" onClick={() => { setFilters([]); setQuery(""); setActiveStep(null); }}>Show every project</Button>
+        </div>
+      ) : layout === "table" && rows.length > 0 ? (
+        <ProjectTable rows={tableRows} selectedId={selectedId} onSelect={select} setup={setup} onSetup={setSetup} />
+      ) : layout === "board" && rows.length > 0 ? (
         <ProjectBoard byStep={byStep} selectedId={selectedId} onSelect={select} onChooseDrive={choose} />
       ) : (
-      <div role="region" aria-label="Project list" className={layout === "table" && rows.length > 0 ? "proj-table-wrap" : LIST_SCROLL}>
+      <div role="region" aria-label="Project list" className={LIST_SCROLL}>
       {rows.length === 0 ? (
         <EmptyState
           icon={<Clapperboard size={20} />}
           title={loading ? "Reading your Notion database…" : "Nothing here yet"}
           body={loading ? syncLine : "No active projects in Notion."}
         />
-      ) : layout === "table" ? (
-        <ProjectTable rows={tableRows} selectedId={selectedId} onSelect={select} />
       ) : (
           <div className="flex min-w-0 flex-col gap-6">
             {STEPS.map((s) => {

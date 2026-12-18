@@ -78,6 +78,8 @@ export interface ReviewTarget {
   ext: string;
   /** Last modified (ISO), when the caller knows it - shown in the viewer's details. */
   modTime?: string;
+  /** The shared link it was opened from (an editor's comment on a project). */
+  link?: string;
 }
 
 /** Cap on the back/forward history so a long session can't grow unbounded. */

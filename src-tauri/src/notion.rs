@@ -27,6 +27,10 @@ pub struct NotionProject {
     pub account_manager_ids: Vec<String>,
     pub account_manager_names: Vec<String>,
     pub assignee_ids: Vec<String>,
+    pub assignee_names: Vec<String>,
+    /// The card's "start date" and "approved date" (ISO).
+    pub start_date: Option<String>,
+    pub approved_date: Option<String>,
     pub progress: String,
     pub hard_drives: Vec<String>,
     pub size_gb: Option<f64>,
@@ -38,12 +42,17 @@ pub struct NotionProject {
     pub created: String,
 }
 
-/// A link found in a comment, with who posted it (an Account Manager id).
+/// A link found in a comment: who posted it, when, and what else the comment said.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommentLink {
     pub url: String,
     pub author_id: String,
+    /// "" when Notion doesn't say.
+    pub author: String,
+    /// ISO time of the comment.
+    pub at: String,
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -153,9 +162,13 @@ fn parse_size(s: &str) -> Option<f64> {
     }
 }
 
+fn day(page: &Value, name: &str) -> Option<String> {
+    prop(page, name)["date"]["start"].as_str().map(String::from)
+}
+
 pub fn parse_project(page: &Value, clients: &HashMap<String, String>) -> NotionProject {
     let (am_ids, am_names) = people(prop(page, "Account Manager"));
-    let (assignee_ids, _) = people(prop(page, "assignee"));
+    let (assignee_ids, assignee_names) = people(prop(page, "assignee"));
     let client = relation_ids(prop(page, "Clients"))
         .iter()
         .find_map(|id| clients.get(id).filter(|n| !n.is_empty()).cloned())
@@ -169,6 +182,9 @@ pub fn parse_project(page: &Value, clients: &HashMap<String, String>) -> NotionP
         account_manager_ids: am_ids,
         account_manager_names: am_names,
         assignee_ids,
+        assignee_names,
+        start_date: day(page, "start date"),
+        approved_date: day(page, "approved date"),
         progress: prop(page, "progress")["status"]["name"].as_str().unwrap_or("").to_string(),
         hard_drives: prop(page, "Hard Drive")["multi_select"]
             .as_array()
@@ -376,9 +392,9 @@ fn query_body_couple(words: &[String], cursor: Option<&str>) -> Value {
 }
 
 /// Property names `parse_project` reads (exact, incl. trailing spaces).
-const WANTED_PROPS: [&str; 10] = [
+const WANTED_PROPS: [&str; 12] = [
     "Name", "Raw Data", "Brief ", "Clients", "Account Manager", "assignee", "progress", "Hard Drive",
-    "Size in Gbs", "Date ",
+    "Size in Gbs", "Date ", "start date", "approved date",
 ];
 
 /// Property ids for `WANTED_PROPS` found in a database schema; missing names are skipped.
@@ -573,25 +589,75 @@ fn list_projects_blocking(
         .iter()
         .filter_map(|(k, v)| v.clone().map(|n| (k.clone(), n)))
         .collect();
-    Ok(pages.iter().map(|p| parse_project(p, &cache)).collect())
+    let mut out: Vec<NotionProject> = pages.iter().map(|p| parse_project(p, &cache)).collect();
+    for p in &mut out {
+        for (ids, names) in [(&p.assignee_ids, &mut p.assignee_names), (&p.account_manager_ids, &mut p.account_manager_names)] {
+            for (id, name) in ids.iter().zip(names.iter_mut()).filter(|(_, n)| n.is_empty()) {
+                *name = user_name(&c, &tok, id);
+            }
+        }
+    }
+    Ok(out)
 }
 
-/// Links in one page of comments, from the given authors only, first poster wins on duplicates.
-fn collect_comment_links(resp: &Value, author_ids: &[String], out: &mut Vec<CommentLink>) {
+/// A person's name by id, looked up once per session: lists and comments leave out guests' names.
+fn user_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> String {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(n) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+        return n.clone();
+    }
+    let name = match send_raw(c.get(format!("{API}/users/{id}")), tok) {
+        Ok(u) => u["name"].as_str().unwrap_or("").to_string(),
+        Err(e) if e.status == TRANSPORT || e.status == 429 || e.status >= 500 => return String::new(), // ask again next time
+        Err(_) => String::new(),
+    };
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), name.clone());
+    name
+}
+
+/// Every link in one page of comments, in order.
+fn collect_comment_links(resp: &Value, out: &mut Vec<CommentLink>) {
     for cm in resp["results"].as_array().into_iter().flatten() {
-        let by = cm["created_by"]["id"].as_str().unwrap_or("");
-        if !author_ids.iter().any(|a| a == by) {
+        // FDM's own comments (a sent review links the file it's about) aren't deliveries.
+        if cm["display_name"]["type"] == "custom" {
             continue;
         }
-        for url in run_links(&cm["rich_text"]) {
-            if !out.iter().any(|l| l.url == url) {
-                out.push(CommentLink { url, author_id: by.to_string() });
-            }
+        let links = run_links(&cm["rich_text"]);
+        if links.is_empty() {
+            continue;
+        }
+        let note = note_text(&cm["rich_text"]);
+        for url in links {
+            out.push(CommentLink {
+                url,
+                author_id: cm["created_by"]["id"].as_str().unwrap_or("").to_string(),
+                author: cm["created_by"]["name"].as_str().unwrap_or("").to_string(),
+                at: cm["created_time"].as_str().unwrap_or("").to_string(),
+                note: note.clone(),
+            });
         }
     }
 }
 
-fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<CommentLink>, String> {
+/// What a comment says besides its links and who it tags, shortened.
+fn note_text(runs: &Value) -> String {
+    let mut s = String::new();
+    for r in runs.as_array().into_iter().flatten() {
+        if r["type"] != "mention" {
+            s.push_str(r["plain_text"].as_str().unwrap_or(""));
+        }
+        s.push(' ');
+    }
+    let words: Vec<&str> = s.split_whitespace().filter(|w| !w.contains("http://") && !w.contains("https://")).collect();
+    let text = words.join(" ");
+    if text.chars().count() <= 240 {
+        return text;
+    }
+    format!("{}…", text.chars().take(240).collect::<String>().trim_end())
+}
+
+fn comment_links_blocking(page_id: &str) -> Result<Vec<CommentLink>, String> {
     let tok = token()?;
     let c = client();
     let mut out = Vec::new();
@@ -602,11 +668,14 @@ fn comment_links_blocking(page_id: &str, author_ids: &[String]) -> Result<Vec<Co
             url.push_str(&format!("&start_cursor={cur}"));
         }
         let r = send(c.get(url), &tok)?;
-        collect_comment_links(&r, author_ids, &mut out);
+        collect_comment_links(&r, &mut out);
         match (r["has_more"].as_bool().unwrap_or(false), r["next_cursor"].as_str()) {
             (true, Some(n)) => cursor = Some(n.to_string()),
             _ => break,
         }
+    }
+    for l in out.iter_mut().filter(|l| l.author.is_empty() && !l.author_id.is_empty()) {
+        l.author = user_name(&c, &tok, &l.author_id);
     }
     Ok(out)
 }
@@ -701,8 +770,8 @@ pub async fn notion_find_couple_cards(
 }
 
 #[tauri::command]
-pub async fn notion_comment_links(page_id: String, author_ids: Vec<String>) -> Result<Vec<CommentLink>, String> {
-    tauri::async_runtime::spawn_blocking(move || comment_links_blocking(&page_id, &author_ids))
+pub async fn notion_comment_links(page_id: String) -> Result<Vec<CommentLink>, String> {
+    tauri::async_runtime::spawn_blocking(move || comment_links_blocking(&page_id))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1186,18 +1255,34 @@ mod tests {
     }
 
     #[test]
-    fn comment_links_carry_their_author() {
+    fn comment_links_carry_who_when_and_what_was_said() {
         let page = serde_json::json!({"results": [
-            {"created_by": {"id": "am1"}, "rich_text": [{"plain_text": "see https://mab.to/t/x", "href": null}]},
-            {"created_by": {"id": "editor"}, "rich_text": [{"plain_text": "https://we.tl/t-ignored", "href": null}]},
-            {"created_by": {"id": "am1"}, "rich_text": [{"plain_text": "again https://mab.to/t/x", "href": null}]}
+            {"created_by": {"id": "am1"}, "created_time": "2026-12-01T10:00:00.000Z", "rich_text": [{"type": "text", "plain_text": "see https://mab.to/t/x", "href": null}]},
+            {"created_by": {"id": "ed1"}, "created_time": "2026-12-02T10:00:00.000Z", "rich_text": [
+                {"type": "text", "plain_text": "https://www.dropbox.com/scl/fo/a/b?rlkey=k&dl=0", "href": "https://www.dropbox.com/scl/fo/a/b?rlkey=k&dl=0"},
+                {"type": "mention", "plain_text": "@Tobin", "mention": {"user": {"id": "u2"}}},
+                {"type": "text", "plain_text": " final is 6 min ", "href": null}]},
+            {"created_by": {"id": "bot"}, "display_name": {"type": "custom", "resolved_name": "FDM"}, "rich_text": [{"plain_text": "https://www.dropbox.com/home/x", "href": null}]},
+            {"created_by": {"id": "ed1"}, "rich_text": [{"plain_text": "no link here", "href": null}]}
         ]});
         let mut out = Vec::new();
-        super::collect_comment_links(&page, &["am1".to_string()], &mut out);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].url, "https://mab.to/t/x");
-        assert_eq!(out[0].author_id, "am1");
-        assert_eq!(serde_json::to_value(&out[0]).unwrap()["authorId"], "am1");
+        super::collect_comment_links(&page, &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!((out[0].author_id.as_str(), out[0].note.as_str()), ("am1", "see"));
+        assert_eq!((out[1].author_id.as_str(), out[1].note.as_str()), ("ed1", "final is 6 min"));
+        assert_eq!(serde_json::to_value(&out[1]).unwrap()["at"], "2026-12-02T10:00:00.000Z");
+    }
+
+    #[test]
+    fn reads_the_assignee_and_the_start_and_approved_dates() {
+        let page = serde_json::json!({"id": "p", "properties": {
+            "assignee": {"people": [{"id": "e1", "name": "Maren"}]},
+            "start date": {"date": {"start": "2026-12-01"}}, "approved date": {"date": null}
+        }});
+        let p = parse_project(&page, &HashMap::new());
+        assert_eq!(p.assignee_names, vec!["Maren"]);
+        assert_eq!(p.start_date.as_deref(), Some("2026-12-01"));
+        assert_eq!(p.approved_date, None);
     }
 
     #[test]

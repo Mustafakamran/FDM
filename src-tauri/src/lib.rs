@@ -22,6 +22,7 @@ pub mod index;
 pub mod ingest;
 pub mod provider;
 pub mod rclone;
+pub mod review_links;
 pub mod search;
 pub mod secrets;
 pub mod speedtest;
@@ -343,6 +344,7 @@ pub fn run() {
             ingest::reveal_path,
             accounts::list_accounts,
             cloudcopy::dropbox_link_meta,
+            review_links::review_link_files,
             cloudcopy::dropbox_find_saved,
             cloudcopy::dropbox_saved_snapshot,
             cloudcopy::drive_find_reader,

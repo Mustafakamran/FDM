@@ -7,11 +7,14 @@ export type Stage = "download" | "fdm" | "on-drive" | "editor" | "review" | "rev
 
 const BY_STATUS: Record<string, Stage> = {
   "not downloaded": "download",
+  // Somebody is fetching it outside FDM: not on a drive yet, and nothing for FDM to offer.
+  downloading: "download",
   downloaded: "on-drive",
   copied: "on-drive",
   copying: "on-drive",
   done: "review",
   "first done": "review",
+  reviewed: "review",
   "in revision": "revision",
   approved: "approved",
   delivered: "finished",
@@ -32,6 +35,8 @@ export interface ProjectState {
 
 const NONE: Action = { kind: "none", label: "" };
 const PEOPLE: Stage[] = ["editor", "review", "revision", "approved", "finished"];
+/** An editor has worked on it, so the footage was downloaded and copied, whatever FDM last saw. */
+const EDITED: Stage[] = ["review", "revision", "approved", "finished"];
 const COPY: Action["kind"][] = ["copy", "copy-new", "choose-drive", "connect-drive"];
 
 /**
@@ -55,6 +60,7 @@ export function projectState(
 
   // A card FDM can't see in Notion any more (no status) is judged by FDM's work alone.
   const status = p.progress.trim() ? stageOfStatus(p.progress) : null;
+  if (status && EDITED.includes(status)) return { stage: status, action: NONE };
   if (status && PEOPLE.includes(status)) {
     const retry = entry?.sources.filter((s) => s.status === "failed" || s.status === "todo").map((s) => s.url) ?? [];
     if (retry.length && entry?.sources.some((s) => s.status === "failed")) {
