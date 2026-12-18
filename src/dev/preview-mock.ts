@@ -381,9 +381,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       const n = (args as { url: string }).url.includes("b.png") ? ["#3b6ea5", "Second"] : ["#1c1c1f", "Elva & Roberto  511 files  22.65 GB"];
       return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${n[1] === "Second" ? 1800 : 260}"><rect width="100%" height="100%" fill="${n[0]}"/><text x="60" y="140" font-size="44" font-family="sans-serif" fill="white">${n[1].replace("&", "&amp;")}</text></svg>`)}`;
     }
+    case "notion_delete_comment":
+      return null;
+    case "notion_edit_comment": {
+      const a = args as { commentId: string; parts: ({ text: string } | { user: string })[] };
+      return { id: a.commentId, author: "", at: "", text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text })), files: [], thread: "", fdm: true };
+    }
     case "notion_post_comment": {
-      const a = args as { parts: ({ text: string } | { user: string })[]; author: string | null };
-      return new Promise((r) => setTimeout(() => r({ id: String(Date.now()), author: a.author ? `FDM · ${a.author}` : "FDM", at: new Date().toISOString(), text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true } : { text: x.text })), files: [] }), 700));
+      const a = args as { parts: ({ text: string } | { user: string })[]; author: string | null; thread?: string };
+      return new Promise((r) => setTimeout(() => r({ id: String(Date.now()), author: a.author ? `FDM · ${a.author}` : "FDM", at: new Date().toISOString(), text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text })), files: [], thread: a.thread ?? `d${Date.now()}`, fdm: true }), 700));
     }
     case "notion_review_card":
       return {

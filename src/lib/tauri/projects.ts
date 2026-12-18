@@ -34,16 +34,19 @@ export interface LinkContents { name: string; folder: { accountId: string; path:
 export const reviewLinkFiles = (url: string) => invoke<LinkContents>("review_link_files", { url });
 
 /** Text as Notion styles it. */
-export interface TextRun { text: string; href?: string; bold?: true; italic?: true; strike?: true; underline?: true; code?: true; mention?: true }
+export interface TextRun { text: string; href?: string; bold?: true; italic?: true; strike?: true; underline?: true; code?: true; mention?: true; /** Who a mention tags. */ user?: string }
 export interface CardProp { name: string; kind: string; value: unknown }
 export interface CardBlock { kind: string; depth: number; text: TextRun[] | null; checked?: boolean; url?: string }
-export interface CardComment { id: string; author: string; at: string; text: TextRun[] | null; files: { name: string; url: string; image: boolean }[] }
+export interface CardComment { id: string; author: string; at: string; text: TextRun[] | null; files: { name: string; url: string; image: boolean }[]; /** Its discussion: an answer has the same one as what it answers. */ thread?: string; /** Posted through FDM, so FDM may change or delete it. */ fdm?: boolean }
 /** A whole card: every property, the page's text, and its comments (oldest first). */
 export interface NotionCard { title: string; props: CardProp[]; blocks: CardBlock[]; comments: CardComment[] }
 export const notionCard = (pageId: string) => invoke<NotionCard>("notion_card", { pageId });
 /** Post a comment on a card, signed with the user's name. Answers with the comment as Notion has it. */
-export const notionPostComment = (pageId: string, parts: CommentPart[], author: string | null, picture: { name: string; base64: string } | null = null) =>
-  invoke<CardComment>("notion_post_comment", { pageId, parts, author, picture });
+export const notionPostComment = (pageId: string, parts: CommentPart[], author: string | null, picture: { name: string; base64: string } | null = null, thread?: string) =>
+  invoke<CardComment>("notion_post_comment", { pageId, parts, author, picture, ...(thread ? { thread } : {}) });
+/** Change or delete a comment FDM posted (Notion refuses anybody else's). */
+export const notionEditComment = (commentId: string, parts: CommentPart[]) => invoke<CardComment>("notion_edit_comment", { commentId, parts });
+export const notionDeleteComment = (commentId: string) => invoke<void>("notion_delete_comment", { commentId });
 /** A picture on a card as a data URL. Only Notion's own file storage is read. */
 export const notionImage = (url: string) => invoke<string>("notion_image", { url });
 

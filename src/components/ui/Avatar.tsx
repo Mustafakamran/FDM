@@ -39,18 +39,11 @@ export function Avatar({ name, size = 20 }: { name: string; size?: number }) {
 export function People({ names, size = 20, wrap = false }: { names: (string | undefined)[]; size?: number; wrap?: boolean }) {
   const list = names.filter((n): n is string => !!n?.trim());
   if (!list.length) return null;
-  if (wrap) {
-    return (
-      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1.5">
-        {list.map((n) => <span key={n} className="flex min-w-0 items-center gap-1.5"><Avatar name={n} size={size} /><span className="truncate">{n}</span></span>)}
-      </span>
-    );
-  }
-  const all = list.join(", ");
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="avatars">{list.slice(0, 3).map((n) => <Avatar key={n} name={n} size={size} />)}</span>
-      <span className="truncate" data-tip={list.length > 1 ? all : undefined}>{all}</span>
+  const each = list.map((n) => (
+    <span key={n} className="flex min-w-0 items-center gap-1.5">
+      <Avatar name={n} size={size} />
+      <span className="truncate">{n}</span>
     </span>
-  );
+  ));
+  return <span className={`flex min-w-0 ${wrap ? "flex-wrap gap-x-3 gap-y-1.5" : "items-center gap-2.5"}`} data-tip={!wrap && list.length > 1 ? list.join(", ") : undefined}>{each}</span>;
 }

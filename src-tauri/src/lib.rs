@@ -434,6 +434,8 @@ pub fn run() {
             notion_card::notion_card,
             notion_card::notion_image,
             notion_card::notion_post_comment,
+            notion_card::notion_edit_comment,
+            notion_card::notion_delete_comment,
         ])
         .setup(|app| {
             // Magnet deep links (macOS delivers them via an Apple event to the

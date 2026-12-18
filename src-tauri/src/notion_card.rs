@@ -1,7 +1,7 @@
 //! One Notion card in full, for the Notion-style side panel: every property, the page's text and its
-//! comments. Read-only.
+//! comments. Comments can be written, answered, and (FDM's own) changed or deleted; nothing else is.
 
-use crate::notion::{client, client_name, plain, review_comment_body_from, send_with, token, upload_file, user_name, CommentPart, NotionErr, API, REVIEW_VERSION};
+use crate::notion::{client, client_name, plain, review_comment_body_from, rich_parts, send_with, token, upload_file, user_name, CommentPart, NotionErr, API, REVIEW_VERSION};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -23,6 +23,10 @@ pub struct CardComment {
     pub at: String,
     pub text: Value,
     pub files: Vec<CardFile>,
+    /// The discussion it belongs to: an answer has the same one as what it answers.
+    pub thread: String,
+    /// Posted through FDM's integration, so FDM may change or delete it.
+    pub fdm: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -40,7 +44,7 @@ pub struct NotionCard {
     pub comments: Vec<CardComment>,
 }
 
-/// Rich text as runs of text with their look: `{ text, href?, bold?, italic?, strike?, underline?, code?, mention? }`.
+/// Rich text as runs of text with their look: `{ text, href?, bold?, italic?, strike?, underline?, code?, mention?, user? }`.
 fn runs(v: &Value) -> Value {
     let out: Vec<Value> = v
         .as_array()
@@ -59,6 +63,10 @@ fn runs(v: &Value) -> Value {
             }
             if r["type"] == "mention" {
                 o["mention"] = json!(true);
+                // Who it tags, so a comment being changed keeps its tags.
+                if let Some(id) = r["mention"]["user"]["id"].as_str() {
+                    o["user"] = json!(id);
+                }
             }
             o
         })
@@ -184,7 +192,66 @@ fn card_comment(m: &Value, name_of: &mut dyn FnMut(&Value) -> String) -> CardCom
         at: m["created_time"].as_str().unwrap_or("").to_string(),
         text: runs(&m["rich_text"]),
         files: attachments(m),
+        thread: m["discussion_id"].as_str().unwrap_or("").to_string(),
+        fdm: named.is_some_and(|n| n == "FDM" || n.starts_with("FDM · ")),
     }
+}
+
+/// An id from Notion, safe to put in an address.
+fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+/// The comment's words, ready for Notion, or why they can't be sent.
+fn sendable(parts: Vec<CommentPart>) -> Result<Vec<CommentPart>, String> {
+    let parts = in_pieces(parts);
+    if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text } if !text.trim().is_empty())) {
+        return Err("Write something first".to_string());
+    }
+    if parts.len() > 100 {
+        return Err("This comment is too long for Notion".into());
+    }
+    Ok(parts)
+}
+
+/// What to say when Notion refuses a change to a comment. It answers 404 for anybody else's.
+fn refused(e: NotionErr) -> String {
+    match e.status {
+        403 => "Notion didn't allow it: turn on \"Insert comments\" for the FDM integration in Notion.".into(),
+        404 => "Notion can't find this comment among FDM's own. It may already be deleted.".into(),
+        _ => e.msg,
+    }
+}
+
+/// Change the words of a comment FDM posted. Its picture stays.
+#[tauri::command]
+pub async fn notion_edit_comment(comment_id: String, parts: Vec<CommentPart>) -> Result<CardComment, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !is_id(&comment_id) {
+            return Err("Not a Notion comment".to_string());
+        }
+        let body = json!({ "rich_text": rich_parts(&sendable(parts)?) });
+        let tok = token()?;
+        let c = client();
+        let m = send_with(c.patch(format!("{API}/comments/{comment_id}")).json(&body), &tok, REVIEW_VERSION, false).map_err(refused)?;
+        Ok(card_comment(&m, &mut |u| user_name(&c, &tok, u["id"].as_str().unwrap_or(""))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Delete a comment FDM posted, for everyone.
+#[tauri::command]
+pub async fn notion_delete_comment(comment_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !is_id(&comment_id) {
+            return Err("Not a Notion comment".to_string());
+        }
+        let tok = token()?;
+        send_with(client().delete(format!("{API}/comments/{comment_id}")), &tok, REVIEW_VERSION, false).map(|_| ()).map_err(refused)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Notion takes at most 2000 characters in one piece of text: a longer comment goes in several.
@@ -201,6 +268,15 @@ fn in_pieces(parts: Vec<CommentPart>) -> Vec<CommentPart> {
         .collect()
 }
 
+/// The same comment as an answer in a discussion: Notion takes either the page or the discussion.
+fn in_thread(mut body: Value, thread: Option<&str>) -> Value {
+    if let (Some(t), Some(o)) = (thread, body.as_object_mut()) {
+        o.remove("parent");
+        o.insert("discussion_id".into(), json!(t));
+    }
+    body
+}
+
 /// A picture to post with a comment, as FDM drew it.
 #[derive(serde::Deserialize)]
 pub struct CommentPicture {
@@ -208,16 +284,14 @@ pub struct CommentPicture {
     base64: String,
 }
 
-/// Post a comment the user wrote on a card. Sent once: a lost answer is never tried again by itself.
+/// Post a comment the user wrote on a card, or an answer in one of its discussions (`thread`). Sent
+/// once: a lost answer is never tried again by itself.
 #[tauri::command]
-pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, author: Option<String>, picture: Option<CommentPicture>) -> Result<CardComment, String> {
+pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, author: Option<String>, picture: Option<CommentPicture>, thread: Option<String>) -> Result<CardComment, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let parts = in_pieces(parts);
-        if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text } if !text.trim().is_empty())) {
-            return Err("Write something first".to_string());
-        }
-        if parts.len() > 100 {
-            return Err("This comment is too long for Notion".into());
+        let parts = sendable(parts)?;
+        if thread.as_deref().is_some_and(|t| !is_id(t)) {
+            return Err("Not a Notion discussion".to_string());
         }
         let tok = token()?;
         let c = client();
@@ -232,7 +306,7 @@ pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, autho
             }
             None => None,
         };
-        let body = review_comment_body_from(&page_id, &parts, upload.as_deref(), author.as_deref());
+        let body = in_thread(review_comment_body_from(&page_id, &parts, upload.as_deref(), author.as_deref()), thread.as_deref());
         match send_with(c.post(format!("{API}/comments")).json(&body), &tok, REVIEW_VERSION, true) {
             Ok(m) => Ok(card_comment(&m, &mut |u| user_name(&c, &tok, u["id"].as_str().unwrap_or("")))),
             Err(e) if e.status == 403 => Err("Notion didn't allow the comment: turn on \"Insert comments\" for the FDM integration in Notion.".into()),
@@ -245,7 +319,7 @@ pub async fn notion_post_comment(page_id: String, parts: Vec<CommentPart>, autho
 }
 
 fn read_card(page_id: &str) -> Result<NotionCard, String> {
-    if page_id.is_empty() || !page_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+    if !is_id(page_id) {
         return Err("Not a Notion card".into());
     }
     let tok = token()?;
@@ -374,10 +448,10 @@ mod tests {
         let r = runs(&json!([
             {"type": "text", "plain_text": "Start:", "href": null, "annotations": {"bold": true, "italic": false}},
             {"type": "text", "plain_text": ""},
-            {"type": "mention", "plain_text": "@Maren", "href": null, "annotations": {}},
+            {"type": "mention", "plain_text": "@Maren", "href": null, "annotations": {}, "mention": {"type": "user", "user": {"id": "u1"}}},
             {"type": "text", "plain_text": "link", "href": "https://we.tl/t-x", "annotations": {}}
         ]));
-        assert_eq!(r, json!([{"text": "Start:", "bold": true}, {"text": "@Maren", "mention": true}, {"text": "link", "href": "https://we.tl/t-x"}]));
+        assert_eq!(r, json!([{"text": "Start:", "bold": true}, {"text": "@Maren", "mention": true, "user": "u1"}, {"text": "link", "href": "https://we.tl/t-x"}]));
     }
 
     #[test]
@@ -387,6 +461,32 @@ mod tests {
         assert_eq!(out.len(), 4);
         let back: String = out.iter().map(|p| if let CommentPart::Text { text } = p { text.as_str() } else { "" }).collect();
         assert_eq!(back, long);
+    }
+
+    #[test]
+    fn an_answer_goes_to_its_discussion_not_the_page() {
+        let post = || review_comment_body_from("p1", &[CommentPart::Text { text: "yes".into() }], None, Some("Corin"));
+        assert_eq!(in_thread(post(), None)["parent"]["page_id"], "p1");
+        let b = in_thread(post(), Some("d1"));
+        assert!(b.get("parent").is_none());
+        assert_eq!((b["discussion_id"].as_str(), b["rich_text"][0]["text"]["content"].as_str()), (Some("d1"), Some("yes")));
+    }
+
+    #[test]
+    fn knows_its_own_comments_and_their_discussion() {
+        let c = |name: Value| card_comment(&json!({"id": "c1", "discussion_id": "d1", "created_by": {"id": "u"}, "rich_text": [], "display_name": name}), &mut |_| "Maren".into());
+        let own = c(json!({"type": "custom", "resolved_name": "FDM · Corin"}));
+        assert!(own.fdm && own.thread == "d1" && own.author == "FDM · Corin");
+        assert!(!c(json!({"type": "user", "resolved_name": "FDM · Corin"})).fdm);
+        assert!(!c(json!({"type": "custom", "resolved_name": "Another tool"})).fdm);
+    }
+
+    #[test]
+    fn only_notion_ids_reach_an_address() {
+        assert!(is_id("7a793800-3e55-4d5e-8009-2261de026179"));
+        for bad in ["", "../pages/x", "abc?x=1", "c1/../.."] {
+            assert!(!is_id(bad), "{bad}");
+        }
     }
 
     #[test]

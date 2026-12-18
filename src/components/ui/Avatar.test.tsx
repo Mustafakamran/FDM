@@ -14,7 +14,7 @@ it("gives the same person the same colour, also when they write from FDM", () =>
 
 it("writes the names out, and nothing when there's nobody", () => {
   const { container, rerender } = render(<People names={["Noor Aziz", "", "Tobin Ray"]} />);
-  expect(container.textContent).toBe("Noor Aziz, Tobin Ray");
+  expect(container.textContent).toBe("Noor AzizTobin Ray");
   expect(container.querySelectorAll(".avatar")).toHaveLength(2);
   rerender(<People names={["", undefined]} />);
   expect(container.firstChild).toBeNull();

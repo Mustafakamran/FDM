@@ -20,15 +20,17 @@ function peopleOf(id: string): Promise<Person[]> {
 /** What was typed but not sent, so looking at another project doesn't lose it. */
 const drafts = new Map<string, { text: string; picked: Person[]; pic: Picture | null }>();
 
-/** Write a comment on the project's Notion card. Typing @ offers the people to tag; a picture can be pasted in. */
-export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: CardComment) => void }) {
+/** Write a comment on the project's Notion card. Typing @ offers the people to tag; a picture can be pasted in.
+ *  With `thread` it answers in that discussion. */
+export function CommentBox({ p, thread, onPosted }: { p: NotionProject; thread?: string; onPosted: (c: CardComment) => void }) {
+  const draft = thread ? `${p.id}:${thread}` : p.id;
   const author = useHome((s) => s.userName);
-  const [text, setText] = useState(() => drafts.get(p.id)?.text ?? "");
-  const [picked, setPicked] = useState<Person[]>(() => drafts.get(p.id)?.picked ?? []);
-  const [pic, setPic] = useState<Picture | null>(() => drafts.get(p.id)?.pic ?? null);
+  const [text, setText] = useState(() => drafts.get(draft)?.text ?? "");
+  const [picked, setPicked] = useState<Person[]>(() => drafts.get(draft)?.picked ?? []);
+  const [pic, setPic] = useState<Picture | null>(() => drafts.get(draft)?.pic ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => void (text || pic ? drafts.set(p.id, { text, picked, pic }) : drafts.delete(p.id)), [p.id, text, picked, pic]);
+  useEffect(() => void (text || pic ? drafts.set(draft, { text, picked, pic }) : drafts.delete(draft)), [draft, text, picked, pic]);
 
   const addPicture = async (file: File) => {
     setError("");
@@ -44,8 +46,8 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
     setBusy(true);
     setError("");
     try {
-      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) });
-      drafts.delete(p.id);
+      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) }, thread);
+      drafts.delete(draft);
       setText("");
       setPicked([]);
       setPic(null);
@@ -58,10 +60,13 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
   };
 
   return (
-    <div className="relative mt-4 flex min-w-0 gap-2.5">
+    <div className="relative flex min-w-0 gap-2.5">
       <Avatar name={author || "FDM"} size={28} />
       <MentionArea
         line
+        label={thread ? "Write a reply" : "Write a comment"}
+        placeholder={thread ? "Reply…" : "Add a comment…"}
+        autoFocus={!!thread}
         cardId={p.id}
         text={text}
         onText={setText}
@@ -74,7 +79,7 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
         onPicture={(f) => void (f ? addPicture(f) : setPic(null))}
         error={error}
         action={
-          <button type="button" className="comment-send" aria-label="Comment" data-tip="Comment" disabled={busy || !text.trim()} onClick={() => void send()}>
+          <button type="button" className="comment-send" aria-label={thread ? "Reply" : "Comment"} data-tip={thread ? "Reply" : "Comment"} disabled={busy || !text.trim()} onClick={() => void send()}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} strokeWidth={2.4} />}
           </button>
         }
@@ -86,7 +91,7 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
 export const postsAs = (author: string) => `Posts to Notion as ${author ? `FDM · ${author}` : "FDM"}`;
 
 /** The text of a comment, with people to tag offered after an "@". `picked` are the ones chosen so far (see toParts). */
-export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false }: {
+export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false, label = "Write a comment", placeholder = "Add a comment…", autoFocus = false, onCancel }: {
   cardId: string;
   text: string;
   onText: (t: string) => void;
@@ -102,6 +107,12 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   onPicture?: (file: File | null) => void;
   /** One bare line with its buttons at the end (it grows as you write), instead of a box. */
   line?: boolean;
+  label?: string;
+  placeholder?: string;
+  /** Ready to type in, with the caret at the end. */
+  autoFocus?: boolean;
+  /** Esc. */
+  onCancel?: () => void;
 }) {
   const [list, setList] = useState<Person[] | null>(null);
   const [caret, setCaret] = useState(0);
@@ -125,6 +136,15 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
       put.current = null;
     }
   }, [text]);
+
+  useEffect(() => {
+    const el = area.current;
+    if (!autoFocus || !el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    // Only as it appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const asked = mentionAt(text, caret);
   const on = !!asked && asked.from !== away;
@@ -179,8 +199,8 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
         <textarea
           ref={area}
           rows={1}
-          aria-label="Write a comment"
-          placeholder="Add a comment…"
+          aria-label={label}
+          placeholder={placeholder}
           value={text}
           readOnly={busy}
           onChange={(e) => { onText(e.target.value); setCaret(e.target.selectionStart); setPick(0); }}
@@ -206,6 +226,11 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
                 took();
                 return setAway(asked!.from);
               }
+            }
+            if (e.key === "Escape" && onCancel) {
+              e.preventDefault();
+              e.stopPropagation();
+              return onCancel();
             }
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();

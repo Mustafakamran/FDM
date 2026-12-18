@@ -1008,7 +1008,16 @@ fn review_comment_body(page_id: &str, parts: &[CommentPart], upload_id: Option<&
 }
 
 pub(crate) fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upload_id: Option<&str>, author: Option<&str>) -> Value {
-    let rich: Vec<Value> = parts
+    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich_parts(parts), "display_name": display_name_for(author) });
+    if let Some(id) = upload_id {
+        body["attachments"] = json!([{ "type": "file_upload", "file_upload_id": id }]);
+    }
+    body
+}
+
+/// Words and tags as Notion's rich text.
+pub(crate) fn rich_parts(parts: &[CommentPart]) -> Vec<Value> {
+    parts
         .iter()
         .filter_map(|p| match p {
             CommentPart::Mention { user } => Some(json!({ "type": "mention", "mention": { "type": "user", "user": { "id": user } } })),
@@ -1018,12 +1027,7 @@ pub(crate) fn review_comment_body_from(page_id: &str, parts: &[CommentPart], upl
                 Some(json!({ "type": "text", "text": { "content": content } }))
             }
         })
-        .collect();
-    let mut body = json!({ "parent": { "page_id": page_id }, "rich_text": rich, "display_name": display_name_for(author) });
-    if let Some(id) = upload_id {
-        body["attachments"] = json!([{ "type": "file_upload", "file_upload_id": id }]);
-    }
-    body
+        .collect()
 }
 
 /// A file as a multipart form with its one `file` field.
