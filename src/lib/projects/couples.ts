@@ -27,7 +27,7 @@ const subset = (a: string[], b: string[]) => a.length > 0 && a.every((t) => b.in
 
 /**
  * The Notion client a top-level drive folder belongs to: equal token sets win, otherwise a
- * unique subset match ("Aloha media" → "Aloha Media Production"). Ambiguous or none → null.
+ * unique subset match ("Lumen media" → "Lumen Media Production"). Ambiguous or none → null.
  */
 export function matchClient(folderName: string, clients: string[]): string | null {
   const f = clientTokens(folderName);
@@ -53,7 +53,7 @@ const words = (s: string) =>
 
 /**
  * The couple a card or folder is about, independent of word order and deliverable:
- * "Pablo & Emma", "Emma & Pablo 2 Social Media Reels" and "Emma & Pablo - June 26th" → "emma+pablo".
+ * "Casper & Lyra", "Lyra & Casper 2 Social Media Reels" and "Lyra & Casper - June 26th" → "casper+lyra".
  */
 export function coupleKey(name: string): string {
   const s = fold(name)

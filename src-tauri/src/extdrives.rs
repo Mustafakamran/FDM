@@ -572,20 +572,20 @@ mod tests {
     fn drive_tree_top_level_with_one_level_of_dirs() {
         let t = tempfile::tempdir().unwrap();
         let r = t.path();
-        write(r, "Aloha media/14. A/x", 1);
-        write(r, "Aloha media/Reference/x", 1);
-        write(r, "Aloha media/notes.txt", 1);
+        write(r, "Alder media/14. A/x", 1);
+        write(r, "Alder media/Reference/x", 1);
+        write(r, "Alder media/notes.txt", 1);
         write(r, "Adobe.app/Contents/x", 1);
         write(r, ".Trashes/old/x", 1);
         write(r, "file.txt", 1);
         let tree = drive_tree_of(r);
         let names: Vec<&str> = tree.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, ["Adobe.app", "Aloha media", "file.txt"]);
-        let aloha = &tree[1];
-        assert!(aloha.is_dir);
-        let kids: Vec<&str> = aloha.children.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Adobe.app", "Alder media", "file.txt"]);
+        let lumen = &tree[1];
+        assert!(lumen.is_dir);
+        let kids: Vec<&str> = lumen.children.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(kids, ["14. A", "Reference"]);
-        assert!(aloha.children[0].path.ends_with("Aloha media/14. A"));
+        assert!(lumen.children[0].path.ends_with("Alder media/14. A"));
         assert!(!tree[2].is_dir && tree[2].children.is_empty());
         let v = serde_json::to_value(&tree[1]).unwrap();
         assert_eq!(v["isDir"], true);
@@ -597,12 +597,12 @@ mod tests {
         let r = t.path();
         write(r, "Anna/Couple One/x", 1);
         write(r, "Anna/.hidden/x", 1);
-        write(r, "Ben/Couple Two/x", 1);
+        write(r, "Fenn/Couple Two/x", 1);
         write(r, ".Trashes/old/x", 1);
         write(r, "$RECYCLE.BIN/s/x", 1);
         write(r, "loose-file", 1);
         let got: Vec<(String, String)> = project_folders(r).into_iter().map(|f| (f.client, f.couple)).collect();
-        assert_eq!(got, vec![("Anna".into(), "Couple One".into()), ("Ben".into(), "Couple Two".into())]);
+        assert_eq!(got, vec![("Anna".into(), "Couple One".into()), ("Fenn".into(), "Couple Two".into())]);
     }
 
     #[test]

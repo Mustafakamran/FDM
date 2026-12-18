@@ -1112,10 +1112,10 @@ mod tests {
 
     #[test]
     fn pdf_form_is_one_file_field() {
-        let f = super::pdf_form("B", "Sam \"&\" Alex.pdf", b"%PDF");
+        let f = super::pdf_form("B", "Remy \"&\" Jude.pdf", b"%PDF");
         assert_eq!(
             String::from_utf8(f).unwrap(),
-            "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Sam _&_ Alex.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--B--\r\n"
+            "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Remy _&_ Jude.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--B--\r\n"
         );
     }
 
@@ -1161,12 +1161,12 @@ mod tests {
 
     #[test]
     fn couple_cards_body_requires_every_name_word() {
-        let b = super::query_body_couple(&["emma".to_string(), "pablo".to_string()], Some("c"));
+        let b = super::query_body_couple(&["lyra".to_string(), "casper".to_string()], Some("c"));
         let conds = b["filter"]["and"].as_array().unwrap();
         assert_eq!(conds.len(), 2);
         assert_eq!(conds[0]["property"], "Name");
-        assert_eq!(conds[0]["title"]["contains"], "emma");
-        assert_eq!(conds[1]["title"]["contains"], "pablo");
+        assert_eq!(conds[0]["title"]["contains"], "lyra");
+        assert_eq!(conds[1]["title"]["contains"], "casper");
         assert_eq!(b["start_cursor"], "c");
         // Blank words are dropped; none at all means "no query".
         assert!(super::query_body_couple(&["".to_string()], None)["filter"]["and"].as_array().unwrap().is_empty());
@@ -1258,10 +1258,10 @@ mod tests {
 
     #[test]
     fn comment_body_is_a_plain_text_comment_on_the_page() {
-        let b = super::comment_body("page-1", "Downloading to PC1 > Desktop > Acme > Sam & Alex");
+        let b = super::comment_body("page-1", "Downloading to PC1 > Desktop > Acme > Remy & Jude");
         assert_eq!(b["parent"]["page_id"], "page-1");
         assert_eq!(b["rich_text"][0]["type"], "text");
-        assert_eq!(b["rich_text"][0]["text"]["content"], "Downloading to PC1 > Desktop > Acme > Sam & Alex");
+        assert_eq!(b["rich_text"][0]["text"]["content"], "Downloading to PC1 > Desktop > Acme > Remy & Jude");
         assert_eq!(b["display_name"], serde_json::json!({ "type": "custom", "custom": { "name": "FDM" } }));
         // Notion caps one text object at 2000 characters.
         let long = "x".repeat(2500);
@@ -1300,14 +1300,14 @@ mod tests {
     fn parses_fixture_page() {
         let page: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/notion_page.json")).unwrap();
         let mut clients = HashMap::new();
-        clients.insert("26ebed81-9e04-80d6-88bc-d3d9aa9c404b".into(), "Sharp Films".into());
+        clients.insert("00000000-0000-4000-8000-0000000000c1".into(), "Kestrel Films".into());
         let p = parse_project(&page, &clients);
-        assert_eq!(p.name, "Wedding of Manny & Gwen RAW");
-        assert_eq!(p.client, "Sharp Films");
+        assert_eq!(p.name, "Wedding of Orin & Talia RAW");
+        assert_eq!(p.client, "Kestrel Films");
         assert_eq!(p.raw_links.len(), 2);
         assert_eq!(p.hard_drives, vec!["Illinois 2"]);
         assert_eq!(p.progress, "delivered");
-        assert_eq!(p.account_manager_ids, vec!["189d872b-594c-8128-a153-00027f1d6c7e"]);
+        assert_eq!(p.account_manager_ids, vec!["00000000-0000-4000-8000-0000000000a1"]);
     }
 
     #[test]
@@ -1339,8 +1339,8 @@ mod tests {
         let page = json!({"id":"p","properties":{"Clients":{"type":"relation","relation":[{"id":"a"},{"id":"b"}]}}});
         let mut clients = HashMap::new();
         clients.insert("a".to_string(), String::new());
-        clients.insert("b".to_string(), "Sharp Films".to_string());
-        assert_eq!(parse_project(&page, &clients).client, "Sharp Films");
+        clients.insert("b".to_string(), "Kestrel Films".to_string());
+        assert_eq!(parse_project(&page, &clients).client, "Kestrel Films");
     }
 
     #[test]

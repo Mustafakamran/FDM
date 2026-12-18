@@ -21,8 +21,8 @@ const DROPBOX_SEARCH: &str = "https://api.dropboxapi.com/2/files/search_v2";
 const MAX_PATH_DEPTH: usize = 12;
 
 /// Collapse a name to a match key: lowercase, `&`→`and`, keep `[a-z0-9]` only
-/// (drops spaces/punctuation). So "Tom & Jerry" and "Tom and Jerry" both →
-/// "tomandjerry", making the comparison robust to case / spacing / `&`.
+/// (drops spaces/punctuation). So "Bram & Jerry" and "Bram and Jerry" both →
+/// "bramandjerry", making the comparison robust to case / spacing / `&`.
 pub fn match_key(s: &str) -> String {
     s.to_lowercase()
         .replace('&', " and ")
@@ -323,8 +323,8 @@ mod tests {
 
     #[test]
     fn match_key_normalizes_case_space_amp() {
-        assert_eq!(match_key("Tom & Jerry"), "tomandjerry");
-        assert_eq!(match_key("Tom and Jerry"), "tomandjerry");
+        assert_eq!(match_key("Bram & Jerry"), "bramandjerry");
+        assert_eq!(match_key("Bram and Jerry"), "bramandjerry");
         assert_eq!(match_key("  Couple A 2026 "), "couplea2026");
         assert_eq!(match_key("!!!"), "");
     }
@@ -340,15 +340,15 @@ mod tests {
     #[test]
     fn matched_on_prefers_couple() {
         // Couple name is the more specific leaf, so it wins when both are present.
-        assert_eq!(matched_on("Tom & Jerry (ACME)", "Tom & Jerry", "ACME"), Some("couple_name"));
-        assert_eq!(matched_on("ACME Weddings", "Tom & Jerry", "ACME"), Some("client_name"));
-        assert_eq!(matched_on("Random", "Tom & Jerry", "ACME"), None);
+        assert_eq!(matched_on("Bram & Jerry (ACME)", "Bram & Jerry", "ACME"), Some("couple_name"));
+        assert_eq!(matched_on("ACME Weddings", "Bram & Jerry", "ACME"), Some("client_name"));
+        assert_eq!(matched_on("Random", "Bram & Jerry", "ACME"), None);
     }
 
     #[test]
     fn drive_query_builds_or_folder_filter() {
-        let q = drive_query(&["Tom's Wedding", "ACME"]);
-        assert!(q.contains("name contains 'Tom\\'s Wedding'"));
+        let q = drive_query(&["Bram's Wedding", "ACME"]);
+        assert!(q.contains("name contains 'Bram\\'s Wedding'"));
         assert!(q.contains("name contains 'ACME'"));
         assert!(q.contains("mimeType = 'application/vnd.google-apps.folder'"));
         assert!(q.contains("trashed = false"));

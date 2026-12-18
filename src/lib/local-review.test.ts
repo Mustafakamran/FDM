@@ -16,11 +16,11 @@ beforeEach(() => {
 describe("local review", () => {
   it("opens a picked render in the viewer on the Review tab", async () => {
     invoke.mockResolvedValue({ size: 1_820_000_000, modified: 1_765_500_000 });
-    await openLocalFile("/Users/zz/Renders/Lori & Teven HLF v2.mov");
-    expect(invoke).toHaveBeenCalledWith("allow_local_media", { path: "/Users/zz/Renders/Lori & Teven HLF v2.mov" });
+    await openLocalFile("/Users/zz/Renders/Vada & Corin HLF v2.mov");
+    expect(invoke).toHaveBeenCalledWith("allow_local_media", { path: "/Users/zz/Renders/Vada & Corin HLF v2.mov" });
     const cur = usePreview.getState().current!;
     expect(cur.accountId).toBe(LOCAL_ACCOUNT);
-    expect(cur.target).toMatchObject({ name: "Lori & Teven HLF v2.mov", size: 1_820_000_000, ext: "mov", path: "/Users/zz/Renders/Lori & Teven HLF v2.mov" });
+    expect(cur.target).toMatchObject({ name: "Vada & Corin HLF v2.mov", size: 1_820_000_000, ext: "mov", path: "/Users/zz/Renders/Vada & Corin HLF v2.mov" });
     expect(cur.target.modTime).toBe(new Date(1_765_500_000 * 1000).toISOString());
     expect(usePreview.getState().tab).toBe("review");
   });

@@ -35,11 +35,11 @@ import type { NotionProject, ExtDrive } from "../lib/tauri/projects";
 import type { LedgerEntry } from "../lib/projects/pipeline";
 
 const P: NotionProject = {
-  id: "page1", name: "Sam and Alex", client: "Acme", rawLinks: ["https://wetransfer.com/downloads/a"], briefLinks: [],
+  id: "page1", name: "Remy and Jude", client: "Acme", rawLinks: ["https://wetransfer.com/downloads/a"], briefLinks: [],
   accountManagerIds: ["am1"], accountManagerNames: [], assigneeIds: [], progress: "Not Downloaded",
   hardDrives: ["Texas 2TB"], sizeGb: null, date: null, url: "https://notion.so/page1",
 };
-const DIR = "/stage/Acme/Sam and Alex";
+const DIR = "/stage/Acme/Remy and Jude";
 const WT_DIR = `${DIR}/WeTransfer transfer`;
 const DRIVE: ExtDrive = { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 1e12, free: 5e11 };
 
@@ -80,7 +80,7 @@ afterEach(() => cancelDropboxPolls());
 describe("drive scans", () => {
   it("scans each connected drive's folders, and rescans only when the set of drives changes", async () => {
     useProjects.setState({ drives: [], scans: {} });
-    responses.drive_project_folders = (a: { drivePath: string }) => [{ client: "Acme", couple: "Sam and Alex", path: `${a.drivePath}/Acme/Sam and Alex` }];
+    responses.drive_project_folders = (a: { drivePath: string }) => [{ client: "Acme", couple: "Remy and Jude", path: `${a.drivePath}/Acme/Remy and Jude` }];
     await useProjects.getState().refreshDrives();
     expect(useProjects.getState().scans[DRIVE.path]).toHaveLength(1);
     expect(calls("drive_project_folders")).toHaveLength(1);
@@ -96,10 +96,10 @@ describe("drive scans", () => {
 
   it("knownClients spans active, success and hidden cards", () => {
     useProjects.setState({
-      projects: [{ ...P, client: "Acme" }], successProjects: [{ ...P, id: "s", client: "Aloha Media Production" }],
+      projects: [{ ...P, client: "Acme" }], successProjects: [{ ...P, id: "s", client: "Lumen Media Production" }],
       hiddenProjects: [{ ...P, id: "h", client: "Acme" }],
     });
-    expect(useProjects.getState().knownClients().sort()).toEqual(["Acme", "Aloha Media Production"]);
+    expect(useProjects.getState().knownClients().sort()).toEqual(["Acme", "Lumen Media Production"]);
   });
 });
 
@@ -107,7 +107,7 @@ describe("ledger snapshot", () => {
   it("keeps the card's name, client, drives and link when FDM starts on it", async () => {
     await useProjects.getState().startSource(P, P.rawLinks[0]);
     expect(useProjects.getState().ledger[P.id].snapshot).toEqual({
-      name: "Sam and Alex", client: "Acme", hardDrives: ["Texas 2TB"], notionUrl: "https://notion.so/page1",
+      name: "Remy and Jude", client: "Acme", hardDrives: ["Texas 2TB"], notionUrl: "https://notion.so/page1",
     });
   });
 });
@@ -191,14 +191,14 @@ describe("sync: cached delta", () => {
   });
 
   it("a card the delta moves to delivered lands in the hidden list, so its twin can't look all-Success", async () => {
-    seedCache({ projects: [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "approved" }], success: [{ ...P, id: "pe", name: "Pablo & Emma", progress: "success" }] });
+    seedCache({ projects: [{ ...P, id: "reels", name: "Lyra & Casper Reels", progress: "approved" }], success: [{ ...P, id: "pe", name: "Casper & Lyra", progress: "success" }] });
     useProjects.setState({ hiddenProjects: [] });
-    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "delivered" }];
+    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Lyra & Casper Reels", progress: "delivered" }];
     responses.notion_comment_links = () => [];
     await useProjects.getState().sync();
     expect(useProjects.getState().hiddenProjects?.map((p) => [p.id, p.progress])).toEqual([["reels", "delivered"]]);
     // A card that comes back from delivered leaves the hidden list.
-    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Emma & Pablo Reels", progress: "In Revision" }];
+    responses.notion_list_changed = () => [{ ...P, id: "reels", name: "Lyra & Casper Reels", progress: "In Revision" }];
     await useProjects.getState().sync();
     expect(useProjects.getState().hiddenProjects).toEqual([]);
   });
@@ -296,18 +296,18 @@ describe("refresh / newSources", () => {
 
 describe("starting a project in a chosen location", () => {
   const LOC = { id: "l1", pc: "PC1", path: "/Users/zz/Desktop" };
-  const NOTE = "Downloading to PC1 > Desktop > Acme > Sam and Alex";
+  const NOTE = "Downloading to PC1 > Desktop > Acme > Remy and Jude";
 
   it("downloads under <folder>/<client>/<couple> and posts where on the Notion card, once", async () => {
     await useProjects.getState().beginProject(P, LOC, true);
     const e = useProjects.getState().ledger[P.id];
-    expect(e).toMatchObject({ projectDir: "/Users/zz/Desktop/Acme/Sam and Alex", location: { pc: "PC1", root: "/Users/zz/Desktop" }, locationNoteSent: true });
+    expect(e).toMatchObject({ projectDir: "/Users/zz/Desktop/Acme/Remy and Jude", location: { pc: "PC1", root: "/Users/zz/Desktop" }, locationNoteSent: true });
     expect(calls("notion_add_comment")).toEqual([["notion_add_comment", { pageId: P.id, text: NOTE }]]);
     await useProjects.getState().beginProject(P, LOC, true);
     expect(calls("notion_add_comment")).toHaveLength(1);
     // Its links download inside that folder.
     await useProjects.getState().startSource(P, P.rawLinks[0]);
-    expect(enqueueUrl).toHaveBeenCalledWith(P.rawLinks[0], expect.stringMatching(/^\/Users\/zz\/Desktop\/Acme\/Sam and Alex\//));
+    expect(enqueueUrl).toHaveBeenCalledWith(P.rawLinks[0], expect.stringMatching(/^\/Users\/zz\/Desktop\/Acme\/Remy and Jude\//));
   });
 
   it("links left unticked are recorded as skipped, not left waiting", async () => {
@@ -322,7 +322,7 @@ describe("starting a project in a chosen location", () => {
   it("posts nothing when the note is turned off", async () => {
     await useProjects.getState().beginProject(P, LOC, false);
     expect(calls("notion_add_comment")).toHaveLength(0);
-    expect(useProjects.getState().ledger[P.id].projectDir).toBe("/Users/zz/Desktop/Acme/Sam and Alex");
+    expect(useProjects.getState().ledger[P.id].projectDir).toBe("/Users/zz/Desktop/Acme/Remy and Jude");
   });
 
   it("a comment Notion refuses doesn't stop the download; it's shown as a note", async () => {
@@ -436,14 +436,14 @@ describe("startSource + history sync + Notion write-back", () => {
 
   describe("a Google Drive folder link", () => {
     const LINK = "https://drive.google.com/drive/folders/abc123";
-    const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Sam & Alex", name: "Sam & Alex" };
+    const HIT = { accountId: "drive_b", accountLabel: "Filmsbynorthgate", path: "Shared/Remy & Jude", name: "Remy & Jude" };
     const src = () => useProjects.getState().ledger[P.id].sources[0];
     beforeEach(() => {
       lookup.result = { exact: null, byName: [] };
       responses.drive_find_reader = () => null;
       vi.mocked(downloadViaSharedLink).mockReset().mockResolvedValue(null);
       useApp.setState({ accounts: [
-        { id: "drive_a", provider: "drive", label: "Photographybyrafay" },
+        { id: "drive_a", provider: "drive", label: "Photographybynorthgate" },
         { id: "drivelink_x", provider: "drive", label: "old link" },
         { id: "dropbox_a", provider: "dropbox", label: "Box" },
       ] } as never);
@@ -459,10 +459,10 @@ describe("startSource + history sync + Notion write-back", () => {
     it("checks Dropbox links against your Dropbox accounts by the link's own id, and remembers the answer", async () => {
       const DBX = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
       useApp.setState({ accounts: [{ id: "dropbox_a", provider: "dropbox", label: "Studio Box" }] } as never);
-      responses.dropbox_link_meta = () => ({ name: "Sam & Alex RAW", id: "id:abc", sharedFolderId: "123" });
-      responses.dropbox_find_saved = () => ({ accountId: "dropbox_a", path: "/Sam & Alex RAW" });
+      responses.dropbox_link_meta = () => ({ name: "Remy & Jude RAW", id: "id:abc", sharedFolderId: "123" });
+      responses.dropbox_find_saved = () => ({ accountId: "dropbox_a", path: "/Remy & Jude RAW" });
       const r = await useProjects.getState().checkLink(P, DBX);
-      expect(r).toEqual({ provider: "dropbox", exact: { accountId: "dropbox_a", accountLabel: "Studio Box", path: "/Sam & Alex RAW", name: "Sam & Alex RAW" }, byName: [] });
+      expect(r).toEqual({ provider: "dropbox", exact: { accountId: "dropbox_a", accountLabel: "Studio Box", path: "/Remy & Jude RAW", name: "Remy & Jude RAW" }, byName: [] });
       expect(calls("dropbox_find_saved")[0][1]).toMatchObject({ sharedFolderId: "123", fileId: "id:abc", snapshot: null });
       await useProjects.getState().checkLink(P, DBX);
       expect(calls("dropbox_link_meta")).toHaveLength(1); // cached
@@ -470,16 +470,16 @@ describe("startSource + history sync + Notion write-back", () => {
 
     it("a Dropbox link with no id match still finds a same-couple folder in your Dropbox index, as a suggestion", async () => {
       const DBX2 = "https://www.dropbox.com/scl/fo/zzz/y?rlkey=q";
-      useApp.setState({ accounts: [{ id: "dropbox_f", provider: "dropbox", label: "Filmsbyrafay" }, { id: "drive_a", provider: "drive", label: "G" }] } as never);
-      responses.dropbox_link_meta = () => ({ name: "Maya & Zach", id: "id:x", sharedFolderId: null });
+      useApp.setState({ accounts: [{ id: "dropbox_f", provider: "dropbox", label: "Filmsbynorthgate" }, { id: "drive_a", provider: "drive", label: "G" }] } as never);
+      responses.dropbox_link_meta = () => ({ name: "Elsie & Milo", id: "id:x", sharedFolderId: null });
       responses.dropbox_find_saved = () => null;
-      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbyrafay", path: "Maya & Zach", name: "Maya & Zach" };
+      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbynorthgate", path: "Elsie & Milo", name: "Elsie & Milo" };
       lookup.result = { exact: null, byName: [FOUND] };
-      const r = await useProjects.getState().checkLink({ ...P, name: "Maya & Zach 13 Film" }, DBX2);
+      const r = await useProjects.getState().checkLink({ ...P, name: "Elsie & Milo 13 Film" }, DBX2);
       expect(r).toEqual({ provider: "dropbox", exact: null, byName: [FOUND] });
       // searched only the Dropbox accounts
       const { lookupDriveFolder } = await import("../lib/projects/drive-lookup");
-      expect(vi.mocked(lookupDriveFolder).mock.calls.slice(-1)[0][2]).toEqual([{ id: "dropbox_f", label: "Filmsbyrafay" }]);
+      expect(vi.mocked(lookupDriveFolder).mock.calls.slice(-1)[0][2]).toEqual([{ id: "dropbox_f", label: "Filmsbynorthgate" }]);
     });
 
     it("a Drive link check says it's about Google accounts; other hosts aren't checked", async () => {
@@ -491,8 +491,8 @@ describe("startSource + history sync + Notion write-back", () => {
     it("found in an account's index by its id: downloads from that account and says where", async () => {
       lookup.result = { exact: HIT, byName: [] };
       await useProjects.getState().startSource(P, LINK);
-      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Sam & Alex", isDir: true })], expect.stringContaining(DIR));
-      expect(src()).toMatchObject({ status: "queued", found: { accountLabel: "Filmsbyrafay", path: "Shared/Sam & Alex" } });
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Remy & Jude", isDir: true })], expect.stringContaining(DIR));
+      expect(src()).toMatchObject({ status: "queued", found: { accountLabel: "Filmsbynorthgate", path: "Shared/Remy & Jude" } });
       expect(downloadViaSharedLink).not.toHaveBeenCalled();
     });
 
@@ -504,28 +504,28 @@ describe("startSource + history sync + Notion write-back", () => {
       expect(src()).toMatchObject({ status: "todo", choices: [HIT] });
       // The user picks it.
       await useProjects.getState().useDriveFolder(P, LINK, HIT);
-      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Sam & Alex" })], expect.any(String));
-      expect(src()).toMatchObject({ status: "queued", choices: undefined, found: { accountLabel: "Filmsbyrafay" } });
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Shared/Remy & Jude" })], expect.any(String));
+      expect(src()).toMatchObject({ status: "queued", choices: undefined, found: { accountLabel: "Filmsbynorthgate" } });
     });
 
     it("a folder found by the live search is downloaded from its real path, looked up by id", async () => {
-      responses.drive_folder_path = (args: any) => (args.fileId === "fid9" ? "Clients/Sam + Alex" : "?");
-      await useProjects.getState().useDriveFolder(P, LINK, { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Sam + Alex", name: "Sam + Alex", id: "fid9", provider: "drive" });
-      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Clients/Sam + Alex" })], expect.any(String));
-      expect(src()).toMatchObject({ status: "queued", found: { path: "Clients/Sam + Alex" } });
+      responses.drive_folder_path = (args: any) => (args.fileId === "fid9" ? "Clients/Remy + Jude" : "?");
+      await useProjects.getState().useDriveFolder(P, LINK, { accountId: "drive_b", accountLabel: "Filmsbynorthgate", path: "Remy + Jude", name: "Remy + Jude", id: "fid9", provider: "drive" });
+      expect(enqueue).toHaveBeenCalledWith("drive_b", [expect.objectContaining({ path: "Clients/Remy + Jude" })], expect.any(String));
+      expect(src()).toMatchObject({ status: "queued", found: { path: "Clients/Remy + Jude" } });
     });
 
     it("or the user skips the suggestion and goes through the shared link", async () => {
       lookup.result = { exact: null, byName: [HIT] };
       await useProjects.getState().startSource(P, LINK);
       await useProjects.getState().useSharedLink(P, LINK);
-      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Sam and Alex", "abc123", expect.stringContaining(DIR));
+      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Remy and Jude", "abc123", expect.stringContaining(DIR));
       expect(src()).toMatchObject({ status: "queued", choices: undefined, viaLink: true });
     });
 
     it("not in any account: added as a shared link (with a real account's login) and downloaded", async () => {
       await useProjects.getState().startSource(P, LINK);
-      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Sam and Alex", "abc123", expect.stringContaining(DIR));
+      expect(downloadViaSharedLink).toHaveBeenCalledWith("drive_a", "Remy and Jude", "abc123", expect.stringContaining(DIR));
       expect(src()).toMatchObject({ status: "queued", viaLink: true });
     });
 
@@ -619,7 +619,7 @@ describe("addToDropbox", () => {
 
 describe("copyTo / removeLocal", () => {
   const done = { url: "u", kind: "other" as const, dir: WT_DIR, status: "done" as const };
-  const DST = "/Volumes/Texas 2TB/Acme/Sam and Alex";
+  const DST = "/Volumes/Texas 2TB/Acme/Remy and Jude";
 
   it("records verified, writes back Copied once (and nothing else)", async () => {
     seed({ sources: [done], notionDownloadedSent: true });
@@ -774,7 +774,7 @@ describe("deleteFromDrive", () => {
 
   it("re-reads every card of the couple group and refuses if any is not success", async () => {
     responses.notion_get_progress = (a?: unknown) => ((a as { pageId: string }).pageId === "reels" ? "delivered" : "success");
-    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma", ["film", "reels"], { silent: true });
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Harlow Pierce/Lyra", ["film", "reels"], { silent: true });
     expect(calls("notion_get_progress").map((c) => (c[1] as { pageId: string }).pageId)).toEqual(["film", "reels"]);
     expect(err).toMatch(/delivered/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
@@ -782,25 +782,25 @@ describe("deleteFromDrive", () => {
 
   it("asks Notion live for every card of the couple and refuses if one isn't Success", async () => {
     responses.notion_find_couple_cards = () => [
-      { ...P, id: "pe", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" },
-      { ...P, id: "r", name: "Emma & Pablo 2 Social Media Reels", client: "Bryton Wilson", progress: "delivered" },
-      { ...P, id: "x", name: "Emma & Pablo", client: "Another Studio", progress: "In Progress" }, // other client: ignored
+      { ...P, id: "pe", name: "Casper & Lyra", client: "Harlow Pierce", progress: "success" },
+      { ...P, id: "r", name: "Lyra & Casper 2 Social Media Reels", client: "Harlow Pierce", progress: "delivered" },
+      { ...P, id: "x", name: "Lyra & Casper", client: "Another Studio", progress: "In Progress" }, // other client: ignored
     ];
-    const couple = { key: "emma+pablo", client: "Bryton Wilson" };
-    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo", ["pe"], { silent: true, couple });
-    expect(calls("notion_find_couple_cards")[0][1]).toEqual({ databaseId: "db", words: ["emma", "pablo"] });
-    expect(err).toMatch(/Emma & Pablo 2 Social Media Reels/);
+    const couple = { key: "casper+lyra", client: "Harlow Pierce" };
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Harlow Pierce/Lyra & Casper", ["pe"], { silent: true, couple });
+    expect(calls("notion_find_couple_cards")[0][1]).toEqual({ databaseId: "db", words: ["casper", "lyra"] });
+    expect(err).toMatch(/Lyra & Casper 2 Social Media Reels/);
     expect(err).toMatch(/delivered/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
     // All of this client's cards Success → deleted.
-    responses.notion_find_couple_cards = () => [{ ...P, id: "pe", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" }];
-    expect(await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo", ["pe"], { silent: true, couple })).toBeNull();
+    responses.notion_find_couple_cards = () => [{ ...P, id: "pe", name: "Casper & Lyra", client: "Harlow Pierce", progress: "success" }];
+    expect(await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/Harlow Pierce/Lyra & Casper", ["pe"], { silent: true, couple })).toBeNull();
     expect(calls("delete_dir_permanently")).toHaveLength(1);
   });
 
   it("refuses when the live couple check can't reach Notion", async () => {
     responses.notion_find_couple_cards = () => { throw new Error("rate limited"); };
-    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a/b", ["pe"], { silent: true, couple: { key: "emma+pablo", client: "B" } });
+    const err = await useProjects.getState().deleteFromDrive(DRIVE, "/Volumes/Texas 2TB/a/b", ["pe"], { silent: true, couple: { key: "casper+lyra", client: "B" } });
     expect(err).toMatch(/Nothing was deleted/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
   });
@@ -1121,7 +1121,7 @@ describe("newSources", () => {
 
 describe("final review fixes", () => {
   const GB = 1024 ** 3;
-  const DST = "/Volumes/Texas 2TB/Acme/Sam and Alex";
+  const DST = "/Volumes/Texas 2TB/Acme/Remy and Jude";
   const s1 = { url: "s1", kind: "other" as const, dir: `${DIR}/One`, status: "done" as const };
   const s2 = { url: "s2", kind: "other" as const, dir: `${DIR}/Two`, status: "done" as const };
   const okReport = () => ({ ok: true, missing: [], sizeMismatch: [], skipped: [], error: null });

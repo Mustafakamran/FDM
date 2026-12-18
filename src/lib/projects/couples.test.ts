@@ -3,41 +3,41 @@ import { clientTokens, matchClient, coupleKey, isMiscEntry, isWorkingFolder, dis
 
 describe("clientTokens", () => {
   it("drops filler words, case and punctuation", () => {
-    expect(clientTokens("Aloha Media Production")).toEqual(["aloha"]);
-    expect(clientTokens("aloha media")).toEqual(["aloha"]);
+    expect(clientTokens("Lumen Media Production")).toEqual(["lumen"]);
+    expect(clientTokens("lumen media")).toEqual(["lumen"]);
     expect(clientTokens("Mao Granada")).toEqual(["granada", "mao"]);
-    expect(clientTokens("Sharp Films, LLC")).toEqual(["sharp"]);
+    expect(clientTokens("Kestrel Films, LLC")).toEqual(["kestrel"]);
   });
 });
 
 describe("matchClient", () => {
   it("maps differently spelled client folders to the Notion client", () => {
-    expect(matchClient("Aloha media", ["Aloha Media Production", "Devin Larson"])).toBe("Aloha Media Production");
-    expect(matchClient("aloha MEDIA production", ["Aloha Media Production"])).toBe("Aloha Media Production");
+    expect(matchClient("Lumen media", ["Lumen Media Production", "Torin Larson"])).toBe("Lumen Media Production");
+    expect(matchClient("lumen MEDIA production", ["Lumen Media Production"])).toBe("Lumen Media Production");
     expect(matchClient("Mao Granada", ["Mao Granada"])).toBe("Mao Granada");
   });
   it("refuses ambiguous or unknown folders", () => {
-    expect(matchClient("Texas", ["Texas Brains", "Texas Ranch"])).toBeNull();
-    expect(matchClient("Stefan & Heimpal", ["Mao Granada"])).toBeNull();
+    expect(matchClient("Granite", ["Granite Labs", "Granite Ranch"])).toBeNull();
+    expect(matchClient("Evander & Oswin", ["Mao Granada"])).toBeNull();
     expect(matchClient("", ["Mao Granada"])).toBeNull();
   });
   it("prefers an exact token match over a subset", () => {
-    expect(matchClient("Texas Brains", ["Texas", "Texas Brains"])).toBe("Texas Brains");
+    expect(matchClient("Granite Labs", ["Granite", "Granite Labs"])).toBe("Granite Labs");
   });
 });
 
 describe("coupleKey", () => {
   it("ignores order and deliverable words", () => {
-    expect(coupleKey("Pablo & Emma")).toBe("emma+pablo");
-    expect(coupleKey("Emma & Pablo 2 Social Media Reels")).toBe("emma+pablo");
-    expect(coupleKey("Emma & Pablo - June 26th 2026")).toBe("emma+pablo");
-    expect(coupleKey("10.03 Khora and Mauricio wedding raw")).toBe("khora+mauricio");
-    expect(coupleKey("Gabby & Leo | premiere pro")).toBe("gabby+leo");
-    expect(coupleKey("TY + JESS SUPER 8 REEL")).toBe("jess+ty");
-    expect(coupleKey("Sharin and Ahmed (Pakistani wedding)")).toBe("ahmed+sharin");
+    expect(coupleKey("Casper & Lyra")).toBe("casper+lyra");
+    expect(coupleKey("Lyra & Casper 2 Social Media Reels")).toBe("casper+lyra");
+    expect(coupleKey("Lyra & Casper - June 26th 2026")).toBe("casper+lyra");
+    expect(coupleKey("10.03 Selka and Ansel wedding raw")).toBe("ansel+selka");
+    expect(coupleKey("Posy & Leo | premiere pro")).toBe("leo+posy");
+    expect(coupleKey("RIO + TAMSIN SUPER 8 REEL")).toBe("rio+tamsin");
+    expect(coupleKey("Liesl and Idris (Pakistani wedding)")).toBe("idris+liesl");
   });
   it("falls back to name tokens without a connector", () => {
-    expect(coupleKey("Szurek Wedding'26")).toBe("szurek");
+    expect(coupleKey("Varnell Wedding'26")).toBe("varnell");
   });
 });
 
@@ -48,7 +48,7 @@ describe("isMiscEntry", () => {
     expect(isMiscEntry("Adobe Premiere Pro 2026")).toBe(true);
     expect(isMiscEntry("Install.dmg")).toBe(true);
     expect(isMiscEntry("$RECYCLE.BIN")).toBe(true);
-    expect(isMiscEntry("Aloha media")).toBe(false);
+    expect(isMiscEntry("Lumen media")).toBe(false);
   });
 });
 
@@ -60,7 +60,7 @@ describe("displayDriveName", () => {
     expect(displayDriveName("downloading PC 2")).toBe("Downloading PC 2");
     expect(displayDriveName("extreme pro")).toBe("Extreme Pro");
     expect(displayDriveName("Montana 2 2")).toBe("Montana 2 2");
-    expect(displayDriveName("  texas   2 tb ")).toBe("Texas 2 TB");
+    expect(displayDriveName("  granite   2 tb ")).toBe("Granite 2 TB");
     expect(displayDriveName("SSD 500gb")).toBe("SSD 500GB");
   });
 });
@@ -70,7 +70,7 @@ describe("isWorkingFolder", () => {
     expect(isWorkingFolder("renders shawyz")).toBe(true);
     expect(isWorkingFolder("Reference")).toBe(true);
     expect(isWorkingFolder("srt")).toBe(true);
-    expect(isWorkingFolder("Nicole + Michael")).toBe(false);
+    expect(isWorkingFolder("Briar + Lucan")).toBe(false);
   });
 });
 

@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!(sanitize_component("nul.txt"), "_nul.txt");
         assert_eq!(sanitize_component("COM1"), "_COM1");
         // Ordinary names untouched.
-        assert_eq!(sanitize_component("Rick & Cheryl's Wedding.mp4"), "Rick & Cheryl's Wedding.mp4");
+        assert_eq!(sanitize_component("Hale & Imelda's Wedding.mp4"), "Hale & Imelda's Wedding.mp4");
         // Empty / dot-only components collapse to a placeholder.
         assert_eq!(sanitize_component("   "), "_");
     }

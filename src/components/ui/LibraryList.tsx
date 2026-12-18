@@ -47,7 +47,7 @@ export interface LibraryColumn {
 
 export interface LibraryGroup {
   key: string;
-  /** Section label, e.g. "Photographybyrafay" or "Google Drive links". */
+  /** Section label, e.g. "Photographybynorthgate" or "Google Drive links". */
   title: ReactNode;
   /** Plain-text name of the section (for screen readers). */
   label: string;

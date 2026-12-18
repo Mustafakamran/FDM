@@ -10,7 +10,7 @@ export interface PdfNote {
 
 export interface ReviewPdfInput {
   fileName: string;
-  /** "Dropbox · Tommy", "Google Drive · Photography" … */
+  /** "Dropbox · Marlin", "Google Drive · Photography" … */
   source: string;
   email?: string;
   status: "in_progress" | "reviewed";

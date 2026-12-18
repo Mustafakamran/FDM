@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildReviewPdf, pdfAccent } from "./review-pdf";
 
-const base = { fileName: "Film.mp4", source: "Dropbox · Tommy", status: "in_progress" as const, accent: "#3b5bdb", date: new Date(2026, 11, 11) };
+const base = { fileName: "Film.mp4", source: "Dropbox · Marlin", status: "in_progress" as const, accent: "#3b5bdb", date: new Date(2026, 11, 11) };
 
 describe("review PDF", () => {
   it("fits several text notes on one page", () => {

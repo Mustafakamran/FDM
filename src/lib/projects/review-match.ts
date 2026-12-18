@@ -68,7 +68,7 @@ export function waitingForReview(projects: NotionProject[], max = 8): NotionProj
 const NOT_A_NAME = /^(hlf|hl|flf|film|full|feature|teaser|trailer|reels?|highlights?|final|revised|revisions?|done|edit|cut|v\d+|version|ceremony|speech(es)?|dances?|wedding|the|of|new|copy)$/i;
 
 /**
- * The couple's first names in a render's file name ("Lori & Teven HLF FINAL" → lori, teven), for a
+ * The couple's first names in a render's file name ("Vada & Corin HLF FINAL" → vada, corin), for a
  * live Notion search that also finds delivered and finished cards. Empty when there's no pair.
  */
 export function coupleWords(file: string): string[] {

@@ -352,14 +352,14 @@ mod tests {
     #[test]
     fn dropbox_candidates_lists_name_and_suffixes() {
         assert_eq!(
-            dropbox_candidates("Manny & Gwen"),
+            dropbox_candidates("Orin & Talia"),
             vec![
-                "/Manny & Gwen",
-                "/Manny & Gwen (1)",
-                "/Manny & Gwen (2)",
-                "/Manny & Gwen (3)",
-                "/Manny & Gwen (4)",
-                "/Manny & Gwen (5)",
+                "/Orin & Talia",
+                "/Orin & Talia (1)",
+                "/Orin & Talia (2)",
+                "/Orin & Talia (3)",
+                "/Orin & Talia (4)",
+                "/Orin & Talia (5)",
             ]
         );
     }

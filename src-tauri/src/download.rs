@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(account_fs("drive_x").unwrap(), "drive_x,shared_with_me=true:");
         assert_eq!(account_fs("dropbox_y").unwrap(), "dropbox_y:");
         assert_eq!(account_fs("drivelink_client_a").unwrap(), "drivelink_client_a:");
-        assert_eq!(account_fs("teamdrive_aloha").unwrap(), "teamdrive_aloha:");
+        assert_eq!(account_fs("teamdrive_lumen").unwrap(), "teamdrive_lumen:");
         // My Drive lists plainly (not "Shared with me"); its index skips shortcuts.
         assert_eq!(account_fs("mydrive_x").unwrap(), "mydrive_x,skip_shortcuts=true:");
         assert_eq!(index_fs("mydrive_x").unwrap(), "mydrive_x,skip_shortcuts=true:");
@@ -842,7 +842,7 @@ mod tests {
         assert_eq!(index_fs("drive_x").unwrap(), "drive_x,skip_shortcuts=true:");
         assert_eq!(index_fs("dropbox_y").unwrap(), "dropbox_y:");
         assert_eq!(index_fs("drivelink_client_a").unwrap(), "drivelink_client_a:");
-        assert_eq!(index_fs("teamdrive_aloha").unwrap(), "teamdrive_aloha:");
+        assert_eq!(index_fs("teamdrive_lumen").unwrap(), "teamdrive_lumen:");
         assert!(index_fs("bogus").is_err());
     }
 

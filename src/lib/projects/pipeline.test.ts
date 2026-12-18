@@ -99,21 +99,21 @@ describe("classifyDriveFolders: client folder", () => {
   const fo = (client: string, couple: string) => ({ client, couple, path: `/V/${client}/${couple}` });
 
   it("a strong couple match counts as safe only under the project's own client folder", () => {
-    const p = [np("a", "Manny & Gwen", "Sharp Films")];
-    expect(classifyDriveFolders([fo("sharp films", "Manny and Gwen")], p, {}).safe).toHaveLength(1);
-    const other = classifyDriveFolders([fo("Aloha", "Manny and Gwen")], p, {});
+    const p = [np("a", "Orin & Talia", "Kestrel Films")];
+    expect(classifyDriveFolders([fo("kestrel films", "Orin and Talia")], p, {}).safe).toHaveLength(1);
+    const other = classifyDriveFolders([fo("Lumen", "Orin and Talia")], p, {});
     expect(other.safe).toHaveLength(0);
     expect(other.confirm.map((i) => i.project.id)).toEqual(["a"]);
   });
   it("a project with a blank client is never safe without confirmation", () => {
-    const p = [np("a", "Manny & Gwen", "")];
-    const r = classifyDriveFolders([fo("Untitled", "Manny and Gwen")], p, {});
+    const p = [np("a", "Orin & Talia", "")];
+    const r = classifyDriveFolders([fo("Untitled", "Orin and Talia")], p, {});
     expect(r.safe).toHaveLength(0);
     expect(r.confirm).toHaveLength(1);
   });
   it("client comparison is NFC and uses the sanitized client name", () => {
-    const p = [np("a", "Manny & Gwen", "René: Films")];
-    expect(classifyDriveFolders([fo("René- Films", "Manny and Gwen")], p, {}).safe).toHaveLength(1);
+    const p = [np("a", "Orin & Talia", "René: Films")];
+    expect(classifyDriveFolders([fo("René- Films", "Orin and Talia")], p, {}).safe).toHaveLength(1);
   });
 });
 
@@ -204,18 +204,18 @@ describe("newSourceUrls", () => {
 
 describe("classifyDriveFolders", () => {
   const np = (id: string, name: string, progress: string): NotionProject => ({
-    id, name, client: "Sharp", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+    id, name, client: "Kestrel", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
     assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
   });
-  const f = (couple: string) => ({ client: "Sharp", couple, path: `/V/Sharp/${couple}` });
+  const f = (couple: string) => ({ client: "Kestrel", couple, path: `/V/Kestrel/${couple}` });
   const projects = [
-    np("a", "Wedding of Manny & Gwen RAW", "success"),
-    np("b", "Khora & Mauricio", "success"),
+    np("a", "Wedding of Orin & Talia RAW", "success"),
+    np("b", "Selka & Ansel", "success"),
     np("c", "Ivy & Max", "Not Downloaded"),
   ];
 
   it("splits safe / confirm / unknown / other", () => {
-    const r = classifyDriveFolders([f("Manny and Gwen 10.03"), f("Khora"), f("Old stuff"), f("Ivy and Max")], projects, {});
+    const r = classifyDriveFolders([f("Orin and Talia 10.03"), f("Selka"), f("Old stuff"), f("Ivy and Max")], projects, {});
     expect(r.safe.map((i) => i.project.id)).toEqual(["a"]);
     expect(r.confirm.map((i) => i.project.id)).toEqual(["b"]);
     expect(r.unknown.map((i) => i.folder.couple)).toEqual(["Old stuff"]);
@@ -223,7 +223,7 @@ describe("classifyDriveFolders", () => {
   });
 
   it("a confirmed match makes a partial folder safe", () => {
-    const k = f("Khora");
+    const k = f("Selka");
     const r = classifyDriveFolders([k], projects, { [k.path]: "b" });
     expect(r.safe).toHaveLength(1);
     expect(r.safe[0].confirmed).toBe(true);
@@ -231,28 +231,28 @@ describe("classifyDriveFolders", () => {
   });
 
   it("a confirmed match to a non-success project is never safe", () => {
-    const k = f("Khora");
+    const k = f("Selka");
     const r = classifyDriveFolders([k], projects, { [k.path]: "c" });
     expect(r.safe).toHaveLength(0);
     expect(r.other.map((i) => i.project.id)).toEqual(["c"]);
   });
 
   it("two Success cards of the same couple form one group: the folder is safe for both", () => {
-    const two = [...projects, np("d", "Manny & Gwen Final", "success")];
-    const r = classifyDriveFolders([f("Manny and Gwen 10.03")], two, {});
+    const two = [...projects, np("d", "Orin & Talia Final", "success")];
+    const r = classifyDriveFolders([f("Orin and Talia 10.03")], two, {});
     expect(r.safe).toHaveLength(1);
     expect(r.safe[0].group.cards.map((p) => p.id).sort()).toEqual(["a", "d"]);
   });
 
   it("a folder matching two different couples of the same client is never safe", () => {
-    const diff = [np("a", "Manny & Gwen", "success"), np("e", "Manny & Gwendolyn", "success")];
-    const r = classifyDriveFolders([f("Manny and Gwen and Gwendolyn")], diff, {});
+    const diff = [np("a", "Orin & Talia", "success"), np("e", "Orin & Talulah", "success")];
+    const r = classifyDriveFolders([f("Orin and Talia and Talulah")], diff, {});
     expect(r.safe).toHaveLength(0);
     expect(r.unknown).toHaveLength(1);
   });
 
   it("never offers the excluded project's own folder, even when it is the only strong match", () => {
-    const r = classifyDriveFolders([f("Manny and Gwen 10.03")], projects, {}, { excludeProjectId: "a" });
+    const r = classifyDriveFolders([f("Orin and Talia 10.03")], projects, {}, { excludeProjectId: "a" });
     expect(r.safe).toHaveLength(0);
     expect(r.unknown).toHaveLength(1);
   });
@@ -266,10 +266,10 @@ describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
   const folder = (couple: string) => ({ client: "S", couple, path: `/V/S/${couple}` });
 
   it("mergeKnownProjects: fresh active wins over a stale success entry", () => {
-    const merged = mergeKnownProjects([np("a", "Manny & Gwen", "Editing")], [np("a", "Manny & Gwen", "success")], []);
+    const merged = mergeKnownProjects([np("a", "Orin & Talia", "Editing")], [np("a", "Orin & Talia", "success")], []);
     expect(merged).toHaveLength(1);
     expect(merged[0].progress).toBe("Editing");
-    const r = classifyDriveFolders([folder("Manny and Gwen")], merged, {});
+    const r = classifyDriveFolders([folder("Orin and Talia")], merged, {});
     expect(r.safe).toHaveLength(0);
     expect(r.other).toHaveLength(1);
   });
@@ -281,32 +281,32 @@ describe("classifyDriveFolders: stale cache, confirmed active, hidden", () => {
   });
 
   it("a user-confirmed match to an active project keeps the folder out of safe", () => {
-    const all = [np("a", "Manny & Gwen", "success"), np("b", "Manny & Gwen Reshoot", "Editing")];
-    const f = folder("Manny and Gwen");
+    const all = [np("a", "Orin & Talia", "success"), np("b", "Orin & Talia Reshoot", "Editing")];
+    const f = folder("Orin and Talia");
     const r = classifyDriveFolders([f], all, { [f.path]: "b" });
     expect(r.safe).toHaveLength(0);
     expect(r.other.map((i) => i.project.id)).toEqual(["b"]);
   });
 
   it("a hidden (Lost/Archived) project in the pool makes a strong match ambiguous and is never deletable", () => {
-    const f = folder("Manny and Gwen");
-    const withHidden = [np("a", "Manny & Gwen", "success"), np("h", "Manny & Gwen Footage", "Lost")];
+    const f = folder("Orin and Talia");
+    const withHidden = [np("a", "Orin & Talia", "success"), np("h", "Orin & Talia Footage", "Lost")];
     expect(classifyDriveFolders([f], withHidden, {}).safe).toHaveLength(0);
-    const onlyHidden = classifyDriveFolders([f], [np("h", "Manny & Gwen", "Archived")], {});
+    const onlyHidden = classifyDriveFolders([f], [np("h", "Orin & Talia", "Archived")], {});
     expect(onlyHidden.safe).toHaveLength(0);
     expect(onlyHidden.other).toHaveLength(1);
-    const delivered = classifyDriveFolders([f], [np("h", "Manny & Gwen", "delivered")], { [f.path]: "h" });
+    const delivered = classifyDriveFolders([f], [np("h", "Orin & Talia", "delivered")], { [f.path]: "h" });
     expect(delivered.safe).toHaveLength(0);
   });
 
   it("success eligibility is case-insensitive", () => {
-    const r = classifyDriveFolders([folder("Manny and Gwen")], [np("a", "Manny & Gwen", " Success ")], {});
+    const r = classifyDriveFolders([folder("Orin and Talia")], [np("a", "Orin & Talia", " Success ")], {});
     expect(r.safe).toHaveLength(1);
   });
 
   it("a strong Success match that a non-Success project of another couple also partly matches needs confirmation", () => {
-    const f = folder("Manny and Gwen");
-    const all = [np("a", "Manny & Gwen", "success"), np("h", "Gwen Hale", "Lost")];
+    const f = folder("Orin and Talia");
+    const all = [np("a", "Orin & Talia", "success"), np("h", "Talia Hale", "Lost")];
     const r = classifyDriveFolders([f], all, {});
     expect(r.safe).toHaveLength(0);
     expect(r.confirm.map((i) => i.project.id)).toEqual(["a"]);
@@ -320,9 +320,9 @@ describe("classifyDriveFolders: couple groups", () => {
     assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
   });
   const fo = (client: string, couple: string) => ({ client, couple, path: `/V/${client}/${couple}` });
-  const pe = np("a", "Pablo & Emma", "Bryton Wilson", "success");
-  const reels = np("b", "Emma & Pablo 2 Social Media Reels", "Bryton Wilson", "delivered");
-  const f = fo("Bryton Wilson", "Emma & Pablo - June 26th 2026");
+  const pe = np("a", "Casper & Lyra", "Harlow Pierce", "success");
+  const reels = np("b", "Lyra & Casper 2 Social Media Reels", "Harlow Pierce", "delivered");
+  const f = fo("Harlow Pierce", "Lyra & Casper - June 26th 2026");
 
   it("a folder whose couple still has a non-Success card is kept, naming the card", () => {
     const c = classifyDriveFolders([f], [pe, reels], {});
@@ -342,30 +342,30 @@ describe("classifyDriveFolders: couple groups", () => {
     expect(c.safe[0].group.cards).toHaveLength(2);
   });
   it("matches a differently spelled client folder", () => {
-    const al = np("c", "Shalisa & Ryan", "Aloha Media Production", "success");
-    expect(classifyDriveFolders([fo("Aloha media", "14. Shalisa and Ryan Documentary - Highlight")], [al], {}).safe).toHaveLength(1);
+    const al = np("c", "Odalys & Kellan", "Lumen Media Production", "success");
+    expect(classifyDriveFolders([fo("Lumen media", "14. Odalys and Kellan Documentary - Highlight")], [al], {}).safe).toHaveLength(1);
   });
   it("the same couple under another client needs confirmation", () => {
-    expect(classifyDriveFolders([fo("Mao Granada", "Pablo and Emma")], [pe, np("m", "X & Y", "Mao Granada", "success")], {}).confirm).toHaveLength(1);
+    expect(classifyDriveFolders([fo("Mao Granada", "Casper and Lyra")], [pe, np("m", "X & Y", "Mao Granada", "success")], {}).confirm).toHaveLength(1);
   });
   it("a folder with no couple in its name never matches a card with no couple either", () => {
-    const blank = np("x", "Raw Footage", "Aloha Media Production", "success");
-    expect(classifyDriveFolders([fo("Aloha media", "2023")], [blank], {}).safe).toHaveLength(0);
+    const blank = np("x", "Raw Footage", "Lumen Media Production", "success");
+    expect(classifyDriveFolders([fo("Lumen media", "2023")], [blank], {}).safe).toHaveLength(0);
   });
   it("app bundles and installers are never classified", () => {
     const c = classifyDriveFolders([fo("Adobe Premiere Pro 2026.app", "Contents")], [pe], {});
     expect(c.safe.length + c.confirm.length + c.other.length + c.unknown.length).toBe(0);
   });
   it("a client folder named differently in Notion counts as that client when its projects agree", () => {
-    const hailey = np("h", "Hailey & Drew Reels", "Northwind Weddings", "success");
-    const gemma = np("g", "Gemma & Drew", "Northwind Weddings", "success");
-    const folders = [fo("Jordan Drew", "Hailey and Drew"), fo("Jordan Drew", "Gemma & Drew raw")];
-    expect(classifyDriveFolders(folders, [hailey, gemma], {}).safe).toHaveLength(2);
+    const marlow = np("h", "Marlow & Ezra Reels", "Northwind Weddings", "success");
+    const juno = np("g", "Juno & Ezra", "Northwind Weddings", "success");
+    const folders = [fo("Jordan Ezra", "Marlow and Ezra"), fo("Jordan Ezra", "Juno & Ezra raw")];
+    expect(classifyDriveFolders(folders, [marlow, juno], {}).safe).toHaveLength(2);
     // A single matching couple is not enough to claim a folder for a client.
-    expect(classifyDriveFolders([fo("Jordan Drew", "Hailey and Drew")], [hailey, gemma], {}).safe).toHaveLength(0);
+    expect(classifyDriveFolders([fo("Jordan Ezra", "Marlow and Ezra")], [marlow, juno], {}).safe).toHaveLength(0);
   });
   it("groupCouples groups by client and couple key", () => {
-    const g = groupCouples([pe, reels, np("z", "Pablo & Emma", "Other Client", "success")]);
+    const g = groupCouples([pe, reels, np("z", "Casper & Lyra", "Other Client", "success")]);
     expect(g.map((x) => x.cards.length).sort()).toEqual([1, 2]);
   });
 });

@@ -15,13 +15,13 @@ const GB = 1024 ** 3;
 const T1: ExtDrive = { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2000 * GB, free: 900 * GB };
 const T2: ExtDrive = { name: "Texas 2 2", path: "/Volumes/Texas 2 2", total: 2000 * GB, free: 800 * GB };
 const P: NotionProject = {
-  id: "p1", name: "Ana & Ben", client: "Aloha", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
+  id: "p1", name: "Ione & Fenn", client: "Lumen", rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
   assigneeIds: [], progress: "Not Downloaded", hardDrives: ["Texas 2TB", "Texas 2 2"], sizeGb: null, date: null, url: "u",
 };
-const OLD: NotionProject = { ...P, id: "p2", name: "Cleo & Dan", progress: "Success", hardDrives: [] };
+const OLD: NotionProject = { ...P, id: "p2", name: "Cleo & Taj", progress: "Success", hardDrives: [] };
 const ENTRY: LedgerEntry = {
-  pageId: "p1", client: "Aloha", couple: "Ana & Ben", projectDir: "/stage/Aloha/Ana & Ben",
-  sources: [{ url: "u", kind: "other", dir: "/stage/Aloha/Ana & Ben/x", status: "done" }], drives: {},
+  pageId: "p1", client: "Lumen", couple: "Ione & Fenn", projectDir: "/stage/Lumen/Ione & Fenn",
+  sources: [{ url: "u", kind: "other", dir: "/stage/Lumen/Ione & Fenn/x", status: "done" }], drives: {},
 };
 
 let responses: Record<string, (args: any) => unknown>;
@@ -59,7 +59,7 @@ describe("DrivePickDialog", () => {
     fireEvent.click(copy);
     await waitFor(() => expect(calls("copy_project")).toHaveLength(2));
     const dsts = calls("copy_project").map((c) => c[1].dst);
-    expect(dsts).toEqual(["/Volumes/Texas 2TB/Aloha/Ana & Ben", "/Volumes/Texas 2 2/Aloha/Ana & Ben"]);
+    expect(dsts).toEqual(["/Volumes/Texas 2TB/Lumen/Ione & Fenn", "/Volumes/Texas 2 2/Lumen/Ione & Fenn"]);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
@@ -105,8 +105,8 @@ describe("DrivePickDialog", () => {
       responses.list_external_drives = () => [tight];
       responses.compare_project = () => ({ kind: "Subset", missingBytes: 50 * GB });
       responses.drive_project_folders = () => [
-        { client: "Aloha", couple: "Cleo and Dan Wedding", path: "/Volumes/Texas 2TB/Aloha/Cleo and Dan Wedding" },
-        { client: "Aloha", couple: "Other Couple", path: "/Volumes/Texas 2TB/Aloha/Other Couple" },
+        { client: "Lumen", couple: "Cleo and Taj Wedding", path: "/Volumes/Texas 2TB/Lumen/Cleo and Taj Wedding" },
+        { client: "Lumen", couple: "Other Couple", path: "/Volumes/Texas 2TB/Lumen/Other Couple" },
       ];
       responses.local_folder_size = () => ({ bytes: 60 * GB, files: 10, folders: 1 });
     });
@@ -114,7 +114,7 @@ describe("DrivePickDialog", () => {
     it("suggests delivered strong matches with sizes; confirm says permanently; deletes only after confirm", async () => {
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
-      await screen.findByText(/Cleo and Dan Wedding/);
+      await screen.findByText(/Cleo and Taj Wedding/);
       expect(calls("notion_list_projects").map((c) => c[1].scope).sort()).toEqual(["hidden", "success"]);
       expect(screen.getByText(/60\.00 GB/)).toBeTruthy();
       expect(screen.queryByText(/Other Couple/)).toBeNull();
@@ -123,7 +123,7 @@ describe("DrivePickDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: /Delete these and copy/ }));
       await screen.findByText(/permanently deleted/i);
       expect(screen.getByText(/cannot be undone/i)).toBeTruthy();
-      expect(screen.getByText(/Cleo and Dan Wedding/)).toBeTruthy();
+      expect(screen.getByText(/Cleo and Taj Wedding/)).toBeTruthy();
       expect(calls("delete_dir_permanently")).toHaveLength(0);
 
       responses.delete_dir_permanently = () => {
@@ -133,7 +133,7 @@ describe("DrivePickDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: /Permanently delete/ }));
       await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
       expect(calls("delete_dir_permanently")[0][1]).toEqual({
-        path: "/Volumes/Texas 2TB/Aloha/Cleo and Dan Wedding", allowedRoot: "/Volumes/Texas 2TB",
+        path: "/Volumes/Texas 2TB/Lumen/Cleo and Taj Wedding", allowedRoot: "/Volumes/Texas 2TB",
       });
       await waitFor(() => expect(calls("copy_project")).toHaveLength(1));
     });
@@ -145,7 +145,7 @@ describe("DrivePickDialog", () => {
       await screen.findByText(/41\.00 GB more needed/);
       fireEvent.click(await screen.findByRole("button", { name: /Delete these and copy/ }));
       const dlg = await screen.findByRole("dialog");
-      expect(dlg.textContent).toContain("Cleo & Dan (Aloha)");
+      expect(dlg.textContent).toContain("Cleo & Taj (Lumen)");
       fireEvent.click(screen.getByRole("button", { name: /Permanently delete/ }));
       await screen.findByText(/"Editing" in Notion now/);
       expect(calls("notion_get_progress")[0][1]).toEqual({ pageId: "p2" });
@@ -168,9 +168,9 @@ describe("DrivePickDialog", () => {
 
     it("never suggests a folder that also strongly matches the project being copied", async () => {
       // A same-named Success project exists, so the folder may well hold THIS project's data.
-      successList = [OLD, { ...OLD, id: "p3", name: "Ana & Ben", client: "Other" }];
+      successList = [OLD, { ...OLD, id: "p3", name: "Ione & Fenn", client: "Other" }];
       responses.drive_project_folders = () => [
-        { client: "Elsewhere", couple: "Ana and Ben Wedding", path: "/Volumes/Texas 2TB/Elsewhere/Ana and Ben Wedding" },
+        { client: "Elsewhere", couple: "Ione and Fenn Wedding", path: "/Volumes/Texas 2TB/Elsewhere/Ione and Fenn Wedding" },
       ];
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
@@ -180,7 +180,7 @@ describe("DrivePickDialog", () => {
     });
 
     it("ambiguity spans the active list too: a same-named ACTIVE project blocks the suggestion", async () => {
-      useProjects.setState({ projects: [P, { ...OLD, id: "p4", name: "Cleo & Dan", progress: "Editing" }] });
+      useProjects.setState({ projects: [P, { ...OLD, id: "p4", name: "Cleo & Taj", progress: "Editing" }] });
       render(<DrivePickDialog project={P} onClose={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: /^Copy/ }));
       await screen.findByText(/Not enough space even after deleting Success projects/);

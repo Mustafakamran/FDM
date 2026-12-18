@@ -762,9 +762,9 @@ mod tests {
         let my = parse_remote("mydrive_work").expect("mydrive parses");
         assert_eq!(my.provider, "drive");
         assert_eq!(my_drive_remote_name("drive_work"), "mydrive_work");
-        let acct = parse_remote("teamdrive_aloha").expect("should parse");
+        let acct = parse_remote("teamdrive_lumen").expect("should parse");
         assert_eq!(acct.provider, "drive");
-        assert_eq!(acct.label, "aloha");
+        assert_eq!(acct.label, "lumen");
     }
 
     #[test]

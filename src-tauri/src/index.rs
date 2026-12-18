@@ -1044,14 +1044,14 @@ mod tests {
 
     #[test]
     fn finds_a_folder_by_drive_id_including_shortcut_targets() {
-        let mut a = d("Shared/Alex and Steve Wedding");
+        let mut a = d("Shared/Jude and Rowan Wedding");
         a.id = "FOLDER123".into();
         let mut s = d("Clients/Sofia Shortcut");
         s.id = "TARGET999\tSHORTCUT1".into(); // rclone reports a shortcut as target<TAB>shortcut
         let mut file = f("Shared/x.mov", 1, "");
         file.id = "FILEID".into();
         let idx = build_index(&[d("Shared"), a, d("Clients"), s, file]);
-        assert_eq!(find_folder_by_id(&idx, "FOLDER123").unwrap().path, "Shared/Alex and Steve Wedding");
+        assert_eq!(find_folder_by_id(&idx, "FOLDER123").unwrap().path, "Shared/Jude and Rowan Wedding");
         assert_eq!(find_folder_by_id(&idx, "TARGET999").unwrap().path, "Clients/Sofia Shortcut");
         assert!(find_folder_by_id(&idx, "FILEID").is_none(), "folders only");
         assert!(find_folder_by_id(&idx, "").is_none());
@@ -1060,14 +1060,14 @@ mod tests {
 
     #[test]
     fn finds_folders_whose_name_has_every_term_anywhere_in_the_account() {
-        let mut items = vec![d("Clients"), d("Clients/Alex + Daniel"), d("Drums"), d("Drums/2025.10.25 Alex & Daniel"), d("Alex Smith")];
-        // Hundreds of files named Alex must not crowd the folders out.
+        let mut items = vec![d("Clients"), d("Clients/Jude + Silas"), d("Drums"), d("Drums/2025.10.25 Jude & Silas"), d("Jude Smith")];
+        // Hundreds of files named Jude must not crowd the folders out.
         for i in 0..600 {
-            items.push(f(&format!("Clients/Alex clip {i}.mov"), 1, ""));
+            items.push(f(&format!("Clients/Jude clip {i}.mov"), 1, ""));
         }
         let idx = build_index(&items);
-        let hits: Vec<_> = folders_named(&idx, &["alex".into(), "DANIEL".into()], 10).into_iter().map(|e| e.path).collect();
-        assert_eq!(hits, vec!["Clients/Alex + Daniel", "Drums/2025.10.25 Alex & Daniel"]);
+        let hits: Vec<_> = folders_named(&idx, &["jude".into(), "SILAS".into()], 10).into_iter().map(|e| e.path).collect();
+        assert_eq!(hits, vec!["Clients/Jude + Silas", "Drums/2025.10.25 Jude & Silas"]);
         assert!(folders_named(&idx, &[], 10).is_empty());
     }
 

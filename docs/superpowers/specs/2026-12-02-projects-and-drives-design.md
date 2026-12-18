@@ -72,8 +72,8 @@ verification, and a clear, Success-only "safe to delete" signal per drive.
 - **Notion schema** — verified 2026-12-02 against the live database
   **"🧑🏻‍💻 Edit"** (Production - Wedits; data source
   `collection://fe9df8c7-9660-4245-a808-72b4e8a159d3`):
-  - `Name` (title) — the project; messy in practice ("Wedding of Manny & Gwen
-    RAW", "Sharin and Ahmed (Pakistani wedding)w").
+  - `Name` (title) — the project; messy in practice ("Wedding of Orin & Talia
+    RAW", "Liesl and Idris (Pakistani wedding)w").
   - `Raw Data` (text) — **often several links** (e.g. two Dropbox links, one a
     sub-folder deep link), separated by line breaks; rich text with hrefs.
   - `Brief ` (text, note trailing space) — instructions; may also contain links.
@@ -167,11 +167,11 @@ dot), Notion status, FDM stage, and the next action.
 
 ```
 Projects                       [Not downloaded ▾] [Refresh]   Auto-copy ○
-Khora & Mauricio · Sharp Films   Dropbox    212 GB → Drive 7  [Add to Dropbox]
-Lauren & Joseph  · Rafay Films   Drive       98 GB → Drive 3  [Download]
-Gillian & Scott  · Sharp Films   WeTransfer  40 GB → Drive 7  [Download]
-Marcus & Aleska                  ⬇ 62% · 1.2 GB/s  → Drive 5
-Robert & Victoria                Downloaded         → Drive 5  [Copy to Drive 5]
+Selka & Ansel · Kestrel Films   Dropbox    212 GB → Drive 7  [Add to Dropbox]
+Calla & Edric  · Northgate Films   Drive       98 GB → Drive 3  [Download]
+Rosalind & Thane  · Kestrel Films   WeTransfer  40 GB → Drive 7  [Download]
+Lysander & Viveka                  ⬇ 62% · 1.2 GB/s  → Drive 5
+Alaric & Seraphine                Downloaded         → Drive 5  [Copy to Drive 5]
 ```
 
 Incomplete Notion rows (no link / no client) show the reason and no action.
@@ -230,14 +230,14 @@ are retried on network errors; a failed write never blocks the download/copy.
 - A project counts as *downloaded* when every known source is done.
 
 ### Name matching (Notion ↔ folders)
-Notion names are clean ("Khora & Mauricio"); client-uploaded folders often add
-dates, numbers and separators ("10.03 Khora and Mauricio wedding raw"). Matching
+Notion names are clean ("Selka & Ansel"); client-uploaded folders often add
+dates, numbers and separators ("10.03 Selka and Ansel wedding raw"). Matching
 uses a normalised comparison: lowercase; `&`/`+` → "and"; strip punctuation,
 dates, digits and filler words (wedding, raw, footage, final, …); then compare
 the names' significant tokens (both partners' names present = strong match).
 - **Strong** match → used automatically.
 - **Partial / ambiguous** (one partner's name, or several candidates) → shown
-  as "Is this Khora & Mauricio?" for one-click confirm; the confirmation is
+  as "Is this Selka & Ansel?" for one-click confirm; the confirmation is
   remembered in the ledger.
 - **Safe to delete requires a strong or confirmed match** — an uncertain match
   is never offered for deletion.

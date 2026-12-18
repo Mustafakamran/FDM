@@ -17,7 +17,7 @@ const DBX = "https://www.dropbox.com/scl/fo/abc123/xyz?rlkey=k&dl=0";
 const OHIO: ExtDrive = { name: "Ohio 8TB", path: "/Volumes/Ohio 8TB", total: 8e12, free: 2e12 };
 
 const mk = (over: Partial<NotionProject>): NotionProject => ({
-  id: "p1", name: "Ana & Ben", client: "Aloha Media", rawLinks: [], briefLinks: [],
+  id: "p1", name: "Ione & Fenn", client: "Lumen Media", rawLinks: [], briefLinks: [],
   accountManagerIds: [], accountManagerNames: [], assigneeIds: [], progress: "Not Downloaded",
   hardDrives: [], sizeGb: null, date: null, url: "https://notion.so/p1", ...over,
 });
@@ -58,12 +58,12 @@ describe("Projects page", () => {
     seed(
       [
         mk({ id: "a", rawLinks: [DBX] }),
-        mk({ id: "b", name: "Cleo & Dan", rawLinks: [DBX] }),
+        mk({ id: "b", name: "Cleo & Taj", rawLinks: [DBX] }),
         mk({ id: "c", name: "Ivy & Max", progress: "Downloaded" }),
         mk({ id: "d", name: "Rose & Cam", progress: "In Progress" }),
         mk({ id: "e", name: "Nora & Eli", progress: "Downloaded" }),
       ],
-      { ledger: { e: { pageId: "e", client: "Aloha Media", couple: "Nora & Eli", projectDir: "/s", sources: [{ url: DBX, kind: "dropbox", dir: "/s/a", status: "queued" }], drives: {} } } },
+      { ledger: { e: { pageId: "e", client: "Lumen Media", couple: "Nora & Eli", projectDir: "/s", sources: [{ url: DBX, kind: "dropbox", dir: "/s/a", status: "queued" }], drives: {} } } },
     );
     render(<ProjectsView />);
     const strip = screen.getByRole("navigation", { name: "Project steps" });
@@ -74,11 +74,11 @@ describe("Projects page", () => {
   });
 
   it("a Notion-Downloaded card has no Download button and shows where it is", () => {
-    seed([mk({ id: "c", name: "Maggie & Tom", client: "Sharp Films", progress: "Downloaded", rawLinks: [DBX], hardDrives: ["Ohio 8TB"] })], {
-      scans: { [OHIO.path]: [{ client: "Sharp films", couple: "Maggie and Tom 30-9", path: "/Volumes/Ohio 8TB/Sharp films/Maggie and Tom 30-9" }] },
+    seed([mk({ id: "c", name: "Wynne & Bram", client: "Kestrel Films", progress: "Downloaded", rawLinks: [DBX], hardDrives: ["Ohio 8TB"] })], {
+      scans: { [OHIO.path]: [{ client: "Kestrel films", couple: "Wynne and Bram 30-9", path: "/Volumes/Ohio 8TB/Kestrel films/Wynne and Bram 30-9" }] },
     });
     render(<ProjectsView />);
-    const row = screen.getByRole("button", { name: /Maggie & Tom/ });
+    const row = screen.getByRole("button", { name: /Wynne & Bram/ });
     expect(within(row).queryByText("Download")).toBeNull();
     expect(within(row).queryByText("Add to Dropbox")).toBeNull();
     expect(within(row).getByText("On Ohio 8TB")).toBeTruthy();
@@ -93,18 +93,18 @@ describe("Projects page", () => {
   });
 
   it("an unsupported link offers Open link; a Dropbox link offers Add to Dropbox", () => {
-    seed([mk({ id: "a", name: "Maggie & Tom", rawLinks: ["https://mab.to/t/x"] }), mk({ id: "b", name: "Rose & Cam", rawLinks: [DBX] })]);
+    seed([mk({ id: "a", name: "Wynne & Bram", rawLinks: ["https://mab.to/t/x"] }), mk({ id: "b", name: "Rose & Cam", rawLinks: [DBX] })]);
     render(<ProjectsView />);
-    expect(within(screen.getByRole("button", { name: /Maggie & Tom/ })).getByText("Open link")).toBeTruthy();
+    expect(within(screen.getByRole("button", { name: /Wynne & Bram/ })).getByText("Open link")).toBeTruthy();
     expect(within(screen.getByRole("button", { name: /Rose & Cam/ })).getByText("Add to Dropbox")).toBeTruthy();
   });
 
   it("explains a missing link: checking comments first, then none in Notion", () => {
-    seed([mk({ id: "a", name: "Hannah & Joe" })], { commentsKnown: { a: false } });
+    seed([mk({ id: "a", name: "Verity & Ned" })], { commentsKnown: { a: false } });
     const { unmount } = render(<ProjectsView />);
     expect(screen.getByText("Checking comments…")).toBeTruthy();
     unmount();
-    seed([mk({ id: "a", name: "Hannah & Joe" })], { commentsKnown: { a: true } });
+    seed([mk({ id: "a", name: "Verity & Ned" })], { commentsKnown: { a: true } });
     render(<ProjectsView />);
     expect(screen.getByText("No download link in Notion yet")).toBeTruthy();
   });
@@ -174,11 +174,11 @@ describe("Projects page", () => {
   });
 
   it("the details panel's content animates in each time it changes (not popping in)", () => {
-    seed([mk({ id: "a", name: "Maggie & Tom" }), mk({ id: "b", name: "Ivy & Max" })]);
+    seed([mk({ id: "a", name: "Wynne & Bram" }), mk({ id: "b", name: "Ivy & Max" })]);
     render(<ProjectsView />);
     const first = screen.getByRole("complementary", { name: "Overview" }).closest(".panel-swap");
     expect(first).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Wynne & Bram/ }));
     const second = screen.getByRole("complementary", { name: "Project details" }).closest(".panel-swap");
     expect(second).toBeTruthy();
     expect(second).not.toBe(first); // a fresh element, so the entrance plays again
@@ -187,43 +187,43 @@ describe("Projects page", () => {
   });
 
   it("Open in Notion opens the card in the browser (a plain web link does nothing in the app)", () => {
-    seed([mk({ id: "a", name: "Maggie & Tom", url: "https://www.notion.so/Maggie-Tom-abc" })]);
+    seed([mk({ id: "a", name: "Wynne & Bram", url: "https://www.notion.so/Wynne-Bram-abc" })]);
     render(<ProjectsView />);
-    fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Wynne & Bram/ }));
     const panel = screen.getByRole("complementary", { name: "Project details" });
     fireEvent.click(within(panel).getByRole("button", { name: "Open in Notion" }));
-    expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: "https://www.notion.so/Maggie-Tom-abc" });
+    expect(invokeMock).toHaveBeenCalledWith("open_in_file_manager", { path: "https://www.notion.so/Wynne-Bram-abc" });
   });
 
   it("opens details with each link's source and who posted it", async () => {
-    seed([mk({ id: "a", name: "Maggie & Tom", client: "Sharp Films", hardDrives: ["Ohio 8TB"] })], {
+    seed([mk({ id: "a", name: "Wynne & Bram", client: "Kestrel Films", hardDrives: ["Ohio 8TB"] })], {
       sources: { a: ["https://mab.to/t/x"] }, commentAuthors: { a: { "https://mab.to/t/x": "Shayan Ismail" } },
     });
     render(<ProjectsView />);
-    fireEvent.click(screen.getByRole("button", { name: /Maggie & Tom/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Wynne & Bram/ }));
     const panel = screen.getByRole("complementary", { name: "Project details" });
     // Links are grouped by where they came from on the card; a comment link names who posted it.
     const comments = within(panel).getByRole("group", { name: "Comments" });
     expect(within(comments).getByText(/Shayan Ismail/)).toBeTruthy();
     // Before the download starts the folder isn't chosen yet; the drive destination is known.
     expect(within(panel).getByText(/choose the PC and folder when you start the download/)).toBeTruthy();
-    expect(within(panel).getAllByText(/Sharp Films\/Maggie & Tom/)).toHaveLength(1);
-    expect(within(panel).getByText(/Ohio 8TB\/Sharp Films\/Maggie & Tom/)).toBeTruthy();
+    expect(within(panel).getAllByText(/Kestrel Films\/Wynne & Bram/)).toHaveLength(1);
+    expect(within(panel).getByText(/Ohio 8TB\/Kestrel Films\/Wynne & Bram/)).toBeTruthy();
   });
 
   describe("a Google Drive link in the details", () => {
     const GD = "https://drive.google.com/drive/folders/abc123";
-    const HIT = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve", name: "Alex & Steve" };
+    const HIT = { accountId: "drive_b", accountLabel: "Filmsbynorthgate", path: "Shared/Jude & Rowan", name: "Jude & Rowan" };
     const real = useProjects.getState();
     afterEach(() => useProjects.setState({ startSource: real.startSource, useDriveFolder: real.useDriveFolder, useSharedLink: real.useSharedLink, checkLink: real.checkLink }));
     const open = (src: Record<string, unknown>, actions: Record<string, unknown> = {}) => {
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films" })], {
+      seed([mk({ id: "a", name: "Jude and Rowan Wedding", client: "SHO Films" })], {
         ...actions,
         sources: { a: [GD] },
-        ledger: { a: { pageId: "a", client: "SHO Films", couple: "Alex and Steve Wedding", projectDir: "/s", drives: {}, sources: [{ url: GD, kind: "drive", dir: "", ...src }] } } as never,
+        ledger: { a: { pageId: "a", client: "SHO Films", couple: "Jude and Rowan Wedding", projectDir: "/s", drives: {}, sources: [{ url: GD, kind: "drive", dir: "", ...src }] } } as never,
       });
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Jude and Rowan Wedding/ }));
       return screen.getByRole("complementary", { name: "Project details" });
     };
 
@@ -231,7 +231,7 @@ describe("Projects page", () => {
       const useDriveFolder = vi.fn(async () => {});
       const useSharedLink = vi.fn(async () => {});
       const panel = open({ status: "todo", choices: [HIT] }, { useDriveFolder, useSharedLink });
-      expect(within(panel).getByText(/Found “Alex & Steve” in Filmsbyrafay/)).toBeTruthy();
+      expect(within(panel).getByText(/Found “Jude & Rowan” in Filmsbynorthgate/)).toBeTruthy();
       fireEvent.click(within(panel).getByRole("button", { name: "Download this folder" }));
       expect(useDriveFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD, HIT);
       fireEvent.click(within(panel).getByRole("button", { name: "Use the link instead" }));
@@ -240,44 +240,44 @@ describe("Projects page", () => {
 
     it("checks on its own whether a Drive link's folder is already in your accounts", async () => {
       const checkLink = vi.fn(async () => ({ provider: "drive", exact: HIT, byName: [] }));
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", client: "SHO Films", rawLinks: [GD] })], { checkLink } as never);
+      seed([mk({ id: "a", name: "Jude and Rowan Wedding", client: "SHO Films", rawLinks: [GD] })], { checkLink } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Jude and Rowan Wedding/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });
-      expect(await within(panel).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
+      expect(await within(panel).findByText(/Already in Filmsbynorthgate/)).toBeTruthy();
       expect(checkLink).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), GD);
     });
 
     it("checks Dropbox links too, against your Dropbox accounts", async () => {
       const DB = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
       const checkLink = vi.fn(async () => ({ provider: "dropbox", exact: null, byName: [] }));
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [DB] })], { checkLink } as never);
+      seed([mk({ id: "a", name: "Jude and Rowan Wedding", rawLinks: [DB] })], { checkLink } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Jude and Rowan Wedding/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });
       expect(await within(panel).findByText("Not in your Dropbox accounts yet")).toBeTruthy();
     });
 
     it("a same-couple folder found in your accounts can be downloaded from there", async () => {
       const DB = "https://www.dropbox.com/scl/fo/0qcsp5pgah/x?rlkey=k";
-      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbyrafay", path: "Maya & Zach", name: "Maya & Zach" };
+      const FOUND = { accountId: "dropbox_f", accountLabel: "Filmsbynorthgate", path: "Elsie & Milo", name: "Elsie & Milo" };
       const useDriveFolder = vi.fn(async () => {});
-      seed([mk({ id: "a", name: "Maya & Zach 13 Film", rawLinks: [DB] })], {
+      seed([mk({ id: "a", name: "Elsie & Milo 13 Film", rawLinks: [DB] })], {
         checkLink: vi.fn(async () => ({ provider: "dropbox", exact: null, byName: [FOUND] })), useDriveFolder,
-        ledger: { a: { pageId: "a", client: "c", couple: "Maya & Zach 13 Film", projectDir: "/x", drives: {}, sources: [] } },
+        ledger: { a: { pageId: "a", client: "c", couple: "Elsie & Milo 13 Film", projectDir: "/x", drives: {}, sources: [] } },
       } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: /Maya & Zach 13 Film/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Elsie & Milo 13 Film/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });
-      expect(await within(panel).findByText(/A folder named “Maya & Zach” is in Filmsbyrafay/)).toBeTruthy();
+      expect(await within(panel).findByText(/A folder named “Elsie & Milo” is in Filmsbynorthgate/)).toBeTruthy();
       fireEvent.click(within(panel).getByRole("button", { name: "Download from this folder" }));
       expect(useDriveFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), DB, FOUND);
     });
 
     it("link groups fold open and closed", () => {
-      seed([mk({ id: "a", name: "Alex and Steve Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkLink: vi.fn(async () => null) } as never);
+      seed([mk({ id: "a", name: "Jude and Rowan Wedding", rawLinks: [GD], briefLinks: ["https://youtube.com/watch?v=1"] })], { checkLink: vi.fn(async () => null) } as never);
       render(<ProjectsView />);
-      fireEvent.click(screen.getByRole("button", { name: /Alex and Steve Wedding/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Jude and Rowan Wedding/ }));
       const panel = screen.getByRole("complementary", { name: "Project details" });
       const brief = within(panel).getByRole("button", { name: /Brief/ });
       const was = brief.getAttribute("aria-expanded");
@@ -287,8 +287,8 @@ describe("Projects page", () => {
     });
 
     it("says which account it downloads from", () => {
-      const panel = open({ status: "queued", found: { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Alex & Steve" } });
-      expect(within(panel).getByText(/From your Filmsbyrafay account/)).toBeTruthy();
+      const panel = open({ status: "queued", found: { accountId: "drive_b", accountLabel: "Filmsbynorthgate", path: "Shared/Jude & Rowan" } });
+      expect(within(panel).getByText(/From your Filmsbynorthgate account/)).toBeTruthy();
     });
 
     it("no access: explains it next to the link with Open link and Try again, not as loose red text", () => {
@@ -305,8 +305,8 @@ describe("Projects page", () => {
 
   it("shows the free-up-space strip for Success couples on a connected drive and opens Drives", async () => {
     seed([mk({ id: "a", progress: "In Progress" })], {
-      successProjects: [mk({ id: "s", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" })],
-      scans: { [OHIO.path]: [{ client: "Bryton Wilson", couple: "Emma & Pablo - June 26th", path: "/Volumes/Ohio 8TB/Bryton Wilson/Emma & Pablo - June 26th" }] },
+      successProjects: [mk({ id: "s", name: "Casper & Lyra", client: "Harlow Pierce", progress: "success" })],
+      scans: { [OHIO.path]: [{ client: "Harlow Pierce", couple: "Lyra & Casper - June 26th", path: "/Volumes/Ohio 8TB/Harlow Pierce/Lyra & Casper - June 26th" }] },
     });
     render(<ProjectsView />);
     const strip = await screen.findByRole("region", { name: "Free up space" });

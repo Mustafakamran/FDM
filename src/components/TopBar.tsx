@@ -361,7 +361,7 @@ function DevMenu() {
     showError(
       "Could not open this folder",
       "This folder is not where FDM expected it. It may have been unshared, renamed, or moved on the cloud. Try Retry, or reach it from search or a Drive link.",
-      'rc operations/list failed: 404 Not Found { "error": "error in ListJSON: directory not found", "input": { "fs": "drive_photographybyrafay,shared_with_me=true:", "opt": { "recurse": false }, "remote": "General Production" }, "path": "operations/list", "status": 404 }',
+      'rc operations/list failed: 404 Not Found { "error": "error in ListJSON: directory not found", "input": { "fs": "drive_photographybynorthgate,shared_with_me=true:", "opt": { "recurse": false }, "remote": "General Production" }, "path": "operations/list", "status": 404 }',
       () => {},
     );
   return (

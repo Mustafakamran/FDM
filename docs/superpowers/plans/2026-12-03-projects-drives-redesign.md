@@ -36,8 +36,8 @@
 - **Windows:** cfg-gate Windows Rust code and type-check it with the standalone `rustc --target x86_64-pc-windows-msvc --emit=metadata` snippet.
 
 ## Review Focus
-1. **Twin cards for one couple**, e.g. "Pablo & Emma" (success) + "Emma & Pablo 2 Social Media Reels" (delivered). The folder must be Keep, with the delivered card named. Test in Task 2.
-2. **Client folder spelled differently from Notion**, e.g. "Aloha media" vs "Aloha Media Production". These must group together and still count as the same client for deletion. Ambiguous prefixes such as "Texas" vs "Texas Brains" and "Texas Films" must not map. Test in Task 1.
+1. **Twin cards for one couple**, e.g. "Casper & Lyra" (success) + "Lyra & Casper 2 Social Media Reels" (delivered). The folder must be Keep, with the delivered card named. Test in Task 2.
+2. **Client folder spelled differently from Notion**, e.g. "Lumen media" vs "Lumen Media Production". These must group together and still count as the same client for deletion. Ambiguous prefixes such as "Texas" vs "Granite Labs" and "Texas Films" must not map. Test in Task 1.
 3. **A card edited in Notion between syncs**, from Not Downloaded to Success. The delta sync must move it out of the shown set and into the success list without a full rescan. Test in Task 4.
 4. **App bundles and installers at the drive root**, e.g. `Adobe Premiere Pro 2026.app`, `Start_Here_Mac.app`. They go to Misc, never into a client or "Not in Notion" project. Test in Task 1.
 5. **A Notion "Downloaded" card FDM never touched.** It must have no Download button; it shows drive presence only. Test in Task 5.
@@ -65,24 +65,24 @@
 - [ ] **Step 1: Failing tests**
 
 ```ts
-expect(matchClient("Aloha media", ["Aloha Media Production", "Devin Larson"])).toBe("Aloha Media Production");
-expect(matchClient("aloha MEDIA production", ["Aloha Media Production"])).toBe("Aloha Media Production");
-expect(matchClient("Texas", ["Texas Brains", "Texas Films Co"])).toBeNull();      // ambiguous: "texas" ⊂ both
+expect(matchClient("Lumen media", ["Lumen Media Production", "Torin Larson"])).toBe("Lumen Media Production");
+expect(matchClient("lumen MEDIA production", ["Lumen Media Production"])).toBe("Lumen Media Production");
+expect(matchClient("Texas", ["Granite Labs", "Texas Films Co"])).toBeNull();      // ambiguous: "texas" ⊂ both
 expect(matchClient("Mao Granada", ["Mao Granada"])).toBe("Mao Granada");
-expect(matchClient("Stefan & Heimpal", ["Mao Granada"])).toBeNull();
-expect(coupleKey("Pablo & Emma")).toBe("emma+pablo");
-expect(coupleKey("Emma & Pablo 2 Social Media Reels")).toBe("emma+pablo");
-expect(coupleKey("Emma & Pablo - June 26th 2026")).toBe("emma+pablo");
-expect(coupleKey("10.03 Khora and Mauricio wedding raw")).toBe("khora+mauricio");
-expect(coupleKey("Gabby & Leo | premiere pro")).toBe("gabby+leo");
-expect(coupleKey("TY + JESS SUPER 8 REEL")).toBe("jess+ty");
+expect(matchClient("Evander & Oswin", ["Mao Granada"])).toBeNull();
+expect(coupleKey("Casper & Lyra")).toBe("lyra+casper");
+expect(coupleKey("Lyra & Casper 2 Social Media Reels")).toBe("lyra+casper");
+expect(coupleKey("Lyra & Casper - June 26th 2026")).toBe("lyra+casper");
+expect(coupleKey("10.03 Selka and Ansel wedding raw")).toBe("selka+ansel");
+expect(coupleKey("Posy & Leo | premiere pro")).toBe("gabby+leo");
+expect(coupleKey("RIO + TAMSIN SUPER 8 REEL")).toBe("jess+ty");
 expect(isMiscEntry("Adobe Premiere Pro 2026.app")).toBe(true);
 expect(isMiscEntry("Start_Here_Mac.app")).toBe(true);
 expect(isMiscEntry("Adobe Premiere Pro 2026")).toBe(true);
-expect(isMiscEntry("Aloha media")).toBe(false);
+expect(isMiscEntry("Lumen media")).toBe(false);
 expect(isWorkingFolder("renders shawyz")).toBe(true);
 expect(isWorkingFolder("Reference")).toBe(true);
-expect(isWorkingFolder("Nicole + Michael")).toBe(false);
+expect(isWorkingFolder("Briar + Lucan")).toBe(false);
 ```
 
 - [ ] **Step 2: Run** `npx vitest run src/lib/projects/couples.test.ts`. Expected: FAIL (module missing).
@@ -116,9 +116,9 @@ expect(isWorkingFolder("Nicole + Michael")).toBe(false);
 - [ ] **Step 1: Failing tests** (add them to `pipeline.test.ts`):
 
 ```ts
-const pe = proj({ id: "a", name: "Pablo & Emma", client: "Bryton Wilson", progress: "success" });
-const reels = proj({ id: "b", name: "Emma & Pablo 2 Social Media Reels", client: "Bryton Wilson", progress: "delivered" });
-const f = folder("Bryton Wilson", "Emma & Pablo - June 26th 2026");
+const pe = proj({ id: "a", name: "Casper & Lyra", client: "Harlow Pierce", progress: "success" });
+const reels = proj({ id: "b", name: "Lyra & Casper 2 Social Media Reels", client: "Harlow Pierce", progress: "delivered" });
+const f = folder("Harlow Pierce", "Lyra & Casper - June 26th 2026");
 const c = classifyDriveFolders([f], [pe, reels], {});
 expect(c.safe).toHaveLength(0);
 expect(c.other[0].blockers.map((p) => p.id)).toEqual(["b"]);
@@ -126,10 +126,10 @@ expect(c.other[0].blockers.map((p) => p.id)).toEqual(["b"]);
 const c2 = classifyDriveFolders([f], [pe, { ...reels, progress: "Success" }], {});
 expect(c2.safe).toHaveLength(1);
 // client spelled differently still same client
-const al = proj({ id: "c", name: "Shalisa & Ryan", client: "Aloha Media Production", progress: "success" });
-expect(classifyDriveFolders([folder("Aloha media", "14. Shalisa and Ryan Documentary / Highlight")], [al], {}).safe).toHaveLength(1);
+const al = proj({ id: "c", name: "Odalys & Kellan", client: "Lumen Media Production", progress: "success" });
+expect(classifyDriveFolders([folder("Lumen media", "14. Odalys and Kellan Documentary / Highlight")], [al], {}).safe).toHaveLength(1);
 // same couple under another client → confirm, never safe
-expect(classifyDriveFolders([folder("Mao Granada", "Pablo and Emma")], [pe], {}).confirm).toHaveLength(1);
+expect(classifyDriveFolders([folder("Mao Granada", "Casper and Lyra")], [pe], {}).confirm).toHaveLength(1);
 ```
 
   Update the existing classifier tests to the new shape. Keep their intent: ambiguous goes to unknown, an excluded project is never safe, and confirmed folders are honoured.
@@ -159,13 +159,13 @@ expect(classifyDriveFolders([folder("Mao Granada", "Pablo and Emma")], [pe], {})
   - `query_body_changed_since("2026-12-03T00:00:00Z")` equals the filter JSON above with the sort, and has no status filter.
   - `parse_project` on the fixture reads `lastEdited` and `created`.
   - `drive_tree` on a temp dir with:
-    - `Aloha media/14. A/`
-    - `Aloha media/Reference/`
+    - `Lumen media/14. A/`
+    - `Lumen media/Reference/`
     - `Adobe.app/Contents/`
     - `.Trashes/`
     - `file.txt`
 
-    returns `Adobe.app`, `Aloha media` (2 children) and `file.txt`, and does not return `.Trashes`.
+    returns `Adobe.app`, `Lumen media` (2 children) and `file.txt`, and does not return `.Trashes`.
 - [ ] **Step 2: Run** `cd src-tauri && cargo test --lib notion extdrives`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Register the new commands, update the TS wrappers, and update the existing `notionCommentLinks` callers to map `.url`.
 - [ ] **Step 4: Run** `cargo test --lib` and `cargo check`, which must show 0 warnings. Also run `npx tsc --noEmit -p .`. Expected: PASS.
@@ -249,10 +249,10 @@ expect(stepOf(proj({ progress: "In Revision" }))).toBe("editor");
 expect(stepOf(proj({ progress: "on Hold" }))).toBe("editor");
 expect(nextAction(proj({ progress: "Not Downloaded" }), undefined, ["https://mab.to/t/x"], []).kind).toBe("open-link");
 expect(nextAction(proj({ progress: "Not Downloaded" }), undefined, ["https://www.dropbox.com/scl/fo/a"], []).kind).toBe("dropbox");
-expect(presenceOf(proj({ name: "Maggie & Tom", client: "Sharp Films", hardDrives: ["Ohio 8TB"] }),
+expect(presenceOf(proj({ name: "Wynne & Bram", client: "Kestrel Films", hardDrives: ["Ohio 8TB"] }),
   [drive("Ohio 8TB", "/Volumes/Ohio 8TB")],
-  { "/Volumes/Ohio 8TB": [{ client: "Sharp films", couple: "Maggie and Tom 30-9", path: "/Volumes/Ohio 8TB/Sharp films/Maggie and Tom 30-9" }] },
-  ["Sharp Films"])[0]).toMatchObject({ state: "on", path: "/Volumes/Ohio 8TB/Sharp films/Maggie and Tom 30-9" });
+  { "/Volumes/Ohio 8TB": [{ client: "Sharp films", couple: "Wynne and Bram 30-9", path: "/Volumes/Ohio 8TB/Sharp films/Wynne and Bram 30-9" }] },
+  ["Kestrel Films"])[0]).toMatchObject({ state: "on", path: "/Volumes/Ohio 8TB/Sharp films/Wynne and Bram 30-9" });
 expect(presenceOf(proj({ hardDrives: ["New York 4TB"] }), [], {}, [])[0].state).toBe("offline");
 ```
 
@@ -343,7 +343,7 @@ type DriveGroup =
     - **Delete N folders…** opens the Dialog. The dialog lists each folder, its cards, client and size, with text saying the delete is permanent.
     - Then a sequential `deleteFromDrive` runs for each folder, stopping on the first error.
   - **Needs your check:** "Yes, it's this project".
-  - **Keep:** names the blocking cards, e.g. "Emma & Pablo 2 Social Media Reels · delivered — still needs this footage".
+  - **Keep:** names the blocking cards, e.g. "Lyra & Casper 2 Social Media Reels · delivered — still needs this footage".
   - **On this drive:**
     - the client groups from `groupDriveContents`;
     - each project row shows the couple, its cards and statuses, and the full path (middle-truncated, with the full path in a tooltip);
@@ -353,14 +353,14 @@ type DriveGroup =
   - **Deep link:** `view.drivePath` selects the drive; `view.focus` scrolls to and highlights the folder.
 - [ ] **Step 1: Failing tests:**
   - `groupDriveContents` with the user's real names:
-    - `Aloha media`, containing `14. Shalisa and Ryan Documentary / Highlight` and `Reference`;
-    - `Devin Larson`, containing `TY & JESS SUPER 8 REEL` and `Nicole + Michael`;
+    - `Lumen media`, containing `14. Odalys and Kellan Documentary / Highlight` and `Reference`;
+    - `Torin Larson`, containing `RIO & TAMSIN SUPER 8 REEL` and `Briar + Lucan`;
     - `Adobe Premiere Pro 2026` with a `.app` child;
     - `Start_Here_Mac.app`.
 
     The result must give:
-    - a client group "Aloha Media Production" with a Shalisa project and other = [Reference];
-    - a Devin Larson group with TY project and notInNotion = [Nicole + Michael];
+    - a client group "Lumen Media Production" with a Odalys project and other = [Reference];
+    - a Torin Larson group with RIO project and notInNotion = [Briar + Lucan];
     - Misc holding both apps.
   - The view:
     - selecting the Safe tab shows checkboxes and the "Delete 2 folders…" button;

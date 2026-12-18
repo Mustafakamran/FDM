@@ -5,9 +5,9 @@ import { FilterMenu, type FilterOption } from "./FilterMenu";
 const options: FilterOption[] = [
   { value: "", label: "All drives" },
   { value: "drive_a", label: "Photography", group: "Google Drive" },
-  { value: "dropbox_t", label: "Tommy", group: "Dropbox" },
+  { value: "dropbox_t", label: "Marlin", group: "Dropbox" },
   { value: "__shared", label: "Shared Drives", group: "More", children: [
-    { value: "teamdrive_aloha", label: "Aloha Media X Rafay" },
+    { value: "teamdrive_lumen", label: "Lumen Media X Northgate" },
     { value: "teamdrive_iceland", label: "Iceland Workshop 2023" },
   ] },
 ];
@@ -19,10 +19,10 @@ describe("FilterMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: /Drive:/ }));
     expect(screen.getByText("Google Drive")).toBeTruthy();
     expect(screen.getByText("Dropbox")).toBeTruthy();
-    expect(screen.queryByText("Aloha Media X Rafay")).toBeNull(); // inside the submenu
+    expect(screen.queryByText("Lumen Media X Northgate")).toBeNull(); // inside the submenu
     fireEvent.click(screen.getByRole("menuitem", { name: /Shared Drives/ }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /Aloha Media X Rafay/ }));
-    expect(onChange).toHaveBeenCalledWith("teamdrive_aloha");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Lumen Media X Northgate/ }));
+    expect(onChange).toHaveBeenCalledWith("teamdrive_lumen");
   });
 
   it("shows the chosen shared drive on the button", () => {

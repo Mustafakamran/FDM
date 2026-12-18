@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { starredList, useStarred } from "./starred";
 import type { RcItem } from "../lib/rc/browse";
 
-const zip: RcItem = { Name: "Bailey & Zach.zip", Path: "Clients/Bailey & Zach.zip", Size: 43_000_000, IsDir: false, ModTime: "2026-12-01T10:00:00Z", MimeType: "application/zip" };
+const zip: RcItem = { Name: "Wilda & Milo.zip", Path: "Clients/Wilda & Milo.zip", Size: 43_000_000, IsDir: false, ModTime: "2026-12-01T10:00:00Z", MimeType: "application/zip" };
 
 beforeEach(() => {
   localStorage.clear();
@@ -11,15 +11,15 @@ beforeEach(() => {
 
 describe("starred", () => {
   it("keeps the item's details with the star, so Starred works without an index", () => {
-    useStarred.getState().toggle("dropbox_tommy", zip.Path, zip);
-    expect(starredList("dropbox_tommy", ["Clients/Bailey & Zach.zip"], [])).toEqual([zip]);
-    expect(JSON.parse(localStorage.getItem("starred_items_v1")!).dropbox_tommy[zip.Path].Size).toBe(43_000_000);
+    useStarred.getState().toggle("dropbox_marlin", zip.Path, zip);
+    expect(starredList("dropbox_marlin", ["Clients/Wilda & Milo.zip"], [])).toEqual([zip]);
+    expect(JSON.parse(localStorage.getItem("starred_items_v1")!).dropbox_marlin[zip.Path].Size).toBe(43_000_000);
   });
 
   it("prefers fresher details from the index when it has them", () => {
-    useStarred.getState().toggle("dropbox_tommy", zip.Path, zip);
+    useStarred.getState().toggle("dropbox_marlin", zip.Path, zip);
     const fresh = { ...zip, Size: 50_000_000 };
-    expect(starredList("dropbox_tommy", [zip.Path], [fresh])).toEqual([fresh]);
+    expect(starredList("dropbox_marlin", [zip.Path], [fresh])).toEqual([fresh]);
   });
 
   it("still lists a star saved before details were kept, guessed from its path", () => {

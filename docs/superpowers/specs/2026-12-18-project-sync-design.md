@@ -77,7 +77,7 @@ where the footage is (drive with a tick, or the transfer's progress), the last r
 ("Revisions sent 2 h ago by Mustafa", "Approved"), and at most one button.
 
 **Project detail.** A timeline built from all four sources: card created → links posted → downloaded
-(transfer) → copied to Atlas 2TB (scan) → with Hamza → render uploaded to Dropbox → revisions
+(transfer) → copied to Atlas 2TB (scan) → with Elio → render uploaded to Dropbox → revisions
 sent (PDF) → approved → delivered. Each entry says where the fact came from.
 
 **Transfers.** A download/upload started for a project carries the project's name; uploads to a

@@ -83,14 +83,14 @@
 }
 #[test] fn parses_fixture_page() {
     let page: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/notion_page.json")).unwrap();
-    let mut clients = HashMap::new(); clients.insert("26ebed81-9e04-80d6-88bc-d3d9aa9c404b".into(), "Sharp Films".into());
+    let mut clients = HashMap::new(); clients.insert("00000000-0000-4000-8000-0000000000c1".into(), "Kestrel Films".into());
     let p = parse_project(&page, &clients);
-    assert_eq!(p.name, "Wedding of Manny & Gwen RAW");
-    assert_eq!(p.client, "Sharp Films");
+    assert_eq!(p.name, "Wedding of Orin & Talia RAW");
+    assert_eq!(p.client, "Kestrel Films");
     assert_eq!(p.raw_links.len(), 2);
     assert_eq!(p.hard_drives, vec!["Illinois 2"]);
     assert_eq!(p.progress, "delivered");
-    assert_eq!(p.account_manager_ids, vec!["189d872b-594c-8128-a153-00027f1d6c7e"]);
+    assert_eq!(p.account_manager_ids, vec!["00000000-0000-4000-8000-0000000000a1"]);
 }
 #[test] fn guard_requires_exact_from() {
     assert!(guard_progress(" Not Downloaded ", "not downloaded"));
@@ -99,7 +99,7 @@
 }
 ```
 
-Create `src-tauri/tests/fixtures/notion_page.json`: a Notion API page object (properties in API shape — `title`, `rich_text` with `href`, `relation`, `people`, `status`, `multi_select`, `date`) mirroring the "Wedding of Manny & Gwen RAW" card in the spec (two Dropbox links in `Raw Data`, `Hard Drive` = ["Illinois 2"], `progress` = "delivered").
+Create `src-tauri/tests/fixtures/notion_page.json`: a Notion API page object (properties in API shape — `title`, `rich_text` with `href`, `relation`, `people`, `status`, `multi_select`, `date`) mirroring the "Wedding of Orin & Talia RAW" card in the spec (two Dropbox links in `Raw Data`, `Hard Drive` = ["Illinois 2"], `progress` = "delivered").
 
 - [ ] **Step 2: Run** `cd src-tauri && cargo test --lib notion` — Expected: FAIL (functions undefined).
 - [ ] **Step 3: Implement** the structs, pure fns and commands above. Links come from each rich_text run's `href` plus URLs in `plain_text`, deduped. `size_gb` parses the leading number of `Size in Gbs` text; `"0"` → `None`. Token via `crate::secrets::get_secret("notion_token")`; missing → `Err("Notion isn't connected")`. HTTP 401/403/404 map to readable errors ("Token invalid", "Database not shared with the integration").
@@ -182,7 +182,7 @@ Create `src-tauri/tests/fixtures/notion_page.json`: a Notion API page object (pr
   - `struct SavedCopy { account_id: String, path: String }`; command `dropbox_find_saved(name: String, shared_folder_id: Option<String>) -> Result<Option<SavedCopy>, String>` — for each connected `dropbox_*` account: if `shared_folder_id` → `sharing/get_folder_metadata`, found when `path_lower` is set; else `files/get_metadata` on each of `dropbox_candidates(name)`.
   - `pub fn dropbox_candidates(name: &str) -> Vec<String>` → `["/<name>", "/<name> (1)", … "/<name> (5)"]`.
   - `struct DriveReader { account_id: String, name: String }`; command `drive_find_reader(folder_id: String) -> Result<Option<DriveReader>, String>` — first connected `drive_*` account whose `GET files/{id}?supportsAllDrives=true&fields=name,mimeType` returns a folder.
-- [ ] **Step 1: Failing test:** `dropbox_candidates("Manny & Gwen")` == the six paths above, in order.
+- [ ] **Step 1: Failing test:** `dropbox_candidates("Orin & Talia")` == the six paths above, in order.
 - [ ] **Step 2: Run** `cargo test --lib cloudcopy` — FAIL.
 - [ ] **Step 3: Implement**; network errors per account are skipped (next account), not fatal.
 - [ ] **Step 4: Run** `cargo test --lib cloudcopy` — PASS; `cargo check` clean.
@@ -204,11 +204,11 @@ Create `src-tauri/tests/fixtures/notion_page.json`: a Notion API page object (pr
 - [ ] **Step 1: Failing tests:**
 
 ```ts
-expect(matchStrength("Wedding of Manny & Gwen RAW", "10.03 Manny and Gwen wedding raw")).toBe("strong");
-expect(matchStrength("Khora & Mauricio", "Khora_Mauricio_2026")).toBe("strong");
-expect(matchStrength("Sharin and Ahmed (Pakistani wedding)w", "Sharin & Ahmed")).toBe("strong");
-expect(matchStrength("Khora & Mauricio", "Khora")).toBe("partial");
-expect(matchStrength("Khora & Mauricio", "Lauren & Joseph")).toBe("none");
+expect(matchStrength("Wedding of Orin & Talia RAW", "10.03 Orin and Talia wedding raw")).toBe("strong");
+expect(matchStrength("Selka & Ansel", "Selka_Ansel_2026")).toBe("strong");
+expect(matchStrength("Liesl and Idris (Pakistani wedding)w", "Liesl & Idris")).toBe("strong");
+expect(matchStrength("Selka & Ansel", "Selka")).toBe("partial");
+expect(matchStrength("Selka & Ansel", "Calla & Edric")).toBe("none");
 expect(safeFolderName('Jo/Ann: "Best" day?. ')).toBe("Jo-Ann- -Best- day-");
 expect(classifyLink("https://www.dropbox.com/scl/fo/a?rlkey=x")).toBe("dropbox");
 expect(classifyLink("https://we.tl/t-abc")).toBe("wetransfer");
@@ -307,7 +307,7 @@ expect(canRemoveLocal(entry({ chosenDrives: ["Texas 2TB","Texas 2 2"], drives: {
 **Interfaces:**
 - Consumes: `list_external_drives`, `drive_project_folders`, `matchStrength`, `useProjects.projects/ledger/deleteFromDrive`, `local_folder_size` (existing) for folder sizes on demand.
 - Produces: `DrivesPanel()`.
-- [ ] **Step 1: Failing tests:** a drive with folders `Sharp Films/Manny and Gwen 10.03` (Notion "Wedding of Manny & Gwen RAW", progress success) and `Sharp Films/Khora` (Notion "Khora & Mauricio", success, partial) and `Misc/Old stuff` (no match): Safe to delete lists only Manny & Gwen; Khora appears under "Confirm match" with an "Is this Khora & Mauricio?" button and becomes deletable after confirming; Old stuff is under "Unknown" with no delete action; the delete confirm dialog names project, drive and size and says the delete is permanent.
+- [ ] **Step 1: Failing tests:** a drive with folders `Kestrel Films/Orin and Talia 10.03` (Notion "Wedding of Orin & Talia RAW", progress success) and `Kestrel Films/Selka` (Notion "Selka & Ansel", success, partial) and `Misc/Old stuff` (no match): Safe to delete lists only Orin & Talia; Selka appears under "Confirm match" with an "Is this Selka & Ansel?" button and becomes deletable after confirming; Old stuff is under "Unknown" with no delete action; the delete confirm dialog names project, drive and size and says the delete is permanent.
 - [ ] **Step 2: Run** — FAIL.
 - [ ] **Step 3: Implement** per Interfaces; confirmations persist in `LedgerEntry.confirmedMatches`.
 - [ ] **Step 4: Run** vitest — PASS.

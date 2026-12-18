@@ -22,14 +22,14 @@ beforeEach(() => {
 
 describe("useMediaSource - Dropbox's own stream", () => {
   it("a Dropbox video plays Dropbox's ready-made stream", async () => {
-    const { result } = renderHook(() => useMediaSource("dropbox_tommy", target));
+    const { result } = renderHook(() => useMediaSource("dropbox_marlin", target));
     await waitFor(() => expect(result.current.fast).toBe(true));
     expect(result.current.hlsUrl).toBe(FAST);
-    expect(invokeMock).toHaveBeenCalledWith("dropbox_fast_stream", { accountId: "dropbox_tommy", path: "Renders/Film.mov" });
+    expect(invokeMock).toHaveBeenCalledWith("dropbox_fast_stream", { accountId: "dropbox_marlin", path: "Renders/Film.mov" });
   });
 
   it("Play original switches back to the original file", async () => {
-    const { result } = renderHook(() => useMediaSource("dropbox_tommy", target));
+    const { result } = renderHook(() => useMediaSource("dropbox_marlin", target));
     await waitFor(() => expect(result.current.fast).toBe(true));
     act(() => result.current.playOriginal());
     await waitFor(() => expect(result.current.fast).toBe(false));
@@ -40,7 +40,7 @@ describe("useMediaSource - Dropbox's own stream", () => {
     invokeMock.mockImplementation((cmd: string) =>
       cmd === "stream_base" ? Promise.resolve("http://127.0.0.1:9/s") : cmd === "stream_mode" ? Promise.resolve("hls") : Promise.resolve(null),
     );
-    const { result } = renderHook(() => useMediaSource("dropbox_tommy", target));
+    const { result } = renderHook(() => useMediaSource("dropbox_marlin", target));
     await waitFor(() => expect(result.current.hlsUrl).toMatch(/\/hls\/master\.m3u8/));
     expect(result.current.fast).toBe(false);
     const drive = renderHook(() => useMediaSource("drive_x", target));

@@ -37,19 +37,19 @@ describe("safeFolderName hardening", () => {
     expect(out.endsWith("\u{1F600}")).toBe(true);
   });
   it("trims leading spaces too", () => {
-    expect(safeFolderName("   Ana & Ben")).toBe("Ana & Ben");
+    expect(safeFolderName("   Ione & Fenn")).toBe("Ione & Fenn");
   });
 });
 
 describe("normalizeName", () => {
   it("drops filler, digits, brackets and dedupes", () => {
-    expect(normalizeName("10.03 Manny and Gwen wedding raw")).toEqual(["manny", "gwen"]);
-    expect(normalizeName("Khora_Mauricio_2026")).toEqual(["khora", "mauricio"]);
+    expect(normalizeName("10.03 Orin and Talia wedding raw")).toEqual(["orin", "talia"]);
+    expect(normalizeName("Selka_Ansel_2026")).toEqual(["selka", "ansel"]);
     expect(normalizeName("Ann (draft) Ann")).toEqual(["ann"]);
   });
   it("maps & and + to filler 'and'", () => {
     expect(normalizeName("A+B & C")).toEqual([]);
-    expect(normalizeName("Manny & Gwen")).toEqual(["manny", "gwen"]);
+    expect(normalizeName("Orin & Talia")).toEqual(["orin", "talia"]);
   });
   it("handles empty input", () => {
     expect(normalizeName("")).toEqual([]);
@@ -58,20 +58,20 @@ describe("normalizeName", () => {
 
 describe("matchStrength", () => {
   it("strong when both partners present", () => {
-    expect(matchStrength("Wedding of Manny & Gwen RAW", "10.03 Manny and Gwen wedding raw")).toBe("strong");
-    expect(matchStrength("Khora & Mauricio", "Khora_Mauricio_2026")).toBe("strong");
-    expect(matchStrength("Sharin and Ahmed (Pakistani wedding)w", "Sharin & Ahmed")).toBe("strong");
+    expect(matchStrength("Wedding of Orin & Talia RAW", "10.03 Orin and Talia wedding raw")).toBe("strong");
+    expect(matchStrength("Selka & Ansel", "Selka_Ansel_2026")).toBe("strong");
+    expect(matchStrength("Liesl and Idris (Pakistani wedding)w", "Liesl & Idris")).toBe("strong");
   });
   it("partial on a single shared token", () => {
-    expect(matchStrength("Khora & Mauricio", "Khora")).toBe("partial");
+    expect(matchStrength("Selka & Ansel", "Selka")).toBe("partial");
   });
   it("none otherwise", () => {
-    expect(matchStrength("Khora & Mauricio", "Lauren & Joseph")).toBe("none");
-    expect(matchStrength("", "Khora")).toBe("none");
-    expect(matchStrength("Khora", "")).toBe("none");
+    expect(matchStrength("Selka & Ansel", "Calla & Edric")).toBe("none");
+    expect(matchStrength("", "Selka")).toBe("none");
+    expect(matchStrength("Selka", "")).toBe("none");
   });
   it("single-token notion name is never strong", () => {
-    expect(matchStrength("Khora", "Khora wedding")).toBe("partial");
+    expect(matchStrength("Selka", "Selka wedding")).toBe("partial");
   });
 });
 

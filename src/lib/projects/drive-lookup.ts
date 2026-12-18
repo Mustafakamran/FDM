@@ -55,7 +55,7 @@ export async function lookupDriveFolder(
   const key = coupleKey(projectName);
   if (!key) return { exact: null, byName: [] };
   // Folders carrying both names (any order, any spelling around them), then the same couple:
-  // "Alex + Daniel", "2025.10.25 Alex & Daniel" for "Alex & Daniel HLF" - not "Alex & Danielle".
+  // "Jude + Silas", "2025.10.25 Jude & Silas" for "Jude & Silas HLF" - not "Jude & Seline".
   const terms = key.split("+").filter(Boolean);
   let hits: FolderHit[] = [];
   try {

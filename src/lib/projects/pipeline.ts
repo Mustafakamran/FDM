@@ -233,9 +233,9 @@ export function groupCouples(projects: NotionProject[]): CoupleGroup[] {
 }
 
 /**
- * The Notion client a top-level drive folder belongs to. By name first ("Aloha media" = "Aloha Media
+ * The Notion client a top-level drive folder belongs to. By name first ("Lumen media" = "Lumen Media
  * Production"); otherwise tallied from the project folders inside it: when at least two match cards and
- * every match points at the same client, the folder is that client's ("Jordan Drew" holding Northwind
+ * every match points at the same client, the folder is that client's ("Jordan Ezra" holding Northwind
  * Weddings' couples). Any disagreement, or fewer than two matches, is null. Pure.
  */
 export function resolveFolderClient(folderName: string, childNames: string[], groups: CoupleGroup[], clients: string[]): string | null {

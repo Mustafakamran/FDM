@@ -10,8 +10,8 @@ import { useSettings } from "../store/settings";
 import { useHome } from "../store/home";
 
 const base = { rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [], assigneeIds: [], hardDrives: [], sizeGb: null, date: null, url: "" };
-const target = { path: "x/Lori & Teven HLF.mov", name: "Lori & Teven HLF.mov", fileId: "", size: 1, ext: "mov" };
-const pdf = vi.fn(async () => ({ base64: "UEQ=", name: "Lori & Teven HLF, review.pdf", notes: [{ time: 5, text: "Trim", frame: null }] }));
+const target = { path: "x/Vada & Corin HLF.mov", name: "Vada & Corin HLF.mov", fileId: "", size: 1, ext: "mov" };
+const pdf = vi.fn(async () => ({ base64: "UEQ=", name: "Vada & Corin HLF, review.pdf", notes: [{ time: 5, text: "Trim", frame: null }] }));
 const show = () => render(<ReviewNotion accountId="a" target={target} notes={1} makePdf={pdf} />);
 const sent = () => invoke.mock.calls.filter((c) => c[0] === "notion_send_review").map((c) => c[1]);
 const review = () => useReview.getState().byFile[fileKey("a", target.path)];
@@ -22,17 +22,17 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (cmd: string) => {
     if (cmd === "notion_review_card")
-      return { progress: "done", editors: [{ id: "ed", name: "Hashir" }], accountManagers: [{ id: "am", name: "Junaid" }], people: [{ id: "al", name: "Alishba" }, { id: "ed", name: "Hashir" }], statuses: [{ name: "done", color: "green", group: "Complete" }, { name: "In Revision", color: "blue", group: "In progress" }, { name: "approved", color: "green", group: "Complete" }, { name: "on Hold", color: "red", group: "To-do" }] };
+      return { progress: "done", editors: [{ id: "ed", name: "Tobin" }], accountManagers: [{ id: "am", name: "Rafferty" }], people: [{ id: "al", name: "Maren" }, { id: "ed", name: "Tobin" }], statuses: [{ name: "done", color: "green", group: "Complete" }, { name: "In Revision", color: "blue", group: "In progress" }, { name: "approved", color: "green", group: "Complete" }, { name: "on Hold", color: "red", group: "To-do" }] };
     if (cmd === "notion_send_review") return { commented: true, progressError: null };
   });
   useSettings.setState({ notionDbId: "db", notionTokenSet: true, reviewAlsoTag: [] } as never);
-  useProjects.setState({ projects: [{ ...base, id: "p1", name: "Lori & Teven", client: "Sharp Films", progress: "done" }], projectsLoaded: true } as never);
+  useProjects.setState({ projects: [{ ...base, id: "p1", name: "Vada & Corin", client: "Kestrel Films", progress: "done" }], projectsLoaded: true } as never);
   useReview.setState({ byFile: { [fileKey("a", target.path)]: { status: "in_progress", comments: [{ id: "1", time: 5, text: "Trim", createdAt: 1 }] } } });
 });
 
 async function link() {
   fireEvent.click(screen.getByRole("button", { name: /Link a project/ }));
-  fireEvent.click(await screen.findByRole("button", { name: /Lori & Teven.*Sharp Films/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Vada & Corin.*Kestrel Films/ }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false));
 }
 
@@ -40,7 +40,7 @@ describe("sending a review to Notion", () => {
   it("links the matching project and remembers it for the file", async () => {
     show();
     await link();
-    expect(review().project).toMatchObject({ id: "p1", name: "Lori & Teven" });
+    expect(review().project).toMatchObject({ id: "p1", name: "Vada & Corin" });
     expect(localStorage.getItem("reviews_v1")).toContain("p1");
   });
 
@@ -48,12 +48,12 @@ describe("sending a review to Notion", () => {
     show();
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Send revisions" }));
-    await screen.findByText("@Hashir");
+    await screen.findByText("@Tobin");
     expect(screen.getByRole("button", { name: "New status: In Revision" })).toBeTruthy();
-    expect(await screen.findByText("Lori & Teven HLF, review.pdf")).toBeTruthy();
+    expect(await screen.findByText("Vada & Corin HLF, review.pdf")).toBeTruthy();
     expect(sent()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Tag someone" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Alishba" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Maren" }));
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     const a = sent()[0];
@@ -62,15 +62,15 @@ describe("sending a review to Notion", () => {
     await waitFor(() => expect(review().sent?.kind).toBe("revisions"));
     expect(review().status).toBe("reviewed");
     // Whoever was added is there next time.
-    expect(useSettings.getState().reviewAlsoTag).toEqual([{ id: "al", name: "Alishba" }]);
+    expect(useSettings.getState().reviewAlsoTag).toEqual([{ id: "al", name: "Maren" }]);
   });
 
   it("approves with GTG and the account manager, and the PDF when the cut has notes", async () => {
     show();
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await screen.findByText("@Junaid");
-    await screen.findByText("Lori & Teven HLF, review.pdf");
+    await screen.findByText("@Rafferty");
+    await screen.findByText("Vada & Corin HLF, review.pdf");
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ to: "approved", comment: { parts: [{ text: "GTG " }, { user: "am" }], pdfBase64: "UEQ=" } });
@@ -81,7 +81,7 @@ describe("sending a review to Notion", () => {
     render(<ReviewNotion accountId="a" target={target} notes={0} makePdf={pdf} />);
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await screen.findByText("@Junaid");
+    await screen.findByText("@Rafferty");
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ comment: { pdfBase64: null } });
@@ -110,7 +110,7 @@ describe("sending a review to Notion", () => {
     show();
     await link();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await screen.findByText("@Junaid");
+    await screen.findByText("@Rafferty");
     fireEvent.click(screen.getByRole("button", { name: "Send to Notion" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set status again" }));
     await waitFor(() => expect(sent()).toHaveLength(2));
@@ -139,7 +139,7 @@ describe("sending a review to Notion", () => {
   });
 
   it("suggests finished projects waiting for a review under the file's matches", async () => {
-    useProjects.setState({ projects: [{ ...base, id: "p1", name: "Lori & Teven", client: "Sharp Films", progress: "done" }, { ...base, id: "p2", name: "Mia & Leo", client: "Aloha", progress: "first done" }, { ...base, id: "p3", name: "Ivy & Max", client: "Aloha", progress: "In Progress" }] } as never);
+    useProjects.setState({ projects: [{ ...base, id: "p1", name: "Vada & Corin", client: "Kestrel Films", progress: "done" }, { ...base, id: "p2", name: "Mia & Leo", client: "Lumen", progress: "first done" }, { ...base, id: "p3", name: "Ivy & Max", client: "Lumen", progress: "In Progress" }] } as never);
     show();
     fireEvent.click(screen.getByRole("button", { name: /Link a project/ }));
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Matches this file", "Waiting for review"]);

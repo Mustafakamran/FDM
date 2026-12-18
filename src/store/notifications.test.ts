@@ -40,10 +40,10 @@ describe("notifications store", () => {
   it("enriches an item via update", () => {
     const s = useNotifications.getState();
     s.add(notif("a"));
-    s.update("a", { size: 5000, uploader: "Alex" });
+    s.update("a", { size: 5000, uploader: "Jude" });
     const it = useNotifications.getState().items[0];
     expect(it.size).toBe(5000);
-    expect(it.uploader).toBe("Alex");
+    expect(it.uploader).toBe("Jude");
   });
 
   it("removes one item", () => {

@@ -29,7 +29,7 @@ Flow for an FDM-assigned project:
 4. FDM reports progress + local path (`cloud_folder_path`) + `completed`.
 5. BDM sends `copy_to_drive` → FDM copies local → the plugged-in USB (fast local copy) and reports which USBs it sees via heartbeat.
 
-Provider notes: the download goes through the account the operator would normally browse to (respects multi-account, e.g. `filmsbyrafay`), NOT blind-link download. Optional auto-detect pre-selects the account via the existing `locate` feature; blind-link (BDM app creds / anonymous link) is the fallback when the project isn't in any connected account.
+Provider notes: the download goes through the account the operator would normally browse to (respects multi-account, e.g. `filmsbynorthgate`), NOT blind-link download. Optional auto-detect pre-selects the account via the existing `locate` feature; blind-link (BDM app creds / anonymous link) is the fallback when the project isn't in any connected account.
 
 ## 4. Command mapping (the correctness core)
 

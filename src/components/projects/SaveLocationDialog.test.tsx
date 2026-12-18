@@ -14,7 +14,7 @@ const WT = "https://wetransfer.com/downloads/x";
 const DBX = "https://www.dropbox.com/scl/fo/abc/xyz?rlkey=k";
 const GD = "https://drive.google.com/drive/folders/abc";
 const P: NotionProject = {
-  id: "a", name: "Maya & Zach 13 Film", client: "Luke Bernardi", rawLinks: [WT], briefLinks: [],
+  id: "a", name: "Elsie & Milo 13 Film", client: "Luke Bernardi", rawLinks: [WT], briefLinks: [],
   accountManagerIds: [], accountManagerNames: [], assigneeIds: [], progress: "Not Downloaded", hardDrives: [], sizeGb: null, date: null, url: "u",
 };
 const TWO = { ...P, rawLinks: [GD], briefLinks: [DBX] };
@@ -46,7 +46,7 @@ describe("starting a project's download", () => {
     expect(startSource).not.toHaveBeenCalled();
     fireEvent.change(within(dlg).getByRole("textbox", { name: "PC name" }), { target: { value: "PC1" } });
     fireEvent.click(within(dlg).getByRole("button", { name: "Choose folder…" }));
-    await waitFor(() => expect(within(dlg).getByText(/PC1 > Desktop > Luke Bernardi > Maya & Zach 13 Film/)).toBeTruthy());
+    await waitFor(() => expect(within(dlg).getByText(/PC1 > Desktop > Luke Bernardi > Elsie & Milo 13 Film/)).toBeTruthy());
     fireEvent.click(within(dlg).getByRole("button", { name: "Download" }));
     await waitFor(() => expect(startSource).toHaveBeenCalledWith(P, WT));
     expect(beginProject).toHaveBeenCalledWith(P, expect.objectContaining({ pc: "PC1", path: "/Users/zz/Desktop" }), true);
@@ -108,10 +108,10 @@ describe("starting a project's download", () => {
   });
 
   it("says under each Drive link whether it's already in your Google accounts", async () => {
-    const hit = { accountId: "drive_b", accountLabel: "Filmsbyrafay", path: "Shared/Mallorey", name: "Mallorey" };
+    const hit = { accountId: "drive_b", accountLabel: "Filmsbynorthgate", path: "Shared/Mallorey", name: "Mallorey" };
     useProjects.setState({ checkLink: vi.fn(async (_p: unknown, u: string) => (u === GD ? { provider: "drive", exact: hit, byName: [] } : null)) } as never);
     useSettings.setState({ saveLocations: [{ id: "l1", pc: "PC2", path: "/Users/zz/Footage" }], lastLocationId: "l1" });
     const dlg = openFor(TWO, [GD, DBX]);
-    expect(await within(dlg).findByText(/Already in Filmsbyrafay/)).toBeTruthy();
+    expect(await within(dlg).findByText(/Already in Filmsbynorthgate/)).toBeTruthy();
   });
 });

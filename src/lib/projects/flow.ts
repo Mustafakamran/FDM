@@ -170,7 +170,7 @@ export type DriveGroup =
 
 /**
  * A drive, structured the way the studio thinks of it: client → couple → cards, then folders that
- * aren't Notion clients, then Misc. Clients are matched by client tokens ("Aloha media" = "Aloha Media
+ * aren't Notion clients, then Misc. Clients are matched by client tokens ("Lumen media" = "Lumen Media
  * Production"); couples by couple key or a name match within that client. Pure.
  */
 export function groupDriveContents(tree: TopEntry[], projects: NotionProject[], clients: string[]): DriveGroup[] {

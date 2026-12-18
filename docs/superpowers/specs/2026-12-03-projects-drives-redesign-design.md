@@ -18,7 +18,7 @@ Real data, 2026-12-03, Edit database:
 - **Downloaded:** 10.
 - **In Progress:** 9. In Revision 15, done 13, first done 6, Reviewed 1, approved 96, Unsatifactory 35, on Hold 13, "copying " 1.
 - **Success:** 837. delivered 1401, Archived 188, Lost 35, Transfered 5.
-- Account manager links in comments are page-level comments by the card's `Account Manager` person. The comment reader already handles these (example: Maggie & Tom, a `mab.to` link).
+- Account manager links in comments are page-level comments by the card's `Account Manager` person. The comment reader already handles these (example: Wynne & Bram, a `mab.to` link).
 
 ## Goals
 1. **Notion status is the truth.** FDM shows each card's real Notion status. It offers Download only for **Not Downloaded**. Copy is offered only after FDM's own download, or for a late link.
@@ -133,11 +133,11 @@ Further rules:
 Below the capacity bar, a second view, **"On this drive"**, lists the whole drive grouped by client. The view uses a `.seg` switch: **Free up space** (the three groups above) | **On this drive** (full structure). The **On this drive** view is structured like this:
 
 ```
-Aloha Media Production    folder "Aloha media" · 6 projects · 1.2 TB
-  Shalisa & Ryan          delivered     /Volumes/Texas 2TB/Aloha media/14. Shalisa and Ryan Documentary / Highlight
-  Alexandra & Gerry       approved      /Volumes/Texas 2TB/Aloha media/alexendra & Gerry
+Lumen Media Production    folder "Lumen media" · 6 projects · 1.2 TB
+  Odalys & Kellan          delivered     /Volumes/Texas 2TB/Lumen media/14. Odalys and Kellan Documentary / Highlight
+  Ottilie & Bartle       approved      /Volumes/Texas 2TB/Lumen media/alexendra & Bartle
   Other folders           Reference
-Devin Larson              …
+Torin Larson              …
 Misc                      Adobe Premiere Pro 2026, Start_Here_Mac.app, …
 ```
 
@@ -148,7 +148,7 @@ Misc                      Adobe Premiere Pro 2026, Start_Here_Mac.app, …
   - drop the filler words `media, production, productions, films, film, studio, studios, photography, photo, video, videos, llc, inc, co, the, and`;
   - drop tokens shorter than 2 characters.
 - The folder maps to a client when the folder's token set equals the client's token set, or when one set is a non-empty subset of the other and that match is unique among the known clients.
-  - So "Aloha media", "Aloha Media" and "Aloha Media Production" all map to "Aloha Media Production".
+  - So "Lumen media", "Lumen Media" and "Lumen Media Production" all map to "Lumen Media Production".
   - Ambiguous or no match: the group is labelled with the folder name and an "Not a Notion client" note.
 - **Safe-to-delete client check changes.** "Same client folder" now means this token match, replacing exact `safeFolderName` equality. Every other delete rule is unchanged.
 
@@ -161,20 +161,20 @@ Misc                      Adobe Premiere Pro 2026, Start_Here_Mac.app, …
   - Anything else is listed as **Not in Notion** under the client.
   - Neither kind is ever deletable.
 
-**One couple, many cards (user request, 2026-12-03).** A couple often has several cards that share one raw-footage folder. Example: "Pablo & Emma" (success) and "Emma & Pablo 2 Social Media Reels" (delivered), both under client Bryton Wilson.
+**One couple, many cards (user request, 2026-12-03).** A couple often has several cards that share one raw-footage folder. Example: "Casper & Lyra" (success) and "Lyra & Casper 2 Social Media Reels" (delivered), both under client Harlow Pierce.
 
 - **Couple key.**
   - Take the card name, NFC and lowercased, and drop bracketed text and anything after `|`.
   - Split it on the first connector, which is `&`, ` and ` or `+`.
   - The key is the sorted pair of the first significant word on each side. Digits, dates and filler words don't count as significant: `wedding, film, teaser, reel(s), highlight, documentary, social, media, raw, super, premiere, pro, final, video, footage, trailer`.
   - With no connector, use the sorted `normalizeName` tokens.
-  - The same key works for folder names: "Emma & Pablo - June 26th 2026" → `emma+pablo`.
+  - The same key works for folder names: "Lyra & Casper - June 26th 2026" → `lyra+casper`.
 - **Couple group** = every card, across the active, Success and hidden lists, with the same client (by client tokens) and the same couple key.
 - **A folder maps to a couple group, not to a single card.** It maps when the couple key is equal, or when there is a strong `matchStrength` to any card in the group.
-- **Safe to delete** only when the folder is under the same client and **every card in its couple group is Success** (case-insensitive). If any card has another status, the folder goes under **Keep**, and the row names the card(s) holding it: "Emma & Pablo 2 Social Media Reels · delivered — still needs this footage".
+- **Safe to delete** only when the folder is under the same client and **every card in its couple group is Success** (case-insensitive). If any card has another status, the folder goes under **Keep**, and the row names the card(s) holding it: "Lyra & Casper 2 Social Media Reels · delivered — still needs this footage".
 - The fresh Notion re-read before delete checks **every card in the group**, not just one.
 - The row shows the couple once, then lists each of its cards with its status.
-- `classifyDriveFolders` is rewritten around couple groups. Its existing tests are updated, and new tests cover the Emma & Pablo case and the Khora case.
+- `classifyDriveFolders` is rewritten around couple groups. Its existing tests are updated, and new tests cover the Lyra & Casper case and the Selka case.
 
 **Misc.** A top-level item goes to **Misc** when any of these is true:
 - it ends in `.app`, `.dmg`, `.pkg`, `.zip` or `.iso`;

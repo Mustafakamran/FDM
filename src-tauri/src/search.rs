@@ -340,8 +340,8 @@ mod tests {
     #[test]
     fn folder_query_asks_for_folders_with_every_name() {
         assert_eq!(
-            drive_folder_query(&["alex".into(), "o'neil".into()]),
-            "mimeType = 'application/vnd.google-apps.folder' and trashed = false and name contains 'alex' and name contains 'o\\'neil'"
+            drive_folder_query(&["jude".into(), "o'neil".into()]),
+            "mimeType = 'application/vnd.google-apps.folder' and trashed = false and name contains 'jude' and name contains 'o\\'neil'"
         );
     }
 }

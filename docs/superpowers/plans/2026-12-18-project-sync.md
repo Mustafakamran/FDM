@@ -90,7 +90,7 @@ Each line has its test in Task 1 or Task 2.
   - `interface RenderUpload { name: string; accountId: string; path: string; at: number; size: number }`
   - `uploadsFor(p: NotionProject, uploads: HistoryEntry[], all: NotionProject[]): RenderUpload[]` (successful video uploads whose `dest/name` has `p` as the top `matchProjects` result with score ≥ 100; newest first)
 
-- [ ] **Step 1: Failing tests**: two files linked to `p1`, sent at 1000 (revisions) and 2000 (approved) → `lastReview("p1", …)` is the approved one; nothing linked → `null`. Upload `Backup/Aloha/render/LORI & TEVEN HLF FINAL.mp4` with projects `[Lori & Teven, Lori & Sam]` → `uploadsFor(Lori & Teven)` has it, `uploadsFor(Lori & Sam)` doesn't; a `.pdf` upload or a failed one → not included.
+- [ ] **Step 1: Failing tests**: two files linked to `p1`, sent at 1000 (revisions) and 2000 (approved) → `lastReview("p1", …)` is the approved one; nothing linked → `null`. Upload `Backup/Lumen/render/VADA & CORIN HLF FINAL.mp4` with projects `[Vada & Corin, Vada & Remy]` → `uploadsFor(Vada & Corin)` has it, `uploadsFor(Vada & Remy)` doesn't; a `.pdf` upload or a failed one → not included.
 - [ ] **Step 2: Run** `npx vitest run src/lib/projects/activity.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement** in `activity.ts`. HistoryEntry `at` field: use whatever finish-time field `recordUpload` stores (read `store/history.ts`).
 - [ ] **Step 4: Run** — Expected: PASS.
@@ -140,7 +140,7 @@ Each line has its test in Task 1 or Task 2.
 **Interfaces:**
 - Produces: `interface TimelineEvent { at: number | null; text: string; from: "Notion" | "FDM" | "Drive" | "Review" }` and `timelineFor(p, entry, presence, review: ReviewEvent | null, uploads: RenderUpload[]): TimelineEvent[]` in time order, undated facts (current Notion status, on drive) last.
 - Events: card created (`p.createdTime` if present), downloaded (ledger sources done), copied to `<drive>` (ledger drive verified), on `<drive>` (presence on), render uploaded (`uploads`), revisions sent / approved (`review`), current Notion status.
-- [ ] **Step 1: Failing test**: a project with a done ledger, a verified Atlas copy, an upload at t=3 and an approval at t=4 → texts in order `["Downloaded", "Copied to Atlas 2TB", "Render uploaded: LORI & TEVEN HLF FINAL.mp4", "Approved", "Notion: approved"]` with matching `from`.
+- [ ] **Step 1: Failing test**: a project with a done ledger, a verified Atlas copy, an upload at t=3 and an approval at t=4 → texts in order `["Downloaded", "Copied to Atlas 2TB", "Render uploaded: VADA & CORIN HLF FINAL.mp4", "Approved", "Notion: approved"]` with matching `from`.
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** all tests — PASS.
 - [ ] **Step 5: Commit** `feat(projects): a timeline of the project from Notion, FDM, the drive and reviews`.
 

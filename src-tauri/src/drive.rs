@@ -458,10 +458,10 @@ mod tests {
     #[test]
     fn picks_last_modifier_then_owner() {
         let v = json!({
-            "lastModifyingUser": { "displayName": "Alex Editor" },
+            "lastModifyingUser": { "displayName": "Jude Editor" },
             "owners": [{ "displayName": "Owner One" }]
         });
-        assert_eq!(name_from_drive_file(&v).unwrap(), "Alex Editor");
+        assert_eq!(name_from_drive_file(&v).unwrap(), "Jude Editor");
 
         let owner_only = json!({ "owners": [{ "displayName": "Owner One" }] });
         assert_eq!(name_from_drive_file(&owner_only).unwrap(), "Owner One");

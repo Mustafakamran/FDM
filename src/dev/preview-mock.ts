@@ -83,7 +83,7 @@ const TEAM_FLAT = flatten({ "Selects": { "Ceremony.mov": [12 * GB, 40], "Recepti
 // Sharing (share_* commands): one sample item's access, changed in place by the dialog.
 const MOCK_SHARE = {
   people: [
-    { id: "p1", name: "Alex Moran", email: "alex@example.com", role: "owner", pending: false, isYou: true },
+    { id: "p1", name: "Jude Moran", email: "jude@example.com", role: "owner", pending: false, isYou: true },
     { id: "p2", name: "Rose Bennett", email: "rose@example.com", role: "editor", pending: false, isYou: false },
     { id: "p3", name: "Cam Ortiz", email: "cam@example.com", role: "viewer", pending: false, isYou: false },
   ],
@@ -118,13 +118,13 @@ function folderBytes(fs: unknown): number {
 
 const PROJECT_BASE = { briefLinks: [] as string[], accountManagerIds: ["u1"], assigneeIds: [], date: null };
 const PROJECTS = [
-  { ...PROJECT_BASE, id: "pr1", name: "Mia & Leo", client: "Coastline Media", rawLinks: ["https://www.dropbox.com/scl/fo/demo1/abc?rlkey=x&dl=0"], accountManagerNames: ["Sam Rivera"], progress: "Not Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 412, url: "https://www.notion.so/pr1" },
+  { ...PROJECT_BASE, id: "pr1", name: "Mia & Leo", client: "Coastline Media", rawLinks: ["https://www.dropbox.com/scl/fo/demo1/abc?rlkey=x&dl=0"], accountManagerNames: ["Remy Rivera"], progress: "Not Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 412, url: "https://www.notion.so/pr1" },
   { ...PROJECT_BASE, id: "pr2", name: "Nora & Eli", client: "Fieldhouse Edit", rawLinks: ["https://wetransfer.com/downloads/demo2/hash", "https://drive.google.com/drive/folders/1DemoFolderId"], accountManagerNames: ["Jules Park"], progress: "Not Downloaded", hardDrives: ["Atlas 2TB", "Atlas 2 2"], sizeGb: 1280, url: "https://www.notion.so/pr2" },
   { ...PROJECT_BASE, id: "pr3", name: "Ivy & Max", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "Not Downloaded", hardDrives: ["Atlas 2 2"], sizeGb: null, url: "https://www.notion.so/pr3" },
-  { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "North Fjord", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Sam Rivera"], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
-  { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Coastline Media", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
+  { ...PROJECT_BASE, id: "pr4", name: "Zoe & Kai", client: "North Fjord", rawLinks: ["https://mega.nz/folder/demo4#key"], accountManagerNames: ["Remy Rivera"], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 236, url: "https://www.notion.so/pr4" },
+  { ...PROJECT_BASE, id: "pr7", name: "Rose & Cam Wedding Film", client: "Coastline Media", rawLinks: [], accountManagerNames: ["Remy Rivera"], progress: "Downloaded", hardDrives: ["Atlas 2TB"], sizeGb: 640, url: "https://www.notion.so/pr7" },
   { ...PROJECT_BASE, id: "pr8", name: "Lena & Omar Teaser", client: "Fieldhouse Edit", rawLinks: ["https://wetransfer.com/downloads/demo8/hash"], accountManagerNames: ["Jules Park"], progress: "Downloaded", hardDrives: ["Granite 8TB"], sizeGb: 120, url: "https://www.notion.so/pr8" },
-  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Juniper Films", rawLinks: [], accountManagerNames: ["Sam Rivera"], progress: "In Progress", hardDrives: ["Atlas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
+  { ...PROJECT_BASE, id: "pr9", name: "Priya & Dev Highlight", client: "Juniper Films", rawLinks: [], accountManagerNames: ["Remy Rivera"], progress: "In Progress", hardDrives: ["Atlas 2TB"], sizeGb: 300, url: "https://www.notion.so/pr9" },
   { ...PROJECT_BASE, id: "pr10", name: "Ava & Noah Reels", client: "North Fjord", rawLinks: [], accountManagerNames: ["Jules Park"], progress: "In Revision", hardDrives: ["Atlas 2 2", "Granite 8TB"], sizeGb: 90, url: "https://www.notion.so/pr10" },
   { ...PROJECT_BASE, id: "pr11", name: "Hana & Leo", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
 ];
@@ -286,7 +286,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       if (scope === "success") {
         return [
           ...PROJECTS.filter((p) => p.progress === "success"),
-          { ...PROJECT_BASE, id: "pr5", name: "Wedding of Pia & Anton RAW", client: "Juniper Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 180, url: "https://www.notion.so/pr5" },
+          { ...PROJECT_BASE, id: "pr5", name: "Wedding of Isla & Caspian RAW", client: "Juniper Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 180, url: "https://www.notion.so/pr5" },
           { ...PROJECT_BASE, id: "pr6", name: "Ada & Luca", client: "Juniper Films", rawLinks: [], accountManagerNames: [], progress: "success", hardDrives: ["Atlas 2TB"], sizeGb: 140, url: "https://www.notion.so/pr6" },
         ];
       }
@@ -306,8 +306,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         dir("Adobe Premiere Pro 2026", ["Adobe Premiere Pro 2026.app"]),
         dir("coastline media", ["Rose and Cam 10.10", "Reference", "Old Client Reel"]),
         dir("North Fjord", ["Zoe and Kai Wedding"]),
-        dir("Juniper Films", ["Pia and Anton 10.03", "Ada", "Priya and Dev raw", "renders"]),
-        dir("Stefan & Heimpal", ["(Lea & Lwo)", "song"]),
+        dir("Juniper Films", ["Isla and Caspian 10.03", "Ada", "Priya and Dev raw", "renders"]),
+        dir("Evander & Oswin", ["(Mira & Mra)", "song"]),
         { name: "Start_Here_Mac.app", path: `${d}/Start_Here_Mac.app`, isDir: true, children: [] },
       ];
     }
@@ -328,7 +328,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       // Need-space preview: a delivered ("success") project on the drive that the picker may suggest deleting.
       return [
         { client: "North Fjord", couple: "Zoe and Kai Wedding", path: `${(args as { drivePath: string }).drivePath}/North Fjord/Zoe and Kai Wedding` },
-        { client: "Juniper Films", couple: "Pia and Anton 10.03", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Pia and Anton 10.03` },
+        { client: "Juniper Films", couple: "Isla and Caspian 10.03", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Isla and Caspian 10.03` },
         { client: "Juniper Films", couple: "Ada", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Ada` },
         { client: "Juniper Films", couple: "Priya and Dev raw", path: `${(args as { drivePath: string }).drivePath}/Juniper Films/Priya and Dev raw` },
         { client: "coastline media", couple: "Rose and Cam 10.10", path: `${(args as { drivePath: string }).drivePath}/coastline media/Rose and Cam 10.10` },
@@ -341,8 +341,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return {
         progress: "done",
         editors: [{ id: "e1", name: "Rowan Hale" }],
-        accountManagers: [{ id: "u1", name: "Sam Rivera" }],
-        people: [{ id: "e1", name: "Rowan Hale" }, { id: "u1", name: "Sam Rivera" }, { id: "u2", name: "Jules Park" }, { id: "u3", name: "Noor Aziz" }],
+        accountManagers: [{ id: "u1", name: "Remy Rivera" }],
+        people: [{ id: "e1", name: "Rowan Hale" }, { id: "u1", name: "Remy Rivera" }, { id: "u2", name: "Jules Park" }, { id: "u3", name: "Noor Aziz" }],
         statuses: [
           ["Not Downloaded", "default", "To-do"], ["Downloaded", "yellow", "To-do"], ["Copied", "pink", "To-do"], ["on Hold", "red", "To-do"],
           ["In Progress", "blue", "In progress"], ["In Revision", "blue", "In progress"],

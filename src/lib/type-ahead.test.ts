@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { typeAheadMatch, findMatches, nextBuffer } from "./type-ahead";
 
-const names = ["Ahmed", "Alessandra Ryan", "Aloha Media", "Maggie & Tom", "Maya & Aman", "Émile", "sunset.mp4", "Studio"];
+const names = ["Ayla", "Alessandra Kellan", "Alder Media", "Mirela & Bram", "Mayla & Kiran", "Émile", "sunset.mp4", "Studio"];
 
 describe("type to jump", () => {
   it("jumps to the first name starting with what was typed", () => {

@@ -569,7 +569,7 @@ mod tests {
 
     #[test]
     fn slug_sanitizes() {
-        assert_eq!(slug("Tom & Jerry / 2026"), "Tom___Jerry___2026");
+        assert_eq!(slug("Bram & Jerry / 2026"), "Bram___Jerry___2026");
         assert_eq!(slug(""), "bdm");
     }
 

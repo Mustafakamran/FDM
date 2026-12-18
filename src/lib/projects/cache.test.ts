@@ -80,6 +80,6 @@ describe("isTemplateCard", () => {
   it("hides blank Couple Name templates", () => {
     expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name" }))).toBe(true);
     expect(isTemplateCard(p("t", "Not Downloaded", { name: "Couple Name", rawLinks: ["https://x"] }))).toBe(false);
-    expect(isTemplateCard(p("t", "Not Downloaded", { name: "Maggie & Tom" }))).toBe(false);
+    expect(isTemplateCard(p("t", "Not Downloaded", { name: "Wynne & Bram" }))).toBe(false);
   });
 });

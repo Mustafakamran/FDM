@@ -15,12 +15,12 @@ import type { NotionProject, ExtDrive } from "../../lib/tauri/projects";
 const GB = 1024 ** 3;
 const DRIVE: ExtDrive = { name: "Texas 2TB", path: "/Volumes/Texas 2TB", total: 2000 * GB, free: 500 * GB };
 const OTHER: ExtDrive = { name: "alabama 2tb", path: "/Volumes/alabama 2tb", total: 1800 * GB, free: 280 * GB };
-const mk = (id: string, name: string, progress: string, client = "Sharp Films"): NotionProject => ({
+const mk = (id: string, name: string, progress: string, client = "Kestrel Films"): NotionProject => ({
   id, name, client, rawLinks: [], briefLinks: [], accountManagerIds: [], accountManagerNames: [],
   assigneeIds: [], progress, hardDrives: [], sizeGb: null, date: null, url: "u",
 });
-const MANNY = mk("m", "Wedding of Manny & Gwen RAW", "success");
-const KHORA = mk("k", "Khora & Mauricio", "success");
+const ORIN = mk("m", "Wedding of Orin & Talia RAW", "success");
+const SELKA = mk("k", "Selka & Ansel", "success");
 
 type F = { client: string; couple: string; path: string };
 let folders: Record<string, F[]>;
@@ -34,12 +34,12 @@ const deleteButton = () => screen.queryByRole("button", { name: /^Delete \d+ fol
 beforeEach(() => {
   localStorage.clear();
   hidden = [];
-  success = [MANNY, KHORA];
+  success = [ORIN, SELKA];
   freshProgress = {};
   folders = {
     [DRIVE.path]: [
-      { client: "Sharp Films", couple: "Manny and Gwen 10.03", path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen 10.03" },
-      { client: "Sharp Films", couple: "Khora", path: "/Volumes/Texas 2TB/Sharp Films/Khora" },
+      { client: "Kestrel Films", couple: "Orin and Talia 10.03", path: "/Volumes/Texas 2TB/Kestrel Films/Orin and Talia 10.03" },
+      { client: "Kestrel Films", couple: "Selka", path: "/Volumes/Texas 2TB/Kestrel Films/Selka" },
       { client: "Misc", couple: "Old stuff", path: "/Volumes/Texas 2TB/Misc/Old stuff" },
     ],
   };
@@ -79,10 +79,10 @@ describe("Drives page", () => {
     render(<DrivesView />);
     const safe = await safeRegion();
     expect(screen.getAllByText(/500.00 GB free/).length).toBeGreaterThan(0);
-    expect(within(safe).getByText(/Manny and Gwen 10.03/)).toBeTruthy();
-    expect(within(safe).queryByText(/Khora/)).toBeNull();
+    expect(within(safe).getByText(/Orin and Talia 10.03/)).toBeTruthy();
+    expect(within(safe).queryByText(/Selka/)).toBeNull();
     const check = screen.getByRole("region", { name: "Needs your check" });
-    expect(within(check).getByRole("button", { name: "Yes, it's Khora & Mauricio (Sharp Films)" })).toBeTruthy();
+    expect(within(check).getByRole("button", { name: "Yes, it's Selka & Ansel (Kestrel Films)" })).toBeTruthy();
     const unmatched = screen.getByRole("region", { name: "Not matched" });
     expect(within(unmatched).getByText(/Old stuff/)).toBeTruthy();
     expect(within(unmatched).queryByRole("checkbox")).toBeNull();
@@ -94,26 +94,26 @@ describe("Drives page", () => {
   });
 
   it("a couple with a card that isn't Success yet is kept, naming that card", async () => {
-    success = [mk("pe", "Pablo & Emma", "success", "Bryton Wilson")];
-    hidden = [mk("r", "Emma & Pablo 2 Social Media Reels", "delivered", "Bryton Wilson")];
-    folders[DRIVE.path] = [{ client: "Bryton Wilson", couple: "Emma & Pablo - June 26th 2026", path: "/Volumes/Texas 2TB/Bryton Wilson/Emma & Pablo - June 26th 2026" }];
+    success = [mk("pe", "Casper & Lyra", "success", "Harlow Pierce")];
+    hidden = [mk("r", "Lyra & Casper 2 Social Media Reels", "delivered", "Harlow Pierce")];
+    folders[DRIVE.path] = [{ client: "Harlow Pierce", couple: "Lyra & Casper - June 26th 2026", path: "/Volumes/Texas 2TB/Harlow Pierce/Lyra & Casper - June 26th 2026" }];
     render(<DrivesView />);
     const keep = await screen.findByRole("region", { name: "Still in use" });
-    expect(within(keep).getByText(/Emma & Pablo 2 Social Media Reels · delivered/)).toBeTruthy();
+    expect(within(keep).getByText(/Lyra & Casper 2 Social Media Reels · delivered/)).toBeTruthy();
     expect(screen.getByText(/Nothing to free on Texas 2TB/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
   it("a hidden (Lost) card of another couple matching strongly makes the folder not safe", async () => {
-    hidden = [mk("h", "Manny & Gwendolyn", "Lost")];
-    folders[DRIVE.path] = [{ client: "Sharp Films", couple: "Manny and Gwen and Gwendolyn", path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen and Gwendolyn" }];
+    hidden = [mk("h", "Orin & Talulah", "Lost")];
+    folders[DRIVE.path] = [{ client: "Kestrel Films", couple: "Orin and Talia and Talulah", path: "/Volumes/Texas 2TB/Kestrel Films/Orin and Talia and Talulah" }];
     render(<DrivesView />);
     await screen.findByRole("region", { name: "Not matched" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
   it("a stale success cache entry never overrides a fresh active project", async () => {
-    await act(async () => { useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] }); });
+    await act(async () => { useProjects.setState({ projects: [{ ...ORIN, progress: "Editing" }] }); });
     render(<DrivesView />);
     await screen.findByRole("region", { name: "Still in use" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
@@ -121,11 +121,11 @@ describe("Drives page", () => {
 
   it("confirming a partial match persists it and makes the folder deletable", async () => {
     render(<DrivesView />);
-    fireEvent.click(await screen.findByRole("button", { name: "Yes, it's Khora & Mauricio (Sharp Films)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, it's Selka & Ansel (Kestrel Films)" }));
     const safe = await safeRegion();
-    await waitFor(() => expect(within(safe).getAllByText(/Khora/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(within(safe).getAllByText(/Selka/).length).toBeGreaterThan(0));
     expect(deleteButton()?.textContent).toMatch(/Delete 2 folders…/);
-    expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({ "/Volumes/Texas 2TB/Sharp Films/Khora": "k" });
+    expect(JSON.parse(localStorage.getItem("projects_confirmed_matches_v1")!)).toEqual({ "/Volumes/Texas 2TB/Kestrel Films/Selka": "k" });
   });
 
   it("delete asks for a permanent-delete confirm, then deletes and refreshes", async () => {
@@ -136,7 +136,7 @@ describe("Drives page", () => {
     expect(calls("delete_dir_permanently")).toHaveLength(0);
     const dlg = await screen.findByRole("dialog");
     const text = dlg.textContent ?? "";
-    expect(text).toContain("Wedding of Manny & Gwen RAW (Sharp Films)");
+    expect(text).toContain("Wedding of Orin & Talia RAW (Kestrel Films)");
     expect(text).toContain("Texas 2TB");
     expect(text).toContain("3.00 GB");
     expect(text).toMatch(/permanently deleted/i);
@@ -144,13 +144,13 @@ describe("Drives page", () => {
     const drivesBefore = calls("list_external_drives").length;
     fireEvent.click(within(dlg).getByRole("button", { name: "Permanently delete" }));
     await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
-    expect(calls("delete_dir_permanently")[0][1]).toEqual({ path: "/Volumes/Texas 2TB/Sharp Films/Manny and Gwen 10.03", allowedRoot: "/Volumes/Texas 2TB" });
-    await waitFor(() => expect(screen.queryByText(/Manny and Gwen 10.03/)).toBeNull());
+    expect(calls("delete_dir_permanently")[0][1]).toEqual({ path: "/Volumes/Texas 2TB/Kestrel Films/Orin and Talia 10.03", allowedRoot: "/Volumes/Texas 2TB" });
+    await waitFor(() => expect(screen.queryByText(/Orin and Talia 10.03/)).toBeNull());
     expect(calls("list_external_drives").length).toBeGreaterThan(drivesBefore);
   });
 
   it("deletes several selected folders, re-checking every card of each couple first", async () => {
-    useProjects.setState({ confirmedMatches: { "/Volumes/Texas 2TB/Sharp Films/Khora": "k" } });
+    useProjects.setState({ confirmedMatches: { "/Volumes/Texas 2TB/Kestrel Films/Selka": "k" } });
     render(<DrivesView />);
     await safeRegion();
     fireEvent.click(deleteButton()!);
@@ -160,15 +160,15 @@ describe("Drives page", () => {
   });
 
   it("an unchecked folder is not deleted", async () => {
-    useProjects.setState({ confirmedMatches: { "/Volumes/Texas 2TB/Sharp Films/Khora": "k" } });
+    useProjects.setState({ confirmedMatches: { "/Volumes/Texas 2TB/Kestrel Films/Selka": "k" } });
     render(<DrivesView />);
     await safeRegion();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Manny and Gwen 10.03" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Orin and Talia 10.03" }));
     expect(deleteButton()?.textContent).toMatch(/Delete 1 folder…/);
     fireEvent.click(deleteButton()!);
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Permanently delete" }));
     await waitFor(() => expect(calls("delete_dir_permanently")).toHaveLength(1));
-    expect(calls("delete_dir_permanently")[0][1].path).toBe("/Volumes/Texas 2TB/Sharp Films/Khora");
+    expect(calls("delete_dir_permanently")[0][1].path).toBe("/Volumes/Texas 2TB/Kestrel Films/Selka");
     await waitFor(() => expect(useProjects.getState().confirmedMatches).toEqual({}));
   });
 
@@ -179,7 +179,7 @@ describe("Drives page", () => {
     await waitFor(() => expect(calls("notion_list_projects").length).toBe(2));
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
     expect(deleteButton()).toBeNull();
-    act(() => useProjects.setState({ projects: [mk("act", "Manny & Gwen Reel", "Editing")], projectsLoaded: true }));
+    act(() => useProjects.setState({ projects: [mk("act", "Orin & Talia Reel", "Editing")], projectsLoaded: true }));
     await screen.findByRole("region", { name: "Still in use" });
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
@@ -203,14 +203,14 @@ describe("Drives page", () => {
     let release!: (v: unknown) => void;
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args: any) =>
-      cmd === "local_folder_size" && args.path.includes("Manny") ? new Promise((r) => { release = r; }) : base(cmd, args));
+      cmd === "local_folder_size" && args.path.includes("Orin") ? new Promise((r) => { release = r; }) : base(cmd, args));
     render(<DrivesView />);
     const safe = await safeRegion();
     await waitFor(() => expect(release).toBeTruthy());
     act(() => useProjects.setState({ ledger: { x: { pageId: "x", client: "c", couple: "n", projectDir: "/d", sources: [], drives: {} } } }));
     release({ bytes: 7 * GB, files: 1, folders: 1 });
     await waitFor(() => expect(within(safe).getAllByText("7.00 GB").length).toBeGreaterThan(0));
-    expect(calls("local_folder_size").filter((c) => c[1].path.includes("Manny"))).toHaveLength(1);
+    expect(calls("local_folder_size").filter((c) => c[1].path.includes("Orin"))).toHaveLength(1);
   });
 
   it("aborts the delete when the folder stopped being safe while the dialog was open", async () => {
@@ -218,7 +218,7 @@ describe("Drives page", () => {
     await safeRegion();
     fireEvent.click(deleteButton()!);
     await screen.findByRole("dialog");
-    await act(async () => { useProjects.setState({ projects: [{ ...MANNY, progress: "Editing" }] }); });
+    await act(async () => { useProjects.setState({ projects: [{ ...ORIN, progress: "Editing" }] }); });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Permanently delete" }));
     await screen.findByText(/no longer safe to delete/);
     expect(calls("delete_dir_permanently")).toHaveLength(0);
@@ -255,10 +255,10 @@ describe("Drives page", () => {
   });
 
   it("a strong couple match under another client's folder needs a check", async () => {
-    folders[DRIVE.path] = [{ client: "Aloha", couple: "Manny and Gwen 10.03", path: "/Volumes/Texas 2TB/Aloha/Manny and Gwen 10.03" }];
+    folders[DRIVE.path] = [{ client: "Lumen", couple: "Orin and Talia 10.03", path: "/Volumes/Texas 2TB/Lumen/Orin and Talia 10.03" }];
     render(<DrivesView />);
     const check = await screen.findByRole("region", { name: "Needs your check" });
-    expect(within(check).getByRole("button", { name: "Yes, it's Wedding of Manny & Gwen RAW (Sharp Films)" })).toBeTruthy();
+    expect(within(check).getByRole("button", { name: "Yes, it's Wedding of Orin & Talia RAW (Kestrel Films)" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
@@ -321,7 +321,7 @@ describe("Drives page", () => {
     useProjects.setState({
       projects: [
         { ...mk("p", "Ivy & Max", "In Progress"), hardDrives: ["New York 4Tb"] },
-        { ...mk("q", "Lea & Lo", "Downloaded"), hardDrives: ["new york 4TB"] },
+        { ...mk("q", "Mira & Ri", "Downloaded"), hardDrives: ["new york 4TB"] },
         ...Array.from({ length: 13 }, (_, i) => ({ ...mk(`z${i}`, `A${i} & B${i}`, "In Progress"), hardDrives: [`Drive ${i}`] })),
       ],
     });

@@ -75,7 +75,7 @@ export function TransfersView({ filter }: { filter: TransferFilter }) {
     return (id: string) => byId.get(id) ?? id;
   }, [accounts]);
 
-  // Account label with its provider, e.g. "Google Drive · filmsbyrafay", for
+  // Account label with its provider, e.g. "Google Drive · filmsbynorthgate", for
   // the info panel's Account field.
   const accountDisplay = useMemo(() => {
     const byId = new Map(accounts.map((a) => [a.id, a]));
