@@ -93,7 +93,8 @@ export function uncoveredSources(e: LedgerEntry, driveName: string): SourceState
 function driveCurrent(e: LedgerEntry, name: string): boolean {
   const d = e.drives[name];
   if (d?.status !== "verified") return false;
-  return !d.covered || e.sources.every((s) => d.covered!.includes(s.url));
+  // A link the user chose to skip never reaches any drive, so it can't hold the copy back.
+  return !d.covered || e.sources.every((s) => s.status === "skipped" || d.covered!.includes(s.url));
 }
 
 function chosenVerified(e: LedgerEntry): boolean {

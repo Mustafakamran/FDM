@@ -369,3 +369,19 @@ describe("classifyDriveFolders: couple groups", () => {
     expect(g.map((x) => x.cards.length).sort()).toEqual([1, 2]);
   });
 });
+
+describe("a skipped link", () => {
+  it("a drive is current when it holds every source except skipped ones", () => {
+    const e: LedgerEntry = {
+      pageId: "p", client: "C", couple: "A & B", projectDir: "/s/x",
+      sources: [
+        { url: "https://a", kind: "dropbox", dir: "/s/x/a", status: "done" },
+        { url: "https://b", kind: "dropbox", dir: "/s/x/b", status: "skipped" },
+      ],
+      drives: { Atlas: { status: "verified", path: "/V/Atlas/C/A & B", covered: ["https://a"] } },
+      chosenDrives: ["Atlas"],
+    };
+    expect(projectStage(e)).toBe("on-drive");
+    expect(canRemoveLocal(e)).toBe(true);
+  });
+});
