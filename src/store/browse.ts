@@ -58,6 +58,17 @@ function persistListing(k: string, items: RcItem[]): void {
   }
   scheduleCacheSave();
 }
+/** Roughly how much the saved folder lists take, in bytes. */
+export const savedListingsSize = () => (cacheArr.length ? JSON.stringify(cacheArr).length : 0);
+
+/** Forget the saved folder lists. A folder that's open stays on screen; opening any folder reads it again. */
+export function clearSavedListings(): void {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  cacheArr = [];
+  localStorage.removeItem(LISTING_CACHE_KEY);
+}
+
 const inflightList = new Set<string>();
 const inflightSize = new Set<string>();
 

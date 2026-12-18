@@ -74,6 +74,12 @@ export function saveBig(key: string, value: unknown): void {
   timer ??= setTimeout(() => void flushBigCache(), WRITE_MS);
 }
 
+/** Roughly how much a cache takes, in bytes. */
+export function bigSize(key: string): number {
+  const v = loadBig<unknown>(key, null);
+  return v == null ? 0 : JSON.stringify(v).length;
+}
+
 /** Forget a cache, in memory and on disk. */
 export function clearBig(key: string): void {
   if (!db) {

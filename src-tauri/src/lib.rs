@@ -25,6 +25,7 @@ pub mod rclone;
 pub mod search;
 pub mod secrets;
 pub mod speedtest;
+pub mod storage;
 pub mod stream;
 pub mod torrent;
 pub mod transfer;
@@ -265,6 +266,11 @@ fn delete_download_files(dest: String, name: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the window (and WebKit) opens the files. A dev build keeps its data elsewhere.
+    #[cfg(target_os = "macos")]
+    if !cfg!(debug_assertions) {
+        storage::shrink_web_storage("com.zz.google-drive-downloader");
+    }
     tauri::Builder::default()
         // MUST be registered first: it intercepts a second launch before the
         // rest of the app (and a second rclone daemon) can start.
@@ -387,6 +393,9 @@ pub fn run() {
             index::index_find_folders,
             index::index_status,
             index::index_remove,
+            storage::storage_sizes,
+            storage::storage_clear_video,
+            storage::storage_clear_indexes,
             search::account_search,
             search::account_recent,
             search::search_all_accounts,

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, type LucideIcon } from "lucide-react";
+import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
@@ -14,6 +14,7 @@ import { DEVTOOLS_SHORTCUT, devtoolsEnabled, setDevtoolsEnabled, toggleDevtools 
 import { useToasts } from "../store/toast";
 import { useTransfers } from "../store/transfers";
 import { useUpdater } from "../store/updater";
+import { StorageSection } from "./StorageSection";
 import { KeyboardSection } from "./KeyboardSection";
 import { AppSection, CreatorSection } from "./AboutSection";
 import { useTheme, ACCENTS, type Accent } from "../store/theme";
@@ -45,7 +46,7 @@ const ACCENT_LABEL: Record<Accent, string> = {
 /** Fixed loopback port the ingest server binds (shared with the extension). */
 const INGEST_PORT = 53713;
 
-type Tab = "general" | "transfers" | "files" | "keyboard" | "extension" | "apis" | "notion" | "advanced" | "about";
+type Tab = "general" | "transfers" | "files" | "keyboard" | "storage" | "extension" | "apis" | "notion" | "advanced" | "about";
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -58,6 +59,7 @@ const NAV: { group: string; items: { key: Tab; label: string; icon: LucideIcon }
       { key: "transfers", label: "Transfers", icon: ArrowDownUp },
       { key: "files", label: "Files", icon: FolderOpen },
       { key: "keyboard", label: "Keyboard", icon: Keyboard },
+      { key: "storage", label: "Storage", icon: Database },
     ],
   },
   {
@@ -82,6 +84,7 @@ const SUB: Record<Tab, string> = {
   transfers: "Where downloads land, how fast they go, and what you hear about them.",
   files: "How the file browser behaves.",
   keyboard: "Click a key, then press the one you want instead.",
+  storage: "What FDM keeps on this computer to be fast. All of it can be rebuilt.",
   extension: "Send downloads from Chrome straight to FDM.",
   apis: "Your own OAuth apps for Google Drive and Dropbox.",
   notion: "Pull projects from Notion, download them and report back.",
@@ -636,6 +639,8 @@ export function SettingsView() {
             </Section>
             </>
           )}
+
+          {tab === "storage" && <StorageSection />}
 
           {tab === "advanced" && (
             <Section title="Troubleshooting">

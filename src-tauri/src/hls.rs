@@ -588,6 +588,14 @@ impl SegmentCache {
         path
     }
 
+    /// Forget every segment and delete its file.
+    fn clear(&mut self) {
+        for (p, _) in self.entries.values() {
+            let _ = std::fs::remove_file(p);
+        }
+        *self = SegmentCache::default();
+    }
+
     fn insert(&mut self, key: String, path: PathBuf, size: u64, cap: u64) {
         if let Some((_, old)) = self.entries.insert(key.clone(), (path, size)) {
             self.total = self.total.saturating_sub(old);
@@ -696,6 +704,15 @@ impl HlsRuntime {
 
     fn cache_get(&self, key: &str) -> Option<PathBuf> {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(key)
+    }
+
+    /// How much the kept segments take on disk.
+    pub fn cached_bytes(&self) -> u64 {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).total
+    }
+
+    pub fn clear_segments(&self) {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     fn cache_put(&self, key: String, path: PathBuf, size: u64) {
@@ -1446,5 +1463,8 @@ mod tests {
         assert!(c.entries.contains_key("b"));
         assert!(c.entries.contains_key("d"));
         assert_eq!(c.total, 90);
+        c.clear();
+        assert!(c.entries.is_empty() && c.order.is_empty());
+        assert_eq!(c.total, 0);
     }
 }

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
-import { loadBig, saveBig } from "../lib/big-cache";
+import { clearBig, loadBig, saveBig } from "../lib/big-cache";
 import {
   notionListProjects, notionListChanged, notionCommentLinks, notionFindCoupleCards, notionAddComment, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader, driveProjectFolders,
@@ -187,6 +187,8 @@ export interface ProjectsState {
   sync: (opts?: { full?: boolean; quiet?: boolean }) => Promise<void>;
   /** A status FDM itself set (a review sent, a status picked): on screen and in the saved list at once. */
   noteProgress: (id: string, progress: string) => void;
+  /** Forget the saved Notion list and read it all again. Downloads, copies and confirmed folders stay. */
+  clearNotionCache: () => Promise<void>;
   /** Alias of `sync()`. */
   refresh: () => Promise<void>;
   /** Re-read one card's comment links (opening its details: comments don't change last_edited). */
@@ -752,6 +754,12 @@ export const useProjects = create<ProjectsState>((set, get) => {
         if (gen === refreshGen) set({ syncing: null });
         finished();
       }
+    },
+
+    clearNotionCache: async () => {
+      // A full sync that's running builds a fresh list anyway, and its result must not be lost.
+      if (!fullRun) clearBig(PROJECTS_CACHE_KEY);
+      await get().sync({ full: true });
     },
 
     refresh: () => get().sync(),
