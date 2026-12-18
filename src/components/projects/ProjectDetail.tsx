@@ -18,8 +18,6 @@ import { groupLinks } from "../../lib/projects/link-groups";
 import { dedupeLinks } from "../../lib/projects/links";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
 import { timelineFor } from "../../lib/projects/timeline";
-import { uploadsFor } from "../../lib/projects/activity";
-import { useHistory } from "../../store/history";
 import { ago } from "./model";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
@@ -84,9 +82,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
     { label: "Notion: Copied", done: notionDone, detail: notionDone ? "Card updated" : "FDM updates the card for you" },
   ];
   const nowIndex = steps.findIndex((s) => !s.done);
-  const allProjects = useProjects((s) => s.projects);
-  const uploads = useHistory((s) => s.uploads);
-  const history = timelineFor(p, entry, presence, row.review, uploadsFor(p, uploads, allProjects));
+  const history = timelineFor(p, entry, presence, row.review, row.uploads);
 
   const origin = (u: string) => {
     if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";

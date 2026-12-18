@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./index.css";
 import { installUiHealth } from "./lib/ui-health";
 import { installAutoHideScrollbars } from "./lib/scrollbars";
+import { hydrateBigCache } from "./lib/big-cache";
 import { installContextMenuGuard } from "./lib/context-menu";
 import { useCopyMenu } from "./components/ui/CopyText";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -38,6 +39,9 @@ async function boot() {
       console.error("[FDM] dev mock failed to install - continuing with the real backend", e);
     }
   }
+  // Big caches come out of the database before the stores read them (never holding up the window long).
+  await Promise.race([hydrateBigCache(["projects_cache_v1"]), new Promise((r) => setTimeout(r, 1500))]);
+  localStorage.removeItem("browse_listings_v2"); // left behind by an old version
   const { default: App } = await import("./App");
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

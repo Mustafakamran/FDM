@@ -1,10 +1,12 @@
+import { memoText } from "../memo";
+
 const FILLER = new Set([
   "wedding", "of", "the", "raw", "footage", "final", "data", "day", "video",
   "film", "films", "and",
 ]);
 
 /** Significant, de-duplicated lowercase tokens of a project/folder name. */
-export function normalizeName(s: string): string[] {
+export const normalizeName = memoText((s: string): string[] => {
   // NFD + drop combining marks: an NFD folder name ("José") matches its NFC Notion name ("José").
   const cleaned = s
     .normalize("NFC")
@@ -20,7 +22,7 @@ export function normalizeName(s: string): string[] {
     out.push(t);
   }
   return out;
-}
+});
 
 export function matchStrength(
   notionName: string,

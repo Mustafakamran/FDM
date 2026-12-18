@@ -5128,42 +5128,80 @@ html:not(.light) .note-marker-dot {
 .sync-pill {
   position: fixed;
   top: 62px;
-  /* Centred by margins, not a transform: the slide-in animation owns translate. One fixed width, so
-     the pill holds still while its text changes. */
+  /* Centred by margins, not a transform: the slide-in animation owns translate. Opens the way the
+     search field does: the width glides while the list unfolds beneath, on the sidebar curve. */
   left: 0;
   right: 0;
   z-index: 70;
-  width: min(440px, calc(100vw - 32px));
+  width: max-content;
+  max-width: calc(100vw - 32px);
   margin: 0 auto;
   overflow: hidden;
-  border-radius: 17px;
+  border-radius: 20px;
   background: var(--raised);
   box-shadow: var(--shadow-pop);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
+  transition:
+    width var(--side-dur) var(--side-ease),
+    border-radius var(--side-dur) var(--side-ease);
   animation: top-toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sync-pill.is-open {
+  border-radius: var(--r-win);
 }
 .sync-pill-head {
   display: flex;
   width: 100%;
-  height: 34px;
+  height: 40px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
+  gap: 10px;
+  padding: 0 13px 0 14px;
   text-align: left;
 }
 .sync-pill-head:focus-visible {
   outline: 2px solid var(--acc);
   outline-offset: -2px;
-  border-radius: 17px;
+  border-radius: 20px;
 }
+.sync-pill-label {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: max-content;
+  align-items: center;
+  gap: 9px;
+}
+.sync-pill-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--side-dur) var(--side-ease),
+    opacity 0.2s ease;
+}
+.sync-pill.is-open .sync-pill-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.sync-pill-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+/* Its own width, so the text doesn't re-wrap while the pill widens around it. */
 .sync-pill-list {
+  width: min(var(--sync-open-w, 440px), calc(100vw - 32px));
   max-height: 260px;
   margin: 0;
-  padding: 4px 12px 10px;
+  padding: 4px 14px 10px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
   list-style: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-pill,
+  .sync-pill-body {
+    transition: none;
+  }
 }
 .sync-pill-list li {
   display: flex;
@@ -5187,12 +5225,8 @@ html:not(.light) .note-marker-dot {
   font-weight: 600;
 }
 .sync-pill-detail {
-  flex: 1;
-  min-width: 0;
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
   color: var(--mut);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sync-pill-bar {

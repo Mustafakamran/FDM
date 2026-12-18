@@ -2,7 +2,7 @@ import type { ExtDrive, NotionProject } from "../../lib/tauri/projects";
 import type { LedgerEntry } from "../../lib/projects/pipeline";
 import { entryActive, type Presence } from "../../lib/projects/flow";
 import { projectState, type ProjectState, type Stage } from "../../lib/projects/state";
-import { lastReview, uploadsFor, type RenderUpload, type ReviewEvent } from "../../lib/projects/activity";
+import { lastReview, uploadsByProject, type RenderUpload, type ReviewEvent } from "../../lib/projects/activity";
 import type { FileReview } from "../../store/review";
 import type { HistoryEntry } from "../../store/history";
 
@@ -16,6 +16,8 @@ export interface Row {
   review: ReviewEvent | null;
   /** The newest render uploaded for it through FDM. */
   upload: RenderUpload | null;
+  /** Every render uploaded for it, newest first. */
+  uploads: RenderUpload[];
   /** The card left the shown list (Success, delivered…) while FDM still works on it: its Notion status. */
   orphanStatus?: string;
 }
@@ -49,11 +51,11 @@ export const STEPS: Array<{ id: Stage; title: string; desc: string; quiet?: bool
 export function buildRows(
   projects: NotionProject[], ledger: Record<string, LedgerEntry>, success: NotionProject[], ctx: RowContext, finished: NotionProject[] = [],
 ): Row[] {
-  const all = [...projects, ...finished];
+  const renders = uploadsByProject(ctx.uploads, [...projects, ...finished]);
   const row = (p: NotionProject, entry: LedgerEntry | undefined, orphanStatus?: string): Row => {
     const presence = ctx.presence(p);
     const state = projectState(p, entry, ctx.sources(p), ctx.drives, presence, { commentsKnown: ctx.commentsKnown(p.id) });
-    return { p, entry, stage: state.stage, state, presence, review: lastReview(p.id, ctx.byFile), upload: uploadsFor(p, ctx.uploads, all)[0] ?? null, orphanStatus };
+    return { p, entry, stage: state.stage, state, presence, review: lastReview(p.id, ctx.byFile), upload: renders.get(p.id)?.[0] ?? null, uploads: renders.get(p.id) ?? [], orphanStatus };
   };
   const rows: Row[] = projects.map((p) => row(p, ledger[p.id]));
   const shown = new Set(projects.map((p) => p.id));

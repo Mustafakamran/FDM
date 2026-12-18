@@ -1454,3 +1454,21 @@ describe("a full sync's log", () => {
     expect(log.every((l) => l.done)).toBe(true);
   });
 });
+
+describe("reading every card's comments", () => {
+  it("saves and redraws a few times, not once per card", async () => {
+    useSettings.setState({ notionDbId: "db" } as never);
+    const cards = Array.from({ length: 60 }, (_, i) => ({ ...P, id: `c${i}`, name: `Card ${i}` }));
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify({ dbId: "db", syncedAt: new Date().toISOString(), fullAt: new Date().toISOString(), projects: cards, success: [], hidden: [], comments: {} }));
+    responses.notion_list_changed = () => [];
+    responses.notion_comment_links = () => [{ url: "https://we.tl/t-x", authorId: "am1" }];
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    await useProjects.getState().sync();
+    await vi.waitFor(() => expect(useProjects.getState().commentsLoading).toBe(false));
+    expect(calls("notion_comment_links")).toHaveLength(60);
+    expect(writes.mock.calls.filter(([k]) => k === PROJECTS_CACHE_KEY).length).toBeLessThan(6);
+    writes.mockRestore();
+    expect(useProjects.getState().commentsKnown.c59).toBe(true);
+    expect(useProjects.getState().sources.c0).toContain("https://we.tl/t-x");
+  });
+});

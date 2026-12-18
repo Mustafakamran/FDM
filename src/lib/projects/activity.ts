@@ -38,17 +38,26 @@ export interface RenderUpload {
 /** Only a clear match counts: the couple's names in the file or folder (see matchProjects). */
 const SURE = 100;
 
-/** Finished video uploads whose best-matching card is this one, newest first. Pure. */
+/**
+ * Finished video uploads by the card they best match, newest first. Each upload is matched once,
+ * so this is what a whole page of rows should use. Pure.
+ */
+export function uploadsByProject(uploads: HistoryEntry[], all: NotionProject[]): Map<string, RenderUpload[]> {
+  const out = new Map<string, RenderUpload[]>();
+  for (const u of [...uploads].sort((a, b) => b.at - a.at)) {
+    if (u.status !== "success" || !isVideo(u.name)) continue;
+    const dir = u.dest.replace(/^\/+|\/+$/g, "");
+    const path = dir ? `${dir}/${u.name}` : u.name;
+    const top = matchProjects(path, all, 1)[0];
+    if (!top || top.score < SURE) continue;
+    const list = out.get(top.project.id) ?? [];
+    list.push({ name: u.name, accountId: u.accountId, path, at: u.at, size: u.size });
+    out.set(top.project.id, list);
+  }
+  return out;
+}
+
+/** One card's uploads (see uploadsByProject). */
 export function uploadsFor(p: NotionProject, uploads: HistoryEntry[], all: NotionProject[]): RenderUpload[] {
-  return uploads
-    .filter((u) => u.status === "success" && isVideo(u.name))
-    .map((u) => {
-      const dir = u.dest.replace(/^\/+|\/+$/g, "");
-      return { name: u.name, accountId: u.accountId, path: dir ? `${dir}/${u.name}` : u.name, at: u.at, size: u.size };
-    })
-    .filter((u) => {
-      const top = matchProjects(u.path, all, 1)[0];
-      return !!top && top.project.id === p.id && top.score >= SURE;
-    })
-    .sort((a, b) => b.at - a.at);
+  return uploadsByProject(uploads, all).get(p.id) ?? [];
 }

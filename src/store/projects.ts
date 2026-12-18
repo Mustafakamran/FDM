@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { loadJson, saveJson } from "../lib/persisted";
+import { loadBig, saveBig } from "../lib/big-cache";
 import {
   notionListProjects, notionListChanged, notionCommentLinks, notionFindCoupleCards, notionAddComment, notionSetProgress, notionGetProgress, listExternalDrives, compareProject, copyProject,
   deleteDirPermanently, dropboxLinkMeta, dropboxFindSaved, dropboxSavedSnapshot, driveFindReader, driveProjectFolders,
@@ -16,7 +17,7 @@ import {
   type DriveCopyState, type LedgerEntry, type Stage, type SourceState,
 } from "../lib/projects/pipeline";
 import {
-  applyDelta, bucketOf, DELTA_OVERLAP_MS, emptyCache, isTemplateCard, needsFull, staleComments, type ProjectsCache,
+  applyDelta, bucketOf, DELTA_OVERLAP_MS, emptyCache, isTemplateCard, needsFull, staleComments, type CommentCache, type ProjectsCache,
 } from "../lib/projects/cache";
 import { formatBytes } from "../lib/format";
 import { useSettings, effectiveStaging } from "./settings";
@@ -526,7 +527,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
   // ------------------------------------------------------------- Notion cache
   function loadCache(dbId: string): ProjectsCache | null {
-    const c = loadJson<ProjectsCache | null>(PROJECTS_CACHE_KEY, null);
+    const c = loadBig<ProjectsCache | null>(PROJECTS_CACHE_KEY, null);
     return c && c.dbId === dbId && Array.isArray(c.projects) ? c : null;
   }
 
@@ -561,6 +562,25 @@ export const useProjects = create<ProjectsState>((set, get) => {
     set({ commentsLoading: true });
     const failures: string[] = [];
     let next = 0;
+    // Answers are saved together every moment or so, not one by one: each save writes the whole list
+    // and redraws the page, which a couple of hundred cards in a row turned into seconds of lag.
+    const got = new Map<string, CommentCache>();
+    let saved = Date.now();
+    let written = 0;
+    const save = () => {
+      saved = Date.now();
+      const fresh = got.size ? loadCache(useSettings.getState().notionDbId) : null;
+      if (!fresh) return;
+      const news = [...got].some(([id, c]) => {
+        const old = fresh.comments[id];
+        return !old?.fetchedAt || JSON.stringify(old.links) !== JSON.stringify(c.links);
+      });
+      const updated: ProjectsCache = { ...fresh, comments: { ...fresh.comments, ...Object.fromEntries(got) } };
+      written += got.size;
+      got.clear();
+      saveBig(PROJECTS_CACHE_KEY, updated);
+      if (news) showCache(updated);
+    };
     const worker = async () => {
       while (next < ids.length && gen === refreshGen) {
         const id = ids[next++];
@@ -571,13 +591,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
         try {
           const links = await notionCommentLinks(p.id, p.accountManagerIds);
           if (gen !== refreshGen) return;
-          const fresh = loadCache(dbId) ?? cache;
-          const updated: ProjectsCache = {
-            ...fresh,
-            comments: { ...fresh.comments, [id]: { links, fetchedAt: Date.now(), pageEdited: p.lastEdited ?? "" } },
-          };
-          saveJson(PROJECTS_CACHE_KEY, updated);
-          showCache(updated);
+          got.set(id, { links, fetchedAt: Date.now(), pageEdited: p.lastEdited ?? "" });
+          if (got.size + written === ids.length || Date.now() - saved > 1500) save();
         } catch (err) {
           failures.push(`${p.name}: ${errMsg(err)}`);
         }
@@ -585,6 +600,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     };
     await Promise.all(Array.from({ length: COMMENT_CONCURRENCY }, worker));
     if (gen !== refreshGen) return;
+    save();
     set({
       commentsLoading: false,
       ...(failures.length ? { error: `Couldn't read Notion comments for ${failures.length} project(s): ${failures[0]}` } : {}),
@@ -619,7 +635,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       const card = cache && [...cache.projects, ...cache.success, ...(cache.hidden ?? [])].find((p) => p.id === id);
       if (!cache || !card) return;
       const { cache: next } = applyDelta(cache, [{ ...card, progress }]);
-      saveJson(PROJECTS_CACHE_KEY, next);
+      saveBig(PROJECTS_CACHE_KEY, next);
       showCache(next);
     },
     commentsLoading: false,
@@ -719,7 +735,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           cache = { ...applyDelta(cache, cards).cache, syncedAt: cache.syncedAt };
         }
         for (const [id, w] of ownWrites) if (Date.now() - w.at > 10 * 60_000) ownWrites.delete(id);
-        saveJson(PROJECTS_CACHE_KEY, cache);
+        saveBig(PROJECTS_CACHE_KEY, cache);
         showCache(cache);
         step("Saving");
         stepDone(`Saved: ${plural(changed, "card changed", "cards changed")}`);

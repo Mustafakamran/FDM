@@ -1,6 +1,7 @@
 import type { NotionProject } from "../tauri/projects";
 import { clientTokens, coupleKey } from "./couples";
 import { normalizeName } from "./match";
+import { memoText } from "../memo";
 
 export interface ProjectMatch {
   project: NotionProject;
@@ -18,7 +19,7 @@ const KINDS: [string, RegExp][] = [
   ["dance", /\bdances?\b/i],
 ];
 const plain = (s: string) => s.replace(/[_.\-]+/g, " ");
-const kinds = (s: string) => KINDS.filter(([, re]) => re.test(plain(s))).map(([k]) => k);
+const kinds = memoText((s: string) => KINDS.filter(([, re]) => re.test(plain(s))).map(([k]) => k));
 
 /**
  * Notion cards a video could belong to, best first. The couple's names in the file name count most,

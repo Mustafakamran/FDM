@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { NotionIcon } from "../icons";
 import { useProjects } from "../../store/projects";
@@ -9,6 +9,9 @@ export function syncFraction(p: { pages: number; clientsDone: number; clientsTot
   if (!p || p.clientsTotal <= 0) return null;
   return Math.max(0, Math.min(1, p.clientsDone / p.clientsTotal));
 }
+
+/** The head's padding, gap and chevron around the label. */
+const HEAD_EXTRA = 14 + 10 + 13 + 13;
 
 /**
  * A full Notion sync, shown as a pill at the top centre of the window: what it's reading right now
@@ -56,39 +59,66 @@ export function SyncPill() {
     };
   }, [shown]);
 
+  // Closed, the pill is exactly as wide as what it says. Measured, so the width can glide from one
+  // text to the next (and out to the open size) instead of jumping.
+  const label = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState<number>();
+  useLayoutEffect(() => {
+    const el = label.current;
+    if (!shown || !el) return;
+    const measure = () => setFit(el.offsetWidth);
+    measure();
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    size?.observe(el);
+    return () => size?.disconnect();
+  }, [shown]);
+
   if (!shown) return null;
   const f = syncFraction(progress);
   const running = syncing === "full";
+  // Opening only ever grows it, however long the label is.
+  const openW = Math.max(440, (fit ?? 0) + HEAD_EXTRA);
   return (
-    <div ref={pill} className={`sync-pill ${open ? "is-open" : ""}`} role="status" aria-live="polite">
+    <div
+      ref={pill}
+      className={`sync-pill ${open ? "is-open" : ""}`}
+      style={{ width: open ? openW : fit ? fit + HEAD_EXTRA : undefined, "--sync-open-w": `${openW}px` } as React.CSSProperties}
+      role="status"
+      aria-live="polite"
+    >
       <button className="sync-pill-head" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={running ? `Syncing Notion: ${syncActivity(progress, true)}` : done ?? ""}>
-        <NotionIcon size={14} className="shrink-0" />
-        <span className="sync-pill-title">{running ? "Syncing Notion" : done}</span>
-        {running && (
-          <>
-            <span className="sync-pill-detail">{syncActivity(progress, true).replace(/…$/, "")}</span>
-            <span className="sync-pill-bar" aria-hidden>
-              <span className={f == null ? "is-busy" : ""} style={f == null ? undefined : { width: `${Math.round(f * 100)}%` }} />
-            </span>
-          </>
-        )}
+        <span ref={label} className="sync-pill-label">
+          <NotionIcon size={14} className="shrink-0" />
+          <span className="sync-pill-title">{running ? "Syncing Notion" : done}</span>
+          {running && (
+            <>
+              <span className="sync-pill-detail">{syncActivity(progress, true).replace(/…$/, "")}</span>
+              <span className="sync-pill-bar" aria-hidden>
+                <span className={f == null ? "is-busy" : ""} style={f == null ? undefined : { width: `${Math.round(f * 100)}%` }} />
+              </span>
+            </>
+          )}
+        </span>
         <ChevronDown size={13} className={`shrink-0 text-[var(--mut)] transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
-      {open && (
-        <ol className="sync-pill-list" aria-label="Sync steps">
-          {log.map((l, i) => (
-            <li key={i} className={l.done ? "is-done" : "is-now"}>
-              {l.done ? <Check size={13} className="shrink-0 text-[var(--ok)]" /> : <Loader2 size={13} className="shrink-0 animate-spin text-[var(--acc)]" />}
-              <span className="min-w-0 flex-1">
-                {l.text}
-                {!l.done && progress && progress.clientsTotal > 0 && <span className="block text-[11.5px] text-[var(--mut)]">{syncActivity(progress, true).replace(/…$/, "")}</span>}
-              </span>
-              <span className="tnum shrink-0 text-[11px] text-[var(--faint)]">{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
-            </li>
-          ))}
-          {log.length === 0 && <li className="is-now text-[var(--mut)]">Starting…</li>}
-        </ol>
-      )}
+      {/* Always there, so it can unfold and fold (grid rows), like the search results. */}
+      <div className="sync-pill-body" aria-hidden={!open}>
+        <div>
+          <ol className="sync-pill-list" aria-label="Sync steps">
+            {log.map((l, i) => (
+              <li key={i} className={l.done ? "is-done" : "is-now"}>
+                {l.done ? <Check size={13} className="shrink-0 text-[var(--ok)]" /> : <Loader2 size={13} className="shrink-0 animate-spin text-[var(--acc)]" />}
+                <span className="min-w-0 flex-1">
+                  {l.text}
+                  {!l.done && progress && progress.clientsTotal > 0 && <span className="block text-[11.5px] text-[var(--mut)]">{syncActivity(progress, true).replace(/…$/, "")}</span>}
+                </span>
+                <span className="tnum shrink-0 text-[11px] text-[var(--faint)]">{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
+              </li>
+            ))}
+            {log.length === 0 && <li className="is-now text-[var(--mut)]">Starting…</li>}
+          </ol>
+        </div>
+      </div>
     </div>
   );
 }

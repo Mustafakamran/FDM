@@ -130,16 +130,16 @@ export function presenceOf(
     if (!d) return { drive: name, state: "offline" };
     const folders = scans[d.path];
     if (!folders) return { drive: d.name, state: "scanning" };
-    const underClient = folders.filter((f) => {
+    const underClient = (f: DriveProjectFolder) => {
       const c = matchClient(f.client, known);
       return !!c && !!p.client.trim() && sameTokens(c, p.client);
-    });
-    const sameKey = (f: DriveProjectFolder) => !!key && coupleKey(f.couple) === key;
-    const hit = underClient.find((f) => sameKey(f) || matchStrength(p.name, f.couple) === "strong");
+    };
+    // The couple first, then the client: comparing clients is the slow part, and few folders share a name.
+    const sameCouple = folders.filter((f) => (!!key && coupleKey(f.couple) === key) || matchStrength(p.name, f.couple) === "strong");
+    const hit = sameCouple.find(underClient);
     if (hit) return { drive: d.name, state: "on", path: hit.path };
     const maybe =
-      underClient.find((f) => matchStrength(p.name, f.couple) === "partial") ??
-      folders.find((f) => sameKey(f) || matchStrength(p.name, f.couple) === "strong");
+      folders.find((f) => matchStrength(p.name, f.couple) === "partial" && underClient(f)) ?? sameCouple[0];
     if (maybe) return { drive: d.name, state: "maybe", path: maybe.path };
     return { drive: d.name, state: "missing" };
   });

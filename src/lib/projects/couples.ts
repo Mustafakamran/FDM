@@ -1,3 +1,4 @@
+import { memoText } from "../memo";
 import { normalizeName } from "./match";
 
 /** Lowercase, NFC, accents folded: one spelling for names typed on any machine. */
@@ -9,7 +10,7 @@ const CLIENT_FILLER = new Set([
 ]);
 
 /** Significant tokens of a client name: sorted, unique, filler words dropped. */
-export function clientTokens(s: string): string[] {
+export const clientTokens = memoText((s: string): string[] => {
   const out = new Set<string>();
   for (const t of fold(s).split(/[^\p{L}\p{N}]+/u)) {
     if (t.length >= 2 && !CLIENT_FILLER.has(t)) out.add(t);
@@ -20,7 +21,7 @@ export function clientTokens(s: string): string[] {
     return whole ? [whole] : [];
   }
   return [...out].sort();
-}
+});
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
 const subset = (a: string[], b: string[]) => a.length > 0 && a.every((t) => b.includes(t));
@@ -55,7 +56,7 @@ const words = (s: string) =>
  * The couple a card or folder is about, independent of word order and deliverable:
  * "Casper & Lyra", "Lyra & Casper 2 Social Media Reels" and "Lyra & Casper - June 26th" → "casper+lyra".
  */
-export function coupleKey(name: string): string {
+export const coupleKey = memoText((name: string): string => {
   const s = fold(name)
     .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, " ")
     .split("|")[0];
@@ -66,7 +67,7 @@ export function coupleKey(name: string): string {
     if (left.length && right.length) return [left[left.length - 1], right[0]].sort().join("+");
   }
   return [...normalizeName(name)].sort().join("+");
-}
+});
 
 const MISC_EXACT = new Set([
   "applications", "system volume information", "$recycle.bin", ".trashes", ".spotlight-v100", ".fseventsd",
