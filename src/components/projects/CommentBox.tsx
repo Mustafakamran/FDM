@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, Loader2 } from "lucide-react";
+import { AtSign, ImagePlus, Loader2, X } from "lucide-react";
 import { notionPostComment, notionReviewCard, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
 import { findPeople, mentionAt, toParts } from "../../lib/projects/mentions";
+import { asPng, pastedPicture, type Picture } from "../../lib/picture";
 import { useHome } from "../../store/home";
 
 /** Who can be tagged on a card, asked once per card. */
@@ -16,26 +17,37 @@ function peopleOf(id: string): Promise<Person[]> {
 }
 
 /** What was typed but not sent, so looking at another project doesn't lose it. */
-const drafts = new Map<string, { text: string; picked: Person[] }>();
+const drafts = new Map<string, { text: string; picked: Person[]; pic: Picture | null }>();
 
-/** Write a comment on the project's Notion card. Typing @ offers the people to tag. */
+/** Write a comment on the project's Notion card. Typing @ offers the people to tag; a picture can be pasted in. */
 export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: CardComment) => void }) {
   const author = useHome((s) => s.userName);
   const [text, setText] = useState(() => drafts.get(p.id)?.text ?? "");
   const [picked, setPicked] = useState<Person[]>(() => drafts.get(p.id)?.picked ?? []);
+  const [pic, setPic] = useState<Picture | null>(() => drafts.get(p.id)?.pic ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => void (text ? drafts.set(p.id, { text, picked }) : drafts.delete(p.id)), [p.id, text, picked]);
+  useEffect(() => void (text || pic ? drafts.set(p.id, { text, picked, pic }) : drafts.delete(p.id)), [p.id, text, picked, pic]);
+
+  const addPicture = async (file: File) => {
+    setError("");
+    try {
+      setPic(await asPng(file));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const send = async () => {
     if (busy || !text.trim()) return;
     setBusy(true);
     setError("");
     try {
-      const c = await notionPostComment(p.id, toParts(text, picked), author || null);
+      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) });
       drafts.delete(p.id);
       setText("");
       setPicked([]);
+      setPic(null);
       onPosted(c);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -55,7 +67,9 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
         onPicked={setPicked}
         busy={busy}
         onSubmit={() => void send()}
-        note={text.trim() ? postsAs(author) : ""}
+        note={text.trim() ? postsAs(author) : pic ? "Write a few words to go with it" : ""}
+        picture={pic}
+        onPicture={(f) => void (f ? addPicture(f) : setPic(null))}
         error={error}
         action={
           <button type="button" className="btn primary h-[28px] px-3 text-[12.5px]" disabled={busy || !text.trim()} onClick={() => void send()}>
@@ -70,7 +84,7 @@ export function CommentBox({ p, onPosted }: { p: NotionProject; onPosted: (c: Ca
 export const postsAs = (author: string) => `Posts to Notion as ${author ? `FDM · ${author}` : "FDM"}`;
 
 /** The text of a comment, with people to tag offered after an "@". `picked` are the ones chosen so far (see toParts). */
-export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action }: {
+export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture }: {
   cardId: string;
   text: string;
   onText: (t: string) => void;
@@ -81,6 +95,9 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   note?: string;
   error?: string;
   action?: React.ReactNode;
+  picture?: Picture | null;
+  /** Takes a picture that was pasted or chosen (null takes it away again). Without it, text only. */
+  onPicture?: (file: File | null) => void;
 }) {
   const [list, setList] = useState<Person[] | null>(null);
   const [caret, setCaret] = useState(0);
@@ -89,6 +106,7 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   const [away, setAway] = useState(-1);
   const area = useRef<HTMLTextAreaElement>(null);
   const put = useRef<number | null>(null);
+  const chooser = useRef<HTMLInputElement>(null);
 
   // As tall as what's in it.
   useLayoutEffect(() => {
@@ -141,6 +159,12 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
         value={text}
         readOnly={busy}
         onChange={(e) => { onText(e.target.value); setCaret(e.target.selectionStart); setPick(0); }}
+        onPaste={(e) => {
+          const file = onPicture && !busy ? pastedPicture(e.clipboardData) : null;
+          if (!file) return;
+          e.preventDefault();
+          onPicture!(file);
+        }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={(e) => {
           if (found.length) {
@@ -164,8 +188,35 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
           }
         }}
       />
+      {picture && (
+        <div className="relative my-1 w-max max-w-full">
+          <img src={picture.url} alt={picture.name} className="block max-h-[160px] max-w-full rounded-[var(--r-sm)] object-contain shadow-[var(--shadow-ring)]" />
+          {!busy && (
+            <button type="button" aria-label="Remove picture" data-tip="Remove picture" onClick={() => onPicture?.(null)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80">
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-1">
         <button type="button" className="icon-btn -ml-1" aria-label="Tag someone" data-tip="Tag someone" disabled={busy} onClick={startTag}><AtSign size={15} /></button>
+        {onPicture && (
+          <>
+            <button type="button" className="icon-btn" aria-label="Add a picture" data-tip="Add a picture (or paste one)" disabled={busy} onClick={() => chooser.current?.click()}><ImagePlus size={15} /></button>
+            <input
+              ref={chooser}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Choose a picture"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // so the same one can be chosen again
+                if (f) onPicture(f);
+              }}
+            />
+          </>
+        )}
         <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--faint)]">{note}</span>
         {action}
       </div>

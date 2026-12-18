@@ -5,6 +5,14 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
+vi.mock("../../lib/picture", async (real) => ({
+  ...(await real<typeof import("../../lib/picture")>()),
+  asPng: async (f: File) => {
+    if (f.name === "bad.heic") throw new Error("FDM can't read this picture.");
+    return { name: "Picture.png", url: "data:image/png;base64,QUJD" };
+  },
+}));
+import { pastedPicture, pngName } from "../../lib/picture";
 import { NotionPanel } from "./NotionPanel";
 import { useHome } from "../../store/home";
 import type { Row } from "./model";
@@ -71,6 +79,36 @@ describe("writing a comment on a card", () => {
     unmount();
     await open();
     expect(box().value).toBe("don't lose me");
+  });
+
+  const paste = (file: File, html = "") => fireEvent.paste(box(), { clipboardData: { files: [file], getData: (t: string) => (t === "text/html" ? html : "") } });
+  const shot = (name = "image.png") => new File(["x"], name, { type: "image/png" });
+
+  it("posts a pasted picture with the words, and it can be taken away again", async () => {
+    await open();
+    paste(shot());
+    expect(await screen.findByAltText("Picture.png")).toBeTruthy();
+    const send = screen.getByRole("button", { name: "Comment" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(screen.getByText("Write a few words to go with it")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect(screen.queryByAltText("Picture.png")).toBeNull();
+    paste(shot());
+    await screen.findByAltText("Picture.png");
+    type("see this frame");
+    fireEvent.click(send);
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("notion_post_comment", { pageId: `p${seq}`, parts: [{ text: "see this frame" }], author: "Corin", picture: { name: "Picture.png", base64: "QUJD" } }));
+    await waitFor(() => expect(screen.queryByAltText("Picture.png")).toBeNull());
+  });
+
+  it("says when a picture can't be read, and leaves copied table cells as text", async () => {
+    await open();
+    paste(shot("bad.heic"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/can't read/);
+    const cells = { files: [shot()] as unknown as FileList, getData: () => "<table><tr><td>42</td></tr></table>" };
+    expect(pastedPicture(cells)).toBeNull();
+    expect(pastedPicture({ ...cells, getData: () => '<img src="x">' })).toBeTruthy();
+    expect([pngName("image.png"), pngName("IMG 2041.jpeg")]).toEqual(["Picture.png", "IMG 2041.png"]);
   });
 
   it("an empty comment can't be posted", async () => {
