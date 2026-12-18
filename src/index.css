@@ -5091,3 +5091,19 @@ html:not(.light) .note-marker-dot {
   align-self: center;
   color: var(--mut);
 }
+
+/* Project detail: what happened so far (lib/projects/timeline.ts). */
+.proj-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proj-history li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+}
+.proj-history li + li {
+  box-shadow: inset 0 1px 0 var(--line);
+}

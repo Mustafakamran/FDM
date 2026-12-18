@@ -17,6 +17,10 @@ import { friendlyPath } from "../../lib/projects/location";
 import { groupLinks } from "../../lib/projects/link-groups";
 import { dedupeLinks } from "../../lib/projects/links";
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
+import { timelineFor } from "../../lib/projects/timeline";
+import { uploadsFor } from "../../lib/projects/activity";
+import { useHistory } from "../../store/history";
+import { ago } from "./model";
 
 /** When the panel last re-read a card's comments (comments don't change a card's last-edited time). */
 const panelFetchedAt = new Map<string, number>();
@@ -80,6 +84,9 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
     { label: "Notion: Copied", done: notionDone, detail: notionDone ? "Card updated" : "FDM updates the card for you" },
   ];
   const nowIndex = steps.findIndex((s) => !s.done);
+  const allProjects = useProjects((s) => s.projects);
+  const uploads = useHistory((s) => s.uploads);
+  const history = timelineFor(p, entry, presence, row.review, uploadsFor(p, uploads, allProjects));
 
   const origin = (u: string) => {
     if (p.rawLinks.some((r) => r.trim() === u.trim())) return "Raw Data";
@@ -132,6 +139,7 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
         )}
       </div>
 
+      {["download", "fdm", "on-drive"].includes(row.stage) && (
       <ol className="proj-timeline">
         {steps.map((s, i) => (
           <li key={s.label} className={s.done ? "done" : i === nowIndex ? "now" : ""}>
@@ -143,6 +151,23 @@ export function ProjectDetail({ row, onClose, onChooseDrive }: { row: Row; onClo
           </li>
         ))}
       </ol>
+      )}
+
+      {history.length > 0 && (
+        <Section title="History">
+          <ol className="proj-history">
+            {history.map((h, i) => (
+              <li key={i}>
+                <span className="min-w-0 flex-1 text-[12.5px] text-[var(--ink)]">{h.text}</span>
+                <span className="shrink-0 text-[11.5px] text-[var(--faint)]">
+                  {h.from}
+                  {h.at ? ` · ${ago(new Date(h.at).toISOString())}` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
 
       {action.kind !== "none" && (
         <div className="flex justify-start">
