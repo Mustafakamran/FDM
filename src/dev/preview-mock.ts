@@ -335,6 +335,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "compare_project":
       // Twin-drive preview: Atlas 2 2 is nearly full, so copying there needs space.
       return (args as { dst: string }).dst.includes("Atlas 2 2") ? { kind: "Subset", missingBytes: 0.9 * TB } : { kind: "Missing", srcBytes: 180 * GB };
+    case "storage_sizes":
+      return { video: 412 * 1024 ** 2, indexes: 35 * 1024 ** 2 };
     case "notion_review_card":
       return {
         progress: "done",

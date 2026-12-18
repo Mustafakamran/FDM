@@ -729,8 +729,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
           if (gen === refreshGen) set({ listProgress: null });
         }
         if (gen !== refreshGen) return;
-        // Statuses FDM set while this sync was reading Notion are newer than what it read.
-        const mine = [...ownWrites.entries()].filter(([, w]) => w.at >= startedAt);
+        // Statuses FDM set while this sync was reading Notion are newer than what it read. (Not ones from
+        // the moment it started: a refused move puts the old status back, then asks Notion for the truth.)
+        const mine = [...ownWrites.entries()].filter(([, w]) => w.at > startedAt);
         if (mine.length) {
           const all = [...cache.projects, ...cache.success, ...(cache.hidden ?? [])];
           const cards = mine.flatMap(([id, w]) => all.filter((c) => c.id === id).map((c) => ({ ...c, progress: w.progress })));

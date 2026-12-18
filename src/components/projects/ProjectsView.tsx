@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Clapperboard, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Clapperboard, Columns3, Rows3, Search, Table2 } from "lucide-react";
 import { useProjects, listenCopyProgress } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useUI } from "../../store/ui";
@@ -15,6 +15,9 @@ import { StepStrip } from "./StepStrip";
 import { ProjectsOverview } from "./ProjectsOverview";
 import { SyncButton } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
+import { ProjectTable } from "./ProjectTable";
+import { ProjectBoard } from "./ProjectBoard";
+import type { ProjectsLayout } from "../../lib/projects/views";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
 import { PaneGlyph } from "../ui/PaneGlyph";
@@ -24,8 +27,19 @@ import { loadJson, saveJson } from "../../lib/persisted";
 
 /** Whether the Projects details panel is open (per machine). */
 const PANEL_KEY = "projects_panel";
+/** The same for the table and board, which need the width: closed unless opened there. */
+const PANEL_WIDE_KEY = "projects_panel_wide";
+
+/** List, table or board (per machine). */
+const LAYOUT_KEY = "projects_layout";
+const LAYOUTS: Array<{ id: ProjectsLayout; label: string; icon: typeof Rows3 }> = [
+  { id: "list", label: "List", icon: Rows3 },
+  { id: "table", label: "Table", icon: Table2 },
+  { id: "board", label: "Board", icon: Columns3 },
+];
 
 const COLLAPSE_AT = 5;
+const LIST_SCROLL = "scroll-fade -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4";
 
 /** Projects: a mirror of Notion, with where each project's footage is and the one next step. */
 export function ProjectsView() {
@@ -45,10 +59,21 @@ export function ProjectsView() {
   const openSettings = useUI((s) => s.openSettings);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showPanel, setShowPanelState] = useState<boolean>(() => loadJson<boolean>(PANEL_KEY, true));
+  const [layout, setLayoutState] = useState<ProjectsLayout>(() => {
+    const saved = loadJson<ProjectsLayout>(LAYOUT_KEY, "list");
+    return LAYOUTS.some((l) => l.id === saved) ? saved : "list";
+  });
+  const setLayout = (l: ProjectsLayout) => {
+    setLayoutState(l);
+    setActiveStep(null);
+    saveJson(LAYOUT_KEY, l);
+  };
+  const [panel, setPanel] = useState(() => ({ list: loadJson<boolean>(PANEL_KEY, true), wide: loadJson<boolean>(PANEL_WIDE_KEY, false) }));
+  const wide = layout !== "list";
+  const showPanel = wide ? panel.wide : panel.list;
   const setShowPanel = (v: boolean) => {
-    setShowPanelState(v);
-    saveJson(PANEL_KEY, v);
+    setPanel((p) => (wide ? { ...p, wide: v } : { ...p, list: v }));
+    saveJson(wide ? PANEL_WIDE_KEY : PANEL_KEY, v);
   };
   const [picking, setPicking] = useState<Row | null>(null);
   const [expanded, setExpanded] = useState<Partial<Record<Stage, boolean>>>({});
@@ -95,7 +120,13 @@ export function ProjectsView() {
   const counts = Object.fromEntries(STEPS.map((s) => [s.id, byStep[s.id].length])) as Record<Stage, number>;
   const selected = filtered.find((r) => r.p.id === selectedId) ?? null;
 
+  const tableRows = useMemo(() => (activeStep ? filtered.filter((r) => r.stage === activeStep) : filtered), [filtered, activeStep]);
+  const select = useCallback((id: string) => setSelectedId(id), []);
+  const choose = useCallback((r: Row) => setPicking(r), []);
+
   const jump = (s: Stage) => {
+    // In the table a stage filters it (a second click shows everything again); in the list it scrolls there.
+    if (layout === "table") return setActiveStep((a) => (a === s ? null : s));
     setActiveStep(s);
     setExpanded((e) => ({ ...e, [s]: true }));
     sectionRefs.current[s]?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -161,23 +192,36 @@ export function ProjectsView() {
       <div className="flex min-h-0 flex-1 gap-[14px]">
       {/* Step cards and search stay put; only the project list below them scrolls. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-      <StepStrip counts={counts} active={activeStep} onPick={jump} />
+      {/* The board's columns already carry the stages and their counts. */}
+      {layout !== "board" && <StepStrip counts={counts} active={activeStep} onPick={jump} />}
 
       <div className="flex shrink-0 items-center gap-3">
         <label className="relative flex min-w-[220px] max-w-[360px] flex-1 items-center">
           <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
           <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
+        <div className="seg ml-auto shrink-0 order-last" role="group" aria-label="View">
+          {LAYOUTS.map((l) => (
+            <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} onClick={() => setLayout(l.id)}>
+              <l.icon size={14} /> {l.label}
+            </button>
+          ))}
+        </div>
         {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
       </div>
 
-      <div role="region" aria-label="Project list" className="scroll-fade -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4">
+      {layout === "board" && rows.length > 0 ? (
+        <ProjectBoard byStep={byStep} selectedId={selectedId} onSelect={select} onChooseDrive={choose} />
+      ) : (
+      <div role="region" aria-label="Project list" className={layout === "table" && rows.length > 0 ? "min-h-0 flex-1 overflow-auto pb-4" : LIST_SCROLL}>
       {rows.length === 0 ? (
         <EmptyState
           icon={<Clapperboard size={20} />}
           title={loading ? "Reading your Notion database…" : "Nothing here yet"}
           body={loading ? syncLine : "No active projects in Notion."}
         />
+      ) : layout === "table" ? (
+        <ProjectTable rows={tableRows} selectedId={selectedId} onSelect={select} />
       ) : (
           <div className="flex min-w-0 flex-col gap-6">
             {STEPS.map((s) => {
@@ -216,6 +260,7 @@ export function ProjectsView() {
           </div>
       )}
       </div>
+      )}
       {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
       </div>
       {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows
