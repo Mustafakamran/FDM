@@ -163,3 +163,8 @@ Updates are signed. The private key is kept out of the repository, and the app r
 **Mustafa Kurd**: [Website](https://mustafakurd.com), [GitHub](https://github.com/Mustafakamran), [LinkedIn](https://www.linkedin.com/in/mustafakurd/), [Instagram](https://www.instagram.com/mustafak.kurd/)
 
 Found a bug or missing something? [Open an issue](https://github.com/Mustafakamran/FDM/issues).
+
+## Licence
+
+Copyright © 2026 Mustafa Kurd. All rights reserved. The code is here to read; it may not be copied,
+changed or reused without written permission. See [LICENSE](LICENSE). The app itself is free to download and use.
