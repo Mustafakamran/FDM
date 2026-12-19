@@ -216,6 +216,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       });
     case "local_image_preview":
       return null;
+    case "file_apps":
+      return ["QuickTime Player", "DaVinci Resolve", "VLC"].map((name) => ({ name, path: `/Applications/${name}.app` }));
+    case "file_trash":
+      return { done: (args as { paths: string[] }).paths, error: null };
+    case "file_rename":
+    case "file_new_folder":
+    case "file_duplicate":
+    case "file_compress":
+      return String((args as { path?: string; parent?: string }).path ?? (args as { parent?: string }).parent);
     case "local_mkdir":
       return `${(args as { parent: string }).parent}/${(args as { name: string }).name}`;
     case "list_accounts":

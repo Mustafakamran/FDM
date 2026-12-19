@@ -246,7 +246,7 @@ function folderSizeEqual(a: FolderSizeState, b: FolderSizeState): boolean {
  * window, so on a narrow pane it simply overhangs the neighbouring panels. Moves up when the
  * Transfers drawer is docked along the bottom beneath it (--dock-lift, set by DownloadsDock).
  */
-function FloatingBar({ anchorRef, z, children }: { anchorRef: React.RefObject<HTMLElement | null>; z: number; children: React.ReactNode }) {
+export function FloatingBar({ anchorRef, z, children }: { anchorRef: React.RefObject<HTMLElement | null>; z: number; children: React.ReactNode }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   useLayoutEffect(() => {

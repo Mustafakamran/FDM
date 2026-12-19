@@ -1,10 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { StorageBar } from "./StorageBar";
+import { StorageCard } from "./StorageCard";
 
 const GB = 1024 ** 3;
 
-describe("StorageBar", () => {
+describe("StorageCard", () => {
   const segs = [
     { label: "Other files", bytes: 600 * GB, color: "gray" },
     { label: "Safe to delete", bytes: 200 * GB, color: "green" },
@@ -12,7 +12,7 @@ describe("StorageBar", () => {
   ];
 
   it("shows a popover with size and share for any segment, including free space", () => {
-    render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    render(<StorageCard open onToggle={() => {}} label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     fireEvent.mouseEnter(screen.getByLabelText("Free: 200.00 GB"));
     const tip = screen.getByRole("tooltip");
     expect(tip.textContent).toContain("Free");
@@ -23,7 +23,7 @@ describe("StorageBar", () => {
   });
 
   it("glides one popover between parts and fades it out on leave, instead of remounting", () => {
-    render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    render(<StorageCard open onToggle={() => {}} label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     fireEvent.mouseEnter(screen.getByLabelText("Other files: 600.00 GB"));
     const first = screen.getByRole("tooltip");
     const xBefore = first.style.getPropertyValue("--x");
@@ -41,7 +41,7 @@ describe("StorageBar", () => {
   });
 
   it("renders the popover outside the page so a scrolling or rounded parent can't clip it", () => {
-    const { container } = render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    const { container } = render(<StorageCard open onToggle={() => {}} label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     fireEvent.mouseEnter(screen.getByLabelText("Other files: 600.00 GB"));
     const tip = screen.getByRole("tooltip");
     expect(container.contains(tip)).toBe(false);
@@ -49,9 +49,18 @@ describe("StorageBar", () => {
   });
 
   it("leaves empty parts out of the bar and the legend", () => {
-    render(<StorageBar label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    render(<StorageCard open onToggle={() => {}} label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
     expect(screen.queryByLabelText(/Needs your check/)).toBeNull();
     expect(screen.queryByText("Needs your check")).toBeNull();
     expect(screen.getByText("Other files")).toBeTruthy();
+  });
+
+  it("folded it keeps the bar and what's used, and unfolds on a click", () => {
+    const onToggle = vi.fn();
+    const { container } = render(<StorageCard open={false} onToggle={onToggle} label="Texas 2TB" total={1000 * GB} free={200 * GB} segments={segs} />);
+    expect(screen.getByText("800.00 GB of 1000.00 GB used")).toBeTruthy();
+    expect(container.querySelector(".storage-fold")!.hasAttribute("inert")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Unfold storage" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });

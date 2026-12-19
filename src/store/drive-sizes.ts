@@ -18,6 +18,8 @@ interface DriveSizes {
   /** Measure these unless they're known; `first` ones go to the front (what's on screen). */
   measure: (paths: string[], opts?: { first?: boolean; again?: boolean }) => void;
   forget: (path: string) => void;
+  /** A folder got another name: what's known about it, and everything in it, goes along. */
+  rename: (from: string, to: string) => void;
 }
 
 /** Folders not seen for this long are dropped from what's remembered. */
@@ -72,6 +74,12 @@ export const useDriveSizes = create<DriveSizes>((set, get) => {
       queue = opts.first ? [...wanted, ...queue] : [...queue, ...wanted];
       set((s) => ({ pending: { ...s.pending, ...Object.fromEntries(wanted.map((p) => [p, true as const])) } }));
       next();
+    },
+    rename: (from, to) => {
+      const moved = (p: string) => (p === from || p.startsWith(`${from}/`) || p.startsWith(`${from}\\`) ? to + p.slice(from.length) : p);
+      saved = Object.fromEntries(Object.entries(saved).map(([p, v]) => [moved(p), v]));
+      save();
+      set((s) => ({ sizes: Object.fromEntries(Object.entries(s.sizes).map(([p, v]) => [moved(p), v])) }));
     },
     forget: (path) => {
       delete saved[path];

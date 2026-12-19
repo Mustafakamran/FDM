@@ -2555,19 +2555,55 @@ ul > li + li > .proj-more {
   accent-color: var(--ok);
   cursor: pointer;
 }
+.storage-card {
+  width: 100%;
+  max-width: 320px;
+  flex-shrink: 0;
+  padding: 2px 14px;
+  border-radius: var(--r-inner);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  transition: max-width 0.38s var(--side-ease);
+}
+.storage-card.is-open {
+  max-width: 620px;
+}
+.storage-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.38s var(--side-ease), opacity 0.24s ease;
+}
+.is-open > .storage-fold {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.storage-bar {
+  display: flex;
+  width: 100%;
+  height: 22px;
+  gap: 1.5px;
+  overflow: hidden;
+  border-radius: calc(5px * var(--r-scale));
+}
+.storage-bar.is-mini {
+  height: 8px;
+  gap: 1px;
+  border-radius: calc(3px * var(--r-scale));
+}
 .storage-part {
   height: 100%;
-  min-width: 5px;
-  border-radius: var(--r-sm);
+  min-width: 3px;
   transition: flex-grow 0.5s var(--side-ease), opacity 0.15s ease, filter 0.15s ease;
 }
 .storage-key {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-ctl);
+  gap: 6px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  white-space: nowrap;
   transition: background 0.15s ease;
 }
 button.storage-key:hover {
@@ -6113,6 +6149,13 @@ html:not(.light) .note-marker-dot {
 }
 :root[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
   color: var(--ink);
+}
+/* Dark glass on a light page, or they'd be white on white. */
+:root.light[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
+  --g-base: rgb(24 24 27);
+  --g-more: 0.34;
+  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 10px 24px -10px rgba(0, 0, 0, 0.4);
+  color: #fff;
 }
 /* Inside another pane of glass there is nothing left to blur: stay readable instead. */
 :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {

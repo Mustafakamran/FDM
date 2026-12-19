@@ -89,7 +89,7 @@ fn label_of(name: &std::ffi::OsStr, mount: &Path) -> String {
     }
 }
 
-fn external_drives() -> Vec<ExtDrive> {
+pub(crate) fn external_drives() -> Vec<ExtDrive> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let mut out: Vec<ExtDrive> = disks
         .list()

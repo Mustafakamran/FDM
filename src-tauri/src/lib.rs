@@ -8,6 +8,7 @@ pub mod archive;
 pub mod cloudcopy;
 pub mod health;
 pub mod extdrives;
+pub mod fileops;
 pub mod localfs;
 pub mod download;
 pub mod drive;
@@ -429,6 +430,16 @@ pub fn run() {
             localfs::local_list,
             localfs::local_places,
             localfs::local_mkdir,
+            fileops::file_rename,
+            fileops::file_new_folder,
+            fileops::file_duplicate,
+            fileops::file_compress,
+            fileops::file_trash,
+            fileops::file_open,
+            fileops::file_quick_look,
+            fileops::file_apps,
+            fileops::file_copy,
+            fileops::file_share,
             localfs::local_image_preview,
             localfs::local_folder_size,
             extdrives::list_external_drives,

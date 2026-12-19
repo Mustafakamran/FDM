@@ -61,6 +61,10 @@ beforeEach(() => {
       case "list_external_drives": return Promise.resolve(useProjects.getState().drives);
       case "drive_project_folders": return Promise.resolve(folders[args.drivePath] ?? []);
       case "local_list": return Promise.resolve({ path: args.path, parent: null, entries: tree[args.path] ?? [] });
+      case "file_rename": return Promise.resolve(args.path.replace(/[^/]+$/, args.name));
+      case "file_new_folder": return Promise.resolve(`${args.parent}/${args.name}`);
+      case "file_trash": return Promise.resolve({ done: args.paths, error: null });
+      case "file_apps": return Promise.resolve([]);
       case "local_folder_size": return Promise.resolve({ bytes: 3 * GB, files: 1, folders: 1 });
       case "notion_get_progress": return Promise.resolve(freshProgress[args.pageId] ?? "success");
       case "notion_list_projects":
@@ -408,11 +412,11 @@ describe("Drives page", () => {
     invokeMock.mockImplementation((cmd: string, args: any) =>
       cmd === "local_folder_size" ? new Promise((r) => { done.push(() => r({ bytes: 3 * GB, files: 1, folders: 1 })); }) : base(cmd, args));
     render(<DrivesView />);
-    await screen.findByText(/Measuring folders, 0 of 3 done/);
-    expect(screen.getByText("Not measured yet")).toBeTruthy();
+    await screen.findByText(/0 of 3 folders/);
+    expect(screen.getByText("Calculating…")).toBeTruthy();
     for (let i = 0; i < 6; i++) await act(async () => { done.forEach((f) => f()); });
     await screen.findByText("Other files");
-    expect(screen.queryByText(/Measuring folders/)).toBeNull();
+    expect(screen.queryByText(/of 3 folders/)).toBeNull();
   });
 
   it("search finds a project anywhere on the drive", async () => {
@@ -433,7 +437,7 @@ describe("Drives page", () => {
   it("a rescan measures the folders again", async () => {
     render(<DrivesView />);
     await waitFor(() => expect(calls("local_folder_size").length).toBeGreaterThanOrEqual(3));
-    await waitFor(() => expect(screen.queryByText(/Measuring folders/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/of 3 folders/)).toBeNull());
     const before = calls("local_folder_size").length;
     fireEvent.click(screen.getByRole("button", { name: /Rescan drives/ }));
     await waitFor(() => expect(calls("local_folder_size").length).toBeGreaterThanOrEqual(before + 3));
@@ -447,5 +451,93 @@ describe("Drives page", () => {
     await freeTab();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
     expect(deleteButton()).toBeNull();
+  });
+
+  const menu = async (name: string) => { fireEvent.contextMenu(await file(name)); return screen.findByRole("menu"); };
+
+  it("renames from the menu, refuses a name that's taken, and reads the drive again", async () => {
+    render(<DrivesView />);
+    fireEvent.click(within(await menu("Misc")).getByRole("menuitem", { name: "Rename…" }));
+    const box = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.change(box, { target: { value: "kestrel films" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/already here/);
+    expect((within(screen.getByRole("dialog")).getByRole("button", { name: "Rename" }) as HTMLButtonElement).disabled).toBe(true);
+    const scans = calls("drive_project_folders").length;
+    fireEvent.change(box, { target: { value: "Archive" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(calls("file_rename")[0][1]).toEqual({ path: `${DRIVE.path}/Misc`, name: "Archive" }));
+    await waitFor(() => expect(calls("drive_project_folders").length).toBeGreaterThan(scans));
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  });
+
+  it("a problem renaming is said in the dialog, which stays open", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: any) => cmd === "file_rename" ? Promise.reject("This drive is read-only on this computer.") : base(cmd, args));
+    render(<DrivesView />);
+    fireEvent.click(within(await menu("Misc")).getByRole("menuitem", { name: "Rename…" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Archive" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Rename" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/read-only/);
+  });
+
+  it("makes a new folder in the open folder", async () => {
+    render(<DrivesView />);
+    fireEvent.doubleClick(await file("Kestrel Films"));
+    await file("Selka");
+    fireEvent.click(screen.getAllByRole("button", { name: "New folder" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    await waitFor(() => expect(calls("file_new_folder")[0][1]).toEqual({ parent: `${DRIVE.path}/Kestrel Films`, name: "New folder" }));
+  });
+
+  it("the Trash asks first, and says when a project is still in use", async () => {
+    useProjects.setState({ projects: [{ ...ORIN, progress: "Editing" }] });
+    render(<DrivesView />);
+    fireEvent.doubleClick(await file("Kestrel Films"));
+    await waitFor(async () => expect((await file("Orin and Talia 10.03")).textContent).toContain("Editing"));
+    fireEvent.click(within(await menu("Orin and Talia 10.03")).getByRole("menuitem", { name: /^Move to/ }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByRole("alert").textContent).toMatch(/Still in use.*Editing/);
+    expect(calls("file_trash")).toHaveLength(0);
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Move to/ }));
+    await waitFor(() => expect(calls("file_trash")[0][1]).toEqual({ paths: [`${DRIVE.path}/Kestrel Films/Orin and Talia 10.03`] }));
+    expect(calls("delete_dir_permanently")).toHaveLength(0);
+  });
+
+  it("Select picks several with a click each, and acts on all of them", async () => {
+    render(<DrivesView />);
+    await file("Misc");
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(await file("Misc"));
+    fireEvent.click(await file("notes.txt"));
+    fireEvent.click(await file("Kestrel Films"));
+    fireEvent.click(await file("Kestrel Films"));
+    expect(screen.getByText(/selected/).textContent).toBe("2 selected");
+    fireEvent.click(screen.getByRole("button", { name: /^Move selected to/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Move to/ }));
+    await waitFor(() => expect(calls("file_trash")[0][1].paths).toEqual([`${DRIVE.path}/Misc`, `${DRIVE.path}/notes.txt`]));
+  });
+
+  it("Shift picks everything up to there, and Done lets go", async () => {
+    render(<DrivesView />);
+    fireEvent.click(await file("Kestrel Films"));
+    fireEvent.click(await file("notes.txt"), { shiftKey: true });
+    expect(screen.getByText(/selected/).textContent).toBe("3 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByText(/selected/)).toBeNull();
+  });
+
+  it("dragging over the list picks what the rectangle touches, also when it starts on a row", async () => {
+    render(<DrivesView />);
+    await file("notes.txt");
+    // The test page has no layout: give the rows places, 40px apart.
+    const at = (el: Element, top: number, h: number) => { el.getBoundingClientRect = () => ({ left: 0, right: 600, top, bottom: top + h, width: 600, height: h, x: 0, y: top, toJSON() {} }); };
+    at(screen.getByTestId("drive-files"), 0, 400);
+    const rows = [...document.querySelectorAll("tr[data-path]")];
+    rows.forEach((r, i) => at(r, 100 + i * 40, 40));
+    fireEvent.mouseDown(rows[0], { clientX: 50, clientY: 110 });
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 165 });
+    fireEvent.mouseUp(window);
+    expect(screen.getByText(/selected/).textContent).toBe("2 selected");
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["true", "true", "false"]);
   });
 });

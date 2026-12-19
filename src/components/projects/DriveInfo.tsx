@@ -1,20 +1,20 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, FolderOpen, Play } from "lucide-react";
+import { FolderOpen, FolderPlus, Link2, MoreHorizontal, Pencil, Play, Share } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { CopyButton } from "../ui/CopyText";
 import { PvRow } from "../BrowsePane";
 import { formatBytes, formatDate } from "../../lib/format";
 import { typeText } from "../../lib/file-types";
-import { revealPath } from "../../lib/tauri/commands";
 import { isLocalReviewable } from "../../lib/local-review";
 import type { FolderStatus } from "../../lib/projects/drive-files";
-import { REVEAL, type DriveItem, type Sized } from "./DriveFiles";
+import type { DriveActions } from "./drive-actions";
+import { isMac, REVEAL, type DriveItem, type Sized } from "./DriveFiles";
 
 const IMAGE = /\.(jpe?g|png|gif|webp|bmp|svg|heic)$/i;
 
 /** The picked file or folder (or the open one), laid out like the Files browser's details panel. */
-export function DriveInfo({ item, driveName, parentName, status, size, onOpen, current }: {
+export function DriveInfo({ item, driveName, parentName, status, size, onOpen, current, actions }: {
   item: DriveItem;
   driveName: string;
   parentName?: string;
@@ -23,6 +23,7 @@ export function DriveInfo({ item, driveName, parentName, status, size, onOpen, c
   onOpen: (i: DriveItem) => void;
   /** It's the folder that's already open. */
   current?: boolean;
+  actions: DriveActions;
 }) {
   const [img, setImg] = useState<string | null>(null);
   useEffect(() => {
@@ -84,8 +85,19 @@ export function DriveInfo({ item, driveName, parentName, status, size, onOpen, c
         ) : item.IsDir && !current ? (
           <button className="btn primary w-full" onClick={() => onOpen(item)}><FolderOpen size={15} /> Open</button>
         ) : null}
-        <button className="btn w-full" onClick={() => void revealPath(item.Path).catch(() => {})}><FolderOpen size={14} /> {REVEAL}</button>
-        <button className="btn w-full" onClick={() => void navigator.clipboard?.writeText(item.Path).catch(() => {})}><Copy size={14} /> Copy path</button>
+        {current ? (
+          <button className="btn w-full" onClick={actions.newFolder}><FolderPlus size={14} /> New folder</button>
+        ) : (
+          <div className="flex gap-2">
+            {isMac && <button className="btn flex-1" onClick={(e) => actions.share([item], e.clientX, e.clientY)}><Share size={14} /> Share</button>}
+            <button className="btn flex-1" onClick={() => actions.rename(item)}><Pencil size={14} /> Rename</button>
+            <button className="btn !px-2.5" aria-label="More" data-tip="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); actions.openMenu(r.left, r.bottom + 4, [item]); }}><MoreHorizontal size={15} /></button>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button className="btn min-w-0 flex-1" onClick={() => actions.reveal(item.Path)}><FolderOpen size={14} /> {REVEAL}</button>
+          <button className="btn !px-2.5" aria-label="Copy path" data-tip="Copy path" onClick={() => actions.copyPath([item])}><Link2 size={15} /></button>
+        </div>
       </div>
     </section>
   );
