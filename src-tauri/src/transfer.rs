@@ -95,6 +95,10 @@ impl Auth {
         let token = provider::fetch_token(&conn, kind, &token_acct)?;
         Ok(Auth { conn, kind, token_acct, link_url, cur: Mutex::new((token, Instant::now())) })
     }
+    /// For plain web addresses.
+    fn none() -> Self {
+        Auth { conn: RcConnection::new(String::new(), String::new(), String::new()), kind: Kind::Http, token_acct: String::new(), link_url: String::new(), cur: Mutex::new((String::new(), Instant::now())) }
+    }
     fn token(&self) -> Result<String, String> {
         // Http carries no auth — never refresh (never touches rclone).
         if self.kind == Kind::Http {
@@ -702,12 +706,57 @@ fn download_http(url: &str, dest: &Path, headers: &HashMap<String, String>, h: &
     std::fs::rename(&part, dest).map_err(|e| e.to_string())
 }
 
+/// One plain file of a video, at an address that needs these headers.
+pub(crate) struct Part {
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub dest: PathBuf,
+}
+
+/// The size of a file whose server sends ranges (the block engine needs both).
+fn ranged_size(client: &reqwest::blocking::Client, url: &str) -> Option<i64> {
+    let r = client.get(url).header("Range", "bytes=0-0").send().ok()?;
+    if r.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+        return None;
+    }
+    r.headers().get("content-range")?.to_str().ok()?.rsplit('/').next()?.parse().ok().filter(|n| *n > 0)
+}
+
+/// Download a video's files with the block engine: parallel, resumable, under the speed limit.
+pub(crate) fn download_parts(parts: &[Part], connections: usize, h: &NativeHandles) -> Result<(), String> {
+    let mut ready = Vec::new();
+    for p in parts {
+        let mut headers = reqwest::header::HeaderMap::new();
+        for (k, v) in &p.headers {
+            if let (Ok(k), Ok(v)) = (reqwest::header::HeaderName::from_bytes(k.as_bytes()), v.parse()) {
+                headers.insert(k, v);
+            }
+        }
+        let client = reqwest::blocking::Client::builder()
+            .default_headers(headers)
+            .connect_timeout(Duration::from_secs(30))
+            .timeout(BLOCK_REQUEST_TIMEOUT)
+            .http2_adaptive_window(true)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let size = ranged_size(&client, &p.url).ok_or("the server doesn't send parts of the file")?;
+        ready.push((client, FileTask { fid: p.url.clone(), path: String::new(), size, dest: p.dest.clone() }));
+    }
+    h.total.store(ready.iter().map(|(_, t)| t.size).sum(), Ordering::SeqCst);
+    h.transferred.store(ready.iter().map(|(_, t)| done_bytes(t)).sum(), Ordering::SeqCst);
+    let auth = Arc::new(Auth::none());
+    for (client, t) in &ready {
+        download_file(&auth, client, t, h, connections)?;
+    }
+    Ok(())
+}
+
 // ---- yt-dlp (social / video URL) -------------------------------------------
 
 /// Resolve the absolute path of a bundled sidecar binary by name (e.g. "yt-dlp",
 /// "ffmpeg"), reusing Tauri's sidecar resolution so it works in both `tauri dev`
 /// and the packaged app. Mirrors the approach in `hls::setup`.
-fn sidecar_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn sidecar_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     use tauri_plugin_shell::ShellExt;
     let cmd = app
         .shell()
@@ -736,8 +785,11 @@ fn ytdlp_args(url: &str, dest_dir: &Path, ffmpeg_dir: &Path, referrer: Option<&s
         "--no-playlist".into(),
         "--newline".into(),
         "--no-part".into(),
+        // Playlist streams come in many small pieces: several at a time.
+        "-N".into(),
+        "4".into(),
         "-f".into(),
-        "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba/b[ext=mp4]/b".into(),
+        crate::video::FORMAT.into(),
         "--merge-output-format".into(),
         "mp4".into(),
         "--remux-video".into(),
@@ -776,7 +828,7 @@ fn parse_ytdlp_percent(line: &str) -> Option<f64> {
 
 /// Build a Command that does not flash a console window on Windows (the raw
 /// std::process::Command drops the flag Tauri's own Command would set).
-fn no_window_command<P: AsRef<std::ffi::OsStr>>(program: P) -> Command {
+pub(crate) fn no_window_command<P: AsRef<std::ffi::OsStr>>(program: P) -> Command {
     #[allow(unused_mut)]
     let mut cmd = Command::new(program);
     #[cfg(windows)]
@@ -793,15 +845,15 @@ fn no_window_command<P: AsRef<std::ffi::OsStr>>(program: P) -> Command {
 /// progress against the job's best-effort total (`h` carries no real size for a
 /// URL, so percent drives an estimated byte figure). On `h.cancelled` the child is
 /// killed. Success is exit code 0.
-fn download_ytdlp(app: &AppHandle, url: &str, dest_dir: &Path, referrer: Option<&str>, h: &NativeHandles) -> Result<(), String> {
-    std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
-    let ytdlp = sidecar_path(app, "yt-dlp")?;
-    let ffmpeg = sidecar_path(app, "ffmpeg")?;
+pub(crate) fn download_ytdlp(tool: &crate::video::Tool, ffmpeg: &Path, url: &str, dest_dir: &Path, referrer: Option<&str>, h: &NativeHandles) -> Result<(), String> {
     // yt-dlp wants the *directory* containing ffmpeg, not the binary path.
-    let ffmpeg_dir = ffmpeg.parent().map(Path::to_path_buf).unwrap_or(ffmpeg.clone());
+    let ffmpeg_dir = ffmpeg.parent().map(Path::to_path_buf).unwrap_or(ffmpeg.to_path_buf());
 
-    let args = ytdlp_args(url, dest_dir, &ffmpeg_dir, referrer);
-    let mut child = no_window_command(&ytdlp)
+    let mut args = ytdlp_args(url, dest_dir, &ffmpeg_dir, referrer);
+    if let Some(q) = &tool.qjs {
+        args.splice(0..0, ["--js-runtimes".to_string(), format!("quickjs:{}", q.display())]);
+    }
+    let mut child = no_window_command(&tool.exe)
         .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -812,6 +864,8 @@ fn download_ytdlp(app: &AppHandle, url: &str, dest_dir: &Path, referrer: Option<
     // so we map percent onto a nominal 100 MiB scale purely for the UI. The total
     // is corrected by the frontend when the file lands, but progress reads smoothly.
     const NOMINAL_TOTAL: f64 = 100.0 * 1024.0 * 1024.0;
+    h.total.store(NOMINAL_TOTAL as i64, Ordering::SeqCst);
+    h.transferred.store(0, Ordering::SeqCst);
 
     if let Some(stdout) = child.stdout.take() {
         let reader = BufReader::new(stdout);
@@ -841,9 +895,7 @@ fn download_ytdlp(app: &AppHandle, url: &str, dest_dir: &Path, referrer: Option<
         h.transferred.store(NOMINAL_TOTAL as i64, Ordering::SeqCst);
         Ok(())
     } else {
-        let tail: String = stderr_buf.lines().rev().take(3).collect::<Vec<_>>().join(" ");
-        let tail = tail.chars().take(300).collect::<String>();
-        Err(format!("yt-dlp failed ({status}): {tail}"))
+        Err(crate::video::reason(&stderr_buf))
     }
 }
 
@@ -931,15 +983,14 @@ fn download_torrent(app: &AppHandle, item: &DownloadItem, dest: &str, h: &Native
 pub fn download_item(app: AppHandle, conn: RcConnection, account_id: String, item: DownloadItem, dest: String, connections: usize, h: NativeHandles) {
     let connections = if connections == 0 { DEFAULT_CONNECTIONS } else { connections };
     let result = (|| -> Result<(), String> {
-        // yt-dlp downloads run the sidecar (it resolves the real media + filename
-        // itself), so they short-circuit before the cloud auth/engine setup. The
-        // URL is carried in the item's `id`; yt-dlp writes into the dest folder.
+        // Video links find their real address and name themselves (video.rs), so they
+        // short-circuit before the cloud auth/engine setup. The URL is in the item's `id`.
         if provider::kind_of(&account_id) == Kind::Ytdlp {
             if item.is_dir {
                 return Err("folders not supported for media URL downloads".into());
             }
             let referrer = header_lookup(&item.headers, "referer");
-            return download_ytdlp(&app, &item.id, Path::new(&dest), referrer, &h);
+            return crate::video::download(&app, &item.id, Path::new(&dest), referrer, connections, &h);
         }
 
         // Transfer-share links (WeTransfer / Filemail) fetch a whole multi-file

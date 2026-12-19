@@ -31,6 +31,7 @@ pub mod storage;
 pub mod stream;
 pub mod torrent;
 pub mod transfer;
+pub mod video;
 pub mod wetransfer;
 
 use base64::Engine;
