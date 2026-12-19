@@ -1,0 +1,71 @@
+name: windows-setup
+
+# FDM's own installer window (installer/): wraps a release's standard installer and tries the result on
+# a real Windows. Nothing here touches a release or what the updater offers.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to wrap"
+        default: "v3.4.2"
+  push:
+    branches: [windows-installer]
+    paths: ["installer/**", ".github/workflows/windows-setup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ inputs.tag || 'v3.4.2' }}
+      OLD: v3.4.1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: installer
+
+      - name: Get the standard installers
+        shell: pwsh
+        run: |
+          "FDM_VERSION=$($env:TAG.TrimStart('v'))" >> $env:GITHUB_ENV
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -D in
+          gh release download $env:OLD -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -p '*.msi' -D old
+
+      - name: Build the window
+        working-directory: installer
+        run: |
+          cargo test --release
+          cargo build --release
+
+      - name: Pack
+        shell: pwsh
+        run: |
+          . installer/ci/checks.ps1
+          $inner = (Get-ChildItem in/*-setup.exe).FullName
+          Run $inner '/S'
+          $bytes = (Get-ChildItem $Usual -Recurse -File | Measure-Object Length -Sum).Sum
+          Remove-Fdm $Usual
+          New-Item -ItemType Directory -Force out | Out-Null
+          Run installer/target/release/fdm-setup.exe @('--pack', "`"$inner`"", $env:FDM_VERSION, $bytes, "`"$PWD\out\FDM-Setup-$env:FDM_VERSION.exe`"")
+          Get-ChildItem out | Format-Table Name, Length
+
+      - name: Try it
+        shell: pwsh
+        run: ./installer/ci/try.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FDM-Setup
+          path: out
+          compression-level: 0

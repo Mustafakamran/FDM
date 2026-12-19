@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>FDM Setup</title>
+<style>
+  :root { --bg: #f5f5f4; --ink: #1a1a1a; --mut: #6b6b6b; --line: rgba(0,0,0,.12); --well: rgba(0,0,0,.055); --hover: rgba(0,0,0,.06); --acc: #ea580c; --acc-d: #c2410c; --err: #c2352f; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1b1b; --ink: #f2f2f2; --mut: #a3a3a3; --line: rgba(255,255,255,.13); --well: rgba(255,255,255,.07); --hover: rgba(255,255,255,.08); --acc-d: #f97316; --err: #f87171; color-scheme: dark; } }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
+  button { font: inherit; color: inherit; background: none; border: 0; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  header { display: flex; height: 40px; align-items: center; padding-left: 16px; font-size: 12.5px; color: var(--mut); }
+  header span { flex: 1; }
+  .win { display: grid; width: 46px; height: 40px; place-items: center; }
+  .win:hover { background: var(--hover); }
+  #x:hover { background: #c42b1c; color: #fff; }
+  .win:disabled { opacity: .3; pointer-events: none; }
+  main { display: flex; flex: 1; flex-direction: column; align-items: center; padding: 14px 56px 34px; text-align: center; }
+  h1 { margin-top: 14px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+  #sub { margin-top: 3px; color: var(--mut); font-size: 13px; }
+  #sub.bad { color: var(--err); }
+  section { width: 100%; flex: 1; padding-top: 20px; text-align: left; }
+  section > * + * { margin-top: 12px; }
+  .place { display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 12px; border-radius: 9px; background: var(--well); }
+  .place span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 13px; }
+  .small { height: 28px; padding: 0 12px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+  .small:hover { background: var(--hover); }
+  label { display: flex; align-items: center; gap: 10px; }
+  input { appearance: none; -webkit-appearance: none; position: relative; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); }
+  input:checked { background: var(--acc); box-shadow: none; }
+  input:checked::after { content: ""; position: absolute; left: 6px; top: 2.5px; width: 4px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; rotate: 42deg; }
+  .note { color: var(--mut); font-size: 13px; }
+  .track { height: 6px; margin-top: 22px; overflow: hidden; border-radius: 3px; background: var(--well); }
+  .track i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--acc); transition: width .3s ease-out; }
+  .row { display: flex; justify-content: space-between; color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #go { width: 100%; height: 42px; border-radius: 10px; background: var(--acc); color: #fff; font-weight: 600; transition: background .15s; }
+  #go:hover { background: var(--acc-d); }
+  [hidden] { display: none !important; }
+  main > * { animation: in .28s ease-out both; }
+  @keyframes in { from { opacity: 0; translate: 0 5px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<header id="bar"><span>FDM Setup</span>
+  <button class="win" id="min" aria-label="Minimise"><svg width="10" height="10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
+  <button class="win" id="x" aria-label="Close"><svg width="10" height="10" aria-hidden="true"><path d="M.5.5l9 9m0-9l-9 9" stroke="currentColor"/></svg></button>
+</header>
+<main>
+  <svg width="72" height="75" viewBox="10 8 80 84" aria-hidden="true" style="color:var(--acc)"><mask id="m"><rect width="100" height="100" fill="#fff"/><path d="M50 20V76M39 65 50 76 61 65" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></mask><g fill="currentColor" mask="url(#m)"><path d="M50 12 83 31 50 50 17 31Z"/><path d="M17 31 50 50 50 88 17 69Z" opacity=".66"/><path d="M50 50 83 31 83 69 50 88Z" opacity=".4"/></g></svg>
+  <h1 id="title">Footage Download Manager</h1>
+  <p id="sub" role="status"></p>
+  <section id="first">
+    <div class="place"><span id="dir"></span><button class="small" id="pick">Change</button></div>
+    <label><input type="checkbox" id="desktop" checked> Add a desktop shortcut</label>
+    <p class="note" id="open" hidden>FDM is open. It closes while this installs.</p>
+  </section>
+  <section id="work" hidden><div class="track" role="progressbar" aria-label="Installing"><i id="fill"></i></div><div class="row"><span id="what"></span><span id="pct"></span></div></section>
+  <section id="end" hidden><label><input type="checkbox" id="login"> Start FDM when I sign in</label></section>
+  <button id="go"></button>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ask = (what, more) => window.ipc.postMessage(JSON.stringify({ do: what, ...more }));
+  let dir = "", step = "first";
+  const go = (to) => { step = to; for (const s of ["first", "work", "end"]) $(s).hidden = s !== to; $("go").hidden = to === "work"; $("x").disabled = to === "work"; };
+  const say = (title, sub, bad) => { $("title").textContent = title; $("sub").textContent = sub; $("sub").className = bad ? "bad" : ""; };
+  function folder(d) { dir = d; $("dir").textContent = "\u200e" + d; $("dir").title = d; }
+  let had, ver, was;
+  function start(f, version, damaged, auto) {
+    had = f.version; ver = version; was = f;
+    folder(f.dir);
+    say("Footage Download Manager", !had ? `Version ${version}` : had === version ? `Version ${version} is installed` : `Version ${had} is installed, this is ${version}`);
+    $("go").textContent = !had ? "Install" : had === version ? "Install again" : "Update";
+    $("pick").hidden = !!had;
+    $("open").hidden = !f.running;
+    $("login").checked = had ? f.login : true;
+    if (damaged) { say("This download is damaged", "Download FDM again.", true); $("first").hidden = $("go").hidden = true; }
+    else if (auto) setTimeout(install, 2500);
+    $("go").focus({ focusVisible: false });
+  }
+  function install() { go("work"); say(had ? "Updating FDM" : "Installing FDM", "This takes less than a minute"); progress(0, "Getting ready"); ask("install", { dir, desktop: $("desktop").checked }); }
+  function progress(f, what) { const n = Math.round(f * 100) + "%"; $("fill").style.width = n; $("pct").textContent = n; $("what").textContent = what; }
+  function done() { go("end"); say("FDM is ready", "You can find it in the Start menu"); $("go").textContent = "Open FDM"; $("go").focus({ focusVisible: false }); }
+  function failed(why) { go("first"); say("FDM couldn't be installed", why, true); $("go").textContent = "Try again"; }
+  $("go").onclick = () => (step === "end" ? ask("finish", { dir, login: $("login").checked }) : install());
+  $("pick").onclick = () => ask("pick", { dir });
+  $("min").onclick = () => ask("min");
+  $("x").onclick = () => ask("close");
+  $("bar").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button")) ask("drag"); };
+  addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && step !== "work") ask("close"); });
+  ask("ready");
+</script>
+</html>

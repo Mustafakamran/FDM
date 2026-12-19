@@ -1,0 +1,30 @@
+[package]
+name = "fdm-setup"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "FDM's own installer window for Windows: runs the standard installer out of sight."
+
+# On its own: FDM's workspace and lock file don't know about it.
+[workspace]
+
+[dependencies]
+tao = "0.35"
+wry = "0.55"
+rfd = { version = "0.16", default-features = false, features = ["xdg-portal", "async-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
