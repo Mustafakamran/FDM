@@ -26,7 +26,8 @@ Check-Installed $dir $v
 Remove-Fdm $dir
 
 Write-Host "--- Over $old, while it's open"
-Run (Get-ChildItem old/*-setup.exe).FullName '/S'
+# The standard installer remembers the last folder, even after uninstalling: say where.
+Run (Get-ChildItem old/*-setup.exe).FullName "/S /D=$Usual"
 Check-Installed $Usual $old
 Start-Process "$Usual\$Exe"
 Start-Sleep 12; Shot '4-old-fdm-open'
