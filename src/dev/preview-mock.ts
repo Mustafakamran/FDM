@@ -169,8 +169,17 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       if (/\/(Old Renders|Gone)(\/|$)/.test(p)) throw "No such file or directory (os error 2)";
       const day = 86400000;
       const now = Date.now();
-      const kids =
-        p.endsWith("Downloads")
+      const onDrive: Record<string, [string, boolean, number][]> = {
+        "": [["Adobe Premiere Pro 2026", true, 0], ["coastline media", true, 0], ["Evander & Oswin", true, 0], ["Juniper Films", true, 0], ["Misc", true, 0], ["North Fjord", true, 0], ["drive notes.txt", false, 4096], ["showreel_v4.mov", false, 6_200_000_000]],
+        "/North Fjord": [["Zoe and Kai Wedding", true, 0], ["contract.pdf", false, 340_000]],
+        "/Juniper Films": [["Isla and Caspian 10.03", true, 0], ["Ada", true, 0], ["Priya and Dev raw", true, 0], ["Warm wedding.cube", false, 920_000]],
+        "/coastline media": [["Rose and Cam 10.10", true, 0]],
+        "/Evander & Oswin": [["song", true, 0]],
+        "/Misc": [["Old stuff", true, 0]],
+      };
+      const drive = /^\/Volumes\/Atlas (?:2TB|2 2)(.*)$/.exec(p);
+      const kids: [string, boolean, number][] =
+        drive && onDrive[drive[1]] ? onDrive[drive[1]] : p.endsWith("Downloads")
           ? [
               ["Client Deliveries", true, 0],
               ["Ada & Luca", true, 0],
@@ -200,7 +209,11 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       };
     }
     case "local_folder_size":
-      return new Promise((r) => setTimeout(() => r({ bytes: 48_300_000_000, files: 1284, folders: 37 }), 600));
+      return new Promise((r) => {
+        // Different folders, different sizes: 20 to 180 GB, always the same for one folder.
+        const seed = [...String((args as { path?: string })?.path)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
+        setTimeout(() => r({ bytes: 20e9 + seed * 160e6, files: 284 + seed, folders: 7 + (seed % 30) }), 600);
+      });
     case "local_image_preview":
       return null;
     case "local_mkdir":
@@ -304,20 +317,6 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       }
       // Ivy & Max's link was posted by the account manager in a comment (an unsupported host).
       return (args as { pageId: string }).pageId === "pr3" ? [{ url: "https://mab.to/t/demoLink/eu2", authorId: "u1" }] : [];
-    case "drive_tree": {
-      const d = (args as { drivePath: string }).drivePath;
-      const dir = (name: string, kids: string[]) => ({
-        name, path: `${d}/${name}`, isDir: true, children: kids.map((k) => ({ name: k, path: `${d}/${name}/${k}`, isDir: true })),
-      });
-      return [
-        dir("Adobe Premiere Pro 2026", ["Adobe Premiere Pro 2026.app"]),
-        dir("coastline media", ["Rose and Cam 10.10", "Reference", "Old Client Reel"]),
-        dir("North Fjord", ["Zoe and Kai Wedding"]),
-        dir("Juniper Films", ["Isla and Caspian 10.03", "Ada", "Priya and Dev raw", "renders"]),
-        dir("Evander & Oswin", ["(Mira & Mra)", "song"]),
-        { name: "Start_Here_Mac.app", path: `${d}/Start_Here_Mac.app`, isDir: true, children: [] },
-      ];
-    }
     case "speedtest_servers":
       return [
         { name: "Amsterdam, Netherlands (Clouvider)", server: "https://ams.example/backend", dlURL: "garbage.php", ulURL: "empty.php", pingURL: "empty.php" },

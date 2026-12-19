@@ -1,27 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { FolderOpen, Trash2 } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { Dialog } from "../ui/Dialog";
 import { formatBytes } from "../../lib/format";
 import { classifyDriveFolders, projectLabel, type ClassifiedFolder } from "../../lib/projects/pipeline";
-import { localFolderSize, type ExtDrive, type NotionProject } from "../../lib/tauri/projects";
+import { type ExtDrive, type NotionProject } from "../../lib/tauri/projects";
 import { revealPath } from "../../lib/tauri/commands";
 import { useDriveName } from "../../lib/projects/use-drive-name";
-import { DriveContents } from "./DriveContents";
+import { clean, parentOf as parentPath, folderStatuses, KIND_COLOR, KIND_LABEL, KINDS, pathsOfKind, type DriveKind, type FolderStatus } from "../../lib/projects/drive-files";
+import { useDriveSizes } from "../../store/drive-sizes";
+import { DriveFiles, type DriveEntry } from "./DriveFiles";
 import { StorageBar } from "./StorageBar";
 
-const SIZE_CONCURRENCY = 3;
 /** Up to this many unmatched folders show directly; more start collapsed. */
 const UNMATCHED_SHOWN = 5;
+const NO_FOLDERS: never[] = [];
 
-/** Capacity, what can be freed, and the drive's contents, for one connected drive. */
+export interface Picked {
+  entry: DriveEntry;
+  status?: FolderStatus;
+  size?: number | "err";
+}
+
+/** One connected drive: what takes up its space, its files, and what can be freed. */
 export function DriveDetail({
-  drive, known, confirmed, focus,
+  drive, known, confirmed, focus, onPicked, closed,
 }: {
   drive: ExtDrive;
   known: NotionProject[];
   confirmed: Record<string, string>;
   focus?: string;
+  /** What's selected in the files, for the page's side panel. */
+  onPicked: (p: Picked | null) => void;
+  /** Goes up when the side panel's own close button was used. */
+  closed: number;
 }) {
   const shownName = useDriveName(drive.name);
   const folders = useProjects((s) => s.scans[drive.path]);
@@ -30,14 +43,18 @@ export function DriveDetail({
   const confirmMatch = useProjects((s) => s.confirmMatch);
   const deleteFromDrive = useProjects((s) => s.deleteFromDrive);
   const unconfirmMatch = useProjects((s) => s.unconfirmMatch);
-  const [view, setView] = useState<"free" | "contents">("free");
+  const [view, setView] = useState<"files" | "free">("files");
   const [problem, setProblem] = useState<string | null>(null);
-  const [sizes, setSizes] = useState<Record<string, number | "err">>({});
+  const sizes = useDriveSizes((s) => s.sizes);
+  const pending = useDriveSizes((s) => s.pending);
+  const measure = useDriveSizes((s) => s.measure);
+  const forget = useDriveSizes((s) => s.forget);
+  const [kind, setKind] = useState<DriveKind | null>(null);
+  const [picked, setPicked] = useState<DriveEntry | null>(null);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<ClassifiedFolder[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showAllUnmatched, setShowAllUnmatched] = useState(false);
-  const requested = useRef(new Set<string>());
 
   useEffect(() => {
     if (!folders) void rescanDrives();
@@ -47,38 +64,65 @@ export function DriveDetail({
   const clsRef = useRef(cls);
   clsRef.current = cls;
 
-  // Sizes only for folders that can be acted on, a few at a time. Keyed on the joined paths so unrelated
-  // re-classifications (ledger changes) neither cancel nor repeat work; results survive in `sizes`.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true; // StrictMode runs the cleanup once in dev: set true in the body too
-    return () => { mounted.current = false; };
-  }, []);
-  const wantedKey = [...cls.safe, ...cls.confirm].map((i) => i.folder.path).join("\n");
-  useEffect(() => {
-    const queue = (wantedKey ? wantedKey.split("\n") : []).filter((p) => !requested.current.has(p));
-    queue.forEach((p) => requested.current.add(p));
-    const worker = async () => {
-      for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
-        let v: number | "err";
-        try {
-          v = (await localFolderSize(p)).bytes;
-        } catch {
-          v = "err";
-        }
-        if (mounted.current) setSizes((s) => ({ ...s, [p]: v }));
-        else requested.current.delete(p);
-      }
-    };
-    for (let i = 0; i < Math.min(SIZE_CONCURRENCY, queue.length); i++) void worker();
-  }, [wantedKey]);
+  const statuses = useMemo(() => folderStatuses(cls), [cls]);
+  const kinds = useMemo(() => pathsOfKind(cls), [cls]);
 
-  // Deep link from the Projects page: highlight and scroll to one folder.
+  // Every project folder is measured (what can be acted on first), so the bar says what fills the drive.
+  const wantedKey = [...kinds.safe, ...kinds.check, ...kinds.use, ...kinds.none].join("\n");
   useEffect(() => {
-    if (!focus) return;
-    const el = document.querySelector(`[data-folder="${CSS.escape(focus)}"]`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [focus, folders]);
+    if (wantedKey) measure(wantedKey.split("\n"));
+  }, [wantedKey, measure]);
+
+  // A client's folder is its projects plus the files lying beside them: no need to read it all twice.
+  const [loose, setLoose] = useState<Record<string, number>>({});
+  const clientsKey = [...new Set((folders ?? []).map((f) => parentPath(f.path)))].join("\n");
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      for (const p of clientsKey ? clientsKey.split("\n") : []) {
+        const l = await invoke<{ entries: DriveEntry[] } | undefined>("local_list", { path: p, showHidden: true }).catch(() => undefined);
+        if (!alive) return;
+        const sum = (l?.entries ?? []).reduce((n, e) => n + (e.is_dir ? 0 : e.size), 0);
+        setLoose((m) => ({ ...m, [p]: sum }));
+      }
+    })();
+    return () => { alive = false; };
+  }, [clientsKey, folders]);
+  const clientSizes = useMemo(() => {
+    const out = new Map<string, number | undefined>();
+    for (const f of folders ?? []) {
+      const c = parentPath(f.path);
+      const had = out.has(c) ? out.get(c) : loose[c];
+      const v = sizes[f.path];
+      out.set(c, had === undefined || v === undefined ? undefined : had + (v === "err" ? 0 : v));
+    }
+    return out;
+  }, [folders, sizes, loose]);
+  const sizeOf = useCallback(
+    (e: DriveEntry) => (!e.is_dir ? e.size : clientSizes.has(clean(e.path)) ? clientSizes.get(clean(e.path)) : sizes[e.path]),
+    [clientSizes, sizes],
+  );
+
+  // The side panel follows the selection, and what gets known about it.
+  const pickedStatus = picked ? statuses.get(clean(picked.path)) : undefined;
+  const pickedSize = picked ? sizeOf(picked) : undefined;
+  useEffect(() => {
+    onPicked(picked && view === "files" ? { entry: picked, status: pickedStatus, size: pickedSize } : null);
+  }, [picked, view, pickedStatus, pickedSize, onPicked]);
+  useEffect(() => {
+    if (closed) setPicked(null);
+  }, [closed]);
+  const clearKind = useCallback(() => setKind(null), []);
+  const pickKind = (k: DriveKind) => {
+    setView("files");
+    setPicked(null);
+    setKind((now) => (now === k ? null : k));
+  };
+
+  // Deep link from the Projects page: that folder, among the files.
+  useEffect(() => {
+    if (focus) setView("files");
+  }, [focus]);
 
   const bytes = (path: string) => (typeof sizes[path] === "number" ? (sizes[path] as number) : 0);
   const sizeText = (path: string) => {
@@ -86,11 +130,15 @@ export function DriveDetail({
     return v === undefined ? "…" : v === "err" ? "?" : formatBytes(v);
   };
   const selected = cls.safe.filter((i) => !unchecked.has(i.folder.path));
-  const safeBytes = cls.safe.reduce((a, i) => a + bytes(i.folder.path), 0);
-  const checkBytes = cls.confirm.reduce((a, i) => a + bytes(i.folder.path), 0);
+  const sum = (paths: string[]) => paths.reduce((a, p) => a + bytes(p), 0);
+  const safeBytes = sum(kinds.safe);
   const selectedBytes = selected.reduce((a, i) => a + bytes(i.folder.path), 0);
   const used = Math.max(0, drive.total - drive.free);
-  const restBytes = Math.max(0, used - safeBytes - checkBytes);
+  const parts = { use: sum(kinds.use), safe: safeBytes, check: sum(kinds.check), none: sum(kinds.none) };
+  const restBytes = Math.max(0, used - parts.use - parts.safe - parts.check - parts.none);
+  const all = wantedKey ? wantedKey.split("\n") : [];
+  const left = all.filter((p) => !(p in sizes)).length;
+  const measuring = !folders || left > 0;
 
   const toggle = (path: string) =>
     setUnchecked((s) => {
@@ -116,7 +164,7 @@ export function DriveDetail({
         couple: { key: item.group.key, client: item.group.client },
       });
       if (err) break;
-      requested.current.delete(path);
+      forget(path);
       unconfirmMatch(path);
     }
     await rescanDrives();
@@ -136,6 +184,9 @@ export function DriveDetail({
           <div className="min-w-0">
             <h2 data-copy={shownName} className="select-text truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={shownName !== drive.name ? drive.name : undefined}>{shownName}</h2>
             <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
+            {left > 0 && all.some((p) => pending[p]) && (
+              <p role="status" className="tnum mt-0.5 text-[12px] text-[var(--faint)]">Measuring folders, {all.length - left} of {all.length} done</p>
+            )}
           </div>
           {safeBytes > 0 && (
             <div className="text-right">
@@ -148,27 +199,40 @@ export function DriveDetail({
           label={shownName}
           total={drive.total}
           free={drive.free}
-          segments={[
-            { label: "Other files", bytes: restBytes, color: "color-mix(in srgb, var(--ink) 32%, var(--well))" },
-            { label: "Safe to delete", bytes: safeBytes, color: "var(--ok)" },
-            { label: "Needs your check", bytes: checkBytes, color: "var(--warn)" },
-          ]}
+          segments={KINDS.map((k) =>
+            k === "other"
+              // Until every folder is measured, the rest isn't known to be other files.
+              ? { label: measuring ? "Not measured yet" : KIND_LABEL.other, bytes: restBytes, color: KIND_COLOR.other, onPick: measuring ? undefined : () => pickKind("other"), picked: kind === "other" }
+              : { label: KIND_LABEL[k], bytes: parts[k], color: KIND_COLOR[k], onPick: () => pickKind(k), picked: kind === k },
+          )}
         />
       </section>
 
       <div className="seg self-start" role="tablist" aria-label="Drive view">
+        <button role="tab" aria-selected={view === "files"} className={view === "files" ? "on" : ""} onClick={() => setView("files")}>Files</button>
         <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>
           Free up space
           {actionable > 0 && <span className="chip ml-1.5">{actionable}</span>}
         </button>
-        <button role="tab" aria-selected={view === "contents"} className={view === "contents" ? "on" : ""} onClick={() => setView("contents")}>On this drive</button>
       </div>
 
       {problem && <div className="text-[12.5px] text-[var(--err)]">{problem}</div>}
       {!folders && <div className="text-[12.5px] text-[var(--mut)]">Reading {drive.name}…</div>}
 
-      {view === "contents" ? (
-        <DriveContents drive={drive} known={known} focus={focus} />
+      {view === "files" ? (
+        <DriveFiles
+          root={drive.path}
+          driveName={shownName}
+          statuses={statuses}
+          projectFolders={folders ?? NO_FOLDERS}
+          sizeOf={sizeOf}
+          kind={kind}
+          onClearKind={clearKind}
+          focus={focus}
+          stamp={folders}
+          selected={picked}
+          onSelect={setPicked}
+        />
       ) : folders && (
         <>
           {cls.safe.length > 0 && (
@@ -211,8 +275,7 @@ export function DriveDetail({
             <Group title="Needs your check" hint="Looks like a Success project, but the name or client isn't an exact match.">
               <ul className="proj-list">
                 {cls.confirm.map((i) => (
-                  <li key={i.folder.path} data-folder={i.folder.path} className="drive-row">
-                    <span />
+                  <li key={i.folder.path} data-folder={i.folder.path} className="drive-row !grid-cols-[minmax(0,1fr)_76px_auto]">
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-medium text-[var(--ink)]">{i.folder.client}/{i.folder.couple}</div>
                       <div className="truncate text-[12px] text-[var(--faint)]" title={i.folder.path}>Closest card: {projectLabel(i.project)} · {i.project.progress}</div>

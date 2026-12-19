@@ -116,10 +116,6 @@ export const listExternalDrives = () => invoke<ExtDrive[]>("list_external_drives
 export const compareProject = (src: string, dst: string) => invoke<DirCompare>("compare_project", { src, dst });
 export const copyProject = (jobId: string, src: string, dst: string) => invoke<VerifyReport>("copy_project", { jobId, src, dst });
 export const driveProjectFolders = (drivePath: string) => invoke<DriveProjectFolder[]>("drive_project_folders", { drivePath });
-export interface ChildEntry { name: string; path: string; isDir: boolean }
-/** A drive's top level with one level of sub-folders (hidden entries skipped, no sizes). */
-export interface TopEntry { name: string; path: string; isDir: boolean; children: ChildEntry[] }
-export const driveTree = (drivePath: string) => invoke<TopEntry[]>("drive_tree", { drivePath });
 /** Fail-closed: `allowedRoot` must be the staging dir (local delete) or the drive's own path (drive delete). */
 export const deleteDirPermanently = (path: string, allowedRoot: string) => invoke<void>("delete_dir_permanently", { path, allowedRoot });
 

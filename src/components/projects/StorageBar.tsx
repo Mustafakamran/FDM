@@ -6,20 +6,24 @@ export interface StorageSegment {
   label: string;
   bytes: number;
   color: string;
+  /** Picks this part (the legend and the bar are then buttons). */
+  onPick?: () => void;
+  picked?: boolean;
 }
 
 const FREE_COLOR = "var(--well)";
 
 /**
- * A storage bar in the spirit of macOS's: rounded segments split by a hairline, a free-space track at
- * the end, and a popover on every part (free included) with its size and share of the drive. Parts
+ * A storage bar in the spirit of macOS's: rounded parts with a little air between them, the free space
+ * at the end, and a popover on every part (free included) with its size and share of the drive. Parts
  * with nothing in them are left out of the bar and the legend.
  */
 export function StorageBar({ label, total, free, segments }: { label: string; total: number; free: number; segments: StorageSegment[] }) {
-  const parts = [
+  const parts: StorageSegment[] = [
     ...segments.filter((s) => s.bytes > 0),
     { label: "Free", bytes: Math.max(0, free), color: FREE_COLOR },
   ].filter((s) => s.bytes > 0);
+  const anyPicked = parts.some((p) => p.picked);
   const [hover, setHover] = useState<number | null>(null);
   // The last part hovered: the popover keeps showing it while it fades out, so it never empties mid-fade.
   const [shown, setShown] = useState<number | null>(null);
@@ -79,7 +83,7 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
       <div className="relative">
         <div
           ref={barRef}
-          className="flex h-[22px] gap-px overflow-hidden rounded-[calc(7px*var(--r-scale))] bg-[var(--well)] shadow-[inset_0_0_0_1px_var(--edge)]"
+          className="flex h-[22px] gap-[3px]"
           role="img"
           aria-label={`${label}: ${formatBytes(total - free)} used of ${formatBytes(total)}`}
           onMouseLeave={() => setHover(null)}
@@ -89,11 +93,13 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
               key={p.label}
               aria-label={`${p.label}: ${formatBytes(p.bytes)}`}
               onMouseEnter={() => enter(i)}
-              className="h-full min-w-[3px] transition-[filter,opacity] duration-150"
+              onClick={p.onPick}
+              className={`storage-part ${p.onPick ? "cursor-pointer" : ""}`}
               style={{
-                width: `${share(p.bytes)}%`,
+                flex: `${p.bytes} 1 0`,
                 background: p.color,
-                opacity: hover != null && hover !== i ? 0.55 : 1,
+                boxShadow: p.color === FREE_COLOR ? "inset 0 0 0 1px var(--edge)" : undefined,
+                opacity: (hover != null ? hover !== i : anyPicked && !p.picked) ? 0.45 : 1,
                 filter: hover === i ? "brightness(1.08)" : undefined,
               }}
             />
@@ -121,18 +127,29 @@ export function StorageBar({ label, total, free, segments }: { label: string; to
             document.body,
           )}
       </div>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-[var(--mut)]">
-        {parts.map((p) => (
-          <li key={p.label} className="inline-flex items-center gap-2">
-            <i
-              aria-hidden
-              className="inline-block h-2.5 w-2.5 rounded-[3px]"
-              style={{ background: p.color, boxShadow: p.color === FREE_COLOR ? "inset 0 0 0 1px var(--edge-strong)" : undefined }}
-            />
-            {p.label}
-            <span className="tnum font-medium text-[var(--ink)]">{formatBytes(p.bytes)}</span>
-          </li>
-        ))}
+      <ul className="-mx-2 -mb-1 flex flex-wrap gap-x-1 gap-y-1 text-[12.5px] text-[var(--mut)]">
+        {parts.map((p) => {
+          const body = (
+            <>
+              <i
+                aria-hidden
+                className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                style={{ background: p.color, boxShadow: p.color === FREE_COLOR ? "inset 0 0 0 1px var(--edge-strong)" : undefined }}
+              />
+              {p.label}
+              <span className="tnum font-medium text-[var(--ink)]">{formatBytes(p.bytes)}</span>
+            </>
+          );
+          return (
+            <li key={p.label}>
+              {p.onPick ? (
+                <button aria-pressed={!!p.picked} onClick={p.onPick} className={`storage-key ${p.picked ? "is-on" : ""}`}>{body}</button>
+              ) : (
+                <span className="storage-key">{body}</span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

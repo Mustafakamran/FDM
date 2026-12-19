@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stepOf, nextAction, presenceOf, groupDriveContents } from "./flow";
+import { stepOf, nextAction, presenceOf } from "./flow";
 import type { ExtDrive, NotionProject } from "../tauri/projects";
 import type { LedgerEntry } from "./pipeline";
 
@@ -58,78 +58,6 @@ describe("nextAction", () => {
     expect(a).toMatchObject({ kind: "copy", drive: "Ohio 8TB", label: "Copy to Ohio 8TB" });
     expect(nextAction(proj({ hardDrives: ["Texas 2TB", "Texas 2 2"] }), e, [DBX], [drive("Texas 2TB"), drive("Texas 2 2")]).kind).toBe("choose-drive");
     expect(nextAction(proj({ hardDrives: ["Ohio 8TB"] }), e, [DBX], []).kind).toBe("connect-drive");
-  });
-});
-
-describe("groupDriveContents", () => {
-  const dir = (name: string, children: string[] = []) => ({
-    name, path: `/V/${name}`, isDir: true, children: children.map((c) => ({ name: c, path: `/V/${name}/${c}`, isDir: true })),
-  });
-  const tree = [
-    dir("Adobe Premiere Pro 2026", ["Adobe Premiere Pro 2026.app"]),
-    dir("Lumen media", ["14. Odalys and Kellan Documentary - Highlight", "Reference"]),
-    dir("Torin Larson", ["RIO & TAMSIN SUPER 8 REEL", "Briar + Lucan", "render"]),
-    dir("Evander & Oswin", ["(Mira & Mra)", "song"]),
-    { name: "Start_Here_Mac.app", path: "/V/Start_Here_Mac.app", isDir: true, children: [] },
-    { name: "notes.txt", path: "/V/notes.txt", isDir: false, children: [] },
-  ];
-  const cards = [
-    proj({ id: "s", name: "Odalys & Kellan1", client: "Lumen Media Production", progress: "delivered" }),
-    proj({ id: "t", name: "RIO + TAMSIN SUPER 8 REEL", client: "Torin Larson", progress: "Downloaded" }),
-  ];
-  const groups = groupDriveContents(tree, cards, ["Lumen Media Production", "Torin Larson"]);
-
-  it("groups client folders under the Notion client, whatever their spelling", () => {
-    const lumen = groups.find((g) => g.kind === "client" && g.client === "Lumen Media Production");
-    expect(lumen && lumen.kind === "client" && lumen.folderName).toBe("Lumen media");
-    expect(lumen && lumen.kind === "client" && lumen.projects.map((x) => x.group?.cards[0].id)).toEqual(["s"]);
-    expect(lumen && lumen.kind === "client" && lumen.other.map((c) => c.name)).toEqual(["Reference"]);
-  });
-  it("splits a client's folders into projects, working folders and not-in-Notion", () => {
-    const torin = groups.find((g) => g.kind === "client" && g.client === "Torin Larson");
-    if (!torin || torin.kind !== "client") throw new Error("no Torin Larson group");
-    expect(torin.projects.map((x) => x.child.name)).toEqual(["RIO & TAMSIN SUPER 8 REEL"]);
-    expect(torin.other.map((c) => c.name)).toEqual(["render"]);
-    expect(torin.notInNotion.map((c) => c.name)).toEqual(["Briar + Lucan"]);
-  });
-  it("puts apps, installers and loose files in Misc, and keeps unknown client-like folders", () => {
-    const misc = groups.find((g) => g.kind === "misc");
-    expect(misc && misc.kind === "misc" && misc.entries.map((e) => e.name)).toEqual(["Adobe Premiere Pro 2026", "Start_Here_Mac.app", "notes.txt"]);
-    const evander = groups.find((g) => g.kind === "unmatched");
-    expect(evander && evander.kind === "unmatched" && evander.folderName).toBe("Evander & Oswin");
-    expect(groups[groups.length - 1].kind).toBe("misc");
-  });
-});
-
-describe("groupDriveContents: tally client folders by their projects", () => {
-  const dir = (name: string, children: string[] = []) => ({
-    name, path: `/V/${name}`, isDir: true, children: children.map((c) => ({ name: c, path: `/V/${name}/${c}`, isDir: true })),
-  });
-  const cards = [
-    proj({ id: "a", name: "Marlow & Ezra Reels", client: "Northwind Weddings", progress: "success" }),
-    proj({ id: "b", name: "Juno & Ezra", client: "Northwind Weddings", progress: "delivered" }),
-  ];
-
-  it("a folder named differently from its Notion client is placed by the projects inside it", () => {
-    const g = groupDriveContents([dir("Jordan Ezra", ["Marlow and Ezra", "Juno & Ezra raw", "renders"])], cards, ["Northwind Weddings"]);
-    expect(g).toHaveLength(1);
-    const c = g[0];
-    if (c.kind !== "client") throw new Error(`expected a client group, got ${c.kind}`);
-    expect(c.client).toBe("Northwind Weddings");
-    expect(c.folderName).toBe("Jordan Ezra");
-    expect(c.projects.map((x) => x.child.name)).toEqual(["Marlow and Ezra", "Juno & Ezra raw"]);
-    expect(c.other.map((x) => x.name)).toEqual(["renders"]);
-  });
-
-  it("an unknown folder with no sub-folders is 'Not a Notion client', never Misc", () => {
-    const g = groupDriveContents([dir("Jordan Ezra")], cards, ["Northwind Weddings"]);
-    expect(g.map((x) => x.kind)).toEqual(["unmatched"]);
-  });
-
-  it("projects that point at different clients leave the folder unmatched", () => {
-    const mixed = [...cards, proj({ id: "c", name: "Priya & Dev", client: "Other Studio", progress: "success" })];
-    const g = groupDriveContents([dir("Jordan Ezra", ["Marlow and Ezra", "Priya and Dev"])], mixed, ["Northwind Weddings", "Other Studio"]);
-    expect(g[0].kind).toBe("unmatched");
   });
 });
 

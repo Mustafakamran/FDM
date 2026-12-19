@@ -7,7 +7,9 @@ import { Button, EmptyState, PageHeader } from "../ui";
 import { mergeKnownProjects } from "../../lib/projects/pipeline";
 import { displayDriveName, driveKey, sameDrive } from "../../lib/projects/couples";
 import type { ExtDrive } from "../../lib/tauri/projects";
-import { DriveDetail } from "./DriveDetail";
+import { DriveDetail, type Picked } from "./DriveDetail";
+import { DriveInfo } from "./DriveInfo";
+import { useDriveSizes } from "../../store/drive-sizes";
 import { PaneGlyph } from "../ui/PaneGlyph";
 import { DockedPanel } from "../ui/DockedPanel";
 import { loadJson, saveJson } from "../../lib/persisted";
@@ -92,8 +94,18 @@ export function DrivesView() {
     setShowPanelState(v);
     saveJson(PANEL_KEY, v);
   };
-  const panelOpen = showPanel && offline.length > 0;
-  const panelLabel = panelOpen ? "Hide not connected drives" : "Show not connected drives";
+  // The panel is about what's selected in the files; with nothing selected, the drives that aren't here.
+  const [info, setInfo] = useState<Picked | null>(null);
+  const [closed, setClosed] = useState(0);
+  const hasPanel = !!info || offline.length > 0;
+  const panelOpen = showPanel && hasPanel;
+  const panelLabel = panelOpen ? "Hide side panel" : "Show side panel";
+
+  const rescan = async () => {
+    await refreshDrives();
+    const folders = selected ? useProjects.getState().scans[selected.path] ?? [] : [];
+    useDriveSizes.getState().measure(folders.map((f) => f.path), { again: true });
+  };
 
   return (
     // Same frame as Files and Projects: header across the top, the selected drive, and a docked panel.
@@ -103,10 +115,10 @@ export function DrivesView() {
         sub={`${drives.length} connected${offline.length ? ` · ${offline.length} more named in Notion` : ""}`}
         actions={
           <>
-            <Button variant="secondary" onClick={() => void refreshDrives()}>
+            <Button variant="secondary" onClick={() => void rescan()}>
               <RefreshCw size={14} /> Rescan drives
             </Button>
-            {offline.length > 0 && (
+            {hasPanel && (
               <>
                 <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
                 <button className={`icon-btn ${panelOpen ? "on" : ""}`} onClick={() => setShowPanel(!panelOpen)} aria-label={panelLabel} data-tip={panelLabel}>
@@ -127,12 +139,15 @@ export function DrivesView() {
             <div className="min-w-0">
               {!ready && failure && <div className="text-[13px] text-[var(--err)]">Couldn&apos;t read Notion projects: {failure}</div>}
               {!ready && !failure && <div className="text-[12.5px] text-[var(--mut)]">Reading Notion projects…</div>}
-              {ready && selected && <DriveDetail key={selected.path} drive={selected} known={known} confirmed={confirmed} focus={focus} />}
+              {ready && selected && <DriveDetail key={selected.path} drive={selected} known={known} confirmed={confirmed} focus={focus} onPicked={setInfo} closed={closed} />}
             </div>
           )}
         </div>
 
         <DockedPanel open={panelOpen} width={260} className="max-[899px]:hidden">
+          {info ? (
+            <DriveInfo entry={info.entry} status={info.status} size={info.size} onClose={() => setClosed((n) => n + 1)} />
+          ) : (
           <section aria-label="Not connected" className="flex flex-col gap-3 p-[18px]">
             <div className="flex flex-col gap-1">
               <h3 className="text-[13px] font-semibold text-[var(--ink)]">Not connected</h3>
@@ -160,6 +175,7 @@ export function DrivesView() {
               </button>
             )}
           </section>
+          )}
         </DockedPanel>
       </div>
     </div>

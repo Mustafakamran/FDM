@@ -10,6 +10,7 @@ import { DrivesView } from "./DrivesView";
 import { useProjects } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useApp } from "../../store/app";
+import { resetDriveSizes } from "../../store/drive-sizes";
 import type { NotionProject, ExtDrive } from "../../lib/tauri/projects";
 
 const GB = 1024 ** 3;
@@ -24,15 +25,26 @@ const SELKA = mk("k", "Selka & Ansel", "success");
 
 type F = { client: string; couple: string; path: string };
 let folders: Record<string, F[]>;
+const ent = (path: string, size?: number) => ({ name: path.split("/").pop()!, path, is_dir: size === undefined, size: size ?? 0, modified: 0, hidden: false });
+let tree: Record<string, ReturnType<typeof ent>[]>;
 let success: NotionProject[];
 let hidden: NotionProject[];
 let freshProgress: Record<string, string>;
 const calls = (c: string) => invokeMock.mock.calls.filter((x) => x[0] === c);
-const safeRegion = () => screen.findByRole("region", { name: "Safe to delete" });
+const freeTab = async () => fireEvent.click(await screen.findByRole("tab", { name: /Free up space/ }));
+const region = async (name: string) => { await freeTab(); return screen.findByRole("region", { name }); };
+const safeRegion = () => region("Safe to delete");
 const deleteButton = () => screen.queryByRole("button", { name: /^Delete \d+ folders?…$/ });
 
 beforeEach(() => {
   localStorage.clear();
+  resetDriveSizes();
+  const D = DRIVE.path;
+  tree = {
+    [D]: [ent(`${D}/Kestrel Films`), ent(`${D}/Misc`), ent(`${D}/notes.txt`, 2048)],
+    [`${D}/Kestrel Films`]: [ent(`${D}/Kestrel Films/Orin and Talia 10.03`), ent(`${D}/Kestrel Films/Selka`), ent(`${D}/Kestrel Films/showreel.mov`, 1 * GB)],
+    [`${D}/Kestrel Films/Selka`]: [ent(`${D}/Kestrel Films/Selka/Audio`), ent(`${D}/Kestrel Films/Selka/cam1.mp4`, 2 * GB)],
+  };
   hidden = [];
   success = [ORIN, SELKA];
   freshProgress = {};
@@ -48,7 +60,7 @@ beforeEach(() => {
     switch (cmd) {
       case "list_external_drives": return Promise.resolve(useProjects.getState().drives);
       case "drive_project_folders": return Promise.resolve(folders[args.drivePath] ?? []);
-      case "drive_tree": return Promise.resolve([]);
+      case "local_list": return Promise.resolve({ path: args.path, parent: null, entries: tree[args.path] ?? [] });
       case "local_folder_size": return Promise.resolve({ bytes: 3 * GB, files: 1, folders: 1 });
       case "notion_get_progress": return Promise.resolve(freshProgress[args.pageId] ?? "success");
       case "notion_list_projects":
@@ -90,7 +102,8 @@ describe("Drives page", () => {
     expect(screen.getByRole("tab", { name: /Free up space\s*2/ })).toBeTruthy();
     expect(deleteButton()?.textContent).toMatch(/Delete 1 folder…/);
     await waitFor(() => expect(within(safe).getByText("3.00 GB")).toBeTruthy());
-    expect(calls("local_folder_size").map((c) => c[1].path)).not.toContain("/Volumes/Texas 2TB/Misc/Old stuff");
+    // Everything is measured, so the bar can say what fills the drive.
+    await waitFor(() => expect(calls("local_folder_size").map((c) => c[1].path)).toContain("/Volumes/Texas 2TB/Misc/Old stuff"));
   });
 
   it("a couple with a card that isn't Success yet is kept, naming that card", async () => {
@@ -98,7 +111,7 @@ describe("Drives page", () => {
     hidden = [mk("r", "Lyra & Casper 2 Social Media Reels", "delivered", "Harlow Pierce")];
     folders[DRIVE.path] = [{ client: "Harlow Pierce", couple: "Lyra & Casper - June 26th 2026", path: "/Volumes/Texas 2TB/Harlow Pierce/Lyra & Casper - June 26th 2026" }];
     render(<DrivesView />);
-    const keep = await screen.findByRole("region", { name: "Still in use" });
+    const keep = await region("Still in use");
     expect(within(keep).getByText(/Lyra & Casper 2 Social Media Reels · delivered/)).toBeTruthy();
     expect(screen.getByText(/Nothing to free on Texas 2TB/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
@@ -108,19 +121,20 @@ describe("Drives page", () => {
     hidden = [mk("h", "Orin & Talulah", "Lost")];
     folders[DRIVE.path] = [{ client: "Kestrel Films", couple: "Orin and Talia and Talulah", path: "/Volumes/Texas 2TB/Kestrel Films/Orin and Talia and Talulah" }];
     render(<DrivesView />);
-    await screen.findByRole("region", { name: "Not matched" });
+    await region("Not matched");
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
   it("a stale success cache entry never overrides a fresh active project", async () => {
     await act(async () => { useProjects.setState({ projects: [{ ...ORIN, progress: "Editing" }] }); });
     render(<DrivesView />);
-    await screen.findByRole("region", { name: "Still in use" });
+    await region("Still in use");
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
   it("confirming a partial match persists it and makes the folder deletable", async () => {
     render(<DrivesView />);
+    await freeTab();
     fireEvent.click(await screen.findByRole("button", { name: "Yes, it's Selka & Ansel (Kestrel Films)" }));
     const safe = await safeRegion();
     await waitFor(() => expect(within(safe).getAllByText(/Selka/).length).toBeGreaterThan(0));
@@ -180,7 +194,7 @@ describe("Drives page", () => {
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
     expect(deleteButton()).toBeNull();
     act(() => useProjects.setState({ projects: [mk("act", "Orin & Talia Reel", "Editing")], projectsLoaded: true }));
-    await screen.findByRole("region", { name: "Still in use" });
+    await region("Still in use");
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
 
@@ -257,7 +271,7 @@ describe("Drives page", () => {
   it("a strong couple match under another client's folder needs a check", async () => {
     folders[DRIVE.path] = [{ client: "Lumen", couple: "Orin and Talia 10.03", path: "/Volumes/Texas 2TB/Lumen/Orin and Talia 10.03" }];
     render(<DrivesView />);
-    const check = await screen.findByRole("region", { name: "Needs your check" });
+    const check = await region("Needs your check");
     expect(within(check).getByRole("button", { name: "Yes, it's Wedding of Orin & Talia RAW (Kestrel Films)" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
   });
@@ -280,10 +294,10 @@ describe("Drives page", () => {
   it("long 'not matched' lists start collapsed", async () => {
     folders[DRIVE.path] = Array.from({ length: 8 }, (_, i) => ({ client: "Assets", couple: `Folder ${i}`, path: `/Volumes/Texas 2TB/Assets/Folder ${i}` }));
     render(<DrivesView />);
-    const region = await screen.findByRole("region", { name: "Not matched" });
-    expect(within(region).queryByText("Folder 7")).toBeNull();
-    fireEvent.click(within(region).getByRole("button", { name: /Show 8 folders/ }));
-    expect(within(region).getByText("Folder 7")).toBeTruthy();
+    const list = await region("Not matched");
+    expect(within(list).queryByText("Folder 7")).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: /Show 8 folders/ }));
+    expect(within(list).getByText("Folder 7")).toBeTruthy();
   });
 
   it("only shows a drive's raw name on hover when it differs from the display name", async () => {
@@ -312,8 +326,8 @@ describe("Drives page", () => {
     render(<DrivesView />);
     const list = await screen.findByRole("region", { name: /Not connected/ });
     expect(list.closest("[aria-hidden]")?.getAttribute("aria-hidden")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Hide not connected drives" }));
-    expect(screen.getByRole("button", { name: "Show not connected drives" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide side panel" }));
+    expect(screen.getByRole("button", { name: "Show side panel" })).toBeTruthy();
     expect(localStorage.getItem("drives_panel")).toBe("false");
   });
 
@@ -343,5 +357,84 @@ describe("Drives page", () => {
     const heading = await screen.findByRole("heading", { name: "Virginia 2 2" });
     expect(heading.getAttribute("title")).toBe("Virginia2 2"); // the real volume label on hover
     expect(screen.queryByRole("region", { name: /Not connected/ })).toBeNull();
+  });
+
+  const file = (name: string) => screen.findByRole("option", { name });
+
+  it("opens on the drive's files, each project folder with its place in Notion and its size", async () => {
+    render(<DrivesView />);
+    const client = await file("Kestrel Films");
+    expect(client.textContent).toContain("2 projects");
+    // Two measured projects of 3 GB and the 1 GB file beside them.
+    await waitFor(() => expect(client.textContent).toContain("7.00 GB"));
+    expect((await file("notes.txt")).textContent).toContain("2.0 KB");
+    fireEvent.doubleClick(client);
+    expect((await file("Orin and Talia 10.03")).textContent).toContain("Success");
+    expect((await file("Selka")).textContent).toContain("Maybe a match");
+    fireEvent.doubleClick(await file("Selka"));
+    await file("cam1.mp4");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await file("showreel.mov");
+    // Looking only: there's nothing to delete with here.
+    expect(screen.queryByRole("button", { name: /^(Delete|Remove)/ })).toBeNull();
+  });
+
+  it("picking one shows it in the side panel, closing that brings the drives back", async () => {
+    useProjects.setState({ projects: [{ ...mk("x", "Wren & Alder", "editing"), hardDrives: ["Marlow 4TB"] }] });
+    render(<DrivesView />);
+    await screen.findByRole("region", { name: "Not connected" });
+    fireEvent.click(await file("Kestrel Films"));
+    const about = await screen.findByRole("region", { name: "About Kestrel Films" });
+    expect(within(about).getByText("/Volumes/Texas 2TB/Kestrel Films")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Not connected" })).toBeNull();
+    fireEvent.click(within(about).getByRole("button", { name: "Close details" }));
+    await screen.findByRole("region", { name: "Not connected" });
+  });
+
+  it("a part of the storage bar lists its folders from the whole drive", async () => {
+    render(<DrivesView />);
+    await file("Kestrel Films");
+    fireEvent.click(await screen.findByRole("button", { name: /^Safe to delete/ }));
+    await file("Orin and Talia 10.03");
+    expect(screen.queryByRole("option", { name: "Selka" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    await file("notes.txt");
+  });
+
+  it("the rest of the drive is only called other files once everything is measured", async () => {
+    const base = invokeMock.getMockImplementation()!;
+    const done: Array<() => void> = [];
+    invokeMock.mockImplementation((cmd: string, args: any) =>
+      cmd === "local_folder_size" ? new Promise((r) => { done.push(() => r({ bytes: 3 * GB, files: 1, folders: 1 })); }) : base(cmd, args));
+    render(<DrivesView />);
+    await screen.findByText(/Measuring folders, 0 of 3 done/);
+    expect(screen.getByText("Not measured yet")).toBeTruthy();
+    for (let i = 0; i < 6; i++) await act(async () => { done.forEach((f) => f()); });
+    await screen.findByText("Other files");
+    expect(screen.queryByText(/Measuring folders/)).toBeNull();
+  });
+
+  it("search finds a project anywhere on the drive", async () => {
+    render(<DrivesView />);
+    await file("Kestrel Films");
+    fireEvent.change(screen.getByRole("textbox", { name: /Search/ }), { target: { value: "orin" } });
+    await file("Orin and Talia 10.03");
+    expect(screen.queryByRole("option", { name: "Kestrel Films" })).toBeNull();
+  });
+
+  it("a link from a project opens its folder's place with it selected", async () => {
+    useApp.setState({ view: { kind: "drives", drivePath: DRIVE.path, focus: `${DRIVE.path}/Kestrel Films/Selka` } });
+    render(<DrivesView />);
+    await waitFor(async () => expect((await file("Selka")).getAttribute("aria-selected")).toBe("true"));
+    await file("showreel.mov");
+  });
+
+  it("a rescan measures the folders again", async () => {
+    render(<DrivesView />);
+    await waitFor(() => expect(calls("local_folder_size").length).toBeGreaterThanOrEqual(3));
+    await waitFor(() => expect(screen.queryByText(/Measuring folders/)).toBeNull());
+    const before = calls("local_folder_size").length;
+    fireEvent.click(screen.getByRole("button", { name: /Rescan drives/ }));
+    await waitFor(() => expect(calls("local_folder_size").length).toBeGreaterThanOrEqual(before + 3));
   });
 });

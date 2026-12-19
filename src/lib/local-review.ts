@@ -24,8 +24,8 @@ export function localDir(path: string): string {
   return i > 0 ? path.slice(0, i) : path;
 }
 
-/** Let the media server read this one file, then open it in the viewer on the Review tab. */
-export async function openLocalFile(path: string): Promise<void> {
+/** Let the media server read this one file, then open it in the viewer on the Review tab (or just play it). */
+export async function openLocalFile(path: string, opts: { justPlay?: boolean } = {}): Promise<void> {
   const info = await invoke<{ size: number; modified: number }>("allow_local_media", { path });
   const name = path.split(/[\\/]/).pop() || path;
   const target: ReviewTarget = {
@@ -36,6 +36,10 @@ export async function openLocalFile(path: string): Promise<void> {
     ext: extOf(name),
     modTime: info.modified ? new Date(info.modified * 1000).toISOString() : undefined,
   };
+  if (opts.justPlay) {
+    usePreview.getState().open(LOCAL_ACCOUNT, target);
+    return;
+  }
   useLocalReviews.getState().record(path, { size: info.size, modified: info.modified * 1000 });
   usePreview.getState().open(LOCAL_ACCOUNT, target, undefined, "review");
 }
