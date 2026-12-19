@@ -179,7 +179,7 @@ mod windows {
         let mut job = Command::new(&inner);
         job.arg("/S");
         // Keeps the shortcuts as they are. Coming from the .msi there are none left, so it adds them.
-        if desktop.is_none() && old.is_none() {
+        if desktop.is_none() && old.is_none() && Path::new(dir).join(EXE).exists() {
             job.arg("/UPDATE");
         }
         let mut job = job.raw_arg(format!("/D={dir}")).spawn().map_err(|e| format!("Windows blocked the installation: {e}"))?;

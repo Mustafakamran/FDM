@@ -138,6 +138,41 @@ jobs:
           includeUpdaterJson: true
           args: ${{ matrix.args }}
 
+      # Windows: FDM's own installer window (installer/) goes around the standard installer and takes its
+      # place, under the same name. It's tried on this Windows first: a fresh install, over an older FDM, and
+      # as the update of the last release. If any of it fails the build fails, and nothing is published.
+      - name: FDM's own installer
+        if: runner.os == 'Windows' && github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          $last = gh release view -R $env:GITHUB_REPOSITORY --json tagName -q .tagName
+          gh release download $last -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -p '*.msi' -D old
+          ./installer/ci/build.ps1 (Resolve-Path "src-tauri/target/release/bundle/nsis/FDM_${v}_x64-setup.exe").Path $v "$PWD\out\FDM_${v}_x64-setup.exe"
+          ./installer/ci/try.ps1 "out/FDM_${v}_x64-setup.exe" $v old $last.TrimStart('v')
+
+      - name: Sign it and put it in the release
+        if: runner.os == 'Windows' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          F="out/FDM_${GITHUB_REF_NAME#v}_x64-setup.exe"
+          npx tauri signer sign "$F" > /dev/null
+          cargo run -q --manifest-path installer/Cargo.toml --example verify -- "$F" "$F.sig" src-tauri/tauri.conf.json
+          gh release upload "$GITHUB_REF_NAME" "$F" "$F.sig" -R "$GITHUB_REPOSITORY" --clobber
+
+      - name: Pictures of the installer
+        if: always() && runner.os == 'Windows' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-pictures
+          path: shots
+
   publish:
     # Only when every system built: check the files, write the one latest.json, make it the latest.
     needs: build

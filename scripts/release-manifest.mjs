@@ -13,8 +13,9 @@ const version = tag.replace(/^v/, "");
 const files = {
   "darwin-aarch64": "FDM_aarch64.app.tar.gz",
   "darwin-aarch64-app": "FDM_aarch64.app.tar.gz",
-  "windows-x86_64": `FDM_${version}_x64_en-US.msi`,
-  "windows-x86_64-msi": `FDM_${version}_x64_en-US.msi`,
+  // FDM's own installer, also for people who have the .msi: it moves them over.
+  "windows-x86_64": `FDM_${version}_x64-setup.exe`,
+  "windows-x86_64-msi": `FDM_${version}_x64-setup.exe`,
   "windows-x86_64-nsis": `FDM_${version}_x64-setup.exe`,
 };
 const missing = [...new Set(Object.values(files))].filter((f) => !existsSync(join(dir, `${f}.sig`)));
