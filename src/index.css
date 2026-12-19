@@ -2576,56 +2576,6 @@ button.storage-key:hover {
 button.storage-key.is-on {
   background: var(--accw);
 }
-/* The Drives page's file list. Rows off screen aren't laid out: a folder can hold thousands. */
-.df-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px 104px 84px;
-  align-items: center;
-  gap: 12px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: var(--r-ctl);
-  font-size: 13px;
-  cursor: default;
-  user-select: none;
-  content-visibility: auto;
-  contain-intrinsic-height: 40px;
-}
-.df-row:hover,
-.df-tile:hover {
-  background: var(--hover);
-}
-.df-row.is-on,
-.df-tile.is-on {
-  background: var(--accw);
-}
-.df-list {
-  container-type: inline-size;
-}
-@container (max-width: 620px) {
-  .df-row {
-    grid-template-columns: minmax(0, 1fr) 130px 76px;
-  }
-  .df-when {
-    display: none;
-  }
-}
-.df-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 6px;
-}
-.df-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 14px 8px 10px;
-  border-radius: var(--r-inner);
-  text-align: center;
-  cursor: default;
-  user-select: none;
-}
 .drive-tile {
   display: flex;
   flex-direction: column;
@@ -6130,21 +6080,23 @@ html:not(.light) .note-marker-dot {
 :root[data-surface="frosted"][data-surface][data-surface] {
   --well: rgba(255, 255, 255, 0.075);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .07 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  /* Dark glass is clear: what makes it glass is the light on it - a sheen falling from the top left, a
-     lit top edge, and a fainter one coming back off the bottom. */
+  /* Dark glass is clear: what makes it glass is the light on it - a sheen falling from the top left, the
+     edges there catching it, and the far edges giving a little of it back, with a soft glow just inside.
+     (Really bending what's behind takes an SVG filter in backdrop-filter, which WebKit ignores along with
+     the blur beside it: on a Mac there would be no glass at all.) */
   --sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 26%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.03) 100%);
   --glass: rgb(255 255 255 / 0.022);
   --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 0 0 1px rgba(255, 255, 255, 0.085) inset, 0 -1px 0 rgba(255, 255, 255, 0.07) inset,
-    0 14px 24px -18px rgba(255, 255, 255, 0.14) inset, 0 0 0 1px rgba(0, 0, 0, 0.35), 0 18px 36px -20px rgba(0, 0, 0, 0.9);
+    1px 1px 0 rgba(255, 255, 255, 0.24) inset, -1px -1px 0 rgba(255, 255, 255, 0.1) inset, 0 0 0 1px rgba(255, 255, 255, 0.055) inset,
+    6px 8px 18px -12px rgba(255, 255, 255, 0.16) inset, -8px -10px 22px -18px rgba(255, 255, 255, 0.12) inset, 0 0 0 1px rgba(0, 0, 0, 0.35), 0 18px 36px -20px rgba(0, 0, 0, 0.9);
   --frost-tint: 20 20 23;
   --frost-a: calc(0.78 - 0.32 * var(--frost-n, 0.5));
   --frost-blur: calc(8px + 14px * var(--frost-n, 0.5));
   /* Colours behind glow through. */
   --frost-lift: 1.05;
   --frost-rim:
-    0 1px 0 rgba(255, 255, 255, 0.42) inset, 0 0 0 1px rgba(255, 255, 255, 0.13) inset, 0 -1px 0 rgba(255, 255, 255, 0.1) inset,
-    0 18px 28px -20px rgba(255, 255, 255, 0.22) inset, 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 56px -14px rgba(0, 0, 0, 0.85);
+    1px 1px 0 rgba(255, 255, 255, 0.38) inset, -1px -1px 0 rgba(255, 255, 255, 0.17) inset, 0 0 0 1px rgba(255, 255, 255, 0.07) inset,
+    7px 9px 20px -12px rgba(255, 255, 255, 0.26) inset, -9px -11px 24px -18px rgba(255, 255, 255, 0.2) inset, 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 56px -14px rgba(0, 0, 0, 0.85);
 }
 :root.light[data-surface="frosted"][data-surface][data-surface] {
   --outer-flat: #f1f1f0;
@@ -6153,12 +6105,12 @@ html:not(.light) .note-marker-dot {
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .14 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   --sheen: linear-gradient(transparent, transparent);
   --glass: rgb(255 255 255 / calc(0.98 - 0.22 * var(--frost-n, 0.5)));
-  --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 0 0 1.5px rgba(255, 255, 255, 0.9) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
+  --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 1.5px 1.5px 0 #fff inset, -1px -1px 0 rgba(255, 255, 255, 0.8) inset, -5px -7px 16px -13px rgba(0, 0, 0, 0.16) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
   --frost-tint: 255 255 255;
   /* The off-white behind comes through as white, so menus and dialogs match the cards. */
   --frost-lift: 1.06;
   --frost-a: calc(0.86 - 0.36 * var(--frost-n, 0.5));
-  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 0 0 0 1.5px rgba(255, 255, 255, 0.75) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
+  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 1.5px 1.5px 0 #fff inset, -1px -1px 0 rgba(255, 255, 255, 0.7) inset, 8px 10px 20px -12px rgba(255, 255, 255, 0.95) inset, -7px -9px 20px -15px rgba(0, 0, 0, 0.2) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
 }
 /* High contrast: black glass on black, so the edges do more of the work and the text stays its whitest. */
 :root.hc:not(.light)[data-surface="frosted"][data-surface][data-surface] {

@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderOpen, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Columns3, FolderOpen, FolderTree, HardDrive, Layers, LayoutGrid, List as ListIcon, MoreHorizontal, RefreshCw, TextSearch, Trash2, X } from "lucide-react";
+import { Button } from "../ui";
+import { CopyButton } from "../ui/CopyText";
+import { DockedPanel } from "../ui/DockedPanel";
+import { MorphPopover } from "../ui/MorphPopover";
+import { PaneGlyph } from "../ui/PaneGlyph";
+import { GROUP_KEY, loadSort, loadView, SORT_KEY, VIEW_KEY, type ViewMode } from "../BrowsePane";
+import { groupItems, sortItems, type GroupBy, type SortResolvers } from "../../lib/sort";
+import { useRowHover } from "../../lib/use-row-hover";
+import { isLocalReviewable, openLocalFile } from "../../lib/local-review";
+import { loadJson, saveJson } from "../../lib/persisted";
 import { useProjects } from "../../store/projects";
 import { Dialog } from "../ui/Dialog";
 import { formatBytes } from "../../lib/format";
@@ -8,33 +18,38 @@ import { classifyDriveFolders, projectLabel, type ClassifiedFolder } from "../..
 import { type ExtDrive, type NotionProject } from "../../lib/tauri/projects";
 import { revealPath } from "../../lib/tauri/commands";
 import { useDriveName } from "../../lib/projects/use-drive-name";
-import { clean, parentOf as parentPath, folderStatuses, KIND_COLOR, KIND_LABEL, KINDS, pathsOfKind, type DriveKind, type FolderStatus } from "../../lib/projects/drive-files";
+import { clean, crumbs, parentOf as parentPath, folderStatuses, KIND_COLOR, KIND_LABEL, KINDS, pathsOfKind, type DriveKind } from "../../lib/projects/drive-files";
 import { useDriveSizes } from "../../store/drive-sizes";
-import { DriveFiles, type DriveEntry } from "./DriveFiles";
+import { DriveFiles, type DriveItem, type DriveSort } from "./DriveFiles";
+import { DriveInfo } from "./DriveInfo";
 import { StorageBar } from "./StorageBar";
 
 /** Up to this many unmatched folders show directly; more start collapsed. */
 const UNMATCHED_SHOWN = 5;
-const NO_FOLDERS: never[] = [];
 
-export interface Picked {
-  entry: DriveEntry;
-  status?: FolderStatus;
-  size?: number | "err";
-}
+/** Whether the page's right panel is open (per machine). */
+const PANEL_KEY = "drives_panel";
+const names = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+interface LocalEntry { name: string; path: string; is_dir: boolean; size: number; modified: number }
+const toItem = (e: LocalEntry): DriveItem => ({
+  Name: e.name, Path: e.path, Size: e.is_dir ? -1 : e.size, IsDir: e.is_dir, ModTime: e.modified ? new Date(e.modified).toISOString() : "", MimeType: "",
+});
+const listFolder = async (path: string, showHidden = false) => ((await invoke<{ entries: LocalEntry[] } | undefined>("local_list", { path, showHidden }))?.entries ?? []);
 
-/** One connected drive: what takes up its space, its files, and what can be freed. */
+/**
+ * One connected drive, laid out like the Files browser: the open folder as the page's title, its toolbar and
+ * its files - with what takes up the drive's space above them, and what can be freed beside them.
+ */
 export function DriveDetail({
-  drive, known, confirmed, focus, onPicked, closed,
+  drive, known, confirmed, focus, offline, onRescan,
 }: {
   drive: ExtDrive;
   known: NotionProject[];
   confirmed: Record<string, string>;
   focus?: string;
-  /** What's selected in the files, for the page's side panel. */
-  onPicked: (p: Picked | null) => void;
-  /** Goes up when the side panel's own close button was used. */
-  closed: number;
+  /** The side panel while nothing is picked: the drives that aren't connected. */
+  offline?: React.ReactNode;
+  onRescan: () => void;
 }) {
   const shownName = useDriveName(drive.name);
   const folders = useProjects((s) => s.scans[drive.path]);
@@ -50,7 +65,8 @@ export function DriveDetail({
   const measure = useDriveSizes((s) => s.measure);
   const forget = useDriveSizes((s) => s.forget);
   const [kind, setKind] = useState<DriveKind | null>(null);
-  const [picked, setPicked] = useState<DriveEntry | null>(null);
+  const [picked, setPicked] = useState<DriveItem | null>(null);
+  useRowHover();
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<ClassifiedFolder[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -80,9 +96,9 @@ export function DriveDetail({
     let alive = true;
     void (async () => {
       for (const p of clientsKey ? clientsKey.split("\n") : []) {
-        const l = await invoke<{ entries: DriveEntry[] } | undefined>("local_list", { path: p, showHidden: true }).catch(() => undefined);
+        const l = await listFolder(p, true).catch(() => []);
         if (!alive) return;
-        const sum = (l?.entries ?? []).reduce((n, e) => n + (e.is_dir ? 0 : e.size), 0);
+        const sum = l.reduce((n, e) => n + (e.is_dir ? 0 : e.size), 0);
         setLoose((m) => ({ ...m, [p]: sum }));
       }
     })();
@@ -99,30 +115,133 @@ export function DriveDetail({
     return out;
   }, [folders, sizes, loose]);
   const sizeOf = useCallback(
-    (e: DriveEntry) => (!e.is_dir ? e.size : clientSizes.has(clean(e.path)) ? clientSizes.get(clean(e.path)) : sizes[e.path]),
+    (i: DriveItem) => (!i.IsDir ? i.Size : clientSizes.has(clean(i.Path)) ? clientSizes.get(clean(i.Path)) : sizes[i.Path]),
     [clientSizes, sizes],
   );
 
-  // The side panel follows the selection, and what gets known about it.
-  const pickedStatus = picked ? statuses.get(clean(picked.path)) : undefined;
-  const pickedSize = picked ? sizeOf(picked) : undefined;
+  // Which folder is open, and the way back and forward.
+  const root = drive.path;
+  const [hist, setHist] = useState(() => ({ stack: [focus ? parentPath(focus) : root], i: 0 }));
+  const path = hist.stack[hist.i];
+  const [q, setQ] = useState("");
+  const wantFocus = useRef(focus);
+  const go = useCallback((p: string) => {
+    setHist((h) => (clean(h.stack[h.i]) === clean(p) ? h : { stack: [...h.stack.slice(0, h.i + 1), p], i: h.i + 1 }));
+    setQ("");
+    setPicked(null);
+    setKind(null);
+  }, []);
+  const step = (by: number) => {
+    setQ("");
+    setPicked(null);
+    if (kind) return setKind(null);
+    setHist((h) => ({ ...h, i: Math.max(0, Math.min(h.stack.length - 1, h.i + by)) }));
+  };
+  // Deep link from the Projects page: that folder, among its neighbours.
+  const firstFocus = useRef(true);
   useEffect(() => {
-    onPicked(picked && view === "files" ? { entry: picked, status: pickedStatus, size: pickedSize } : null);
-  }, [picked, view, pickedStatus, pickedSize, onPicked]);
+    if (!focus) return;
+    setView("files");
+    if (!firstFocus.current) {
+      wantFocus.current = focus;
+      go(parentPath(focus));
+    }
+    firstFocus.current = false;
+  }, [focus, go]);
+
+  // View, sort and grouping are the Files browser's own, so the two always look alike.
+  const [mode, setMode] = useState<ViewMode>(loadView);
+  const [sort, setSort] = useState<DriveSort>(loadSort);
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => loadJson<GroupBy>(GROUP_KEY, "none"));
+  const pickMode = (m: ViewMode) => { setMode(m); saveJson(VIEW_KEY, m); };
+  const pickGroup = (g: GroupBy) => { setGroupBy(g); saveJson(GROUP_KEY, g); };
+  const keepSort = (next: DriveSort) => {
+    setSort(next);
+    if (next.field !== "status") saveJson(SORT_KEY, next);
+  };
+  const [options, setOptions] = useState(false);
+  const optionsBtn = useRef<HTMLButtonElement>(null);
+  const [panel, setPanelState] = useState<boolean>(() => loadJson<boolean>(PANEL_KEY, true));
+  const setPanel = (v: boolean) => { setPanelState(v); saveJson(PANEL_KEY, v); };
+
+  // Contents of the folders on screen: the open one, or in Columns every one on the way to it.
+  const trail = useMemo(() => crumbs(root, path, shownName), [root, path, shownName]);
+  const [lists, setLists] = useState<{ stamp: unknown; by: Record<string, DriveItem[] | "err"> }>({ stamp: folders, by: {} });
+  const needed = (mode === "columns" ? trail.map((c) => c.path) : [path]).join("\n");
   useEffect(() => {
-    if (closed) setPicked(null);
-  }, [closed]);
-  const clearKind = useCallback(() => setKind(null), []);
+    let alive = true;
+    for (const p of needed.split("\n"))
+      listFolder(p)
+        .then((l) => l.filter((e) => !e.name.startsWith("$") && e.name !== "System Volume Information").map(toItem), () => "err" as const)
+        .then((l) => {
+          if (!alive) return;
+          setLists((m) => ({ stamp: folders, by: { ...(m.stamp === folders ? m.by : {}), [clean(p)]: l } }));
+          const want = wantFocus.current && l !== "err" && l.find((i) => clean(i.Path) === clean(wantFocus.current!));
+          if (want) {
+            wantFocus.current = undefined;
+            setPicked(want);
+          }
+        });
+    return () => { alive = false; };
+  }, [needed, folders]);
+  const here = lists.by[clean(path)];
+
+  const open = useCallback((i: DriveItem) => {
+    if (i.IsDir) return go(i.Path);
+    if (isLocalReviewable(i.Path)) void openLocalFile(i.Path, { justPlay: true }).catch(() => setProblem(`${i.Name} couldn't be opened.`));
+    else void revealPath(i.Path).catch(() => {});
+  }, [go]);
+
+  // Folders get their sort size once it's known; until then they wait at the end.
+  const arrange = useCallback((items: DriveItem[]) => {
+    const res: SortResolvers = {
+      sizeOf: (i) => { const s = sizeOf(i); return typeof s === "number" ? s : 0; },
+      sizeKnown: (i) => typeof sizeOf(i) === "number",
+      dateOf: (i) => i.ModTime,
+    };
+    const sorted = sort.field === "status"
+      ? [...items].sort((a, b) => {
+          const [x, y] = [statuses.get(clean(a.Path))?.text, statuses.get(clean(b.Path))?.text];
+          // Folders with no place in Notion stay last, whichever way it's sorted.
+          if (!x || !y) return Number(!x) - Number(!y) || names.compare(a.Name, b.Name);
+          return names.compare(x, y) * (sort.dir === "asc" ? 1 : -1) || names.compare(a.Name, b.Name);
+        })
+      : sortItems(items, { ...sort, field: sort.field }, res);
+    return groupItems(sorted, groupBy, res, Date.now());
+  }, [sizeOf, sort, groupBy, statuses]);
+
+  const needle = q.trim().toLowerCase();
+  const items = useMemo(() => {
+    const asItem = (f: { client: string; couple: string; path: string }): DriveItem => ({ Name: f.couple, Path: f.path, Size: -1, IsDir: true, ModTime: "", MimeType: "", sub: f.client });
+    if (kind && kind !== "other")
+      return (folders ?? []).filter((f) => statuses.get(clean(f.path))?.kind === kind).map(asItem).filter((i) => `${i.Name} ${i.sub}`.toLowerCase().includes(needle));
+    if (!here || here === "err") return null;
+    const own = here.filter((i) => i.Name.toLowerCase().includes(needle) && (kind !== "other" || !statuses.has(clean(i.Path))));
+    if (!needle || kind) return own;
+    // Finding also reaches the project folders further down.
+    const have = new Set(own.map((i) => clean(i.Path)));
+    const under = clean(path) + (path.includes("\\") ? "\\" : "/");
+    return [...own, ...(folders ?? []).filter((f) => f.path.startsWith(under) && !have.has(clean(f.path)) && f.couple.toLowerCase().includes(needle)).map(asItem)];
+  }, [kind, folders, statuses, here, needle, path]);
+  const groups = useMemo(() => items && arrange(items), [items, arrange]);
+  // A flat list from all over the drive (a kind, a search) has no columns.
+  const asList = !!kind || !!needle;
+  const shownMode: ViewMode = mode === "columns" && asList ? "list" : mode;
+  const columns = useMemo(
+    () => (shownMode === "columns" ? trail : trail.slice(-1)).map((c) => {
+      const l = lists.by[clean(c.path)];
+      return { ...c, groups: shownMode === "columns" && l ? arrange(l === "err" ? [] : l) : null };
+    }),
+    [trail, shownMode, lists, arrange],
+  );
+
   const pickKind = (k: DriveKind) => {
     setView("files");
     setPicked(null);
+    setQ("");
+    if (k === "other") setHist((h) => (clean(h.stack[h.i]) === clean(root) ? h : { stack: [...h.stack.slice(0, h.i + 1), root], i: h.i + 1 }));
     setKind((now) => (now === k ? null : k));
   };
-
-  // Deep link from the Projects page: that folder, among the files.
-  useEffect(() => {
-    if (focus) setView("files");
-  }, [focus]);
 
   const bytes = (path: string) => (typeof sizes[path] === "number" ? (sizes[path] as number) : 0);
   const sizeText = (path: string) => {
@@ -176,24 +295,56 @@ export function DriveDetail({
 
   const byClient = groupByClient(cls.safe);
   const actionable = cls.safe.length + cls.confirm.length;
+  const files = view === "files";
+  const title = files && kind ? KIND_LABEL[kind] : trail[trail.length - 1].name;
+  const nFolders = items?.filter((i) => i.IsDir).length ?? 0;
+  const nFiles = (items?.length ?? 0) - nFolders;
+  const crumbBtn = "min-w-0 truncate rounded-[calc(6px*var(--r-scale))] px-1.5 py-0.5 -mx-0.5 transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]";
+  // The panel: what's picked, else the open folder; on the drive itself, the drives that aren't connected.
+  const atRoot = trail.length === 1 || !!kind;
+  const about: DriveItem | null = !files ? null : picked ?? (atRoot ? null : { Name: trail[trail.length - 1].name, Path: path, IsDir: true, Size: -1, ModTime: "", MimeType: "" });
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <section className="proj-panel flex flex-col gap-3" aria-label={`${drive.name} usage`}>
-        <div className="flex items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h2 data-copy={shownName} className="select-text truncate text-[21px] font-semibold tracking-[-0.02em] text-[var(--ink)]" title={shownName !== drive.name ? drive.name : undefined}>{shownName}</h2>
-            <p className="tnum text-[13px] text-[var(--mut)]">{formatBytes(drive.free)} free of {formatBytes(drive.total)}</p>
-            {left > 0 && all.some((p) => pending[p]) && (
-              <p role="status" className="tnum mt-0.5 text-[12px] text-[var(--faint)]">Measuring folders, {all.length - left} of {all.length} done</p>
-            )}
+    <div className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
+      <div className="flex min-w-0 items-start gap-1.5">
+        <div className="-ml-1.5 flex h-[37px] shrink-0 items-center">
+          <button onClick={() => step(-1)} disabled={!files || (hist.i === 0 && !kind)} aria-label="Back" data-tip="Back" className="icon-btn"><ChevronLeft size={20} /></button>
+          <button onClick={() => step(1)} disabled={!files || !!kind || hist.i >= hist.stack.length - 1} aria-label="Forward" data-tip="Forward" className="icon-btn"><ChevronRight size={20} /></button>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1
+              className="page-h1 select-text min-w-0 truncate"
+              title={trail.length === 1 && !kind && shownName !== drive.name ? drive.name : undefined}
+              style={{ fontSize: title.length > 44 ? 22 : title.length > 28 ? 26 : undefined }}
+            >
+              {title}
+            </h1>
+            {trail.length > 1 && !kind && <CopyButton text={title} label="Copy folder name" />}
           </div>
-          {safeBytes > 0 && (
-            <div className="text-right">
-              <div className="tnum text-[20px] font-semibold text-[var(--ok)]">{formatBytes(safeBytes)}</div>
-              <div className="text-[12px] text-[var(--faint)]">can be freed</div>
-            </div>
-          )}
+          <nav aria-label="Folder" className="page-sub mt-[3px] flex min-w-0 items-center gap-1 overflow-hidden">
+            <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"><HardDrive size={13} /></span>
+            {atRoot && !kind ? <span className="truncate">External drive</span> : (kind ? trail.slice(0, 1) : trail.slice(0, -1)).map((c, i) => (
+              <span key={c.path} className="flex min-w-0 items-center gap-1">
+                {i > 0 && <span className="shrink-0 text-[var(--faint)]">/</span>}
+                <button className={crumbBtn} data-tip={c.name} onClick={() => go(c.path)}>{c.name}</button>
+              </span>
+            ))}
+            {files && !!items?.length && <span className="shrink-0 pl-1 text-[var(--faint)]">· {nFolders} {nFolders === 1 ? "folder" : "folders"} · {nFiles} {nFiles === 1 ? "file" : "files"}</span>}
+          </nav>
+        </div>
+        <div className="flex h-[37px] shrink-0 items-center">
+          <Button variant="secondary" onClick={onRescan}><RefreshCw size={14} /> Rescan drives</Button>
+        </div>
+      </div>
+
+      <section className="proj-panel flex shrink-0 flex-col gap-2.5 !px-[18px] !py-[14px]" aria-label={`${drive.name} usage`}>
+        <div className="flex items-baseline justify-between gap-4 text-[13px] text-[var(--mut)]">
+          <p className="tnum min-w-0 truncate">
+            <span className="font-medium text-[var(--ink)]">{formatBytes(drive.free)} free</span> of {formatBytes(drive.total)}
+            {left > 0 && all.some((p) => pending[p]) && <span role="status" className="pl-2 text-[12px] text-[var(--faint)]">Measuring folders, {all.length - left} of {all.length} done</span>}
+          </p>
+          {safeBytes > 0 && <p className="tnum shrink-0"><span className="font-semibold text-[var(--ok)]">{formatBytes(safeBytes)}</span> can be freed</p>}
         </div>
         <StorageBar
           label={shownName}
@@ -208,33 +359,90 @@ export function DriveDetail({
         />
       </section>
 
-      <div className="seg self-start" role="tablist" aria-label="Drive view">
-        <button role="tab" aria-selected={view === "files"} className={view === "files" ? "on" : ""} onClick={() => setView("files")}>Files</button>
-        <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>
-          Free up space
-          {actionable > 0 && <span className="chip ml-1.5">{actionable}</span>}
+      <div className="browse-tb flex items-center gap-2">
+        <div className="seg" role="tablist" aria-label="Drive view">
+          <button role="tab" aria-selected={files} className={files ? "on" : ""} onClick={() => setView("files")}>Files</button>
+          <button role="tab" aria-selected={!files} className={files ? "" : "on"} onClick={() => setView("free")}>
+            Free up space
+            {actionable > 0 && <span className="chip ml-1">{actionable}</span>}
+          </button>
+        </div>
+        <div className="flex min-w-0 flex-1 justify-start px-1">
+          {files && (
+            <div className={`find-bar ${q ? "has-text" : ""}`} role="search">
+              <TextSearch size={14} className="shrink-0 text-[var(--mut)]" />
+              <input
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setPicked(null); }}
+                onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }}
+                placeholder="Find in folder"
+                aria-label="Find in folder"
+              />
+              {q && <button className="icon-btn h-6 w-6" onClick={() => setQ("")} aria-label="Clear" data-tip="Clear"><X size={14} /></button>}
+            </div>
+          )}
+        </div>
+        {files && (
+          <>
+            <div className="seg">
+              <div className="relative flex">
+              <button ref={optionsBtn} onClick={() => setOptions((o) => !o)} data-tip="View options" aria-label="View options" className={`seg-btn ${options ? "on" : ""} ${groupBy !== "none" ? "text-[var(--acc)]" : ""}`}><MoreHorizontal size={16} /></button>
+              <MorphPopover anchorRef={optionsBtn} open={options} onClose={() => setOptions(false)} width={220} className="p-2">
+                <button onClick={() => keepSort({ ...sort, foldersFirst: !sort.foldersFirst })} className="menu-item">
+                  <FolderTree size={14} />
+                  <span className="flex-1">Folders first</span>
+                  {sort.foldersFirst && <Check size={13} className="text-[var(--acc)]" />}
+                </button>
+                <div className="mx-2 my-1.5 h-px bg-[var(--line)]" />
+                <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium text-[var(--faint)]">Group by</div>
+                {([["none", "No grouping"], ["type", "Type"], ["date", "Date modified"], ["size", "Size"]] as const).map(([g, label]) => (
+                  <button key={g} onClick={() => pickGroup(g)} className="menu-item">
+                    <Layers size={14} className={groupBy === g ? "" : "opacity-0"} />
+                    <span className="flex-1">{label}</span>
+                    {groupBy === g && <Check size={13} className="text-[var(--acc)]" />}
+                  </button>
+                ))}
+              </MorphPopover>
+              </div>
+            </div>
+            <div className="seg">
+              {([["columns", Columns3, "Columns"], ["list", ListIcon, "List"], ["grid", LayoutGrid, "Grid"]] as const).map(([m, Icon, label]) => (
+                <button key={m} onClick={() => pickMode(m)} aria-label={`${label} view`} aria-pressed={mode === m} data-tip={`${label} view`} className={mode === m ? "on" : ""}>
+                  <Icon size={14} /> <span className="hidden xl:inline">{label}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--edge-strong)]" aria-hidden />
+        <button className={`icon-btn ${panel ? "on" : ""}`} onClick={() => setPanel(!panel)} aria-label={panel ? "Hide details" : "Show details"} data-tip={panel ? "Hide details" : "Show details"}>
+          <PaneGlyph side="right" open={panel} />
         </button>
       </div>
 
       {problem && <div className="text-[12.5px] text-[var(--err)]">{problem}</div>}
       {!folders && <div className="text-[12.5px] text-[var(--mut)]">Reading {drive.name}…</div>}
 
-      {view === "files" ? (
-        <DriveFiles
-          root={drive.path}
-          driveName={shownName}
-          statuses={statuses}
-          projectFolders={folders ?? NO_FOLDERS}
-          sizeOf={sizeOf}
-          kind={kind}
-          onClearKind={clearKind}
-          focus={focus}
-          stamp={folders}
-          selected={picked}
-          onSelect={setPicked}
-        />
+      <div className="flex min-h-0 flex-1 gap-[14px]">
+      {files ? (
+        <div className="ui-panel not-selecting relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <DriveFiles
+            view={shownMode}
+            groups={groups}
+            columns={columns}
+            sort={sort}
+            onSort={(f) => keepSort(sort.field === f ? { ...sort, dir: sort.dir === "asc" ? "desc" : "asc" } : { ...sort, field: f, dir: "asc" })}
+            loading={!items && here !== "err"}
+            empty={here === "err" && !kind ? "This folder couldn't be opened. It may have been moved, or the drive disconnected." : needle ? `Nothing here is called “${q.trim()}”.` : kind ? "Nothing here." : "This folder is empty."}
+            statuses={statuses}
+            sizeOf={sizeOf}
+            selected={picked}
+            onSelect={setPicked}
+            onOpen={open}
+          />
+        </div>
       ) : folders && (
-        <>
+        <div className="scroll-fade flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pb-2">
           {cls.safe.length > 0 && (
             <Group title="Safe to delete" hint="Every card of the couple is Success in Notion, and the folder sits under that client.">
               <div className="proj-list">
@@ -322,8 +530,22 @@ export function DriveDetail({
               </ul>
             </Group>
           )}
-        </>
+        </div>
       )}
+        <DockedPanel open={panel} width={300} className="max-[899px]:hidden">
+          {about ? (
+            <DriveInfo
+              item={about}
+              driveName={shownName}
+              parentName={crumbs(root, parentPath(about.Path), shownName).pop()?.name}
+              status={statuses.get(clean(about.Path))}
+              size={sizeOf(about)}
+              onOpen={open}
+              current={!picked}
+            />
+          ) : offline ?? <p className="m-auto px-6 text-center text-[12.5px] text-[var(--mut)]">Select a file to see its details</p>}
+        </DockedPanel>
+      </div>
 
       {confirming && (
         <Dialog

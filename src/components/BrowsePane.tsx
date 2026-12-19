@@ -58,9 +58,9 @@ import { deliveryProgress } from "../lib/upload-delivery";
 import { canWriteHere } from "../lib/drive-root";
 import { BusyLine } from "./ui/BusyLine";
 
-const SORT_KEY = "browse_sort";
-const GROUP_KEY = "browse_group";
-const VIEW_KEY = "browse_view";
+export const SORT_KEY = "browse_sort";
+export const GROUP_KEY = "browse_group";
+export const VIEW_KEY = "browse_view";
 const PREVIEW_KEY = "browse_preview";
 const EMPTY: RcItem[] = [];
 /** How long a deleted row's red flash + bounce-out runs before it leaves the list (.animate-vanish). */
@@ -81,19 +81,19 @@ function setDragGhost(e: React.DragEvent, name: string) {
 }
 
 /** Base clipping for a single-line name (no ellipsis). */
-const NAME_CLIP = "min-w-0 overflow-hidden whitespace-nowrap";
+export const NAME_CLIP = "min-w-0 overflow-hidden whitespace-nowrap";
 /** Right-edge fade mask - applied ONLY when the name is actually clipped (see
  *  useOverflowFade), so short names never fade. Both props for WKWebView. */
-const FADE_MASK =
+export const FADE_MASK =
   "[mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)]";
 /** Columns view: content-sized names still want fade-on-overflow; the mask there
  *  is harmless because the size meta sits in its own shrink-0 cell after it. */
-const FADE_NAME = `${NAME_CLIP} ${FADE_MASK}`;
+export const FADE_NAME = `${NAME_CLIP} ${FADE_MASK}`;
 
 /** True while `ref`'s element is horizontally clipped (scrollWidth > clientWidth).
  *  Lets a name fade only when it overflows, keeping the size/status badge right
  *  next to the text otherwise. */
-function useOverflowFade<T extends HTMLElement>() {
+export function useOverflowFade<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [over, setOver] = useState(false);
   useLayoutEffect(() => {
@@ -109,15 +109,15 @@ function useOverflowFade<T extends HTMLElement>() {
 }
 
 /** Explorer view mode - Finder-style columns, a flat list, or a grid of cards. */
-type ViewMode = "columns" | "list" | "grid";
-function loadView(): ViewMode {
+export type ViewMode = "columns" | "list" | "grid";
+export function loadView(): ViewMode {
   const v = loadJson<ViewMode>(VIEW_KEY, "list");
   return v === "columns" || v === "grid" ? v : "list";
 }
 const EMPTY_STARS: string[] = [];
 
 /** Restore the persisted sort (field + direction + folders-first), falling back to the default. */
-function loadSort(): SortState {
+export function loadSort(): SortState {
   const p = loadJson<Partial<SortState>>(SORT_KEY, {});
   const fields: SortField[] = ["name", "size", "modified", "type"];
   if (fields.includes(p.field as SortField) && (p.dir === "asc" || p.dir === "desc")) {
@@ -187,7 +187,7 @@ function FolderBadge({ hasDownloads, visited }: { hasDownloads: boolean; visited
 
 /** Section header shown above a group of items in the grid (and list via a
  *  spanning row) when grouping is on. */
-function GroupHeader({ label, count }: { label: string; count: number }) {
+export function GroupHeader({ label, count }: { label: string; count: number }) {
   return (
     <div className="flex items-center gap-2 pb-1.5 pt-4">
       <span className=" text-[12px] text-[var(--faint)]">{label}</span>
@@ -1926,7 +1926,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
                 // Grouped: header rows + all items (virtualization off - opt-in).
                 groups.map((g) => (
                   <Fragment key={g.key}>
-                    <tr className="bg-[var(--panel)]">
+                    <tr>
                       <td colSpan={5} className="pb-1 pl-1 pt-4">
                         <span className="text-[12px] text-[var(--mut)]">{g.label} · {g.items.length}</span>
                       </td>
@@ -2175,7 +2175,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
 
 /** A single hover-revealed row action (index / star / delete). Fixed 28px box so
  *  the cluster reserves consistent width and toggling opacity never shifts layout. */
-function RowAction({
+export function RowAction({
   onClick,
   disabled,
   tip,
@@ -2646,7 +2646,7 @@ function StarBadge({ big = false, beside }: { big?: boolean; beside?: "new" | "d
 /** Shimmer placeholder rows shown while a folder/index loads, shaped like the
  *  file table so the transition to real rows reads as instant. */
 /** One TYPE/SIZE/… row in the preview panel. */
-function PvRow({ k, v, mono, wrap }: { k: string; v: string; mono?: boolean; wrap?: boolean }) {
+export function PvRow({ k, v, mono, wrap }: { k: string; v: string; mono?: boolean; wrap?: boolean }) {
   return (
     <div className={`flex justify-between gap-3 text-[13px] ${wrap ? "" : "items-center"}`}>
       <span className="shrink-0 text-[var(--mut)]">{k}</span>
@@ -2934,7 +2934,7 @@ function ColumnsView({
  *  jump. One shimmer sweeps across every bar together (fixed attachment), and
  *  rows fade out further down to read as "more coming". */
 const SKELETON_NAME = [46, 62, 38, 70, 52, 34, 58, 44, 66, 40];
-function FileListSkeleton() {
+export function FileListSkeleton() {
   return (
     <table className="w-full table-fixed border-collapse" data-testid="file-list-skeleton" aria-hidden>
       <tbody>
@@ -2970,7 +2970,7 @@ function FileListSkeleton() {
 
 /** Grid-view counterpart of FileListSkeleton: tiles laid out on the SAME
  *  auto-fill grid as real items (icon block, name, meta), fading row by row. */
-function FileGridSkeleton() {
+export function FileGridSkeleton() {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-1 py-2" data-testid="file-grid-skeleton" aria-hidden>
       {Array.from({ length: 24 }).map((_, i) => (

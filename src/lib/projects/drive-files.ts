@@ -25,6 +25,8 @@ export interface FolderStatus {
   text: string;
   /** The cards it belongs to, for the details panel. */
   cards: Array<{ id: string; name: string; progress: string }>;
+  /** A client's folder: it sums up the projects in it. */
+  client?: true;
 }
 
 /** Path without a trailing separator, so "D:\" and "D:" are one place. */
@@ -64,7 +66,7 @@ export function folderStatuses(cls: FolderClasses): Map<string, FolderStatus> {
     const mine = kinds.filter((k) => k !== "none").length;
     // The one that matters most for clearing up: anything still in use keeps the client's folder.
     const kind = (["use", "check", "safe", "none"] as const).find((k) => kinds.includes(k))!;
-    out.set(client, { kind, text: mine ? `${mine} project${mine === 1 ? "" : "s"}` : "Not in Notion", cards: [] });
+    out.set(client, { kind, text: mine ? `${mine} project${mine === 1 ? "" : "s"}` : "Not in Notion", cards: [], client: true });
   }
   return out;
 }

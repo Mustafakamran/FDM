@@ -326,8 +326,8 @@ describe("Drives page", () => {
     render(<DrivesView />);
     const list = await screen.findByRole("region", { name: /Not connected/ });
     expect(list.closest("[aria-hidden]")?.getAttribute("aria-hidden")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Hide side panel" }));
-    expect(screen.getByRole("button", { name: "Show side panel" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.getByRole("button", { name: "Show details" })).toBeTruthy();
     expect(localStorage.getItem("drives_panel")).toBe("false");
   });
 
@@ -359,7 +359,7 @@ describe("Drives page", () => {
     expect(screen.queryByRole("region", { name: /Not connected/ })).toBeNull();
   });
 
-  const file = (name: string) => screen.findByRole("option", { name });
+  const file = (name: string) => screen.findByRole("row", { name });
 
   it("opens on the drive's files, each project folder with its place in Notion and its size", async () => {
     render(<DrivesView />);
@@ -387,7 +387,8 @@ describe("Drives page", () => {
     const about = await screen.findByRole("region", { name: "About Kestrel Films" });
     expect(within(about).getByText("/Volumes/Texas 2TB/Kestrel Films")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Not connected" })).toBeNull();
-    fireEvent.click(within(about).getByRole("button", { name: "Close details" }));
+    // Clicking the empty part of the list lets go of it.
+    fireEvent.click(screen.getByTestId("drive-files"));
     await screen.findByRole("region", { name: "Not connected" });
   });
 
@@ -396,8 +397,8 @@ describe("Drives page", () => {
     await file("Kestrel Films");
     fireEvent.click(await screen.findByRole("button", { name: /^Safe to delete/ }));
     await file("Orin and Talia 10.03");
-    expect(screen.queryByRole("option", { name: "Selka" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(screen.queryByRole("row", { name: "Selka" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await file("notes.txt");
   });
 
@@ -417,9 +418,9 @@ describe("Drives page", () => {
   it("search finds a project anywhere on the drive", async () => {
     render(<DrivesView />);
     await file("Kestrel Films");
-    fireEvent.change(screen.getByRole("textbox", { name: /Search/ }), { target: { value: "orin" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Find in folder" }), { target: { value: "orin" } });
     await file("Orin and Talia 10.03");
-    expect(screen.queryByRole("option", { name: "Kestrel Films" })).toBeNull();
+    expect(screen.queryByRole("row", { name: "Kestrel Films" })).toBeNull();
   });
 
   it("a link from a project opens its folder's place with it selected", async () => {
@@ -436,5 +437,15 @@ describe("Drives page", () => {
     const before = calls("local_folder_size").length;
     fireEvent.click(screen.getByRole("button", { name: /Rescan drives/ }));
     await waitFor(() => expect(calls("local_folder_size").length).toBeGreaterThanOrEqual(before + 3));
+  });
+
+  it("without Notion the files are still there to browse, and nothing is safe to delete", async () => {
+    useSettings.setState({ notionDbId: "" });
+    useProjects.setState({ projectsLoaded: false, successProjects: null, hiddenProjects: null });
+    render(<DrivesView />);
+    await file("Kestrel Films");
+    await freeTab();
+    expect(screen.queryByRole("region", { name: "Safe to delete" })).toBeNull();
+    expect(deleteButton()).toBeNull();
   });
 });

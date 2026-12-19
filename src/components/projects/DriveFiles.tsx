@@ -1,297 +1,366 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, FolderOpen, LayoutGrid, List as ListIcon, Play, Search, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, Copy, FolderOpen, Loader2, Play } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { ContextMenu } from "../ui/ContextMenu";
 import { BusyLine } from "../ui/BusyLine";
-import { formatBytes } from "../../lib/format";
-import { loadJson, saveJson } from "../../lib/persisted";
+import { FADE_MASK, FADE_NAME, FileGridSkeleton, FileListSkeleton, GroupHeader, NAME_CLIP, RowAction, useOverflowFade, type ViewMode } from "../BrowsePane";
+import { actionStyle, useActionMode } from "../../lib/use-action-mode";
+import { formatBytes, formatDate } from "../../lib/format";
+import { typeText } from "../../lib/file-types";
+import type { Group, SortField, SortState } from "../../lib/sort";
+import type { RcItem } from "../../lib/rc/browse";
 import { revealPath } from "../../lib/tauri/commands";
-import { isLocalReviewable, openLocalFile } from "../../lib/local-review";
-import { clean, crumbs, KIND_COLOR, KIND_LABEL, parentOf, type DriveKind, type FolderStatus } from "../../lib/projects/drive-files";
+import { isLocalReviewable } from "../../lib/local-review";
+import { clean, KIND_COLOR, KIND_LABEL, type FolderStatus } from "../../lib/projects/drive-files";
 import { useDriveSizes } from "../../store/drive-sizes";
+import { useSettings } from "../../store/settings";
 
-export interface DriveEntry {
-  name: string;
-  path: string;
-  is_dir: boolean;
-  size: number;
-  /** ms, 0 when it isn't known. */
-  modified: number;
-  /** Where it is, in lists that span folders. */
-  sub?: string;
-}
-type SortBy = "name" | "status" | "modified" | "size";
-const VIEW_KEY = "drive_files_view";
-const SORT_KEY = "drive_files_sort";
-/** Rows drawn at once; a folder with more gets a button for the rest. */
-const PAGE = 400;
+/** A file or folder on a drive, in the Files browser's shape. `sub`: where it is, in lists that span folders. */
+export type DriveItem = RcItem & { sub?: string };
+export type DriveSort = Omit<SortState, "field"> & { field: SortField | "status" };
+export type Sized = (i: DriveItem) => number | "err" | undefined;
+
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 export const REVEAL = isMac ? "Show in Finder" : "Show in Explorer";
-const names = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const day = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+/** Drawn at once; a folder with more gets a button for the rest. */
+const PAGE = 400;
+const reveal = (i: DriveItem) => void revealPath(i.Path).catch(() => {});
+const copyPath = (i: DriveItem) => void navigator.clipboard?.writeText(i.Path).catch(() => {});
 
-/** Everything on a drive, folder by folder, with each project's place in Notion. Looking only: nothing here deletes. */
-export function DriveFiles({
-  root, driveName, statuses, projectFolders, sizeOf, kind, onClearKind, focus, stamp, selected, onSelect,
-}: {
-  root: string;
-  driveName: string;
+interface Shared {
   statuses: Map<string, FolderStatus>;
-  /** Every project folder on the drive: searched by name from anywhere above them, and listed by kind. */
-  projectFolders: Array<{ client: string; couple: string; path: string }>;
-  sizeOf: (e: DriveEntry) => number | "err" | undefined;
-  /** Show only these, from the whole drive. */
-  kind: DriveKind | null;
-  onClearKind: () => void;
-  /** Open here with this folder selected. */
-  focus?: string;
-  /** Changes when the drive was read again. */
-  stamp: unknown;
-  selected: DriveEntry | null;
-  onSelect: (e: DriveEntry | null) => void;
+  sizeOf: Sized;
+  selected: DriveItem | null;
+  onSelect: (i: DriveItem | null) => void;
+  /** A folder opens, a video plays, anything else is shown in Finder. */
+  onOpen: (i: DriveItem) => void;
+}
+interface RowProps extends Shared {
+  item: DriveItem;
+  onMenu: (x: number, y: number, i: DriveItem) => void;
+}
+
+/**
+ * A drive's files, drawn like the Files browser (its rows, groups, grid and columns) with one more column:
+ * each project folder's place in Notion. Looking only: nothing here deletes.
+ */
+export function DriveFiles({
+  view, groups, columns, sort, onSort, empty, loading, ...shared
+}: Shared & {
+  view: ViewMode;
+  /** The open folder's contents, sorted and grouped. */
+  groups: Group[] | null;
+  /** Columns view: every folder from the drive down to the open one. */
+  columns: Array<{ path: string; name: string; groups: Group[] | null }>;
+  sort: DriveSort;
+  onSort: (f: DriveSort["field"]) => void;
+  empty: string;
+  loading: boolean;
 }) {
-  const [hist, setHist] = useState(() => ({ stack: [focus ? parentOf(focus) : root], i: 0 }));
-  const path = hist.stack[hist.i];
-  const [list, setList] = useState<{ path: string; entries: DriveEntry[] } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [view, setViewState] = useState<"list" | "grid">(() => loadJson(VIEW_KEY, "list"));
-  const [sort, setSortState] = useState<{ by: SortBy; down: boolean }>(() => loadJson(SORT_KEY, { by: "name", down: false }));
+  const { statuses, selected, onSelect, onOpen } = shared;
+  const [menu, setMenu] = useState<{ x: number; y: number; i: DriveItem } | null>(null);
   const [shown, setShown] = useState(PAGE);
-  const [menu, setMenu] = useState<{ x: number; y: number; e: DriveEntry } | null>(null);
-  const measure = useDriveSizes((s) => s.measure);
   const box = useRef<HTMLDivElement>(null);
-  const wantFocus = useRef(focus);
-
-  const go = useCallback((p: string) => {
-    setHist((h) => (clean(h.stack[h.i]) === clean(p) ? h : { stack: [...h.stack.slice(0, h.i + 1), p], i: h.i + 1 }));
-    setQ("");
-    onSelect(null);
-    onClearKind();
-  }, [onSelect, onClearKind]);
-  const step = (by: number) => {
-    setHist((h) => ({ ...h, i: Math.max(0, Math.min(h.stack.length - 1, h.i + by)) }));
-    setQ("");
-    onSelect(null);
-  };
-
+  const measure = useDriveSizes((s) => s.measure);
+  const grouped = !!groups && (groups.length > 1 || !!groups[0]?.label);
+  const total = groups?.reduce((n, g) => n + g.items.length, 0) ?? 0;
+  const where = columns[columns.length - 1]?.path;
   useEffect(() => {
-    if (!focus) return;
-    wantFocus.current = focus;
-    go(parentOf(focus));
-  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    let alive = true;
-    setProblem(null);
     setShown(PAGE);
-    invoke<{ entries: DriveEntry[] }>("local_list", { path, showHidden: false })
-      .then((l) => {
-        if (!alive) return;
-        const entries = (l?.entries ?? []).filter((e) => !e.name.startsWith("$") && e.name !== "System Volume Information");
-        setList({ path, entries });
-        const want = wantFocus.current && entries.find((e) => clean(e.path) === clean(wantFocus.current!));
-        wantFocus.current = undefined;
-        if (want) {
-          onSelect(want);
-          requestAnimationFrame(() => box.current?.querySelector(`[data-folder="${CSS.escape(want.path)}"]`)?.scrollIntoView?.({ block: "center" }));
-        }
-      })
-      .catch(() => alive && setProblem("This folder couldn't be opened. It may have been moved, or the drive disconnected."));
-    return () => { alive = false; };
-  }, [path, stamp, onSelect]);
+    box.current?.scrollTo?.({ top: 0 });
+  }, [where]);
 
-  const entries = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const asEntry = (f: { client: string; couple: string; path: string }): DriveEntry => ({ name: f.couple, path: f.path, is_dir: true, size: 0, modified: 0, sub: f.client });
-    const here = list && clean(list.path) === clean(path) ? list.entries : null;
-    let out: DriveEntry[] | null = here;
-    if (kind === "other") out = here && here.filter((e) => !statuses.has(clean(e.path)));
-    else if (kind) out = projectFolders.filter((f) => statuses.get(clean(f.path))?.kind === kind).map(asEntry);
-    if (!out) return null;
-    if (needle) {
-      out = out.filter((e) => `${e.name} ${e.sub ?? ""}`.toLowerCase().includes(needle));
-      if (!kind) {
-        const have = new Set(out.map((e) => clean(e.path)));
-        const under = clean(path) + (path.includes("\\") ? "\\" : "/");
-        out = [...out, ...projectFolders.filter((f) => f.path.startsWith(under) && !have.has(clean(f.path)) && f.couple.toLowerCase().includes(needle)).map(asEntry)];
-      }
-    }
-    const size = (e: DriveEntry) => { const s = sizeOf(e); return typeof s === "number" ? s : -1; };
-    const status = (e: DriveEntry) => statuses.get(clean(e.path))?.text ?? "\uffff";
-    const by: Record<SortBy, (a: DriveEntry, b: DriveEntry) => number> = {
-      name: (a, b) => Number(b.is_dir) - Number(a.is_dir) || names.compare(a.name, b.name) * (sort.down ? -1 : 1),
-      status: (a, b) => names.compare(status(a), status(b)) * (sort.down ? -1 : 1),
-      modified: (a, b) => (a.modified - b.modified) * (sort.down ? -1 : 1),
-      size: (a, b) => (size(a) - size(b)) * (sort.down ? -1 : 1),
-    };
-    return [...out].sort((a, b) => by[sort.by](a, b) || names.compare(a.name, b.name));
-  }, [list, path, q, kind, statuses, projectFolders, sort, sizeOf]);
+  // Only the first `shown`, over all groups.
+  const visible = useMemo(() => {
+    let room = shown;
+    return (groups ?? []).map((g) => {
+      const items = g.items.slice(0, room) as DriveItem[];
+      room -= items.length;
+      return { ...g, items };
+    }).filter((g) => g.items.length);
+  }, [groups, shown]);
+  const flat = useMemo(() => visible.flatMap((g) => g.items), [visible]);
 
-  // What's on screen is measured before the rest of the drive. A client's folder adds up its projects.
-  const visible = entries?.slice(0, shown);
-  const toMeasure = (visible ?? []).filter((e) => e.is_dir && !(statuses.has(clean(e.path)) && clean(parentOf(e.path)) === clean(root) && !e.sub)).map((e) => e.path).join("\n");
+  // What's on screen is measured before the rest of the drive. A client's folder adds up its projects instead.
+  const toMeasure = flat.filter((i) => i.IsDir && !(statuses.get(clean(i.Path))?.client)).map((i) => i.Path).join("\n");
   useEffect(() => {
     if (toMeasure) measure(toMeasure.split("\n"), { first: true });
   }, [toMeasure, measure]);
 
-  const setView = (v: "list" | "grid") => { setViewState(v); saveJson(VIEW_KEY, v); };
-  const setSort = (by: SortBy) => {
-    const next = { by, down: sort.by === by ? !sort.down : by === "size" || by === "modified" };
-    setSortState(next);
-    saveJson(SORT_KEY, next);
-  };
-  const open = (e: DriveEntry) => {
-    if (e.is_dir) return go(e.path);
-    if (isLocalReviewable(e.path)) void openLocalFile(e.path, { justPlay: true }).catch(() => setProblem(`${e.name} couldn't be opened.`));
-    else void revealPath(e.path).catch(() => {});
-  };
+  // Bring the picked one into view (arrow keys, or a link from a project).
+  useEffect(() => {
+    if (selected) box.current?.querySelector(`[data-path="${CSS.escape(selected.Path)}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [selected, groups]);
+
   const onKey = (ev: React.KeyboardEvent) => {
-    if (!visible?.length || (ev.target as HTMLElement).closest("input")) return;
-    const at = visible.findIndex((e) => e.path === selected?.path);
-    const move = ev.key === "ArrowDown" ? 1 : ev.key === "ArrowUp" ? -1 : 0;
-    if (move) {
-      const e = visible[Math.max(0, Math.min(visible.length - 1, at < 0 ? 0 : at + move))];
-      onSelect(e);
-      box.current?.querySelector(`[data-folder="${CSS.escape(e.path)}"]`)?.scrollIntoView?.({ block: "nearest" });
-    } else if (ev.key === "Enter" && at >= 0) open(visible[at]);
-    else if (ev.key === "Backspace" && hist.i > 0) step(-1);
+    if (!flat.length || view === "columns") return;
+    const at = flat.findIndex((i) => i.Path === selected?.Path);
+    const move = { ArrowDown: 1, ArrowUp: -1, ArrowRight: view === "grid" ? 1 : 0, ArrowLeft: view === "grid" ? -1 : 0 }[ev.key] ?? 0;
+    if (move) onSelect(flat[Math.max(0, Math.min(flat.length - 1, at < 0 ? 0 : at + move))]);
+    else if (ev.key === "Enter" && at >= 0) onOpen(flat[at]);
     else if (ev.key === "Escape" && selected) onSelect(null);
     else return;
     ev.preventDefault();
   };
-
-  const trail = crumbs(root, path, driveName);
-  const bits = (e: DriveEntry) => ({
-    "data-folder": e.path,
-    "data-copy": e.name,
-    onClick: () => onSelect(e),
-    onDoubleClick: () => open(e),
-    onContextMenu: (ev: React.MouseEvent) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      onSelect(e);
-      setMenu({ x: ev.clientX, y: ev.clientY, e });
-    },
-  });
-  const sizeText = (e: DriveEntry) => {
-    const s = sizeOf(e);
-    return s === "err" ? "" : s === undefined ? "…" : formatBytes(s);
+  const onMenu = (x: number, y: number, i: DriveItem) => {
+    onSelect(i);
+    setMenu({ x, y, i });
   };
-  const head = (by: SortBy, label: string, className = "") => (
-    <button
-      className={`flex min-w-0 items-center gap-1 text-left hover:text-[var(--ink)] ${sort.by === by ? "text-[var(--ink-soft)]" : ""} ${className}`}
-      aria-label={`Sort by ${label.toLowerCase()}`}
-      onClick={() => setSort(by)}
-    >
-      {label}
-      {sort.by === by && (sort.down ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
-    </button>
+  const row = { ...shared, onMenu };
+
+  const head = (f: DriveSort["field"], label: string, th: string) => (
+    <th className={th}>
+      <button
+        onClick={() => onSort(f)}
+        aria-label={`Sort by ${label.toLowerCase()}`}
+        className={`inline-flex items-center gap-1 font-medium transition-colors hover:text-[var(--text)] ${sort.field === f ? "font-semibold text-[var(--acc)] hover:text-[var(--acc)]" : ""}`}
+      >
+        {label}
+        {sort.field === f && (sort.dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+      </button>
+    </th>
   );
 
   return (
-    <section aria-label="Files" className="proj-list !overflow-visible p-2">
-      <div className="flex items-center gap-2 px-1 pb-2">
-        <button className="icon-btn" aria-label="Back" data-tip="Back" disabled={hist.i === 0 && !kind} onClick={() => (kind ? onClearKind() : step(-1))}><ChevronLeft size={16} /></button>
-        <button className="icon-btn" aria-label="Forward" data-tip="Forward" disabled={!!kind || hist.i >= hist.stack.length - 1} onClick={() => step(1)}><ChevronRight size={16} /></button>
-        <nav aria-label="Folder" className="flex min-w-0 flex-[1_1_200px] items-center gap-1 overflow-hidden text-[13px]">
-          {kind ? (
-            <span className="inline-flex min-w-0 items-center gap-2 font-medium text-[var(--ink)]">
-              <i aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: KIND_COLOR[kind] }} />
-              <span className="truncate">{KIND_LABEL[kind]}</span>
-              <button className="icon-btn" aria-label="Show everything" data-tip="Show everything" onClick={onClearKind}><X size={14} /></button>
-            </span>
-          ) : trail.map((c, i) => (
-            <span key={c.path} className={`flex items-center gap-1 ${i === trail.length - 1 ? "min-w-0" : "min-w-[30px] shrink-[4]"}`}>
-              {i > 0 && <span aria-hidden className="text-[var(--faint)]">/</span>}
-              <button className={`truncate rounded-[var(--r-sm)] px-1 hover:bg-[var(--hover)] ${i === trail.length - 1 ? "font-medium text-[var(--ink)]" : "text-[var(--mut)]"}`} onClick={() => go(c.path)}>{c.name}</button>
-            </span>
-          ))}
-        </nav>
-        <label className="input flex h-[32px] min-w-[88px] flex-[0_3_190px] items-center gap-2 px-2.5">
-          <Search size={13} className="shrink-0 text-[var(--faint)]" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search this folder and its projects" className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none" />
-        </label>
-        <div className="seg shrink-0" role="group" aria-label="View">
-          <button aria-label="List" aria-pressed={view === "list"} data-tip="List" className={view === "list" ? "on" : ""} onClick={() => setView("list")}><ListIcon size={14} /></button>
-          <button aria-label="Grid" aria-pressed={view === "grid"} data-tip="Grid" className={view === "grid" ? "on" : ""} onClick={() => setView("grid")}><LayoutGrid size={14} /></button>
+    <>
+      {view === "columns" ? (
+        <Columns columns={columns} {...row} />
+      ) : loading ? (
+        <>
+          <div className="px-1 pb-1 pt-2"><BusyLine kind="load-folder" /></div>
+          {view === "grid" ? <FileGridSkeleton /> : <FileListSkeleton />}
+        </>
+      ) : total === 0 ? (
+        <div className="flex flex-1 items-center justify-center px-6 py-12 text-[13px] text-[var(--mut)]">{empty}</div>
+      ) : (
+        <div ref={box} tabIndex={0} onKeyDown={onKey} aria-label="Files" onClick={(e) => e.target === e.currentTarget && onSelect(null)} className="@container min-h-0 flex-1 overflow-auto px-3 pb-2 outline-none" data-testid="drive-files">
+          {view === "grid" ? (
+            visible.map((g) => (
+              <section key={g.key}>
+                {grouped && <GroupHeader label={g.label} count={groups!.find((x) => x.key === g.key)!.items.length} />}
+                <div className={`grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-1 ${grouped ? "pb-3 pt-1" : "py-2"}`}>
+                  {g.items.map((i) => <Tile key={i.Path} item={i} {...row} />)}
+                </div>
+              </section>
+            ))
+          ) : (
+            <table className="fl-bleed table-fixed border-collapse text-sm" style={{ "--bleed": "12px" } as React.CSSProperties}>
+              <thead>
+                <tr className="sticky top-0 z-10 bg-[var(--panel)] text-left text-[12.5px] text-[var(--mut)]">
+                  {head("name", "Name", "py-2.5 font-medium")}
+                  {head("status", "In Notion", "w-40 whitespace-nowrap py-2.5 font-medium")}
+                  {head("modified", "Modified", "hidden w-32 whitespace-nowrap py-2.5 font-medium @[760px]:table-cell")}
+                  {head("size", "Size", "w-24 whitespace-nowrap py-2.5 text-right font-medium")}
+                  {head("type", "Type", "hidden w-24 py-2.5 pl-6 font-medium @[660px]:table-cell")}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((g) => (
+                  <Fragment key={g.key}>
+                    {grouped && (
+                      <tr>
+                        <td colSpan={5} className="pb-1 pl-1 pt-4">
+                          <span className="text-[12px] text-[var(--mut)]">{g.label} · {groups!.find((x) => x.key === g.key)!.items.length}</span>
+                        </td>
+                      </tr>
+                    )}
+                    {g.items.map((i) => <Row key={i.Path} item={i} {...row} />)}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {total > shown && (
+            <button className="proj-more" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, total - shown).toLocaleString()} more of {total.toLocaleString()}</button>
+          )}
         </div>
-      </div>
-
-      <div ref={box} className="df-list outline-none" tabIndex={0} role="listbox" aria-label={`What's in ${trail[trail.length - 1].name}`} onKeyDown={onKey}>
-        {problem && <p className="px-3 py-2 text-[12.5px] text-[var(--err)]">{problem}</p>}
-        {!entries && !problem && <div className="px-3 py-3"><BusyLine kind="working" /></div>}
-        {entries?.length === 0 && !problem && <p className="px-3 py-3 text-[13px] text-[var(--mut)]">{q ? `Nothing here is called “${q.trim()}”.` : kind ? "Nothing here." : "This folder is empty."}</p>}
-        {!!visible?.length && view === "list" && (
-          <>
-            <div className="df-row !h-[28px] text-[11.5px] font-medium text-[var(--mut)] hover:!bg-transparent">
-              {head("name", "Name")}
-              {head("status", "In Notion")}
-              {head("modified", "Modified", "df-when")}
-              {head("size", "Size", "justify-end")}
-            </div>
-            {visible.map((e) => {
-              const st = statuses.get(clean(e.path));
-              const on = selected?.path === e.path;
-              return (
-                <div key={e.path} role="option" aria-selected={on} aria-label={e.name} className={`df-row ${on ? "is-on" : ""}`} {...bits(e)}>
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="grid w-[22px] shrink-0 place-items-center"><FileIcon name={e.name} isDir={e.is_dir} size={22} /></span>
-                    <span className="truncate text-[var(--ink)]">{e.name}</span>
-                    {e.sub && <span className="min-w-0 truncate text-[12px] text-[var(--faint)]">{e.sub}</span>}
-                  </span>
-                  <StatusText st={st} />
-                  <span className="df-when tnum truncate text-[12.5px] text-[var(--mut)]">{day(e.modified)}</span>
-                  <span className="tnum truncate text-right text-[12.5px] text-[var(--mut)]">{sizeText(e)}</span>
-                </div>
-              );
-            })}
-          </>
-        )}
-        {!!visible?.length && view === "grid" && (
-          <div className="df-grid">
-            {visible.map((e) => {
-              const st = statuses.get(clean(e.path));
-              const on = selected?.path === e.path;
-              return (
-                <div key={e.path} role="option" aria-selected={on} aria-label={e.name} className={`df-tile ${on ? "is-on" : ""}`} {...bits(e)}>
-                  <FileIcon name={e.name} isDir={e.is_dir} size={46} />
-                  <span className="mt-1.5 line-clamp-2 w-full break-words text-[12.5px] leading-snug text-[var(--ink)]">{e.name}</span>
-                  <span className="tnum text-[11.5px] text-[var(--faint)]">{sizeText(e)}</span>
-                  <StatusText st={st} small />
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {entries && entries.length > shown && (
-          <button className="proj-more" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, entries.length - shown).toLocaleString()} more of {entries.length.toLocaleString()}</button>
-        )}
-      </div>
-
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            ...(menu.e.is_dir
-              ? [{ label: "Open", icon: FolderOpen, onClick: () => open(menu.e) }]
-              : isLocalReviewable(menu.e.path) ? [{ label: "Play", icon: Play, onClick: () => open(menu.e) }] : []),
-            { label: REVEAL, icon: FolderOpen, onClick: () => void revealPath(menu.e.path).catch(() => {}) },
-            { label: "Copy path", icon: Copy, onClick: () => void navigator.clipboard?.writeText(menu.e.path).catch(() => {}) },
+            ...(menu.i.IsDir ? [{ label: "Open", icon: FolderOpen, onClick: () => onOpen(menu.i) }]
+              : isLocalReviewable(menu.i.Path) ? [{ label: "Play", icon: Play, onClick: () => onOpen(menu.i) }] : []),
+            { label: REVEAL, icon: FolderOpen, onClick: () => reveal(menu.i) },
+            { label: "Copy path", icon: Copy, onClick: () => copyPath(menu.i) },
           ]}
         />
       )}
-    </section>
+    </>
+  );
+}
+
+/** Click and double-click as in Files, including its "open with one click" setting. */
+function useClicks({ item, onSelect, onOpen, onMenu }: RowProps) {
+  const single = useSettings((s) => s.singleClickOpen);
+  return {
+    onClick: () => (single && item.IsDir ? onOpen(item) : onSelect(item)),
+    onDoubleClick: () => { if (!(single && item.IsDir)) onOpen(item); },
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onMenu(e.clientX, e.clientY, item);
+    },
+  };
+}
+
+function SizeText({ item, size }: { item: DriveItem; size: ReturnType<Sized> }) {
+  const measure = useDriveSizes((s) => s.measure);
+  if (typeof size === "number") return size > 0 ? <>{formatBytes(size)}</> : <span className="text-[var(--text-3)]">·</span>;
+  if (size === undefined) return <Loader2 size={13} aria-label="Measuring" className="inline animate-spin text-[var(--text-3)]" />;
+  return (
+    <button data-rowbtn onClick={(e) => { e.stopPropagation(); measure([item.Path], { first: true, again: true }); }} className="-mr-1.5 rounded-[var(--r-sm)] px-1.5 py-0.5 text-xs text-[var(--text-3)] hover:bg-[var(--hover)] hover:text-[var(--accent)]">Retry</button>
+  );
+}
+
+function Row(p: RowProps) {
+  const { item, statuses, sizeOf, selected, onOpen } = p;
+  const on = selected?.Path === item.Path;
+  const size = sizeOf(item);
+  const [nameRef, nameOver] = useOverflowFade<HTMLSpanElement>();
+  const cellRef = useRef<HTMLTableCellElement>(null);
+  const action = useActionMode(nameRef, cellRef);
+  const sub = item.sub ?? (item.IsDir ? "" : `${typeText(item.Name, false)}${item.Size > 0 ? ` · ${formatBytes(item.Size)}` : ""}`);
+  const buttons = (
+    <>
+      {!item.IsDir && isLocalReviewable(item.Path) && <RowAction onClick={() => onOpen(item)} tip="Play" label={`Play ${item.Name}`}><Play size={14} /></RowAction>}
+      <RowAction onClick={() => reveal(item)} tip={REVEAL} label={`${REVEAL}: ${item.Name}`}><FolderOpen size={14} /></RowAction>
+      <RowAction onClick={() => copyPath(item)} tip="Copy path" label={`Copy path of ${item.Name}`}><Copy size={14} /></RowAction>
+    </>
+  );
+  const clicks = useClicks(p);
+  const guard = (f: () => void) => (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-rowbtn]")) f(); };
+  return (
+    <tr
+      data-path={item.Path}
+      data-copy={item.Name}
+      aria-label={item.Name}
+      aria-selected={on}
+      data-hoverable
+      onMouseEnter={action.measure}
+      onMouseMove={action.measure}
+      onClick={guard(clicks.onClick)}
+      onDoubleClick={guard(clicks.onDoubleClick)}
+      onContextMenu={clicks.onContextMenu}
+      className={`group cursor-pointer select-none border-b border-[var(--border)]/60 transition-colors duration-100 active:bg-[var(--accw)] ${on ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--hover)]"}`}
+    >
+      <td ref={cellRef} className="relative min-w-0 py-1.5 pr-3">
+        <span className="flex min-w-0 items-center gap-3 text-left">
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center"><FileIcon name={item.Name} isDir={item.IsDir} size={item.IsDir ? 28 : 32} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="flex w-full min-w-0 items-center">
+              <span ref={nameRef} className={`${NAME_CLIP} text-[13.5px] font-medium text-[var(--ink)] ${nameOver ? FADE_MASK : ""}`}>{item.Name}</span>
+            </span>
+            {sub && <span className="mt-0.5 block min-w-0 truncate text-[11.5px] text-[var(--faint)]">{sub}</span>}
+          </span>
+        </span>
+        {action.mode === "flyout" ? (
+          <div
+            className="absolute bottom-full z-20 hidden items-center gap-0.5 whitespace-nowrap rounded-t-[var(--r-ctl)] px-1.5 pb-1.5 pt-1 group-data-[hover]:flex"
+            style={{ ...actionStyle(action), background: `linear-gradient(${on ? "var(--accw)" : "var(--hover)"}, ${on ? "var(--accw)" : "var(--hover)"}), var(--panel)` }}
+          >{buttons}</div>
+        ) : (
+          <div className={`row-acts absolute inset-y-0 hidden items-center gap-0.5 group-data-[hover]:flex ${on ? "is-sel" : ""}`} style={actionStyle(action)}>{buttons}</div>
+        )}
+      </td>
+      <td className="py-2 pr-3"><StatusText st={statuses.get(clean(item.Path))} /></td>
+      <td className="hidden whitespace-nowrap py-2 text-[var(--text-3)] @[760px]:table-cell">{item.ModTime ? formatDate(item.ModTime) : ""}</td>
+      <td className="tnum whitespace-nowrap py-2 text-right text-[var(--text-2)]"><SizeText item={item} size={size} /></td>
+      <td className="hidden py-2.5 pl-6 text-[var(--text-3)] @[660px]:table-cell">{typeText(item.Name, item.IsDir)}</td>
+    </tr>
+  );
+}
+
+function Tile(p: RowProps) {
+  const { item, statuses, sizeOf, selected } = p;
+  const on = selected?.Path === item.Path;
+  const size = sizeOf(item);
+  return (
+    <button
+      data-path={item.Path}
+      data-copy={item.Name}
+      aria-label={item.Name}
+      aria-pressed={on}
+      data-hoverable
+      {...useClicks(p)}
+      className="animate-item group relative flex min-w-0 select-none flex-col items-center gap-1.5 rounded-[var(--r-inner)] px-1 pb-2.5 pt-3"
+    >
+      <span className={`flex h-[64px] w-[64px] items-center justify-center rounded-[var(--r-win)] transition-colors ${on ? "bg-[var(--accw)]" : "group-data-[hover]:bg-[var(--soft)]"}`}>
+        <FileIcon name={item.Name} isDir={item.IsDir} size={item.IsDir ? 46 : 50} />
+      </span>
+      <span className={`mt-0.5 line-clamp-2 max-w-full break-words rounded-[var(--r-sm)] px-1.5 text-center text-[12.5px] leading-tight ${on ? "bg-[var(--acc)] text-[var(--onacc)]" : "text-[var(--text)]"}`}>{item.Name}</span>
+      {typeof size === "number" && size > 0 && <span className="tnum text-[11px] text-[var(--text-3)]">{formatBytes(size)}</span>}
+      <StatusText st={statuses.get(clean(item.Path))} small />
+    </button>
+  );
+}
+
+function Columns({ columns, ...row }: Omit<RowProps, "item"> & { columns: Array<{ path: string; name: string; groups: Group[] | null }> }) {
+  const { statuses, sizeOf, selected, onSelect, onOpen, onMenu } = row;
+  const scroller = useRef<HTMLDivElement>(null);
+  const last = columns[columns.length - 1]?.path;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [last]);
+  return (
+    <div ref={scroller} className="flex min-h-0 flex-1 overflow-x-auto" data-testid="drive-files">
+      {columns.map((c, n) => {
+        const next = columns[n + 1] && clean(columns[n + 1].path);
+        const count = c.groups?.reduce((a, g) => a + g.items.length, 0);
+        return (
+          <div key={c.path} className="w-[250px] shrink-0 overflow-y-auto border-r border-[var(--line)] p-2">
+            <div className="flex justify-between px-2 pb-2 pt-1">
+              <span className="truncate text-[12px] text-[var(--mut)]">{c.name}</span>
+              <span className="shrink-0 text-[9.5px] text-[var(--faint)]">{count ?? ""}</span>
+            </div>
+            {!c.groups && <div className="px-2"><BusyLine kind="load-folder" /></div>}
+            {count === 0 && <div className="px-2 py-2 text-[11px] text-[var(--faint)]">Empty</div>}
+            {c.groups?.map((g) => (
+              <Fragment key={g.key}>
+                {g.label && <div className="px-2 pb-1 pt-2.5 text-[12px] text-[var(--faint)]">{g.label} · {g.items.length}</div>}
+                {(g.items.slice(0, PAGE) as DriveItem[]).map((i) => {
+                  const active = i.IsDir && clean(i.Path) === next;
+                  const on = active || selected?.Path === i.Path;
+                  const st = statuses.get(clean(i.Path));
+                  const size = sizeOf(i);
+                  return (
+                    <button
+                      key={i.Path}
+                      data-path={i.Path}
+                      data-copy={i.Name}
+                      aria-label={i.Name}
+                      aria-pressed={on}
+                      data-hoverable
+                      onClick={() => (i.IsDir ? onOpen(i) : onSelect(i))}
+                      onDoubleClick={() => { if (!i.IsDir) onOpen(i); }}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(e.clientX, e.clientY, i); }}
+                      className={`flex w-full select-none items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left ${on ? "bg-[var(--accw)]" : "data-[hover]:bg-[var(--soft)]"}`}
+                    >
+                      <FileIcon name={i.Name} isDir={i.IsDir} size={i.IsDir ? 16 : 17} />
+                      <span className={`min-w-0 flex-1 text-[12.5px] ${FADE_NAME} ${on ? "font-semibold text-[var(--acc)]" : "text-[var(--ink)]"}`}>{i.Name}</span>
+                      {st && <i role="img" aria-label={st.text} data-tip={st.text} className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: KIND_COLOR[st.kind] }} />}
+                      {typeof size === "number" && size > 0 && <span className="tnum shrink-0 text-[10px] text-[var(--faint)]">{formatBytes(size)}</span>}
+                      {i.IsDir && <ChevronRight size={12} className={`shrink-0 ${active ? "text-[var(--acc)]" : "text-[var(--faint)]"}`} />}
+                    </button>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </div>
+        );
+      })}
+      <div className="min-w-[24px] flex-1" />
+    </div>
   );
 }
 
 export function StatusText({ st, small }: { st?: FolderStatus; small?: boolean }) {
-  if (!st) return small ? null : <span />;
+  if (!st) return null;
   return (
-    <span className={`flex min-w-0 max-w-full items-center gap-2 ${small ? "text-[11.5px]" : "text-[12.5px]"} text-[var(--mut)]`} title={KIND_LABEL[st.kind]}>
+    <span className={`flex min-w-0 max-w-full items-center gap-2 ${small ? "text-[11px]" : "text-[13px]"} text-[var(--mut)]`} title={KIND_LABEL[st.kind]}>
       <i aria-hidden className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: KIND_COLOR[st.kind] }} />
       <span className="truncate">{st.text}</span>
     </span>

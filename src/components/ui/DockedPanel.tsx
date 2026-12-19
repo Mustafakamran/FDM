@@ -67,8 +67,8 @@ export function DockedPanel({
     <div
       aria-hidden={!open}
       // 1px of room on every side (offset by -1px margins) so the clip for the slide doesn't shave
-      // the panel's 1px border ring.
-      className={`relative -my-px flex min-h-0 shrink-0 overflow-hidden p-px motion-reduce:!transition-none ${className}`}
+      // the panel's 1px border ring. Rounded like the panel: a square clip leaves a corner of its shadow showing.
+      className={`relative -my-px flex min-h-0 shrink-0 overflow-hidden rounded-[calc(var(--r-win)+1px)] p-px motion-reduce:!transition-none ${className}`}
       style={{
         width: entered ? width + 2 : 0,
         marginLeft: entered ? -1 : -14,
