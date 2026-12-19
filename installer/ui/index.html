@@ -3,8 +3,10 @@
 <meta charset="utf-8">
 <title>FDM Setup</title>
 <style>
-  :root { --bg: #f5f5f4; --ink: #1a1a1a; --mut: #6b6b6b; --line: rgba(0,0,0,.12); --well: rgba(0,0,0,.055); --hover: rgba(0,0,0,.06); --acc: #ea580c; --acc-d: #c2410c; --err: #c2352f; color-scheme: light; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #1b1b1b; --ink: #f2f2f2; --mut: #a3a3a3; --line: rgba(255,255,255,.13); --well: rgba(255,255,255,.07); --hover: rgba(255,255,255,.08); --acc-d: #f97316; --err: #f87171; color-scheme: dark; } }
+  /* FDM's own colours (src/index.css). A PC that has no FDM yet: the PC's light or dark, in FDM orange. */
+  :root { --bg: #e2e2e2; --card: #f5f5f5; --ink: #1c1c1c; --mut: #6b6b6b; --line: rgba(0,0,0,.16); --well: #eaeaea; --hover: rgba(0,0,0,.055); --err: #c2352f; --acc: #ea580c; --acc-d: #c2410c; --on: #fff; --edge: rgba(0,0,0,.1); color-scheme: light; }
+  :root.dark { --bg: #161616; --card: #1f1f1f; --ink: #f2f2f2; --mut: #a0a0a0; --line: rgba(255,255,255,.14); --well: #292929; --hover: rgba(255,255,255,.06); --err: #f87171; --acc-d: #f97316; --edge: rgba(255,255,255,.08); color-scheme: dark; }
+  :root.dark.hc { --bg: #000; --card: #0c0c0c; --ink: #fff; --mut: #b4b4b4; --line: rgba(255,255,255,.2); --well: #171717; --hover: rgba(255,255,255,.075); --edge: rgba(255,255,255,.11); }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
@@ -16,25 +18,25 @@
   .win:hover { background: var(--hover); }
   #x:hover { background: #c42b1c; color: #fff; }
   .win:disabled { opacity: .3; pointer-events: none; }
-  main { display: flex; flex: 1; flex-direction: column; align-items: center; padding: 14px 56px 34px; text-align: center; }
+  main { display: flex; flex: 1; flex-direction: column; align-items: center; margin: 0 8px 8px; padding: 22px 46px 28px; text-align: center; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--edge); }
   h1 { margin-top: 14px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
   #sub { margin-top: 3px; color: var(--mut); font-size: 13px; }
   #sub.bad { color: var(--err); }
   section { width: 100%; flex: 1; padding-top: 20px; text-align: left; }
   section > * + * { margin-top: 12px; }
-  .place { display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 12px; border-radius: 9px; background: var(--well); }
+  .place { display: flex; min-height: 38px; align-items: center; gap: 10px; padding: 4px 5px 4px 12px; border-radius: 6px; background: var(--well); }
   .place span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 13px; }
-  .small { height: 28px; padding: 0 12px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+  .small { height: 28px; padding: 0 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
   .small:hover { background: var(--hover); }
   label { display: flex; align-items: center; gap: 10px; }
-  input { appearance: none; -webkit-appearance: none; position: relative; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); }
+  input { appearance: none; -webkit-appearance: none; position: relative; width: 18px; height: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--line); }
   input:checked { background: var(--acc); box-shadow: none; }
-  input:checked::after { content: ""; position: absolute; left: 6px; top: 2.5px; width: 4px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; rotate: 42deg; }
+  input:checked::after { content: ""; position: absolute; left: 6px; top: 2.5px; width: 4px; height: 9px; border: solid var(--on); border-width: 0 2px 2px 0; rotate: 42deg; }
   .note { color: var(--mut); font-size: 13px; }
   .track { height: 6px; margin-top: 22px; overflow: hidden; border-radius: 3px; background: var(--well); }
   .track i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--acc); transition: width .3s ease-out; }
   .row { display: flex; justify-content: space-between; color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums; }
-  #go { width: 100%; height: 42px; border-radius: 10px; background: var(--acc); color: #fff; font-weight: 600; transition: background .15s; }
+  #go { width: 100%; height: 40px; border-radius: 4px; background: var(--acc); color: var(--on); font-weight: 600; transition: background .15s; }
   #go:hover { background: var(--acc-d); }
   [hidden] { display: none !important; }
   main > * { animation: in .28s ease-out both; }
@@ -61,14 +63,29 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const ask = (what, more) => window.ipc.postMessage(JSON.stringify({ do: what, ...more }));
-  let dir = "", step = "first";
+  let dir = "", step = "first", had, was;
   const go = (to) => { step = to; for (const s of ["first", "work", "end"]) $(s).hidden = s !== to; $("go").hidden = to === "work"; $("x").disabled = to === "work"; };
   const say = (title, sub, bad) => { $("title").textContent = title; $("sub").textContent = sub; $("sub").className = bad ? "bad" : ""; };
   function folder(d) { dir = d; $("dir").textContent = "\u200e" + d; $("dir").title = d; }
-  let had, ver, was;
+  // [accent, hover, words on it] in light, dark and high contrast, as in the app.
+  const ACC = {
+    mono: ["#1c1c1c #000000 #ffffff", "#f2f2f2 #ffffff #161616", "#ffffff #ffffff #000000"], blue: ["#2563eb #1e50d8 #ffffff", "#5b9cf6 #7fb0ff #161616", "#3b82f6 #60a5fa #ffffff"],
+    purple: ["#7c3aed #6d28d9 #ffffff", "#a78bfa #bda6fd #161616", "#8b5cf6 #a78bfa #ffffff"], rose: ["#e11d48 #be123c #ffffff", "#fb7185 #fd8a9c #161616", "#f43f5e #fb7185 #ffffff"],
+    orange: ["#ea580c #c2410c #ffffff", "#fb923c #fdab6b #161616", "#f97316 #fb923c #ffffff"], teal: ["#0d9488 #0f766e #ffffff", "#2dd4bf #52e0cd #161616", "#14b8a6 #2dd4bf #ffffff"],
+  };
+  const pc = matchMedia("(prefers-color-scheme: dark)"), root = document.documentElement;
+  function look(l) {
+    const dark = l ? l.theme === "dark" : pc.matches, hc = !!l && dark && l.contrast;
+    root.classList.toggle("dark", dark);
+    root.classList.toggle("hc", hc);
+    if (l) ACC[l.accent][hc ? 2 : dark ? 1 : 0].split(" ").forEach((c, i) => root.style.setProperty(["--acc", "--acc-d", "--on"][i], c));
+  }
+  look();
+  pc.onchange = () => look(was && was.look);
   function start(f, version, damaged, auto) {
-    had = f.version; ver = version; was = f;
+    had = f.version; was = f;
     folder(f.dir);
+    look(f.look);
     say("Footage Download Manager", !had ? `Version ${version}` : had === version ? `Version ${version} is installed` : `Version ${had} is installed, this is ${version}`);
     $("go").textContent = !had ? "Install" : had === version ? "Install again" : "Update";
     $("pick").hidden = !!had;

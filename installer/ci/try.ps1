@@ -31,6 +31,9 @@ Check-Installed $Usual $old
 Start-Process "$Usual\$Exe"
 Start-Sleep 12; Shot '4-old-fdm-open'
 Check 'the old FDM is open' ([bool](Get-Process google-drive-downloader -ErrorAction SilentlyContinue))
+$look = "$env:APPDATA\com.zz.google-drive-downloader"
+New-Item -ItemType Directory -Force $look | Out-Null
+'{"theme":"light","accent":"teal","contrast":false}' | Set-Content "$look\look.json" -Encoding ascii
 $p = Start-Process $setup -PassThru; Start-Sleep 5; Shot '5-update'; Stop-Process $p
 Run $setup '/S'
 Check-Installed $Usual $v

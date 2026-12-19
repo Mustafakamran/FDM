@@ -17,6 +17,25 @@ pub struct Found {
     pub version: Option<String>,
     pub running: bool,
     pub login: bool,
+    /// How FDM looks here, if it's been used on this PC.
+    pub look: Option<Look>,
+}
+
+/// FDM keeps this beside its settings (`save_look` in src-tauri) so this window can match it.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Look {
+    /// "dark" or "light".
+    pub theme: String,
+    pub accent: String,
+    pub contrast: bool,
+}
+
+/// None unless it's all something this window knows how to show. Pure.
+pub fn read_look(raw: &str) -> Option<Look> {
+    let l: Look = serde_json::from_str(raw).ok()?;
+    let known = matches!(l.theme.as_str(), "dark" | "light") && matches!(l.accent.as_str(), "mono" | "blue" | "purple" | "rose" | "orange" | "teal");
+    known.then_some(l)
 }
 
 /// The folder somebody picked, with FDM in a folder of its own inside it (its uninstaller clears the
@@ -25,6 +44,14 @@ pub fn own_folder(picked: &str) -> String {
     let p = picked.trim_end_matches(['\\', '/']);
     let last = p.rsplit(['\\', '/']).next().unwrap_or("");
     if last.eq_ignore_ascii_case(NAME) { p.to_string() } else { format!("{p}\\{NAME}") }
+}
+
+/// The folder after `/D=`. As with the standard installer it comes last and without quotes, so whatever
+/// follows belongs to it, spaces and all. Pure.
+pub fn dir_arg(args: impl Iterator<Item = String>) -> Option<String> {
+    let rest: Vec<String> = args.skip_while(|a| !a.starts_with("/D=")).collect();
+    rest.first()?;
+    Some(rest.join(" ")["/D=".len()..].to_string())
 }
 
 /// How far the copying is (0 to 1), from how much is in the folder. Installing over an older FDM,
@@ -82,7 +109,8 @@ mod windows {
         let dir = installed.unwrap_or(usual);
         let running = version.is_some() && powershell(&format!("({} | Measure-Object).Count", ours(&dir))).parse::<u32>().is_ok_and(|n| n > 0);
         let login = user.open_subkey(RUN).ok().and_then(|k| k.get_value::<String, _>(NAME).ok()).is_some();
-        Found { dir, version, running, login }
+        let look = std::env::var("APPDATA").ok().and_then(|a| std::fs::read_to_string(Path::new(&a).join("com.zz.google-drive-downloader").join("look.json")).ok()).and_then(|r| read_look(&r));
+        Found { dir, version, running, login, look }
     }
 
     /// The .msi kind of FDM, installed for everybody: its product code.
@@ -117,8 +145,10 @@ mod windows {
                 return Err("The older FDM couldn't be removed. Uninstall it in Windows Settings, then try again.".into());
             }
         }
-        on(0.13, "Closing FDM");
-        powershell(&format!("{} | Stop-Process -Force; Start-Sleep -Milliseconds 600", ours(dir)));
+        if Path::new(dir).join(EXE).exists() {
+            on(0.13, "Closing FDM");
+            powershell(&format!("{} | Stop-Process -Force; Start-Sleep -Milliseconds 600", ours(dir)));
+        }
 
         let link = powershell("[Environment]::GetFolderPath('Desktop')");
         let link = Path::new(&link).join(format!("{NAME}.lnk"));
@@ -186,7 +216,7 @@ mod windows {
 mod pretend {
     use super::*;
     pub fn look() -> Found {
-        Found { dir: r"C:\Users\Corin\AppData\Local\FDM".into(), version: std::env::var("FDM_PRETEND").ok(), running: std::env::var("FDM_PRETEND").is_ok(), login: false }
+        Found { dir: r"C:\Users\Corin\AppData\Local\FDM".into(), version: std::env::var("FDM_PRETEND").ok(), running: std::env::var("FDM_PRETEND").is_ok(), login: false, look: std::env::var("FDM_LOOK").ok().and_then(|r| read_look(&r)) }
     }
     pub fn install(_: &Payload, _: &Path, _: &str, _: bool, on: &dyn Fn(f64, &str)) -> Result<(), String> {
         for i in 0..=100 {
@@ -215,6 +245,22 @@ mod tests {
         assert_eq!(own_folder(r"D:\Apps"), r"D:\Apps\FDM");
         assert_eq!(own_folder(r"D:\Apps\fdm\"), r"D:\Apps\fdm");
         assert_eq!(own_folder(r"D:\"), r"D:\FDM");
+    }
+
+    #[test]
+    fn a_folder_with_spaces_is_one_folder() {
+        let of = |l: &str| dir_arg(l.split(' ').map(String::from));
+        assert_eq!(of(r"/S /D=C:\My Apps\FDM").as_deref(), Some(r"C:\My Apps\FDM"));
+        assert_eq!(of("/S"), None);
+    }
+
+    #[test]
+    fn only_a_look_it_can_show_is_used() {
+        let l = read_look(r#"{"theme":"light","accent":"teal","contrast":false,"later":1}"#).unwrap();
+        assert_eq!((l.theme.as_str(), l.accent.as_str(), l.contrast), ("light", "teal", false));
+        for bad in ["", "{}", r#"{"theme":"light","accent":"red;}"}"#, r#"{"theme":"sepia","accent":"teal"}"#] {
+            assert!(read_look(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

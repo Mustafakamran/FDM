@@ -49,7 +49,7 @@ fn main() {
     let found = Payload::find(&me);
     // Nobody at the PC: install with the usual choices and answer with an exit code.
     if std::env::args().any(|a| a.eq_ignore_ascii_case("/S")) {
-        let dir = std::env::args().find_map(|a| a.strip_prefix("/D=").map(String::from)).unwrap_or_else(|| setup::look().dir);
+        let dir = setup::dir_arg(std::env::args().skip(1)).unwrap_or_else(|| setup::look().dir);
         let ok = match found {
             Ok(Some(p)) => setup::install(&p, &me, &dir, true, &|_, _| {}),
             _ => Err("This download is damaged. Download FDM again.".into()),
@@ -72,6 +72,8 @@ fn main() {
         b = b.with_undecorated_shadow(true);
     }
     let window = b.build(&events).expect("window");
+    #[cfg(windows)]
+    round(&window);
     if let Some(m) = window.current_monitor() {
         let (s, w) = (m.size(), window.outer_size());
         window.set_outer_position(tao::dpi::PhysicalPosition::new(m.position().x + (s.width as i32 - w.width as i32) / 2, m.position().y + (s.height as i32 - w.height as i32) / 2));
@@ -161,6 +163,17 @@ fn main() {
             _ => {}
         }
     });
+}
+
+/// Windows 11's own window corners (8px), like FDM's window. Windows 10 has square ones and ignores this.
+#[cfg(windows)]
+fn round(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+    let want = DWMWCP_ROUND;
+    unsafe {
+        DwmSetWindowAttribute(window.hwnd() as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &want as *const _ as _, std::mem::size_of_val(&want) as u32);
+    }
 }
 
 #[cfg(windows)]
