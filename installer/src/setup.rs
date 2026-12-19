@@ -127,7 +127,10 @@ mod windows {
             let e = root.open_subkey(&code).ok()?;
             let text = |n: &str| e.get_value::<String, _>(n).unwrap_or_default();
             let it = code.starts_with('{') && text("DisplayName") == NAME && e.get_value::<u32, _>("WindowsInstaller").is_ok_and(|w| w == 1);
-            let dir = Some(text("InstallLocation").trim_end_matches('\\').to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}\\{NAME}", std::env::var("ProgramFiles").unwrap_or_default()));
+            // Windows doesn't always list the folder; the .msi also notes it here.
+            let noted = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!("Software\\zz\\{NAME}")).and_then(|k| k.get_value::<String, _>("InstallDir")).unwrap_or_default();
+            let usual = format!("{}\\{NAME}", std::env::var("ProgramFiles").unwrap_or_default());
+            let dir = [text("InstallLocation"), noted].into_iter().map(|d| d.trim_end_matches('\\').to_string()).find(|d| !d.is_empty() && Path::new(d).join(EXE).exists()).unwrap_or(usual);
             it.then(|| Msi { version: text("DisplayVersion"), dir, code })
         })
     }

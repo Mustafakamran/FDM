@@ -7,21 +7,20 @@ $oldMsi = (Get-ChildItem $olds/*.msi).FullName
 $beside = (Get-ChildItem (Split-Path $setup)).Count
 # How an open FDM updates itself: it starts the download with these and quits.
 $asUpdate = '/P /R /UPDATE /ARGS'
-function Update-Like-FDM($dir) {
+function Update-Like-FDM($dir, $name) {
   Start-Process "$dir\$Exe"; Start-Sleep 10
   Check 'the old FDM is open' ([bool](Get-Process google-drive-downloader -ErrorAction SilentlyContinue))
   $p = Start-Process $setup -ArgumentList $asUpdate -PassThru
   Get-Process google-drive-downloader | Stop-Process -Force
-  Start-Sleep 5; Shot "update-$($script:shots++)"
+  Start-Sleep 5; Shot "7-updating-$name"
   foreach ($i in 1..120) { if ($p.HasExited) { break }; Start-Sleep 1 }
   Check 'the installer finished and closed' ($p.HasExited)
-  Start-Sleep 8; Shot "updated-$($script:shots++)"
+  Start-Sleep 8; Shot "8-updated-$name"
   $now = Get-Process google-drive-downloader -ErrorAction SilentlyContinue
   Check "FDM opened again from $Usual" ($now -and $now.Path -eq "$Usual\$Exe")
   Check-Installed $Usual $v
   Get-Process | Where-Object { $_.Path -like "$Usual\*" } | Stop-Process -Force; Start-Sleep 2
 }
-$shots = 1
 
 Write-Host '--- The window, on a PC without FDM'
 $p = Start-Process $setup -ArgumentList '--auto' -PassThru
@@ -79,16 +78,20 @@ Write-Host "--- FDM $old updating itself"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Run $oldExe "/S /D=$Usual"
 Remove-Item $Desk
-Update-Like-FDM $Usual
+Update-Like-FDM $Usual exe
 Check 'a desktop shortcut somebody deleted stays deleted' (-not (Test-Path $Desk))
 Check "launch at login wasn't turned on" (-not (Get-ItemProperty $run -Name FDM -ErrorAction SilentlyContinue))
 Remove-Fdm $Usual
 
 Write-Host "--- FDM $old from the .msi updating itself"
-Run msiexec @('/i', "`"$oldMsi`"", '/qn', '/norestart')
-Set-ItemProperty $run FDM "$env:ProgramFiles\FDM\$Exe --minimized"
-Update-Like-FDM "$env:ProgramFiles\FDM"
-Check 'the .msi is gone' (-not (& $msi))
+# It also remembers the last folder: say where, as on a PC that only ever had the .msi.
+$there = "$env:ProgramFiles\FDM"
+Run msiexec @('/i', "`"$oldMsi`"", '/qn', '/norestart', "INSTALLDIR=`"$there`"")
+Write-Host "Windows lists its folder as '$((& $msi).InstallLocation)'"
+Check "the .msi is in $there" (Test-Path "$there\$Exe")
+Set-ItemProperty $run FDM "$there\$Exe --minimized"
+Update-Like-FDM $there msi
+Check 'the .msi is gone' (-not (& $msi) -and -not (Test-Path "$there\$Exe"))
 Check 'launch at login follows FDM' ((Get-ItemProperty $run).FDM -eq "$Usual\$Exe --minimized")
 Check 'desktop shortcut' (Test-Path $Desk)
 Remove-ItemProperty $run FDM
