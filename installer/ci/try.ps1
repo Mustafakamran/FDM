@@ -84,9 +84,10 @@ Check "launch at login wasn't turned on" (-not (Get-ItemProperty $run -Name FDM 
 Remove-Fdm $Usual
 
 Write-Host "--- FDM $old from the .msi updating itself"
-# It also remembers the last folder: say where, as on a PC that only ever had the .msi.
+# It also remembers the last folder: forget it, as on a PC that only ever had the .msi.
 $there = "$env:ProgramFiles\FDM"
-Run msiexec @('/i', "`"$oldMsi`"", '/qn', '/norestart', "INSTALLDIR=`"$there`"")
+Remove-Item HKCU:\Software\zz -Recurse -ErrorAction SilentlyContinue
+Run msiexec @('/i', "`"$oldMsi`"", '/qn', '/norestart')
 Write-Host "Windows lists its folder as '$((& $msi).InstallLocation)'"
 Check "the .msi is in $there" (Test-Path "$there\$Exe")
 Set-ItemProperty $run FDM "$there\$Exe --minimized"
