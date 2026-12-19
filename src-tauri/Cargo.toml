@@ -1,6 +1,6 @@
 [package]
 name = "google-drive-downloader"
-version = "3.4.3"
+version = "3.4.4"
 description = "A Tauri App"
 authors = ["Mustafa Kurd"]
 license-file = "../LICENSE"
