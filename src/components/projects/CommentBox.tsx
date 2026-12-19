@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, AtSign, Loader2, Paperclip, X } from "lucide-react";
 import { notionPostComment, notionReviewCard, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
 import { findPeople, mentionAt, toParts } from "../../lib/projects/mentions";
-import { asPng, pastedPicture, type Picture } from "../../lib/picture";
+import { asPng, pastedPicture, pickPicture, type Picture } from "../../lib/picture";
 import { Avatar } from "../ui/Avatar";
 import { useHome } from "../../store/home";
 
@@ -51,10 +51,11 @@ export function CommentBox({ p, reply = null, onPosted }: { p: NotionProject; re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answering]);
 
-  const addPicture = async (file: File) => {
+  const addPicture = async (get: Promise<Picture | null>) => {
     setError("");
     try {
-      setPic(await asPng(file));
+      const got = await get;
+      if (got) setPic(got);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -93,7 +94,8 @@ export function CommentBox({ p, reply = null, onPosted }: { p: NotionProject; re
         onSubmit={() => void send()}
         note={text.trim() ? postsAs(author) : pic ? "Write a few words to go with it" : ""}
         picture={pic}
-        onPicture={(f) => void (f ? addPicture(f) : setPic(null))}
+        onPicture={(f) => void (f ? addPicture(asPng(f)) : setPic(null))}
+        onAttach={() => void addPicture(pickPicture())}
         error={error}
         action={
           <button type="button" className="comment-send" aria-label="Comment" data-tip="Comment" disabled={busy || !text.trim()} onClick={() => void send()}>
@@ -108,7 +110,7 @@ export function CommentBox({ p, reply = null, onPosted }: { p: NotionProject; re
 export const postsAs = (author: string) => `Posts to Notion as ${author ? `FDM · ${author}` : "FDM"}`;
 
 /** The text of a comment, with people to tag offered after an "@". `picked` are the ones chosen so far (see toParts). */
-export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, line = false, label = "Write a comment", placeholder = "Add a comment…", autoFocus = false, focus = 0, onCancel }: {
+export function MentionArea({ cardId, text, onText, picked, onPicked, busy = false, onSubmit, note = "", error = "", action, picture = null, onPicture, onAttach, line = false, label = "Write a comment", placeholder = "Add a comment…", autoFocus = false, focus = 0, onCancel }: {
   cardId: string;
   text: string;
   onText: (t: string) => void;
@@ -120,8 +122,10 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   error?: string;
   action?: React.ReactNode;
   picture?: Picture | null;
-  /** Takes a picture that was pasted or chosen (null takes it away again). Without it, text only. */
+  /** Takes a picture that was pasted (null takes the one there away again). Without it, text only. */
   onPicture?: (file: File | null) => void;
+  /** The paperclip. */
+  onAttach?: () => void;
   /** One bare line with its buttons at the end (it grows as you write), instead of a box. */
   line?: boolean;
   label?: string;
@@ -140,7 +144,6 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   const [away, setAway] = useState(-1);
   const area = useRef<HTMLTextAreaElement>(null);
   const put = useRef<number | null>(null);
-  const chooser = useRef<HTMLInputElement>(null);
 
   // As tall as what's in it.
   useLayoutEffect(() => {
@@ -203,22 +206,8 @@ export function MentionArea({ cardId, text, onText, picked, onPicked, busy = fal
   const tagButton = (
     <button type="button" className={`icon-btn ${line ? "" : "-ml-1"}`} aria-label="Tag someone" data-tip="Tag someone" disabled={busy} onClick={startTag}><AtSign size={15} /></button>
   );
-  const attach = onPicture && (
-    <>
-      <button type="button" className="icon-btn" aria-label="Attach a picture" data-tip="Attach a picture (or paste one)" disabled={busy} onClick={() => chooser.current?.click()}><Paperclip size={15} /></button>
-      <input
-        ref={chooser}
-        type="file"
-        accept="image/*"
-        hidden
-        aria-label="Choose a picture"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = ""; // so the same one can be chosen again
-          if (f) onPicture(f);
-        }}
-      />
-    </>
+  const attach = onAttach && (
+    <button type="button" className="icon-btn" aria-label="Attach a picture" data-tip="Attach a picture (or paste one)" disabled={busy} onClick={onAttach}><Paperclip size={15} /></button>
   );
   return (
     <div className={`comment-box ${line ? "is-line" : ""}`}>
