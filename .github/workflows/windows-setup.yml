@@ -69,3 +69,20 @@ jobs:
           name: FDM-Setup
           path: out
           compression-level: 0
+
+  # Only what passed above, as a download of its own: never "latest", so FDM never offers it.
+  test-download:
+    needs: setup
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FDM-Setup
+          path: out
+      - run: |
+          gh release view windows-setup-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create windows-setup-test -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Windows installer (test)" --notes "FDM's own installer window for Windows. For testing only: the normal download is in the latest release."
+          gh release upload windows-setup-test out/*.exe -R "$GITHUB_REPOSITORY" --clobber
