@@ -105,24 +105,47 @@ mod windows {
         let read = |n: &str| key.as_ref().and_then(|k| k.get_value::<String, _>(n).ok()).map(|s| s.trim_matches('"').to_string()).filter(|s| !s.is_empty());
         let installed = read("UninstallString").and_then(|u| Path::new(&u).parent().map(|p| p.to_string_lossy().into_owned())).filter(|d| Path::new(d).join(EXE).exists());
         let usual = format!("{}\\{NAME}", std::env::var("LOCALAPPDATA").unwrap_or_default());
-        let version = installed.as_ref().and_then(|_| read("DisplayVersion"));
+        let old = msi();
+        let version = installed.as_ref().and_then(|_| read("DisplayVersion")).or_else(|| old.as_ref().map(|m| m.version.clone()));
         let dir = installed.unwrap_or(usual);
-        let running = version.is_some() && powershell(&format!("({} | Measure-Object).Count", ours(&dir))).parse::<u32>().is_ok_and(|n| n > 0);
+        let open = |d: &str| powershell(&format!("({} | Measure-Object).Count", ours(d))).parse::<u32>().is_ok_and(|n| n > 0);
+        let running = version.is_some() && (open(&dir) || old.is_some_and(|m| open(&m.dir)));
         let login = user.open_subkey(RUN).ok().and_then(|k| k.get_value::<String, _>(NAME).ok()).is_some();
         let look = std::env::var("APPDATA").ok().and_then(|a| std::fs::read_to_string(Path::new(&a).join("com.zz.google-drive-downloader").join("look.json")).ok()).and_then(|r| read_look(&r));
         Found { dir, version, running, login, look }
     }
 
-    /// The .msi kind of FDM, installed for everybody: its product code.
-    fn msi() -> Option<String> {
+    /// The .msi kind of FDM, installed for everybody.
+    struct Msi {
+        code: String,
+        version: String,
+        dir: String,
+    }
+    fn msi() -> Option<Msi> {
         let root = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(UNINSTALL).ok()?;
-        root.enum_keys().flatten().find(|k| {
-            let Ok(e) = root.open_subkey(k) else { return false };
-            k.starts_with('{') && e.get_value::<String, _>("DisplayName").is_ok_and(|n| n == NAME) && e.get_value::<u32, _>("WindowsInstaller").is_ok_and(|w| w == 1)
+        root.enum_keys().flatten().find_map(|code| {
+            let e = root.open_subkey(&code).ok()?;
+            let text = |n: &str| e.get_value::<String, _>(n).unwrap_or_default();
+            let it = code.starts_with('{') && text("DisplayName") == NAME && e.get_value::<u32, _>("WindowsInstaller").is_ok_and(|w| w == 1);
+            let dir = Some(text("InstallLocation").trim_end_matches('\\').to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}\\{NAME}", std::env::var("ProgramFiles").unwrap_or_default()));
+            it.then(|| Msi { version: text("DisplayVersion"), dir, code })
         })
     }
+    /// Remove it, or it would stay beside this FDM. Windows asks for permission.
+    fn remove(old: &Msi) -> Result<(), String> {
+        close(&old.dir);
+        let s = Command::new("msiexec").args(["/x", &old.code, "/passive", "/norestart"]).status().map_err(|e| e.to_string())?;
+        match s.code() {
+            Some(0) | Some(3010) => Ok(()),
+            _ => Err("The older FDM has to be removed first, and Windows asks for your permission for that.".into()),
+        }
+    }
+    fn close(dir: &str) {
+        powershell(&format!("{} | Stop-Process -Force; Start-Sleep -Milliseconds 600", ours(dir)));
+    }
 
-    pub fn install(p: &Payload, me: &Path, dir: &str, desktop: bool, on: &dyn Fn(f64, &str)) -> Result<(), String> {
+    /// `desktop`: None leaves the shortcuts as they are (an update).
+    pub fn install(p: &Payload, me: &Path, dir: &str, desktop: Option<bool>, on: &dyn Fn(f64, &str)) -> Result<(), String> {
         let tmp = std::env::temp_dir().join(format!("fdm-setup-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).map_err(|e| format!("Windows didn't let FDM use its temporary folder: {e}"))?;
         let done = run(p, me, dir, desktop, &tmp, on);
@@ -130,24 +153,21 @@ mod windows {
         done
     }
 
-    fn run(p: &Payload, me: &Path, dir: &str, desktop: bool, tmp: &Path, on: &dyn Fn(f64, &str)) -> Result<(), String> {
+    fn run(p: &Payload, me: &Path, dir: &str, desktop: Option<bool>, tmp: &Path, on: &dyn Fn(f64, &str)) -> Result<(), String> {
         let inner = tmp.join("fdm.exe");
         p.extract(me, &inner, &|f| on(f * 0.12, "Getting ready")).map_err(|e| match e.kind() {
             std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof => "This download is damaged. Download FDM again.".to_string(),
             std::io::ErrorKind::StorageFull => "There isn't enough space on this disk.".to_string(),
             _ => format!("Couldn't unpack FDM: {e}"),
         })?;
-        // An FDM from the .msi would stay beside this one. Windows asks for permission to remove it.
-        if let Some(code) = msi() {
+        let old = msi();
+        if let Some(old) = &old {
             on(0.12, "Removing the older FDM");
-            let s = Command::new("msiexec").args(["/x", &code, "/passive", "/norestart"]).status().map_err(|e| e.to_string())?;
-            if !matches!(s.code(), Some(0) | Some(3010)) {
-                return Err("The older FDM couldn't be removed. Uninstall it in Windows Settings, then try again.".into());
-            }
+            remove(old)?;
         }
         if Path::new(dir).join(EXE).exists() {
             on(0.13, "Closing FDM");
-            powershell(&format!("{} | Stop-Process -Force; Start-Sleep -Milliseconds 600", ours(dir)));
+            close(dir);
         }
 
         let link = powershell("[Environment]::GetFolderPath('Desktop')");
@@ -156,7 +176,13 @@ mod windows {
         let before = size_of(into);
         let t = Instant::now();
         // `/D=` has to be the last one, without quotes, even with spaces in it.
-        let mut job = Command::new(&inner).arg("/S").raw_arg(format!("/D={dir}")).spawn().map_err(|e| format!("Windows blocked the installation: {e}"))?;
+        let mut job = Command::new(&inner);
+        job.arg("/S");
+        // Keeps the shortcuts as they are. Coming from the .msi there are none left, so it adds them.
+        if desktop.is_none() && old.is_none() {
+            job.arg("/UPDATE");
+        }
+        let mut job = job.raw_arg(format!("/D={dir}")).spawn().map_err(|e| format!("Windows blocked the installation: {e}"))?;
         let code = loop {
             if let Some(s) = job.try_wait().map_err(|e| e.to_string())? {
                 break s.code().unwrap_or(-1);
@@ -175,11 +201,21 @@ mod windows {
                 c => format!("Installing stopped (code {c}). If a newer FDM is installed, uninstall it first."),
             });
         }
-        if !desktop {
+        if desktop == Some(false) {
             let _ = std::fs::remove_file(&link);
+        }
+        // "Launch at login" stays on, also when FDM has moved.
+        if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_READ | KEY_SET_VALUE) {
+            if k.get_value::<String, _>(NAME).is_ok() {
+                let _ = k.set_value(NAME, &login_line(dir));
+            }
         }
         on(1.0, "Finishing up");
         Ok(())
+    }
+
+    fn login_line(dir: &str) -> String {
+        format!("{dir}\\{EXE} --minimized")
     }
 
     /// The same entry FDM's own "Launch at login" setting writes, so the two agree.
@@ -192,7 +228,7 @@ mod windows {
                 _ => Ok(()),
             };
         }
-        run.set_value(NAME, &format!("{dir}\\{EXE} --minimized"))?;
+        run.set_value(NAME, &login_line(dir))?;
         if let Ok(k) = user.open_subkey_with_flags(RUN_OK, KEY_SET_VALUE) {
             let _ = k.set_raw_value(NAME, &RegValue { vtype: REG_BINARY, bytes: vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].into() });
         }
@@ -203,11 +239,23 @@ mod windows {
         Command::new(Path::new(dir).join(EXE)).current_dir(dir).spawn().map(|_| ())
     }
 
+    /// An update that didn't happen: back to the FDM that's still here.
+    pub fn open_old(dir: &str) {
+        if open(dir).is_err() {
+            if let Some(m) = msi() {
+                let _ = open(&m.dir);
+            }
+        }
+    }
+
     /// No window can be shown (a PC without WebView2, which the standard installer then adds): hand over to it.
-    pub fn plain(p: &Payload, me: &Path) -> Result<(), String> {
+    pub fn plain(p: &Payload, me: &Path, update: bool) -> Result<(), String> {
+        if let (true, Some(old)) = (update, msi()) {
+            remove(&old)?;
+        }
         let to = std::env::temp_dir().join(format!("FDM-{}-setup.exe", p.meta.version));
         p.extract(me, &to, &|_| {}).map_err(|e| e.to_string())?;
-        Command::new(&to).status().map(|_| ()).map_err(|e| e.to_string())
+        Command::new(&to).args(if update { &["/P", "/R", "/UPDATE"][..] } else { &[] }).status().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -218,7 +266,7 @@ mod pretend {
     pub fn look() -> Found {
         Found { dir: r"C:\Users\Corin\AppData\Local\FDM".into(), version: std::env::var("FDM_PRETEND").ok(), running: std::env::var("FDM_PRETEND").is_ok(), login: false, look: std::env::var("FDM_LOOK").ok().and_then(|r| read_look(&r)) }
     }
-    pub fn install(_: &Payload, _: &Path, _: &str, _: bool, on: &dyn Fn(f64, &str)) -> Result<(), String> {
+    pub fn install(_: &Payload, _: &Path, _: &str, _: Option<bool>, on: &dyn Fn(f64, &str)) -> Result<(), String> {
         for i in 0..=100 {
             std::thread::sleep(std::time::Duration::from_millis(30));
             on(i as f64 / 100.0, if i < 12 { "Getting ready" } else if i < 95 { "Copying files" } else { "Adding shortcuts" });
@@ -227,7 +275,8 @@ mod pretend {
     }
     pub fn at_login(_: &str, _: bool) -> std::io::Result<()> { Ok(()) }
     pub fn open(_: &str) -> std::io::Result<()> { Ok(()) }
-    pub fn plain(_: &Payload, _: &Path) -> Result<(), String> { Ok(()) }
+    pub fn open_old(_: &str) {}
+    pub fn plain(_: &Payload, _: &Path, _: bool) -> Result<(), String> { Ok(()) }
 }
 #[cfg(not(windows))]
 pub use pretend::*;

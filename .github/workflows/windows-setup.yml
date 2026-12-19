@@ -33,56 +33,28 @@ jobs:
       - name: Get the standard installers
         shell: pwsh
         run: |
-          "FDM_VERSION=$($env:TAG.TrimStart('v'))" >> $env:GITHUB_ENV
           gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -D in
           gh release download $env:OLD -R $env:GITHUB_REPOSITORY -p '*-setup.exe' -p '*.msi' -D old
 
-      - name: Build the window
-        working-directory: installer
-        run: |
-          cargo test --release
-          cargo build --release
-
-      - name: Pack
+      - name: Build it
         shell: pwsh
-        run: |
-          . installer/ci/checks.ps1
-          $inner = (Get-ChildItem in/*-setup.exe).FullName
-          Run $inner '/S'
-          $bytes = (Get-ChildItem $Usual -Recurse -File | Measure-Object Length -Sum).Sum
-          Remove-Fdm $Usual
-          New-Item -ItemType Directory -Force out | Out-Null
-          Run installer/target/release/fdm-setup.exe @('--pack', "`"$inner`"", $env:FDM_VERSION, $bytes, "`"$PWD\out\FDM-Setup-$env:FDM_VERSION.exe`"")
-          Get-ChildItem out | Format-Table Name, Length
+        run: ./installer/ci/build.ps1 (Get-ChildItem in/*-setup.exe).FullName $env:TAG.TrimStart('v') "$PWD\out\FDM-Setup.exe"
 
       - name: Try it
         shell: pwsh
-        run: ./installer/ci/try.ps1
+        run: ./installer/ci/try.ps1 out/FDM-Setup.exe $env:TAG.TrimStart('v') old $env:OLD.TrimStart('v')
+
+      - name: Signing works
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npx --yes @tauri-apps/cli@2 signer sign out/FDM-Setup.exe > /dev/null
+          cargo run -q --manifest-path installer/Cargo.toml --example verify -- out/FDM-Setup.exe out/FDM-Setup.exe.sig src-tauri/tauri.conf.json
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pictures
           path: shots
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FDM-Setup
-          path: out
-          compression-level: 0
-
-  # Only what passed above, as a download of its own: never "latest", so FDM never offers it.
-  test-download:
-    needs: setup
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: FDM-Setup
-          path: out
-      - run: |
-          gh release view windows-setup-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create windows-setup-test -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Windows installer (test)" --notes "FDM's own installer window for Windows. For testing only: the normal download is in the latest release."
-          gh release upload windows-setup-test out/*.exe -R "$GITHUB_REPOSITORY" --clobber

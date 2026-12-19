@@ -63,7 +63,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const ask = (what, more) => window.ipc.postMessage(JSON.stringify({ do: what, ...more }));
-  let dir = "", step = "first", had, was;
+  let dir = "", step = "first", had, was, update;
   const go = (to) => { step = to; for (const s of ["first", "work", "end"]) $(s).hidden = s !== to; $("go").hidden = to === "work"; $("x").disabled = to === "work"; };
   const say = (title, sub, bad) => { $("title").textContent = title; $("sub").textContent = sub; $("sub").className = bad ? "bad" : ""; };
   function folder(d) { dir = d; $("dir").textContent = "\u200e" + d; $("dir").title = d; }
@@ -82,7 +82,8 @@
   }
   look();
   pc.onchange = () => look(was && was.look);
-  function start(f, version, damaged, auto) {
+  function start(f, version, damaged, auto, updating) {
+    update = updating;
     had = f.version; was = f;
     folder(f.dir);
     look(f.look);
@@ -92,13 +93,14 @@
     $("open").hidden = !f.running;
     $("login").checked = had ? f.login : true;
     if (damaged) { say("This download is damaged", "Download FDM again.", true); $("first").hidden = $("go").hidden = true; }
+    else if (update) { had = had || "older"; $("first").hidden = true; install(); }
     else if (auto) setTimeout(install, 2500);
     $("go").focus({ focusVisible: false });
   }
-  function install() { go("work"); say(had ? "Updating FDM" : "Installing FDM", "This takes less than a minute"); progress(0, "Getting ready"); ask("install", { dir, desktop: $("desktop").checked }); }
+  function install() { go("work"); say(had ? "Updating FDM" : "Installing FDM", "This takes less than a minute"); progress(0, "Getting ready"); ask("install", { dir, desktop: update ? null : $("desktop").checked }); }
   function progress(f, what) { const n = Math.round(f * 100) + "%"; $("fill").style.width = n; $("pct").textContent = n; $("what").textContent = what; }
-  function done() { go("end"); say("FDM is ready", "You can find it in the Start menu"); $("go").textContent = "Open FDM"; $("go").focus({ focusVisible: false }); }
-  function failed(why) { go("first"); say("FDM couldn't be installed", why, true); $("go").textContent = "Try again"; }
+  function done() { go("end"); say("FDM is ready", update ? "Opening it now" : "You can find it in the Start menu"); if (update) { $("end").hidden = $("go").hidden = true; return setTimeout(() => ask("reopen", { dir }), 900); } $("go").textContent = "Open FDM"; $("go").focus({ focusVisible: false }); }
+  function failed(why) { go("first"); say(had ? "FDM couldn't be updated" : "FDM couldn't be installed", why, true); $("first").style.visibility = update ? "hidden" : ""; $("go").textContent = "Try again"; }
   $("go").onclick = () => (step === "end" ? ask("finish", { dir, login: $("login").checked }) : install());
   $("pick").onclick = () => ask("pick", { dir });
   $("min").onclick = () => ask("min");

@@ -19,7 +19,10 @@ use wry::{WebContext, WebViewBuilder};
 enum Ask {
     Ready,
     Pick { dir: String },
-    Install { dir: String, desktop: bool },
+    /// Without `desktop` it's an update.
+    Install { dir: String, desktop: Option<bool> },
+    /// The update is in: back to FDM.
+    Reopen { dir: String },
     Finish { dir: String, login: bool },
     Drag,
     Min,
@@ -51,7 +54,7 @@ fn main() {
     if std::env::args().any(|a| a.eq_ignore_ascii_case("/S")) {
         let dir = setup::dir_arg(std::env::args().skip(1)).unwrap_or_else(|| setup::look().dir);
         let ok = match found {
-            Ok(Some(p)) => setup::install(&p, &me, &dir, true, &|_, _| {}),
+            Ok(Some(p)) => setup::install(&p, &me, &dir, Some(true), &|_, _| {}),
             _ => Err("This download is damaged. Download FDM again.".into()),
         };
         if let Err(e) = &ok {
@@ -59,6 +62,8 @@ fn main() {
         }
         std::process::exit(if ok.is_ok() { 0 } else { 1 });
     }
+    // How FDM starts it to update itself: `/P /R /UPDATE /ARGS …`.
+    let update = std::env::args().any(|a| a == "/UPDATE");
     let damaged = !matches!(found, Ok(Some(_))) && cfg!(windows);
     let payload = Arc::new(found.ok().flatten());
     let version = payload.as_ref().as_ref().map(|p| p.meta.version.clone()).unwrap_or_else(|| "0.0.0".into());
@@ -96,7 +101,7 @@ fn main() {
         Ok(v) => v,
         Err(_) => {
             if let Some(p) = payload.as_ref() {
-                let _ = setup::plain(p, &me);
+                let _ = setup::plain(p, &me, update);
             }
             return;
         }
@@ -104,6 +109,7 @@ fn main() {
 
     let auto = std::env::args().any(|a| a == "--auto");
     let mut busy = false;
+    let mut done = false;
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
@@ -111,13 +117,14 @@ fn main() {
             Event::UserEvent(Msg::Js(js)) => {
                 if js.starts_with("done(") || js.starts_with("failed(") {
                     busy = false;
+                    done = js.starts_with("done(");
                 }
                 let _ = view.evaluate_script(&js);
             }
             Event::UserEvent(Msg::Ask(a)) => match a {
                 Ask::Ready => {
                     let f = setup::look();
-                    let _ = view.evaluate_script(&format!("start({}, {}, {}, {})", serde_json::json!(f), serde_json::json!(version), damaged, auto));
+                    let _ = view.evaluate_script(&format!("start({}, {}, {}, {}, {})", serde_json::json!(f), serde_json::json!(version), damaged, auto, update));
                     window.set_visible(true);
                     window.set_focus();
                 }
@@ -145,6 +152,10 @@ fn main() {
                         }));
                     });
                 }
+                Ask::Reopen { dir } => {
+                    let _ = setup::open(&dir);
+                    *flow = ControlFlow::Exit;
+                }
                 Ask::Finish { dir, login } => {
                     let _ = setup::at_login(&dir, login);
                     let _ = setup::open(&dir);
@@ -154,7 +165,12 @@ fn main() {
                     let _ = window.drag_window();
                 }
                 Ask::Min => window.set_minimized(true),
-                Ask::Close if !busy => *flow = ControlFlow::Exit,
+                Ask::Close if !busy => {
+                    if update && !done {
+                        setup::open_old(&setup::look().dir);
+                    }
+                    *flow = ControlFlow::Exit
+                }
                 _ => {}
             },
             Event::LoopDestroyed => {
@@ -177,11 +193,11 @@ fn round(window: &tao::window::Window) {
 }
 
 #[cfg(windows)]
-fn pretend(_: &std::path::Path, _: &str, _: bool, _: &dyn Fn(f64, &str)) -> Result<(), String> {
+fn pretend(_: &std::path::Path, _: &str, _: Option<bool>, _: &dyn Fn(f64, &str)) -> Result<(), String> {
     Err("This download is damaged. Download FDM again.".into())
 }
 #[cfg(not(windows))]
-fn pretend(me: &std::path::Path, dir: &str, desktop: bool, on: &dyn Fn(f64, &str)) -> Result<(), String> {
+fn pretend(me: &std::path::Path, dir: &str, desktop: Option<bool>, on: &dyn Fn(f64, &str)) -> Result<(), String> {
     let out = std::env::temp_dir().join("fdm-setup-pretend");
     payload::pack(me, me, "0.0.0", 0, &out).map_err(|e| e.to_string())?;
     let p = Payload::find(&out).ok().flatten().ok_or("no payload")?;
