@@ -76,7 +76,7 @@ beforeEach(() => {
     }
   });
   useSettings.setState({ notionDbId: "db" });
-  useApp.setState({ view: { kind: "drives" } });
+  useApp.setState({ view: { kind: "drives" }, back: [], forward: [] });
   useProjects.setState({
     projects: [], successProjects: null, hiddenProjects: null, projectsLoaded: true, loading: false, ledger: {},
     drives: [DRIVE], scans: {}, error: null, confirmedMatches: {},
@@ -539,5 +539,35 @@ describe("Drives page", () => {
     fireEvent.mouseUp(window);
     expect(screen.getByText(/selected/).textContent).toBe("2 selected");
     expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["true", "true", "false"]);
+  });
+
+  it("Back goes to the folder before, wherever it's pressed, and the path shows where you are", async () => {
+    useApp.setState({ view: { kind: "home" }, back: [], forward: [] });
+    act(() => useApp.getState().showDrives(DRIVE.path));
+    render(<DrivesView />);
+    fireEvent.doubleClick(await file("Kestrel Films"));
+    fireEvent.doubleClick(await file("Selka"));
+    await file("cam1.mp4");
+    const trail = screen.getByRole("navigation", { name: "Folder" });
+    expect(within(trail).getAllByRole("button").map((b) => b.textContent)).toEqual(["Texas 2TB", "Kestrel Films"]);
+    expect(within(trail).getByText("Selka").getAttribute("aria-current")).toBe("page");
+    act(() => useApp.getState().goBack()); // what the shortcut does
+    await file("showreel.mov");
+    act(() => useApp.getState().goBack());
+    await file("notes.txt");
+    act(() => useApp.getState().goBack());
+    expect(useApp.getState().view.kind).toBe("home");
+  });
+
+  it("files FDM can't show open in their own app; the ones it can open here", async () => {
+    tree[DRIVE.path].push(ent(`${DRIVE.path}/HLF.drt`, 8_000_000), ent(`${DRIVE.path}/song.mp3`, 2_000_000));
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, args: any) => cmd === "allow_local_media" ? Promise.resolve({ size: 1, modified: 1 }) : base(cmd, args));
+    render(<DrivesView />);
+    fireEvent.doubleClick(await file("HLF.drt"));
+    await waitFor(() => expect(calls("file_open")[0][1]).toEqual({ path: `${DRIVE.path}/HLF.drt`, app: null }));
+    fireEvent.doubleClick(await file("song.mp3"));
+    await waitFor(() => expect(calls("allow_local_media")[0][1]).toEqual({ path: `${DRIVE.path}/song.mp3` }));
+    expect(calls("file_open")).toHaveLength(1);
   });
 });

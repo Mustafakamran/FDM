@@ -90,19 +90,29 @@ export function StorageCard({ label, title, total, free, segments, open, onToggl
     transition: `${glide && tip ? "left 0.28s var(--side-ease), " : ""}opacity 0.16s ease, transform 0.16s ease`,
   } as CSSProperties;
 
+  // The little bounce is an answer to a click: not when the page opens.
+  const [moved, setMoved] = useState(false);
+  const toggle = () => {
+    setMoved(true);
+    onToggle();
+  };
   const used = <span className="tnum shrink-0 text-[13px] text-[var(--mut)]">{formatBytes(Math.max(0, total - free))} of {formatBytes(total)} used</span>;
   return (
-    <div className={`storage-card ${open ? "is-open" : ""}`}>
+    <div
+      className={`storage-card ${open ? "is-open" : ""} ${moved ? "has-moved" : ""}`}
+      // A double-click anywhere on it, except on what does something by itself.
+      onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button,[data-part]")) toggle(); }}
+    >
       <div className="flex h-[34px] items-center gap-3">
         {open ? (
           <div data-copy={label} title={title} className="min-w-0 flex-1 select-text truncate text-[13.5px] font-semibold text-[var(--ink)]">{label}</div>
         ) : (
-          <button className="storage-bar is-mini min-w-0 flex-1" aria-label={`Show what fills ${label}`} onClick={onToggle}>
+          <button className="storage-bar is-mini min-w-0 flex-1" aria-label={`Show what fills ${label}`} onClick={toggle}>
             {parts.map((p) => <span key={p.label} className="storage-part" style={{ flex: `${p.bytes} 1 0`, background: p.color }} />)}
           </button>
         )}
         {used}
-        <button className="icon-btn -mr-1.5 !h-[26px] !w-[26px]" aria-expanded={open} aria-label={open ? "Fold storage" : "Unfold storage"} data-tip={open ? "Fold" : "What fills this drive"} onClick={onToggle}>
+        <button className="icon-btn -mr-1.5 !h-[26px] !w-[26px]" aria-expanded={open} aria-label={open ? "Fold storage" : "Unfold storage"} data-tip={open ? "Fold" : "What fills this drive"} onClick={toggle}>
           <ChevronDown size={15} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
@@ -121,6 +131,7 @@ export function StorageCard({ label, title, total, free, segments, open, onToggl
                 aria-label={`${p.label}: ${formatBytes(p.bytes)}`}
                 onMouseEnter={() => enter(i)}
                 onClick={p.onPick}
+                data-part={p.onPick ? "" : undefined}
                 className={`storage-part ${p.onPick ? "cursor-pointer" : ""}`}
                 style={{
                   flex: `${p.bytes} 1 0`,

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Link2, Loader2, MoreHorizontal, Pencil, Play, Share, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Eye, Link2, Loader2, MoreHorizontal, Pencil, Play, Share, Trash2 } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { BusyLine } from "../ui/BusyLine";
 import { FADE_MASK, FADE_NAME, FileGridSkeleton, FileListSkeleton, GroupHeader, NAME_CLIP, RowAction, useOverflowFade, type ViewMode } from "../BrowsePane";
@@ -8,7 +8,8 @@ import { formatBytes, formatDate } from "../../lib/format";
 import { typeText } from "../../lib/file-types";
 import type { Group, SortField, SortState } from "../../lib/sort";
 import type { RcItem } from "../../lib/rc/browse";
-import { isLocalReviewable } from "../../lib/local-review";
+import { opensInFdm } from "../../lib/local-review";
+import { isAudio, isVideo } from "../../lib/review";
 import { clean, KIND_COLOR, KIND_LABEL, type FolderStatus } from "../../lib/projects/drive-files";
 import { useMarquee } from "../../lib/use-marquee";
 import { useDriveSizes } from "../../store/drive-sizes";
@@ -34,11 +35,11 @@ interface Shared {
   selecting: boolean;
   /** A click: on its own, adding (⌘, Ctrl, or while selecting), or up to here (Shift) in `list`. */
   onPick: (i: DriveItem, keys: Keys, list: DriveItem[]) => void;
-  /** A folder opens, a video plays, anything else is shown in Finder. */
+  /** A folder opens, what FDM can show is shown, anything else opens in its own app. */
   onOpen: (i: DriveItem) => void;
   /** The menu for what's picked when `i` is part of it, else for `i`. */
   onMenu: (x: number, y: number, i: DriveItem) => void;
-  onAct: (what: "share" | "rename" | "path" | "trash", i: DriveItem, x: number, y: number) => void;
+  onAct: (what: "share" | "rename" | "path" | "trash" | "look", i: DriveItem, x: number, y: number) => void;
 }
 interface RowProps extends Shared {
   item: DriveItem;
@@ -114,6 +115,7 @@ export function DriveFiles({
     const move = { ArrowDown: 1, ArrowUp: -1, ArrowRight: view === "grid" ? 1 : 0, ArrowLeft: view === "grid" ? -1 : 0 }[ev.key] ?? 0;
     if (move) onPick(flat[Math.max(0, Math.min(flat.length - 1, at < 0 ? 0 : at + move))], { shiftKey: ev.shiftKey, metaKey: false, ctrlKey: false }, flat);
     else if (ev.key === "Enter" && at >= 0) onOpen(flat[at]);
+    else if (ev.key === " " && at >= 0 && !flat[at].IsDir) onAct("look", flat[at], 0, 0);
     else if (ev.key === "Escape" && selected.size) onClear();
     else if (ev.key.toLowerCase() === "a" && mod) onAll(flat);
     else if (ev.key === "F2" && at >= 0) onAct("rename", flat[at], 0, 0);
@@ -240,8 +242,10 @@ function Row(p: RowProps) {
   const sub = item.sub ?? (item.IsDir ? "" : `${typeText(item.Name, false)}${item.Size > 0 ? ` · ${formatBytes(item.Size)}` : ""}`);
   const buttons = (
     <>
-      {!item.IsDir && isLocalReviewable(item.Path) && <RowAction onClick={() => onOpen(item)} tip="Play" label={`Play ${item.Name}`}><Play size={14} /></RowAction>}
-      {isMac && <RowAction onClick={(e) => onAct("share", item, e.clientX, e.clientY)} tip="Share" label={`Share ${item.Name}`}><Share size={14} /></RowAction>}
+      {!item.IsDir && opensInFdm(item.Path) && (isVideo(item.Name) || isAudio(item.Name)
+        ? <RowAction onClick={() => onOpen(item)} tip="Play" label={`Play ${item.Name}`}><Play size={14} /></RowAction>
+        : <RowAction onClick={() => onOpen(item)} tip="Open" label={`Open ${item.Name}`}><Eye size={14} /></RowAction>)}
+      <RowAction onClick={(e) => onAct("share", item, e.clientX, e.clientY)} tip="Share" label={`Share ${item.Name}`}><Share size={14} /></RowAction>
       <RowAction onClick={() => onAct("rename", item, 0, 0)} tip="Rename" label={`Rename ${item.Name}`}><Pencil size={14} /></RowAction>
       <RowAction onClick={() => onAct("path", item, 0, 0)} tip="Copy path" label={`Copy path of ${item.Name}`}><Link2 size={14} /></RowAction>
       <RowAction onClick={(e) => onAct("trash", item, e.clientX, e.clientY)} tip="Move to Trash" label={`Move ${item.Name} to the Trash`} danger><Trash2 size={14} /></RowAction>

@@ -2563,10 +2563,34 @@ ul > li + li > .proj-more {
   border-radius: var(--r-inner);
   background: var(--panel);
   box-shadow: var(--shadow-panel);
-  transition: max-width 0.38s var(--side-ease);
+  transform-origin: top left;
+  user-select: none;
+  transition: max-width 0.46s cubic-bezier(0.34, 1.22, 0.64, 1);
 }
 .storage-card.is-open {
   max-width: 620px;
+}
+/* A touch past its size and back, unfolding and folding. */
+.storage-card.has-moved {
+  animation: storage-in 0.5s ease-out;
+}
+.storage-card.has-moved.is-open {
+  animation-name: storage-out;
+}
+@keyframes storage-out {
+  55% { transform: scale(1.012, 1.035); }
+  80% { transform: scale(0.998, 0.994); }
+}
+@keyframes storage-in {
+  50% { transform: scale(0.988, 0.94); }
+  78% { transform: scale(1.003, 1.014); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storage-card,
+  .storage-card.has-moved {
+    animation: none;
+    transition: none;
+  }
 }
 .storage-fold {
   display: grid;

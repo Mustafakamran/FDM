@@ -5,9 +5,11 @@ import { Dialog } from "../ui/Dialog";
 import { FileIcon } from "../ui/FileIcon";
 import { formatBytes } from "../../lib/format";
 import { nameClash } from "../../lib/folder-name";
-import { fileApps, fileCompress, fileCopy, fileDuplicate, fileNewFolder, fileOpen, fileQuickLook, fileRename, fileShare, fileTrash } from "../../lib/tauri/files";
+import { fileApps, fileCompress, fileCopy, fileDuplicate, fileNewFolder, fileOpen, fileQuickLook, fileRename, fileTrash } from "../../lib/tauri/files";
 import { revealPath } from "../../lib/tauri/commands";
-import { isLocalReviewable } from "../../lib/local-review";
+import { opensInFdm } from "../../lib/local-review";
+import { isAudio, isVideo } from "../../lib/review";
+import { ShareFiles } from "./ShareFiles";
 import { clean, type FolderStatus } from "../../lib/projects/drive-files";
 import { useDriveSizes } from "../../store/drive-sizes";
 import { useToasts } from "../../store/toast";
@@ -36,6 +38,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: DriveItem[] } | null>(null);
   const [naming, setNaming] = useState<{ item?: DriveItem } | null>(null);
+  const [sharing, setSharing] = useState<{ items: DriveItem[]; x: number; y: number } | null>(null);
   const [trashing, setTrashing] = useState<DriveItem[] | null>(null);
   const [apps, setApps] = useState<{ path: string; list: Array<{ name: string; path: string }> } | null>(null);
   const one = menu?.items.length === 1 ? menu.items[0] : undefined;
@@ -49,7 +52,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
   }, [one]);
 
   const toast = (m: string) => void useToasts.getState().push(m, "success");
-  const share = (items: DriveItem[], x: number, y: number) => void fileShare(items.map((i) => i.Path), x, y).catch(fail);
+  const share = (items: DriveItem[], x: number, y: number) => setSharing({ items, x, y });
   const copyPath = (items: DriveItem[]) =>
     void navigator.clipboard?.writeText(items.map((i) => i.Path).join("\n")).then(() => toast(items.length === 1 ? "Path copied" : `${items.length} paths copied`), fail);
   const copy = (items: DriveItem[]) => void fileCopy(items.map((i) => i.Path)).then(() => toast(`${count(items)} copied`), fail);
@@ -57,7 +60,8 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
   const rename = (item: DriveItem) => setNaming({ item });
   const newFolder = () => setNaming({});
   const trash = (items: DriveItem[]) => items.length && setTrashing(items);
-  const quickLook = (i: DriveItem) => void fileQuickLook(i.Path).catch(fail);
+  /** In FDM's own viewer when it can show it, else in macOS's Quick Look. */
+  const quickLook = (i: DriveItem) => (!i.IsDir && opensInFdm(i.Path) ? onOpen(i) : isMac ? void fileQuickLook(i.Path).catch(fail) : undefined);
   /** Duplicating or zipping footage takes a while: say so until it's done. */
   const slow = async (doing: string, done: string, work: () => Promise<string>) => {
     const t = useToasts.getState();
@@ -80,18 +84,18 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
         { label: "Copy path", icon: Link2, onClick: () => void navigator.clipboard?.writeText(folder).then(() => toast("Path copied"), fail) },
       ];
     const all: MenuItem[] = [
-      ...(isMac ? [{ label: "Share…", icon: Share, separator: true, onClick: () => share(items, x, y) }] : []),
-      { label: "Copy", icon: Copy, separator: !isMac, onClick: () => copy(items) },
+      { label: "Share…", icon: Share, separator: true, onClick: () => share(items, x, y) },
+      { label: "Copy", icon: Copy, onClick: () => copy(items) },
       { label: items.length > 1 ? "Copy paths" : "Copy path", icon: Link2, onClick: () => copyPath(items) },
     ];
     const bin: MenuItem = { label: `Move to ${BIN}`, icon: Trash2, danger: true, separator: true, onClick: () => trash(items) };
     if (items.length > 1) return [{ ...all[0], separator: false }, ...all.slice(1), bin];
     const i = items[0];
     const list = apps?.path === i.Path ? apps.list : null;
-    const plays = !i.IsDir && isLocalReviewable(i.Path);
+    const shows = !i.IsDir && opensInFdm(i.Path);
     return [
       ...(i.IsDir ? [{ label: "Open", icon: FolderOpen, onClick: () => onOpen(i) }] : []),
-      ...(plays ? [{ label: "Play in FDM", icon: Play, onClick: () => onOpen(i) }] : []),
+      ...(shows ? [{ label: isVideo(i.Name) || isAudio(i.Name) ? "Play in FDM" : "Open in FDM", icon: isVideo(i.Name) || isAudio(i.Name) ? Play : Eye, onClick: () => onOpen(i) }] : []),
       ...(i.IsDir ? [] : [{ label: "Open in its app", icon: AppWindow, onClick: () => void fileOpen(i.Path).catch(fail) }]),
       ...(isMac && !i.IsDir ? [{
         label: "Open with",
@@ -99,7 +103,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
         disabled: !list?.length,
         children: list?.length ? list.map((a, n) => ({ label: n === 0 ? `${a.name} (usual)` : a.name, separator: n === 1, onClick: () => void fileOpen(i.Path, a.path).catch(fail) })) : undefined,
       }] : []),
-      ...(isMac ? [{ label: "Quick Look", icon: Eye, onClick: () => quickLook(i) }] : []),
+      ...(isMac && !shows ? [{ label: "Quick Look", icon: Eye, onClick: () => quickLook(i) }] : []),
       { label: "Select", icon: CheckSquare, onClick: () => onSelect(i) },
       ...all,
       { label: "Rename…", icon: Pencil, separator: true, onClick: () => rename(i) },
@@ -114,6 +118,18 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
   const ui = (
     <>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={itemsFor(menu.items, menu.x, menu.y)} onClose={() => setMenu(null)} />}
+      {sharing && (
+        <ShareFiles
+          items={sharing.items}
+          at={sharing}
+          sizeOf={sizeOf}
+          onCopy={() => copy(sharing.items)}
+          onCopyPath={() => copyPath(sharing.items)}
+          onReveal={() => reveal(sharing.items[0].Path)}
+          onError={fail}
+          onClose={() => setSharing(null)}
+        />
+      )}
       {naming && (
         <NameDialog
           item={naming.item}

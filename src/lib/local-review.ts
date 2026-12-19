@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { usePreview } from "../store/preview";
-import { extOf } from "./review";
+import { extOf, isPreviewable } from "./review";
 import type { ReviewTarget } from "../store/app";
 import { pickOpen } from "../store/file-picker";
 import { useLocalReviews } from "../store/local-reviews";
@@ -16,6 +16,9 @@ export const LOCAL_ACCOUNT = "local";
 export const REVIEW_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "mts", "m2ts", "mpg", "mpeg", "wmv"];
 
 /** Reviews are for videos only. */
+/** FDM's viewer shows it: videos, music, pictures, PDFs, documents, and what's inside archives. */
+export const opensInFdm = (path: string) => isPreviewable(path.split(/[\\/]/).pop() ?? path);
+
 export const isLocalReviewable = (path: string) => REVIEW_EXTENSIONS.includes(extOf(path));
 
 /** The folder a local path sits in (macOS or Windows separators). */

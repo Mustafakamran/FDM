@@ -440,6 +440,8 @@ pub fn run() {
             fileops::file_apps,
             fileops::file_copy,
             fileops::file_share,
+            fileops::file_share_targets,
+            fileops::file_share_to,
             localfs::local_image_preview,
             localfs::local_folder_size,
             extdrives::list_external_drives,

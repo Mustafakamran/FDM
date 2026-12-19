@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DriveKind } from "../lib/projects/drive-files";
 import { usePreview } from "./preview";
 import { listAccounts, removeAccount, type Account } from "../lib/tauri/commands";
 import { useIndex } from "./index-store";
@@ -41,8 +42,9 @@ export type View =
   // "Projects" - Notion projects with their sources, drives and next action.
   | { kind: "projects" }
   // "Drives" - external drives grouped by client, and what can be freed. `drivePath` selects a drive,
-  // `focus` scrolls to and highlights one folder.
-  | { kind: "drives"; drivePath?: string; focus?: string }
+  // `focus` scrolls to and highlights one folder. `path` is the open folder and `only` a kind of project
+  // folder shown from the whole drive: part of the view, so Back and Forward step through them.
+  | { kind: "drives"; drivePath?: string; focus?: string; path?: string; only?: DriveKind }
   // Dashboard / landing: at-a-glance stats (accounts, storage, downloads, files).
   | { kind: "home" }
   // The connection speed test, full screen (opened from the Home card): server, live graph, history.

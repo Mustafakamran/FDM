@@ -218,6 +218,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "file_apps":
       return ["QuickTime Player", "DaVinci Resolve", "VLC"].map((name) => ({ name, path: `/Applications/${name}.app` }));
+    case "file_share_targets":
+      return ["AirDrop", "Mail", "Messages", "Notes", "Photos"].map((name) => ({ name, icon: null }));
     case "file_trash":
       return { done: (args as { paths: string[] }).paths, error: null };
     case "file_rename":

@@ -9,9 +9,12 @@ import { PaneGlyph } from "../ui/PaneGlyph";
 import { FloatingBar, GROUP_KEY, loadSort, loadView, SORT_KEY, VIEW_KEY, type ViewMode } from "../BrowsePane";
 import { groupItems, sortItems, type GroupBy, type SortResolvers } from "../../lib/sort";
 import { useRowHover } from "../../lib/use-row-hover";
-import { isLocalReviewable, openLocalFile } from "../../lib/local-review";
+import { openLocalFile, opensInFdm } from "../../lib/local-review";
 import { loadJson, saveJson } from "../../lib/persisted";
 import { useProjects } from "../../store/projects";
+import { useApp } from "../../store/app";
+import { useToasts } from "../../store/toast";
+import { fileOpen } from "../../lib/tauri/files";
 import { Dialog } from "../ui/Dialog";
 import { formatBytes } from "../../lib/format";
 import { classifyDriveFolders, projectLabel, type ClassifiedFolder } from "../../lib/projects/pipeline";
@@ -21,7 +24,7 @@ import { useDriveName } from "../../lib/projects/use-drive-name";
 import { clean, crumbs, parentOf as parentPath, folderStatuses, KIND_COLOR, KIND_LABEL, KINDS, pathsOfKind, type DriveKind } from "../../lib/projects/drive-files";
 import { useDriveSizes } from "../../store/drive-sizes";
 import { BIN, useDriveActions } from "./drive-actions";
-import { DriveFiles, isMac, type DriveItem, type DriveSort } from "./DriveFiles";
+import { DriveFiles, type DriveItem, type DriveSort } from "./DriveFiles";
 import { DriveInfo } from "./DriveInfo";
 import { StorageCard } from "./StorageCard";
 
@@ -67,7 +70,6 @@ export function DriveDetail({
   const pending = useDriveSizes((s) => s.pending);
   const measure = useDriveSizes((s) => s.measure);
   const forget = useDriveSizes((s) => s.forget);
-  const [kind, setKind] = useState<DriveKind | null>(null);
   // What's picked, and the one picked last (the details panel's).
   const [sel, setSel] = useState<DriveItem[]>([]);
   const [picked, setPickedOne] = useState<DriveItem | null>(null);
@@ -144,35 +146,30 @@ export function DriveDetail({
     [clientSizes, sizes],
   );
 
-  // Which folder is open, and the way back and forward.
+  // Which folder is open (or which kind is shown) is the app's view, so every way of going back works here.
   const root = drive.path;
-  const [hist, setHist] = useState(() => ({ stack: [focus ? parentPath(focus) : root], i: 0 }));
-  const path = hist.stack[hist.i];
+  const appView = useApp((s) => s.view);
+  const goBack = useApp((s) => s.goBack);
+  const goForward = useApp((s) => s.goForward);
+  const canGoBack = useApp((s) => s.back.length > 0);
+  const canGoForward = useApp((s) => s.forward.length > 0);
+  const inView = appView.kind === "drives" ? appView : undefined;
+  const kind = inView?.only ?? null;
+  const asked = inView?.path ?? (inView?.focus ? parentPath(inView.focus) : root);
+  const path = `${clean(asked)}/`.replace(/\\/g, "/").startsWith(`${clean(root)}/`.replace(/\\/g, "/")) ? asked : root;
   const [q, setQ] = useState("");
   const wantFocus = useRef(focus);
-  const go = useCallback((p: string) => {
-    setHist((h) => (clean(h.stack[h.i]) === clean(p) ? h : { stack: [...h.stack.slice(0, h.i + 1), p], i: h.i + 1 }));
-    setQ("");
-    setPicked(null);
-    setKind(null);
-  }, [setPicked]);
-  const step = (by: number) => {
-    setQ("");
-    setPicked(null);
-    if (kind) return setKind(null);
-    setHist((h) => ({ ...h, i: Math.max(0, Math.min(h.stack.length - 1, h.i + by)) }));
-  };
-  // Deep link from the Projects page: that folder, among its neighbours.
-  const firstFocus = useRef(true);
+  const go = useCallback((p: string, only?: DriveKind) => {
+    useApp.getState().setView({ kind: "drives", drivePath: root, path: p, ...(only ? { only } : {}) });
+  }, [root]);
+  // Another folder: nothing found or picked there yet - but a link from a project picks its folder.
   useEffect(() => {
+    setQ("");
+    setPicked(null);
     if (!focus) return;
+    wantFocus.current = focus;
     setView("files");
-    if (!firstFocus.current) {
-      wantFocus.current = focus;
-      go(parentPath(focus));
-    }
-    firstFocus.current = false;
-  }, [focus, go]);
+  }, [path, kind, focus, setPicked]);
 
   // View, sort and grouping are the Files browser's own, so the two always look alike.
   const [mode, setMode] = useState<ViewMode>(loadView);
@@ -214,8 +211,9 @@ export function DriveDetail({
 
   const open = useCallback((i: DriveItem) => {
     if (i.IsDir) return go(i.Path);
-    if (isLocalReviewable(i.Path)) void openLocalFile(i.Path, { justPlay: true }).catch(() => setProblem(`${i.Name} couldn't be opened.`));
-    else void revealPath(i.Path).catch(() => {});
+    const cant = (e: unknown) => void useToasts.getState().push(`${i.Name} couldn't be opened: ${e instanceof Error ? e.message : String(e)}`, "error");
+    if (opensInFdm(i.Path)) void openLocalFile(i.Path, { justPlay: true }).catch(cant);
+    else void fileOpen(i.Path).catch(cant); // a project file, say: in the app it belongs to
   }, [go]);
 
   // Folders get their sort size once it's known; until then they wait at the end.
@@ -289,10 +287,9 @@ export function DriveDetail({
 
   const pickKind = (k: DriveKind) => {
     setView("files");
-    setPicked(null);
-    setQ("");
-    if (k === "other") setHist((h) => (clean(h.stack[h.i]) === clean(root) ? h : { stack: [...h.stack.slice(0, h.i + 1), root], i: h.i + 1 }));
-    setKind((now) => (now === k ? null : k));
+    // Again: back to the folder that was open. Other files are what lies on the drive itself.
+    if (kind === k) go(path);
+    else go(k === "other" ? root : path, k);
   };
 
   const bytes = (path: string) => (typeof sizes[path] === "number" ? (sizes[path] as number) : 0);
@@ -360,8 +357,8 @@ export function DriveDetail({
     <div className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
       <div className="flex min-w-0 items-start gap-1.5">
         <div className="-ml-1.5 flex h-[37px] shrink-0 items-center">
-          <button onClick={() => step(-1)} disabled={!files || (hist.i === 0 && !kind)} aria-label="Back" data-tip="Back" className="icon-btn"><ChevronLeft size={20} /></button>
-          <button onClick={() => step(1)} disabled={!files || !!kind || hist.i >= hist.stack.length - 1} aria-label="Forward" data-tip="Forward" className="icon-btn"><ChevronRight size={20} /></button>
+          <button onClick={goBack} disabled={!canGoBack} aria-label="Back" data-tip="Back" className="icon-btn"><ChevronLeft size={20} /></button>
+          <button onClick={goForward} disabled={!canGoForward} aria-label="Forward" data-tip="Forward" className="icon-btn"><ChevronRight size={20} /></button>
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -376,10 +373,12 @@ export function DriveDetail({
           </div>
           <nav aria-label="Folder" className="page-sub mt-[3px] flex min-w-0 items-center gap-1 overflow-hidden">
             <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"><HardDrive size={13} /></span>
-            {atRoot && !kind ? <span className="tnum shrink-0">External drive · {formatBytes(drive.free)} free</span> : (kind ? trail.slice(0, 1) : trail.slice(0, -1)).map((c, i) => (
+            {atRoot && !kind ? <span className="tnum shrink-0">External drive · {formatBytes(drive.free)} free</span> : (kind ? trail.slice(0, 1) : trail).map((c, i, all) => (
               <span key={c.path} className="flex min-w-0 items-center gap-1">
                 {i > 0 && <span className="shrink-0 text-[var(--faint)]">/</span>}
-                <button className={crumbBtn} data-tip={c.name} onClick={() => go(c.path)}>{c.name}</button>
+                {i === all.length - 1 && !kind
+                  ? <span aria-current="page" className="min-w-0 truncate px-1 text-[var(--ink-soft)]">{c.name}</span>
+                  : <button className={crumbBtn} data-tip={c.name} onClick={() => go(c.path)}>{c.name}</button>}
               </span>
             ))}
             {files && !!items?.length && <span className="shrink-0 pl-1 text-[var(--faint)]">· {nFolders} {nFolders === 1 ? "folder" : "folders"} · {nFiles} {nFiles === 1 ? "file" : "files"}</span>}
@@ -519,6 +518,7 @@ export function DriveDetail({
               if (what === "share") actions.share(them, x, y);
               else if (what === "path") actions.copyPath(them);
               else if (what === "trash") actions.trash(them);
+              else if (what === "look") actions.quickLook(i);
               else actions.rename(i);
             }}
           />
@@ -532,7 +532,7 @@ export function DriveDetail({
                   {sizesOf.every((v) => typeof v === "number") && <span className="tnum block text-[11.5px] text-[var(--mut)]">{formatBytes((sizesOf as number[]).reduce((a, b) => a + b, 0))}</span>}
                 </span>
                 <span className="mr-1 h-6 w-px bg-[var(--edge)]" />
-                {isMac && <button className={act} aria-label="Share selected" data-tip="Share" onClick={(e) => actions.share(sel, e.clientX, e.clientY)}><Share size={16} /></button>}
+                <button className={act} aria-label="Share selected" data-tip="Share" onClick={(e) => actions.share(sel, e.clientX, e.clientY)}><Share size={16} /></button>
                 <button className={act} aria-label="Copy selected" data-tip="Copy" onClick={() => actions.copy(sel)}><Copy size={16} /></button>
                 <button className={act} aria-label="Copy paths" data-tip="Copy paths" onClick={() => actions.copyPath(sel)}><Link2 size={16} /></button>
                 <button className={`${act} hover:!bg-[var(--err)]/12 hover:!text-[var(--err)]`} aria-label={`Move selected to the ${BIN}`} data-tip={`Move to ${BIN}`} onClick={() => actions.trash(sel)}><Trash2 size={16} /></button>

@@ -312,7 +312,55 @@ pub async fn file_copy(app: AppHandle, paths: Vec<String>) -> Result<(), String>
     }
 }
 
-/// The system's Share menu, at (x, y) in the window (macOS).
+#[derive(Serialize)]
+pub struct ShareTarget {
+    pub name: String,
+    /// Its icon, as a data URL.
+    pub icon: Option<String>,
+}
+
+/// Where these can be shared to on this Mac: AirDrop, Mail, Messages, and what apps add.
+#[tauri::command]
+pub async fn file_share_targets(app: AppHandle, paths: Vec<String>) -> Result<Vec<ShareTarget>, String> {
+    let files = off_thread(move || {
+        let roots = roots();
+        paths.iter().map(|p| inside(p, &roots)).collect::<Result<Vec<_>, _>>()
+    })
+    .await?;
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(mac::targets(&files));
+        })
+        .map_err(|e| e.to_string())?;
+        return off_thread(move || rx.recv_timeout(std::time::Duration::from_secs(10)).map_err(|_| "The share list didn't arrive.".to_string())).await;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, files);
+        Ok(Vec::new())
+    }
+}
+
+/// Share to one of `file_share_targets`, by its name: that app takes over from there.
+#[tauri::command]
+pub async fn file_share_to(app: AppHandle, paths: Vec<String>, target: String) -> Result<(), String> {
+    let files = off_thread(move || {
+        let roots = roots();
+        paths.iter().map(|p| inside(p, &roots)).collect::<Result<Vec<_>, _>>()
+    })
+    .await?;
+    #[cfg(target_os = "macos")]
+    return app.run_on_main_thread(move || mac::share_to(&files, &target)).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, files, target);
+        Err("Sharing from here is part of macOS.".into())
+    }
+}
+
+/// The system's own Share menu, at (x, y) in the window (macOS).
 #[tauri::command]
 pub async fn file_share(window: tauri::WebviewWindow, paths: Vec<String>, x: f64, y: f64) -> Result<(), String> {
     let files = off_thread(move || {
@@ -374,6 +422,74 @@ mod mac {
             let board: Retained<AnyObject> = msg_send![class!(NSPasteboard), generalPasteboard];
             let _: isize = msg_send![&*board, clearContents];
             let _: bool = msg_send![&*board, writeObjects: &*list];
+        }
+    }
+
+    /// The sharing services for these files, in macOS's order.
+    ///
+    /// # Safety
+    /// On the main thread.
+    unsafe fn services(files: &[PathBuf]) -> Vec<(String, Retained<AnyObject>)> {
+        let list = urls(files);
+        let all: Option<Retained<NSArray<AnyObject>>> = msg_send![class!(NSSharingService), sharingServicesForItems: &*list];
+        all.into_iter()
+            .flat_map(|a| a.to_vec())
+            .filter_map(|s| {
+                let title: Option<Retained<NSString>> = msg_send![&*s, title];
+                Some((title?.to_string(), s)).filter(|(t, _)| !t.is_empty())
+            })
+            .collect()
+    }
+
+    /// An image as a small PNG.
+    ///
+    /// # Safety
+    /// `image` is an NSImage.
+    unsafe fn png(image: &AnyObject) -> Option<String> {
+        use base64::Engine;
+        // Drawn small first: app icons come in every size up to 1024, megabytes of them.
+        let size = NSSize::new(32.0, 32.0);
+        let small: objc2::rc::Allocated<AnyObject> = msg_send![class!(NSImage), alloc];
+        let small: Retained<AnyObject> = msg_send![small, initWithSize: size];
+        let _: () = msg_send![&*small, lockFocus];
+        let _: () = msg_send![image, drawInRect: NSRect::new(NSPoint::new(0.0, 0.0), size)];
+        let _: () = msg_send![&*small, unlockFocus];
+        let tiff: Option<Retained<AnyObject>> = msg_send![&*small, TIFFRepresentation];
+        let rep: Option<Retained<AnyObject>> = msg_send![class!(NSBitmapImageRep), imageRepWithData: &*tiff?];
+        let none: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionary];
+        const PNG: usize = 4; // NSBitmapImageFileTypePNG
+        let data: Option<Retained<AnyObject>> = msg_send![&*rep?, representationUsingType: PNG, properties: &*none];
+        let data = data?;
+        let len: usize = msg_send![&*data, length];
+        let bytes: *const u8 = msg_send![&*data, bytes];
+        if bytes.is_null() || len == 0 {
+            return None;
+        }
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(std::slice::from_raw_parts(bytes, len))))
+    }
+
+    pub fn targets(files: &[PathBuf]) -> Vec<super::ShareTarget> {
+        autoreleasepool(|_| {
+            // SAFETY: on the main thread; `image` of a sharing service is an NSImage or nil.
+            unsafe {
+                services(files)
+                    .into_iter()
+                    .map(|(name, s)| {
+                        let image: Option<Retained<AnyObject>> = msg_send![&*s, image];
+                        super::ShareTarget { name, icon: image.and_then(|i| png(&i)) }
+                    })
+                    .collect()
+            }
+        })
+    }
+
+    pub fn share_to(files: &[PathBuf], target: &str) {
+        let list = urls(files);
+        // SAFETY: on the main thread, with items the service was listed for.
+        unsafe {
+            if let Some((_, s)) = services(files).into_iter().find(|(n, _)| n == target) {
+                let _: () = msg_send![&*s, performWithItems: &*list];
+            }
         }
     }
 
@@ -474,6 +590,8 @@ mod tests {
         let zip = tauri::async_runtime::block_on(file_compress(p("Mia and Leo"))).unwrap();
         assert!(Path::new(&zip).exists());
         println!("{:?}", tauri::async_runtime::block_on(file_apps(p("a.txt"))).unwrap().iter().map(|a| a.name.clone()).collect::<Vec<_>>());
+        let shared = mac::targets(&[root.join("a.txt")]);
+        println!("{:?}", shared.iter().map(|s| (s.name.clone(), s.icon.as_ref().map(|i| i.len()))).collect::<Vec<_>>());
         let t = tauri::async_runtime::block_on(file_trash(vec![p("a.txt"), p("Mia and Leo"), p("gone")])).unwrap();
         assert_eq!(t.done.len(), 2);
         assert!(t.error.unwrap().contains("isn't there"));
