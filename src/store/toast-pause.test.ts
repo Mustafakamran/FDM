@@ -18,7 +18,7 @@ describe("toast timers", () => {
     resume();
     vi.advanceTimersByTime(900);
     expect(useToasts.getState().toasts[0].leaving).toBeFalsy();
-    vi.advanceTimersByTime(200 + 200);
+    vi.advanceTimersByTime(200 + 350); // the rest of the grace, then the way out
     expect(useToasts.getState().toasts).toHaveLength(0);
   });
 });

@@ -31,7 +31,7 @@ interface ToastState {
 }
 
 const DEFAULT_TTL = 3200;
-const EXIT_MS = 200; // must match the .animate-toast-out duration
+const EXIT_MS = 350; // just inside .top-toast.is-leaving's 0.36s
 
 /** Auto-dismiss timers, so hovering the stack can pause and resume them. */
 const timers = new Map<number, { handle: ReturnType<typeof setTimeout> | null; endsAt: number; left: number }>();

@@ -2766,16 +2766,22 @@ html.hc:not(.light)[data-accent="mono"] {
   --accw: rgba(255, 255, 255, 0.12); --accent-weak: rgba(255, 255, 255, 0.12); --accent-glow: rgba(255, 255, 255, 0.18);
 }
 
-/* Top notifications (finished transfers): each slides down and fades in; the stack
+/* Top notifications: each comes into focus as it settles and blurs away when it leaves; the stack
    re-flows with the same curve when one arrives, leaves or the stack fans out. */
 @keyframes top-toast-in {
   from {
     opacity: 0;
-    translate: 0 -18px;
+    translate: 0 -14px;
+    scale: 0.96;
+    filter: blur(12px);
   }
+}
+@keyframes top-toast-out {
   to {
-    opacity: 1;
-    translate: 0 0;
+    opacity: 0;
+    translate: 0 -8px;
+    scale: 0.97;
+    filter: blur(10px);
   }
 }
 .top-stack {
@@ -2786,7 +2792,7 @@ html.hc:not(.light)[data-accent="mono"] {
   transition:
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.3s ease;
-  animation: top-toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: top-toast-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   will-change: transform;
 }
 /* Content of the cards tucked behind fades rather than popping when the stack fans out. */
@@ -2794,12 +2800,7 @@ html.hc:not(.light)[data-accent="mono"] {
   transition: opacity 0.25s ease;
 }
 .top-toast.is-leaving {
-  opacity: 0 !important;
-  translate: 0 -12px;
-  transition:
-    opacity 0.2s ease,
-    translate 0.2s ease,
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: top-toast-out 0.36s cubic-bezier(0.4, 0, 0.6, 1) forwards; /* store/toast.ts EXIT_MS */
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5823,7 +5824,7 @@ html:not(.light) .note-marker-dot {
   box-shadow: var(--shadow-pop);
   color: var(--ink);
   font-size: 13px;
-  animation: top-toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: top-toast-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 /* Indexing: the same pill, in a stack under the Notion one. */
 .index-stack {
@@ -6071,122 +6072,106 @@ html:not(.light) .note-marker-dot {
 
 /* ─────────────────────────────────────────────────────────────────────────
    Settings › General › Surfaces, Frosted.
-   The window stays one plain tone (off-white, or dark). Cards are panes of frosted glass on it: a fine
-   grain, a see-through body and a bright rim. Whatever floats over content - menus, dialogs, pop-ups,
-   the search list - also blurs what is behind it, with a tint thin enough for colours and shapes to
-   come through. High contrast keeps its black, with brighter edges.
-   (The repeated [data-surface] only adds weight, to win over the theme's own rules.)
+   Glass is for what floats and goes away again: menus, tooltips, pop-ups, notifications, the search
+   list, and the sidebar of Settings. It blurs what is behind it under a thin tint, with a quiet edge.
+   Whatever is read or worked in - cards, lists, side panels, dialogs - stays solid.
+   (The repeated [data-surface] only adds weight, to win over the theme's own rules. Bending what's
+   behind, as "liquid glass" libraries do, takes an SVG filter in backdrop-filter, which WebKit ignores
+   along with the blur beside it: on a Mac there would be no glass at all.)
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"][data-surface][data-surface] {
-  --well: rgba(255, 255, 255, 0.075);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .07 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  /* Dark glass is clear: what makes it glass is the light on it - a sheen falling from the top left, the
-     edges there catching it, and the far edges giving a little of it back, with a soft glow just inside.
-     (Really bending what's behind takes an SVG filter in backdrop-filter, which WebKit ignores along with
-     the blur beside it: on a Mac there would be no glass at all.) */
-  --sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 26%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.03) 100%);
-  --glass: rgb(255 255 255 / 0.022);
-  --glass-shadow:
-    1px 1px 0 rgba(255, 255, 255, 0.24) inset, -1px -1px 0 rgba(255, 255, 255, 0.1) inset, 0 0 0 1px rgba(255, 255, 255, 0.055) inset,
-    6px 8px 18px -12px rgba(255, 255, 255, 0.16) inset, -8px -10px 22px -18px rgba(255, 255, 255, 0.12) inset, 0 0 0 1px rgba(0, 0, 0, 0.35), 0 18px 36px -20px rgba(0, 0, 0, 0.9);
-  --frost-tint: 20 20 23;
-  --frost-a: calc(0.78 - 0.32 * var(--frost-n, 0.5));
-  --frost-blur: calc(8px + 14px * var(--frost-n, 0.5));
-  /* Colours behind glow through. */
-  --frost-lift: 1.05;
-  --frost-rim:
-    1px 1px 0 rgba(255, 255, 255, 0.38) inset, -1px -1px 0 rgba(255, 255, 255, 0.17) inset, 0 0 0 1px rgba(255, 255, 255, 0.07) inset,
-    7px 9px 20px -12px rgba(255, 255, 255, 0.26) inset, -9px -11px 24px -18px rgba(255, 255, 255, 0.2) inset, 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 56px -14px rgba(0, 0, 0, 0.85);
+  --frost-tint: 46 46 50;
+  --frost-a: calc(0.84 - 0.3 * var(--frost-n, 0.5));
+  --frost-blur: calc(10px + 16px * var(--frost-n, 0.5));
+  --glass: rgb(var(--frost-tint) / var(--frost-a));
+  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.075) inset, 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
 }
 :root.light[data-surface="frosted"][data-surface][data-surface] {
   --outer-flat: #f1f1f0;
   --panel: #fcfcfc;
-  --well: rgba(0, 0, 0, 0.055);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .14 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  --sheen: linear-gradient(transparent, transparent);
-  --glass: rgb(255 255 255 / calc(0.98 - 0.22 * var(--frost-n, 0.5)));
-  --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07), 1.5px 1.5px 0 #fff inset, -1px -1px 0 rgba(255, 255, 255, 0.8) inset, -5px -7px 16px -13px rgba(0, 0, 0, 0.16) inset, 0 14px 32px -20px rgba(0, 0, 0, 0.3);
   --frost-tint: 255 255 255;
-  /* The off-white behind comes through as white, so menus and dialogs match the cards. */
-  --frost-lift: 1.06;
-  --frost-a: calc(0.86 - 0.36 * var(--frost-n, 0.5));
-  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.13), 1.5px 1.5px 0 #fff inset, -1px -1px 0 rgba(255, 255, 255, 0.7) inset, 8px 10px 20px -12px rgba(255, 255, 255, 0.95) inset, -7px -9px 20px -15px rgba(0, 0, 0, 0.2) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.34);
+  --frost-a: calc(0.88 - 0.32 * var(--frost-n, 0.5));
+  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.09), 0 18px 40px -18px rgba(0, 0, 0, 0.28);
 }
-/* High contrast: black glass on black, so the edges do more of the work and the text stays its whitest. */
 :root.hc:not(.light)[data-surface="frosted"][data-surface][data-surface] {
-  --grain: linear-gradient(transparent, transparent);
-  --sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 24%, rgba(255, 255, 255, 0) 48%);
-  --glass: rgb(255 255 255 / 0.015);
-  --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.38) inset, 0 0 0 1px rgba(255, 255, 255, 0.14) inset, 0 -1px 0 rgba(255, 255, 255, 0.1) inset,
-    0 14px 24px -18px rgba(255, 255, 255, 0.14) inset;
-  --frost-tint: 4 4 5;
-  --frost-rim:
-    0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 -1px 0 rgba(255, 255, 255, 0.14) inset,
-    0 18px 28px -20px rgba(255, 255, 255, 0.2) inset, 0 24px 56px -14px #000;
+  --frost-tint: 8 8 9;
+  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 18px 40px -16px #000;
 }
 /* The timeline viewer is always dark, so its pop-ups are too. */
 :root[data-surface="frosted"][data-surface][data-surface] .proj-view {
-  --frost-tint: 20 20 23;
+  --frost-tint: 46 46 50;
 }
-:root[data-surface="frosted"][data-surface][data-surface] :is(.ui-panel, .ui-card, .ui-tile:not(.accent), .step-strip, .proj-list, .proj-panel, .proj-table-wrap, .proj-card:not(.is-ghost)),
-:root[data-surface="frosted"][data-surface][data-surface] .search-wrap:not(.is-open) .search-shell {
-  background: var(--grain) 0 0 / 110px, var(--sheen), var(--glass);
-  box-shadow: var(--glass-shadow);
+:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
+  background: var(--glass);
+  box-shadow: var(--frost-rim);
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.6);
 }
-:root[data-surface="frosted"][data-surface][data-surface] .proj-card.is-selected {
-  box-shadow: var(--glass-shadow), inset 0 0 0 1.5px var(--acc);
+/* Quiet text has other things showing behind it there, so it's a shade stronger. */
+:root[data-surface="frosted"][data-surface]:not(.light) :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
+  --mut: rgba(255, 255, 255, 0.7);
 }
-/* A panel inside a panel is the same pane of glass, not a second one on top. */
-:root[data-surface="frosted"][data-surface][data-surface] .ui-panel .ui-panel {
+:root.light[data-surface="frosted"] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
+  --mut: rgba(0, 0, 0, 0.64);
+}
+/* Notifications come and go over anything, so they have more body. */
+:root[data-surface="frosted"][data-surface][data-surface] .top-toast {
+  --glass: rgb(var(--frost-tint) / calc(var(--frost-a) + 0.12));
+}
+/* Tooltips: glass with the page's own text colour, not the inverted chip. */
+:root[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
+  --glass: rgb(var(--frost-tint) / calc(var(--frost-a) + 0.06));
+  color: var(--ink);
+}
+/* Dropdowns that grow out of their button (ui/MorphPopover): the glass is cut to the drawn shape. */
+:root[data-surface="frosted"][data-surface][data-surface] .morph-glass {
+  backdrop-filter: blur(var(--frost-blur)) saturate(1.6);
+}
+:root[data-surface="frosted"][data-surface][data-surface] .morph-shell {
+  --morph: var(--glass);
+}
+/* Settings: a glass sidebar beside a solid page. */
+:root[data-surface="frosted"][data-surface][data-surface] .settings-dlg {
+  --nav-w: 258px;
+  isolation: isolate;
+  background: linear-gradient(to right, transparent var(--nav-w), var(--outer-flat) var(--nav-w));
+}
+:root[data-surface="frosted"][data-surface][data-surface] .settings-dlg::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: var(--nav-w);
+  background: var(--glass);
+  box-shadow: inset -1px 0 0 var(--edge);
+  backdrop-filter: blur(calc(var(--frost-blur) + 8px)) saturate(1.6);
+}
+:root[data-surface="frosted"][data-surface][data-surface] .settings-nav {
   background: transparent;
   box-shadow: none;
 }
-/* Floating over content: real frost. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
-  background: var(--grain) 0 0 / 110px, var(--sheen), rgb(var(--frost-tint) / var(--frost-a));
-  box-shadow: var(--frost-rim);
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
+/* Less dim behind Settings: there has to be something for the glass to show. */
+:root[data-surface="frosted"][data-surface]:not(.light) .settings-backdrop {
+  background: rgba(0, 0, 0, 0.12);
 }
 :root.light[data-surface="frosted"][data-surface][data-surface] .settings-backdrop {
   background: transparent;
 }
-/* A panel docked beside the page: the page can run under its edge, so it frosts, but it sits level with the cards. */
-@media (min-width: 900px) {
-  :root[data-surface="frosted"][data-surface][data-surface] .side-panel {
-    box-shadow: var(--glass-shadow);
+/* A layer that fades in is its own little world: glass inside it would have nothing to blur. */
+:root[data-surface="frosted"][data-surface][data-surface] .settings-backdrop.animate-fade {
+  animation: none;
+}
+/* (So the dialog arrives by moving alone, without fading.) */
+:root[data-surface="frosted"][data-surface][data-surface] .settings-dlg {
+  animation: settings-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes settings-in {
+  from {
+    translate: 0 10px;
+    scale: 0.985;
   }
 }
-/* Quiet text has colour glowing behind it there, so it's a shade stronger. */
-:root[data-surface="frosted"][data-surface]:not(.light) :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
-  --mut: rgba(255, 255, 255, 0.72);
-}
-:root.light[data-surface="frosted"] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
-  --mut: rgba(0, 0, 0, 0.66);
-}
-/* Less dim behind Settings: there has to be something for the glass to show. */
-:root[data-surface="frosted"][data-surface]:not(.light) .settings-backdrop {
-  background: rgba(0, 0, 0, 0.1);
-}
-/* Solid strips inside a pane carry its grain. */
-:root[data-surface="frosted"][data-surface][data-surface] .row-acts {
-  background: var(--grain) 0 0 / 110px, linear-gradient(var(--acts-tint), var(--acts-tint)), var(--panel);
-  --acts-tint: color-mix(in srgb, var(--hover) 45%, transparent);
-}
-:root[data-surface="frosted"][data-surface][data-surface] .row-acts.is-sel {
-  --acts-tint: color-mix(in srgb, var(--accw) 55%, transparent);
-}
-/* The one solid card carries the same grain. */
-:root[data-surface="frosted"][data-surface][data-surface] .ui-tile.accent {
-  background-image: var(--grain);
-  background-size: 110px;
-}
-/* Dialogs hold more to read, so a little more body. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow) {
-  --frost-a: calc(0.9 - 0.4 * var(--frost-n, 0.5));
-}
-/* Inside another frosted or faded layer there is nothing to blur: stay readable instead. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
+/* Inside another pane of glass there is nothing left to blur: stay readable instead. */
+:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
   --frost-a: 0.95;
 }
 /* Results scroll under their section titles, which would need a solid strip: let the titles scroll too. */
@@ -6194,39 +6179,13 @@ html:not(.light) .note-marker-dot {
   position: static;
   background: transparent;
 }
-/* A dimmed layer that fades in is its own little world: a dialog inside it would have nothing to blur. */
-:root[data-surface="frosted"][data-surface][data-surface] .animate-fade:has(> :is(.dlg-card, .dlg-shadow)) {
-  animation: none;
-}
-/* Rows pass under headers: nearly solid there. The name column frosts, as columns slide beneath it. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(tr, thead).sticky {
-  background: color-mix(in srgb, var(--panel) 95%, transparent);
-}
-:root[data-surface="frosted"][data-surface][data-surface] .proj-tr:not(.is-head) {
-  background: var(--tint);
-}
-:root[data-surface="frosted"][data-surface][data-surface] .proj-tr.is-head {
-  border-radius: var(--r-win) var(--r-win) 0 0;
-  background: color-mix(in srgb, var(--panel) 95%, transparent);
-}
-:root[data-surface="frosted"][data-surface][data-surface] .proj-table-wrap:not(.is-scrolled) .proj-tr > :first-child {
-  border-color: transparent var(--line) transparent transparent;
-  background: transparent;
-}
-:root[data-surface="frosted"][data-surface][data-surface] .is-scrolled .proj-tr:not(.is-head) > :first-child {
-  background: linear-gradient(var(--tint), var(--tint)), color-mix(in srgb, var(--panel) 76%, transparent);
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.8) brightness(var(--frost-lift));
-}
-:root[data-surface="frosted"][data-surface][data-surface] .is-scrolled .proj-tr.is-head > :first-child {
-  background: var(--panel);
-}
 
 /* Older WebKit (macOS 14 and before) only has the prefixed blur, and can't take its amount from a variable.
    View transitions came in the same WebKit (18); testing backdrop-filter itself gets rewritten by the build. */
 @supports not (view-transition-name: none) {
-  :root[data-surface="frosted"][data-surface][data-surface] :is(.dlg-card, .dlg-shadow, .plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .side-panel, .audio-meter-menu, .wk-tip, .ring-tip, .proj-zoom, .drag-chip, .proj-card.is-ghost, .s-sortable[data-dragging], .acct-row[data-dragging] > .acct-item, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]),
-  :root[data-surface="frosted"][data-surface][data-surface] .is-scrolled .proj-tr:not(.is-head) > :first-child {
-    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-glass),
+  :root[data-surface="frosted"][data-surface][data-surface] .settings-dlg::before {
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
   }
 }
 

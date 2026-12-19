@@ -368,7 +368,7 @@ export function SettingsView() {
   return (
     <div className="flex h-[84vh] max-h-[860px] min-h-[460px] gap-3 p-3">
       {/* Left nav: its own panel, grouped sections. */}
-      <nav className="ui-card flex w-[240px] shrink-0 flex-col overflow-y-auto p-2">
+      <nav className="settings-nav ui-card flex w-[240px] shrink-0 flex-col overflow-y-auto p-2">
         <div className="flex items-center gap-2 px-2.5 pb-3 pt-2">
           <LogoMark size={22} />
           <span className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink)]">Settings</span>
@@ -463,7 +463,7 @@ export function SettingsView() {
                 <Row title="Accent colour" stack hint="Used for primary buttons, selection and progress.">
                   <AccentPicker theme={theme} value={accent} onPick={setAccent} />
                 </Row>
-                <Row title="Surfaces" hint="Cards, menus and dialogs: plain, or frosted glass.">
+                <Row title="Surfaces" hint="Menus, tooltips, notifications and this sidebar: plain, or frosted glass.">
                   <div className="seg" role="group" aria-label="Surfaces">
                     {(["solid", "frosted"] as const).map((v) => (
                       <button key={v} className={surface === v ? "on" : ""} aria-pressed={surface === v} onClick={() => setSurface(v)}>{v === "solid" ? "Solid" : "Frosted"}</button>

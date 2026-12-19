@@ -165,6 +165,7 @@ export function MorphPopover({
   const triggerEl = () => (anchorRef.current ? paintEl(anchorRef.current) : null);
   const shellRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const glassRef = useRef<HTMLDivElement>(null);
   // The trigger's own colours, snapshotted at open: the shape STARTS as exactly
   // this button (same fill) and blends to the dropdown colour as it grows, so
   // there is only ever one surface - no second background fading in or out.
@@ -248,11 +249,14 @@ export function MorphPopover({
     const path = pathRef.current;
     const cw = contentWrapRef.current;
     if (!g || !path || !cw) return;
-    path.setAttribute("d", shapePath(g, p));
+    const d = shapePath(g, p);
+    path.setAttribute("d", d);
+    // Frosted surfaces: the blur behind follows the same outline (its own layer is flipped like the path).
+    if (glassRef.current) glassRef.current.style.clipPath = `path("${d}")`;
     // One surface: fill blends button colour → dropdown colour, the label
     // blends with it (white on accent → ink on the dropdown).
     const c = Math.round(Math.max(0, Math.min(1, p / 0.75)) * 100);
-    path.style.fill = `color-mix(in srgb, var(--raised) ${c}%, ${fromBg.current})`;
+    path.style.fill = `color-mix(in srgb, var(--morph, var(--raised)) ${c}%, ${fromBg.current})`;
     // The label flips fast around the fill's midpoint so it never sits on a
     // same-grey background (fill and label cross over there).
     const tc = Math.round(Math.max(0, Math.min(1, (c / 100 - 0.38) / 0.2)) * 100);
@@ -352,7 +356,8 @@ export function MorphPopover({
   const down = placement === "bottom";
 
   return createPortal(
-    <div ref={shellRef} className="pointer-events-none fixed" style={{ left: geo.ox, top: geo.oy, width: geo.W, height: geo.H, zIndex: z }}>
+    <div ref={shellRef} className="morph-shell pointer-events-none fixed" style={{ left: geo.ox, top: geo.oy, width: geo.W, height: geo.H, zIndex: z }}>
+      <div ref={glassRef} aria-hidden className="morph-glass absolute inset-0" style={down ? undefined : { transform: "scaleY(-1)" }} />
       <svg
         width={geo.W}
         height={geo.H}

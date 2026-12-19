@@ -150,7 +150,7 @@ export function DriveFiles({
                   {head("name", "Name", "py-2.5 font-medium")}
                   {head("status", "In Notion", "w-40 whitespace-nowrap py-2.5 font-medium")}
                   {head("modified", "Modified", "hidden w-32 whitespace-nowrap py-2.5 font-medium @[760px]:table-cell")}
-                  {head("size", "Size", "w-24 whitespace-nowrap py-2.5 text-right font-medium")}
+                  {head("size", "Size", "w-24 whitespace-nowrap py-2.5 text-right font-medium @max-[660px]:!pr-4")}
                   {head("type", "Type", "hidden w-24 py-2.5 pl-6 font-medium @[660px]:table-cell")}
                 </tr>
               </thead>
@@ -267,7 +267,7 @@ function Row(p: RowProps) {
       </td>
       <td className="py-2 pr-3"><StatusText st={statuses.get(clean(item.Path))} /></td>
       <td className="hidden whitespace-nowrap py-2 text-[var(--text-3)] @[760px]:table-cell">{item.ModTime ? formatDate(item.ModTime) : ""}</td>
-      <td className="tnum whitespace-nowrap py-2 text-right text-[var(--text-2)]"><SizeText item={item} size={size} /></td>
+      <td className="tnum whitespace-nowrap py-2 text-right text-[var(--text-2)] @max-[660px]:!pr-4"><SizeText item={item} size={size} /></td>
       <td className="hidden py-2.5 pl-6 text-[var(--text-3)] @[660px]:table-cell">{typeText(item.Name, item.IsDir)}</td>
     </tr>
   );
