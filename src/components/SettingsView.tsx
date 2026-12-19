@@ -19,6 +19,7 @@ import { KeyboardSection } from "./KeyboardSection";
 import { AppSection, CreatorSection } from "./AboutSection";
 import { useTheme } from "../store/theme";
 import { switchThemeWithReveal } from "../lib/theme-reveal";
+import { GlassSettings } from "./GlassSettings";
 import { AccentPicker } from "./AccentPicker";
 import { useSettings, effectiveStaging } from "../store/settings";
 import { loadDlSettings, saveDlSettings, type DlSettings } from "../lib/dl-settings";
@@ -145,8 +146,6 @@ export function SettingsView() {
   const setShowScrollbars = useSettings((s) => s.setShowScrollbars);
   const surface = useSettings((s) => s.surface);
   const setSurface = useSettings((s) => s.setSurface);
-  const frost = useSettings((s) => s.frost);
-  const setFrost = useSettings((s) => s.setFrost);
   const setCompletionPopups = useSettings((s) => s.setCompletionPopups);
   const setHighContrast = useTheme((s) => s.setHighContrast);
   const setAccent = useTheme((s) => s.setAccent);
@@ -463,27 +462,16 @@ export function SettingsView() {
                 <Row title="Accent colour" stack hint="Used for primary buttons, selection and progress.">
                   <AccentPicker theme={theme} value={accent} onPick={setAccent} />
                 </Row>
-                <Row title="Surfaces" hint="Menus, tooltips, notifications and this sidebar: plain, or frosted glass.">
+                <Row title="Surfaces" hint="Menus, tooltips, notifications and this sidebar: plain, or glass.">
                   <div className="seg" role="group" aria-label="Surfaces">
                     {(["solid", "frosted"] as const).map((v) => (
-                      <button key={v} className={surface === v ? "on" : ""} aria-pressed={surface === v} onClick={() => setSurface(v)}>{v === "solid" ? "Solid" : "Frosted"}</button>
+                      <button key={v} className={surface === v ? "on" : ""} aria-pressed={surface === v} onClick={() => setSurface(v)}>{v === "solid" ? "Solid" : "Glass"}</button>
                     ))}
                   </div>
                 </Row>
                 {surface === "frosted" && (
-                  <Row title="Frost" hint="More frost is clearer glass with a softer blur behind it.">
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={frost}
-                      onChange={(e) => setFrost(Number(e.target.value))}
-                      aria-label="Frost"
-                      className="slim-range w-[180px]"
-                      style={{ "--at": `${frost}%` } as React.CSSProperties}
-                    />
-                    <span className="tnum w-[38px] text-right text-[12.5px] text-[var(--mut)]">{frost}%</span>
+                  <Row title="Glass" stack hint="Pick a material, or adjust it yourself.">
+                    <GlassSettings />
                   </Row>
                 )}
                 <Row

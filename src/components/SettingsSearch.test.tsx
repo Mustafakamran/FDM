@@ -78,22 +78,27 @@ describe("General settings", () => {
   it("surfaces are solid until frosted is chosen, and the choice is kept", () => {
     render(<SettingsDialog />);
     expect(document.documentElement.dataset.surface).toBe("solid");
-    fireEvent.click(screen.getByRole("button", { name: "Frosted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Glass" }));
     expect(document.documentElement.dataset.surface).toBe("frosted");
     expect(JSON.parse(localStorage.getItem("app_settings_v1")!).surface).toBe("frosted");
     fireEvent.click(screen.getByRole("button", { name: "Solid" }));
     expect(document.documentElement.dataset.surface).toBe("solid");
   });
 
-  it("the frost slider shows only with frosted surfaces, and sets how strong the glass is", () => {
+  it("the glass controls show only with glass surfaces: a material sets them all, and each can be adjusted", () => {
     render(<SettingsDialog />);
-    expect(screen.queryByRole("slider", { name: "Frost" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Frosted" }));
-    fireEvent.change(screen.getByRole("slider", { name: "Frost" }), { target: { value: "80" } });
-    expect(document.documentElement.style.getPropertyValue("--frost-n")).toBe("0.8");
-    expect(JSON.parse(localStorage.getItem("app_settings_v1")!).frost).toBe(80);
+    expect(screen.queryByRole("slider", { name: "Blur" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Glass" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(document.documentElement.style.getPropertyValue("--g-blur")).toBe("4px");
+    fireEvent.change(screen.getByRole("slider", { name: "Blur" }), { target: { value: "16" } });
+    expect(document.documentElement.style.getPropertyValue("--g-blur")).toBe("16px");
+    expect(JSON.parse(localStorage.getItem("app_settings_v1")!).glass).toMatchObject({ blur: 16, tint: 20 });
+    expect(screen.getByRole("button", { name: "Clear" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByRole("button", { name: "Regular" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Solid" }));
-    expect(screen.queryByRole("slider", { name: "Frost" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Blur" })).toBeNull();
   });
 
   it("picks an accent colour from the tiles", () => {

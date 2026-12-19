@@ -6080,54 +6080,85 @@ html:not(.light) .note-marker-dot {
    along with the blur beside it: on a Mac there would be no glass at all.)
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"][data-surface][data-surface] {
-  --frost-tint: 46 46 50;
-  --frost-a: calc(0.84 - 0.3 * var(--frost-n, 0.5));
-  --frost-blur: calc(10px + 16px * var(--frost-n, 0.5));
-  --glass: rgb(var(--frost-tint) / var(--frost-a));
-  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.075) inset, 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --g-base: rgb(46 46 50);
+  --g-more: 0.1;
+  --g-demo: 0.1;
+  --frost-rim:
+    0 0 0 1px rgb(255 255 255 / calc(0.02 + 0.16 * var(--g-edge, 0.35))) inset, 0 1px 0 rgb(255 255 255 / calc(0.22 * var(--g-edge, 0.35))) inset,
+    0 0 calc(22px * var(--g-depth, 0.3)) rgb(255 255 255 / calc(0.16 * var(--g-depth, 0.3))) inset, 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --glass-behind: blur(var(--g-blur, 10px)) saturate(var(--g-colour, 1.9));
 }
 :root.light[data-surface="frosted"][data-surface][data-surface] {
   --outer-flat: #f1f1f0;
   --panel: #fcfcfc;
-  --frost-tint: 255 255 255;
-  --frost-a: calc(0.88 - 0.32 * var(--frost-n, 0.5));
-  --frost-rim: 0 0 0 1px rgba(0, 0, 0, 0.09), 0 18px 40px -18px rgba(0, 0, 0, 0.28);
+  --g-base: rgb(255 255 255);
+  --g-more: 0;
+  --g-demo: 0;
+  --frost-rim:
+    0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 1px rgb(255 255 255 / calc(0.2 + 0.8 * var(--g-edge, 0.35))) inset,
+    0 calc(-10px * var(--g-depth, 0.3)) calc(26px * var(--g-depth, 0.3)) calc(-8px * var(--g-depth, 0.3)) rgb(0 0 0 / calc(0.3 * var(--g-depth, 0.3))) inset, 0 16px 36px -16px rgba(0, 0, 0, 0.3);
 }
 :root.hc:not(.light)[data-surface="frosted"][data-surface][data-surface] {
-  --frost-tint: 8 8 9;
-  --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 18px 40px -16px #000;
+  --g-base: rgb(8 8 9);
+  --g-more: 0.2;
 }
 /* The timeline viewer is always dark, so its pop-ups are too. */
 :root[data-surface="frosted"][data-surface][data-surface] .proj-view {
-  --frost-tint: 46 46 50;
+  --g-base: rgb(46 46 50);
+  --g-more: 0.1;
+}
+/* Notifications and tooltips come and go over anything, so they have more body. */
+:root[data-surface="frosted"][data-surface][data-surface] :is(.top-toast, .animate-tip[role="tooltip"]) {
+  --g-more: 0.2;
+}
+:root[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
+  color: var(--ink);
+}
+/* Inside another pane of glass there is nothing left to blur: stay readable instead. */
+:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
+  --g-more: 0.9;
+}
+/* The body itself, worked out wherever it's drawn, so the amounts above count. */
+:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .settings-dlg, .morph-shell, .glass-demo-menu) {
+  --glass: color-mix(in srgb, color-mix(in srgb, var(--acc) var(--g-accent, 0%), var(--g-base)) calc(min(1, var(--g-tint, 0.42) + var(--g-more)) * 100%), transparent);
 }
 :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   background: var(--glass);
   box-shadow: var(--frost-rim);
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.6);
+  backdrop-filter: var(--glass-behind);
 }
-/* Quiet text has other things showing behind it there, so it's a shade stronger. */
+/* Quiet text has other things showing behind it there, so it's a shade stronger. Blocks inside glass are see-through too. */
 :root[data-surface="frosted"][data-surface]:not(.light) :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
   --mut: rgba(255, 255, 255, 0.7);
+  --well: rgba(255, 255, 255, 0.075);
+  --panel: rgba(255, 255, 255, 0.05);
+  --soft: rgba(255, 255, 255, 0.06);
 }
 :root.light[data-surface="frosted"] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
   --mut: rgba(0, 0, 0, 0.64);
-}
-/* Notifications come and go over anything, so they have more body. */
-:root[data-surface="frosted"][data-surface][data-surface] .top-toast {
-  --glass: rgb(var(--frost-tint) / calc(var(--frost-a) + 0.12));
-}
-/* Tooltips: glass with the page's own text colour, not the inverted chip. */
-:root[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
-  --glass: rgb(var(--frost-tint) / calc(var(--frost-a) + 0.06));
-  color: var(--ink);
+  --well: rgba(0, 0, 0, 0.05);
+  --panel: rgba(255, 255, 255, 0.4);
+  --soft: rgba(0, 0, 0, 0.04);
 }
 /* Dropdowns that grow out of their button (ui/MorphPopover): the glass is cut to the drawn shape. */
 :root[data-surface="frosted"][data-surface][data-surface] .morph-glass {
-  backdrop-filter: blur(var(--frost-blur)) saturate(1.6);
+  backdrop-filter: var(--glass-behind);
 }
 :root[data-surface="frosted"][data-surface][data-surface] .morph-shell {
   --morph: var(--glass);
+}
+:root[data-surface="frosted"][data-surface][data-surface] .morph-shell path {
+  stroke: rgba(255, 255, 255, 0.11);
+}
+:root.light[data-surface="frosted"][data-surface][data-surface] .morph-shell path {
+  stroke: rgba(0, 0, 0, 0.12);
+}
+/* The sample in Settings: a menu over something with colour in it. */
+:root[data-surface="frosted"][data-surface][data-surface] .glass-demo-menu {
+  --g-more: var(--g-demo);
+  background: var(--glass);
+  box-shadow: var(--frost-rim);
+  backdrop-filter: var(--glass-behind);
 }
 /* Settings: a glass sidebar beside a solid page. */
 :root[data-surface="frosted"][data-surface][data-surface] .settings-dlg {
@@ -6143,7 +6174,7 @@ html:not(.light) .note-marker-dot {
   width: var(--nav-w);
   background: var(--glass);
   box-shadow: inset -1px 0 0 var(--edge);
-  backdrop-filter: blur(calc(var(--frost-blur) + 8px)) saturate(1.6);
+  backdrop-filter: blur(calc(var(--g-blur, 10px) + 8px)) saturate(var(--g-colour, 1.9));
 }
 :root[data-surface="frosted"][data-surface][data-surface] .settings-nav {
   background: transparent;
@@ -6170,10 +6201,6 @@ html:not(.light) .note-marker-dot {
     scale: 0.985;
   }
 }
-/* Inside another pane of glass there is nothing left to blur: stay readable instead. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .scroll-fade) > * {
-  --frost-a: 0.95;
-}
 /* Results scroll under their section titles, which would need a solid strip: let the titles scroll too. */
 :root[data-surface="frosted"][data-surface][data-surface] .search-sec {
   position: static;
@@ -6185,8 +6212,57 @@ html:not(.light) .note-marker-dot {
 @supports not (view-transition-name: none) {
   :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-glass),
   :root[data-surface="frosted"][data-surface][data-surface] .settings-dlg::before {
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(10px) saturate(1.9);
   }
+}
+
+.glass-demo {
+  position: relative;
+  min-height: 168px;
+  overflow: hidden;
+  border-radius: var(--r-inner);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.glass-demo-back {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.glass-demo-back > i {
+  width: 88%;
+  height: 14px;
+  border-radius: var(--r-sm);
+  background: var(--acc);
+}
+.glass-demo-back > i:nth-of-type(2) {
+  width: 62%;
+  background: var(--ok);
+}
+.glass-demo-back > i:nth-of-type(3) {
+  width: 76%;
+  background: var(--warn);
+}
+.glass-demo-menu {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: 128px;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 15px;
+  border-radius: var(--r-win);
+  color: var(--ink);
+  font-size: 13px;
+  translate: -50% -50%;
 }
 
 /* A thin slider: the filled part in the accent colour (--at is how far along it is). */
