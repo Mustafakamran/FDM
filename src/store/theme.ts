@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { loadRaw, saveRaw } from "../lib/persisted";
 
@@ -86,3 +87,15 @@ export const useTheme = create<ThemeState>((set, get) => ({
     set({ highContrast: on });
   },
 }));
+
+/** The Windows installer's window matches FDM: tell the native side how it looks now. An older FDM doesn't know the command, and that's fine. */
+export function shareLook() {
+  const { theme, accent, highContrast } = useTheme.getState();
+  try {
+    void Promise.resolve(invoke("save_look", { theme, accent, contrast: highContrast })).catch(() => {});
+  } catch {
+    /* no native side (tests, a browser) */
+  }
+}
+useTheme.subscribe(shareLook);
+shareLook();

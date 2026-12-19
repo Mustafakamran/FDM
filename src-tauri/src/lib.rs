@@ -122,6 +122,20 @@ fn start_hidden(state: tauri::State<StartHidden>) -> bool {
     state.0.load(Ordering::SeqCst)
 }
 
+/// How FDM looks (theme, accent, high contrast), kept beside its settings so the Windows installer's
+/// window can match it. Nothing in FDM reads it back.
+#[tauri::command]
+fn save_look(app: tauri::AppHandle, theme: String, accent: String, contrast: bool) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let look = serde_json::json!({ "theme": theme, "accent": accent, "contrast": contrast }).to_string();
+    let file = dir.join("look.json");
+    if std::fs::read_to_string(&file).is_ok_and(|old| old == look) {
+        return Ok(());
+    }
+    std::fs::write(file, look).map_err(|e| e.to_string())
+}
+
 /// Frontend tells us it has revealed the window (called right after its
 /// first-paint show()), so the launch failsafe knows a healthy reveal happened
 /// and won't fire.
@@ -318,6 +332,7 @@ pub fn run() {
         .manage(health::Heartbeat::default())
         .manage(health::FocusedSince::default())
         .invoke_handler(tauri::generate_handler![
+            save_look,
             ui_update::ui_update_status,
             ui_update::ui_update_check,
             ui_update::ui_update_install,
