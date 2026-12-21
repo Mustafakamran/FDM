@@ -100,6 +100,7 @@ describe("General settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Glass" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(document.documentElement.style.getPropertyValue("--g-blur")).toBe("4px");
+    fireEvent.click(screen.getByRole("button", { name: "Show controls" }));
     fireEvent.change(screen.getByRole("slider", { name: "Blur" }), { target: { value: "16" } });
     expect(document.documentElement.style.getPropertyValue("--g-blur")).toBe("16px");
     expect(JSON.parse(localStorage.getItem("app_settings_v1")!).glass).toMatchObject({ blur: 16, tint: 20 });

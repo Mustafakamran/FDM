@@ -1,6 +1,9 @@
-import { RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { useSettings } from "../store/settings";
 import { GLASS_RANGE, materialOf, MATERIALS, type Material } from "../lib/glass";
+import { loadJson, saveJson } from "../lib/persisted";
+import { Reveal } from "./ui/Reveal";
 import { Switch } from "./ui/Switch";
 
 const MATERIAL_LABEL: Record<Material, string> = { clear: "Clear", regular: "Regular", frosted: "Frosted", tinted: "Tinted" };
@@ -12,11 +15,16 @@ const CONTROLS = [
   { key: "depth", label: "Thickness", hint: "Shade just inside the edge", unit: "%" },
 ] as const;
 
+/** Whether the sliders show (per machine). */
+const OPEN_KEY = "glass_controls_open";
+
 /** Glass, adjusted: a ready-made material, or each part by hand, on a sample that shows it as you drag. */
 export function GlassSettings() {
   const glass = useSettings((s) => s.glass);
   const setGlass = useSettings((s) => s.setGlass);
   const material = materialOf(glass);
+  const [open, setOpen] = useState(() => loadJson<boolean>(OPEN_KEY, false));
+  const toggle = () => { setOpen(!open); saveJson(OPEN_KEY, !open); };
   return (
     <div className="flex w-full flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -28,7 +36,11 @@ export function GlassSettings() {
         {!material && (
           <button className="btn" onClick={() => setGlass(MATERIALS.regular)}><RotateCcw size={13} /> Reset</button>
         )}
+        <button className="btn ml-auto" aria-expanded={open} onClick={toggle}>
+          {open ? "Hide controls" : "Show controls"} <ChevronDown size={14} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+        </button>
       </div>
+      <Reveal open={open} gap={16}>
       <div className="grid grid-cols-[minmax(0,1fr)_230px] items-stretch gap-5 max-[820px]:grid-cols-1">
         <div className="flex flex-col gap-2.5">
           {CONTROLS.map(({ key, label, hint, unit }) => {
@@ -69,6 +81,7 @@ export function GlassSettings() {
           </div>
         </div>
       </div>
+      </Reveal>
     </div>
   );
 }
