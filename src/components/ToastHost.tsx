@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, AlertCircle, Info, Loader2, X } from "lucide-react";
 import { useToasts, type ToastType } from "../store/toast";
 
@@ -20,6 +20,8 @@ const TOP_ROW = 58;
 const TOP_GAP = 8;
 /** How many sit visibly behind the front one when stacked. */
 const TOP_VISIBLE = 3;
+/** A mouse that lies still on the stack this long is no longer reading it. */
+const REST_MS = 6000;
 
 /**
  * In-app notifications, Sonner-style, at the top centre: newest in front, older ones
@@ -31,6 +33,44 @@ function TopStack() {
   const pause = useToasts((s) => s.pause);
   const resume = useToasts((s) => s.resume);
   const [expanded, setExpanded] = useState(false);
+  const stack = useRef<HTMLElement>(null);
+  const empty = all.length === 0;
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  /**
+   * Fanned out only by a mouse that really moves onto it. The stack shifts by itself (a progress pill above
+   * it comes and goes), and landing under a resting mouse isn't pointing at it: that would hold every
+   * finished message open, and pile them up. A mouse left lying on it lets go after a while, too.
+   */
+  useEffect(() => {
+    let open = false;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const fan = (v: boolean) => {
+      clearTimeout(rest);
+      if (v) rest = setTimeout(() => fan(false), REST_MS);
+      if (v === open) return;
+      open = v;
+      setExpanded(v);
+      if (v) pause();
+      else resume();
+    };
+    const move = (e: MouseEvent) => {
+      const was = mouse.current;
+      const moved = !!was && (was.x !== e.clientX || was.y !== e.clientY);
+      mouse.current = { x: e.clientX, y: e.clientY };
+      if (moved) fan(!!stack.current?.contains(e.target as Node));
+    };
+    const away = () => fan(false);
+    window.addEventListener("mousemove", move, { passive: true });
+    document.documentElement.addEventListener("mouseleave", away);
+    window.addEventListener("blur", away);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      document.documentElement.removeEventListener("mouseleave", away);
+      window.removeEventListener("blur", away);
+      fan(false);
+    };
+    // Starts afresh once the last one has gone.
+  }, [pause, resume, empty]);
   const items = [...all].reverse(); // newest first
   // Slots count only toasts that are staying, so the rest close up while one fades out; a
   // leaving toast keeps the slot it had (it fades in place, behind the others).
@@ -52,14 +92,7 @@ function TopStack() {
       role="region"
       aria-label="Notifications"
       data-expanded={expanded}
-      onMouseEnter={() => {
-        setExpanded(true);
-        pause();
-      }}
-      onMouseLeave={() => {
-        setExpanded(false);
-        resume();
-      }}
+      ref={stack}
       className="top-stack pointer-events-auto fixed left-1/2 top-[calc(58px+var(--sync-pill-h,0px)+var(--index-pill-h,0px))] z-[270] w-[360px] -translate-x-1/2"
       style={{ height: expanded ? n * (TOP_ROW + TOP_GAP) - TOP_GAP : TOP_ROW + (Math.min(n, TOP_VISIBLE) - 1) * 11 }}
     >
