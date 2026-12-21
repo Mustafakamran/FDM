@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Briefcase, CalendarCheck, CalendarDays, Check, ChevronDown, CircleDashed, HardDrive, ListFilter, Plus, Search, Trash2, User, Users, type LucideIcon } from "lucide-react";
+import { Briefcase, Calendar, CalendarCheck, CalendarDays, Check, ChevronDown, CircleDashed, HardDrive, ListFilter, Plus, Search, Trash2, User, Users, type LucideIcon } from "lucide-react";
 import { DATE_RANGES, choicesFor, filterActive, isDateProp, type Filter, type FilterOp, type FilterProp } from "../../lib/projects/filters";
 import { PlainPopover } from "../ui/PlainPopover";
 import { StatusPill, useStatuses } from "../NotionStatus";
@@ -11,6 +11,7 @@ const PROPS: Array<{ id: FilterProp; label: string; icon: LucideIcon }> = [
   { id: "manager", label: "Account manager", icon: Users },
   { id: "assignee", label: "Assignee", icon: User },
   { id: "drive", label: "Hard drive", icon: HardDrive },
+  { id: "date", label: "Date", icon: Calendar },
   { id: "start", label: "Start date", icon: CalendarDays },
   { id: "approved", label: "Approved date", icon: CalendarCheck },
 ];
@@ -44,13 +45,15 @@ export function AddFilter({ filters, onAdd, plain = false }: { filters: Filter[]
 }
 
 /** The filters in use, one chip each, like Notion's. A project has to pass all of them. */
-export function FilterChips({ rows, filters, onChange, opened, onOpened }: {
+export function FilterChips({ rows, filters, onChange, opened, onOpened, children }: {
   rows: Row[];
   filters: Filter[];
   onChange: (f: Filter[]) => void;
   /** The chip whose options are open. */
   opened: FilterProp | null;
   onOpened: (p: FilterProp | null) => void;
+  /** Shown after "Clear all". */
+  children?: React.ReactNode;
 }) {
   if (!filters.length) return null;
   return (
@@ -68,6 +71,7 @@ export function FilterChips({ rows, filters, onChange, opened, onOpened }: {
       ))}
       <AddFilter plain filters={filters} onAdd={(prop) => { onChange([...filters, { prop, op: "is", values: [] }]); onOpened(prop); }} />
       <button type="button" className="filter-btn" onClick={() => { onOpened(null); onChange([]); }}>Clear all</button>
+      {children}
     </div>
   );
 }
@@ -131,7 +135,7 @@ function Editor({ f, label, choices, onChange, onRemove }: { f: Filter; label: s
         </div>
       )}
       {takesValues && isDateProp(f.prop) && (
-        <div className="px-[5px] pb-[5px]">
+        <div className="min-h-0 flex-1 overflow-y-auto px-[5px] pb-[5px]">
           {DATE_RANGES.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={f.values[0] === r.id} className="menu-item filter-menu-item w-full" onClick={() => onChange({ ...f, values: f.values[0] === r.id ? [] : [r.id] })}>
               <span className="flex-1">{r.label}</span> {f.values[0] === r.id && <Check size={13} className="text-[var(--acc)]" />}

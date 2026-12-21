@@ -4,7 +4,7 @@ import { displayDriveName } from "./couples";
 import { bucketOf } from "./cache";
 
 /** What the Projects page can be filtered by (the Notion fields FDM reads). */
-export type FilterProp = "progress" | "client" | "manager" | "assignee" | "drive" | "start" | "approved";
+export type FilterProp = "progress" | "client" | "manager" | "assignee" | "drive" | "date" | "start" | "approved";
 export type FilterOp = "is" | "not" | "empty" | "filled";
 export interface Filter {
   prop: FilterProp;
@@ -16,16 +16,20 @@ export interface Filter {
 }
 export interface FilterChoice { value: string; label: string; count: number; group?: string }
 
-export const DATE_PROPS: FilterProp[] = ["start", "approved"];
+export const DATE_PROPS: FilterProp[] = ["date", "start", "approved"];
 export const isDateProp = (p: FilterProp) => DATE_PROPS.includes(p);
 
 export const DATE_RANGES: Array<{ id: string; label: string }> = [
   { id: "today", label: "Today" },
   { id: "yesterday", label: "Yesterday" },
+  { id: "tomorrow", label: "Tomorrow" },
+  { id: "this-week", label: "This week" },
+  { id: "next-week", label: "Next week" },
   { id: "week", label: "Past 7 days" },
   { id: "30d", label: "Past 30 days" },
   { id: "month", label: "This month" },
   { id: "last-month", label: "Last month" },
+  { id: "next-month", label: "Next month" },
   { id: "custom", label: "Between two dates" },
 ];
 
@@ -37,6 +41,7 @@ const LABELS: Record<FilterProp, (r: Row) => string[]> = {
   manager: (r) => r.p.accountManagerNames,
   assignee: (r) => r.p.assigneeNames ?? [],
   drive: (r) => r.p.hardDrives.map(displayDriveName),
+  date: (r) => [r.p.date ?? ""],
   start: (r) => [r.p.startDate ?? ""],
   approved: (r) => [r.p.approvedDate ?? ""],
 };
@@ -50,16 +55,32 @@ export function dayOf(iso: string | Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** The day weeks start on where this computer is (0 Sunday, 1 Monday); Monday when it doesn't say. */
+function weekStart(): number {
+  try {
+    const here = new Intl.Locale(navigator.language) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
+    return ((here.getWeekInfo?.() ?? here.weekInfo)?.firstDay ?? 1) % 7;
+  } catch {
+    return 1;
+  }
+}
+
 /** The first and last day a date filter covers; "" leaves that side open. */
-export function rangeOf(f: Filter, now = new Date()): [string, string] | null {
+export function rangeOf(f: Filter, now = new Date(), firstDay = weekStart()): [string, string] | null {
   const day = (offset: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset));
+  const month = (by: number): [string, string] => [dayOf(new Date(now.getFullYear(), now.getMonth() + by, 1)), dayOf(new Date(now.getFullYear(), now.getMonth() + by + 1, 0))];
+  const first = -((now.getDay() - firstDay + 7) % 7);
   switch (f.values[0]) {
     case "today": return [day(0), day(0)];
     case "yesterday": return [day(-1), day(-1)];
+    case "tomorrow": return [day(1), day(1)];
+    case "this-week": return [day(first), day(first + 6)];
+    case "next-week": return [day(first + 7), day(first + 13)];
     case "week": return [day(-6), day(0)];
     case "30d": return [day(-29), day(0)];
-    case "month": return [dayOf(new Date(now.getFullYear(), now.getMonth(), 1)), dayOf(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
-    case "last-month": return [dayOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)), dayOf(new Date(now.getFullYear(), now.getMonth(), 0))];
+    case "month": return month(0);
+    case "last-month": return month(-1);
+    case "next-month": return month(1);
     case "custom": return f.from || f.to ? [f.from ?? "", f.to ?? ""] : null;
     default: return null;
   }

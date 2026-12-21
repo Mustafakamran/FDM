@@ -133,6 +133,85 @@ describe("Projects filters", () => {
   });
 });
 
+describe("Projects filter presets", () => {
+  const filterBy = (client: RegExp) => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Filter" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Client" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: client }));
+  };
+  const tabs = () => { const g = screen.queryByRole("group", { name: "Filter presets" }); return g ? within(g).getAllByRole("button").map((b) => b.textContent) : []; };
+  const tab = (name: string) => within(screen.getByRole("group", { name: "Filter presets" })).getByRole("button", { name });
+  const save = (button: string, name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New preset" }), { target: { value: name } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  };
+  const menu = (name: string, item: string) => { fireEvent.contextMenu(tab(name)); fireEvent.click(screen.getByRole("menuitem", { name: item })); };
+
+  it("none to begin with; saved filters become a tab that brings them back", () => {
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    expect(tabs()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Save as preset" })).toBeNull();
+    filterBy(/Kestrel Films/);
+    save("Save as preset", " Kestrel  work ");
+    expect(tabs()).toEqual(["All projects", "Kestrel work"]);
+    expect(tab("Kestrel work").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+    fireEvent.click(tab("All projects"));
+    expect(names()).toHaveLength(3);
+    fireEvent.click(tab("Kestrel work"));
+    expect(names()).toEqual(["Wynne & Bram"]);
+    unmount();
+    render(<ProjectsView />);
+    expect(tab("Kestrel work").getAttribute("aria-pressed")).toBe("true");
+    expect(names()).toEqual(["Wynne & Bram"]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(tab("All projects").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("changed filters are saved to the open preset, or put back", () => {
+    render(<ProjectsView />);
+    show("Table");
+    filterBy(/Kestrel Films/);
+    save("Save as preset", "Mine");
+    const add = () => { fireEvent.click(screen.getByRole("button", { name: /^Client: / })); fireEvent.click(screen.getByRole("checkbox", { name: /Lumen Media/ })); };
+    // The chip's options are still open from adding it.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Lumen Media/ }));
+    expect(names()).toHaveLength(2);
+    menu("Mine", "Undo changes");
+    expect(names()).toEqual(["Wynne & Bram"]);
+    add();
+    fireEvent.click(screen.getByRole("button", { name: "Save to Mine" }));
+    fireEvent.click(tab("All projects"));
+    fireEvent.click(tab("Mine"));
+    expect(names()).toHaveLength(2);
+  });
+
+  it("renames, moves and deletes, and a delete can be undone", () => {
+    render(<><ProjectsView /><ToastHost /></>);
+    show("Table");
+    filterBy(/Kestrel Films/);
+    save("Save as preset", "One");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Lumen Media/ }));
+    save("Save as new", "Two");
+    expect(tabs()).toEqual(["All projects", "One", "Two"]);
+    menu("Two", "Move left");
+    expect(tabs()).toEqual(["All projects", "Two", "One"]);
+    // Clicking the open preset again opens its menu.
+    fireEvent.click(tab("Two"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Rename preset" }), { target: { value: "Both" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(tabs()).toEqual(["All projects", "Both", "One"]);
+    menu("Both", "Delete");
+    expect(tabs()).toEqual(["All projects", "One"]);
+    expect(names()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(tabs()).toEqual(["All projects", "Both", "One"]);
+  });
+});
+
 describe("Projects table columns", () => {
   const heads = () => screen.getAllByRole("columnheader").map((h) => h.dataset.col);
   const head = (id: string) => screen.getAllByRole("columnheader").find((h) => h.dataset.col === id)!;

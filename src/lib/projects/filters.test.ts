@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyFilters, choicesFor, cleanFilters, type Filter } from "./filters";
+import { applyFilters, choicesFor, cleanFilters, rangeOf, type Filter } from "./filters";
 import type { Row } from "../../components/projects/model";
 import type { NotionProject } from "../tauri/projects";
 
@@ -34,6 +34,24 @@ describe("applyFilters", () => {
     expect(ids([{ prop: "start", op: "is", values: ["last-month"] }])).toEqual([]);
     expect(ids([{ prop: "start", op: "is", values: ["custom"], from: "2026-12-19" }])).toEqual(["a"]);
     expect(ids([{ prop: "start", op: "is", values: ["custom"], to: "2026-12-18" }])).toEqual(["b"]);
+  });
+});
+
+describe("weeks and months ahead", () => {
+  const range = (id: string, firstDay = 1, now = NOW) => rangeOf({ prop: "date", op: "is", values: [id] }, now, firstDay);
+  it("a week starts on the computer's first day, also when today is that day", () => {
+    // NOW is a Saturday.
+    expect(range("this-week")).toEqual(["2026-12-14", "2026-12-20"]);
+    expect(range("next-week")).toEqual(["2026-12-21", "2026-12-27"]);
+    expect(range("this-week", 0)).toEqual(["2026-12-13", "2026-12-19"]);
+    expect(range("this-week", 1, new Date(2026, 11, 21, 1))).toEqual(["2026-12-21", "2026-12-27"]);
+    expect(range("this-week", 1, new Date(2026, 11, 20, 23))).toEqual(["2026-12-14", "2026-12-20"]);
+  });
+  it("next month crosses the year, and the card's Date is what's looked at", () => {
+    expect(range("next-month")).toEqual(["2027-01-01", "2027-01-31"]);
+    expect(range("tomorrow")).toEqual(["2026-12-20", "2026-12-20"]);
+    const dated = [row("x", { date: "2027-01-09" }), row("y", { startDate: "2027-01-09" })];
+    expect(applyFilters(dated, [{ prop: "date", op: "is", values: ["next-month"] }], NOW).map((r) => r.p.id)).toEqual(["x"]);
   });
 });
 

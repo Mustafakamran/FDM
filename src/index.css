@@ -2327,6 +2327,16 @@ svg.lucide {
 .filter-btn.filter-chip.is-on {
   background: var(--accw);
 }
+/* The saved ones, as tabs: the open one looks like a picked view button. */
+.filter-btn.preset-tab {
+  padding: 0 10px;
+  font-size: 13px;
+}
+.filter-btn.preset-tab.is-current {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-ring);
+}
 .filter-option {
   min-height: 30px;
   gap: 9px;

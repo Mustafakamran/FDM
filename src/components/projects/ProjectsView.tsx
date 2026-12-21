@@ -18,6 +18,8 @@ import { ProjectRow } from "./ProjectRow";
 import { ColumnsMenu, ProjectTable } from "./ProjectTable";
 import { AddFilter, FilterChips } from "./FilterBar";
 import { applyFilters, cleanFilters, filterActive, type Filter, type FilterProp } from "../../lib/projects/filters";
+import { loadPresets, savePresets, type Presets } from "../../lib/projects/presets";
+import { PresetTabs, SavePreset } from "./PresetTabs";
 import { loadSetup, saveSetup, type ColumnSetup } from "../../lib/projects/columns";
 import { notionReviewCard } from "../../lib/tauri/projects";
 import { useStatuses } from "../NotionStatus";
@@ -94,10 +96,19 @@ export function ProjectsView() {
     saveSetup(s);
   };
   const [filters, setFiltersState] = useState<Filter[]>(() => cleanFilters(loadJson<unknown>(FILTERS_KEY, [])));
+  const [presets, setPresetsState] = useState<Presets>(loadPresets);
+  const setPresets = (p: Presets) => {
+    setPresetsState(p);
+    savePresets(p);
+  };
   const [openFilter, setOpenFilter] = useState<FilterProp | null>(null);
   const setFilters = (f: Filter[]) => {
     setFiltersState(f);
     saveJson(FILTERS_KEY, f);
+  };
+  const clearFilters = () => {
+    setFilters([]);
+    if (presets.active) setPresets({ ...presets, active: null });
   };
   const [style, setStyleState] = useState<PanelStyle>(() => (loadJson<string>(STYLE_KEY, "fdm") === "notion" ? "notion" : "fdm"));
   const setStyle = (s: PanelStyle) => {
@@ -294,6 +305,8 @@ export function ProjectsView() {
       {/* The board's columns already carry the stages and their counts. */}
       {layout !== "board" && <StepStrip counts={counts} active={activeStep} onPick={jump} />}
 
+      <PresetTabs presets={presets} filters={filters} onPresets={setPresets} onFilters={(f) => { setOpenFilter(null); setFilters(f); }} />
+
       <div ref={watchBar} className="flex shrink-0 flex-wrap items-center gap-3">
         <label className={`relative flex ${tight ? "min-w-[140px]" : "min-w-[220px]"} max-w-[360px] flex-1 items-center`}>
           <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
@@ -312,12 +325,14 @@ export function ProjectsView() {
         </div>
         {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
       </div>
-      <FilterChips rows={rows} filters={filters} onChange={setFilters} opened={openFilter} onOpened={setOpenFilter} />
+      <FilterChips rows={rows} filters={filters} onChange={(f) => (f.length ? setFilters(f) : clearFilters())} opened={openFilter} onOpened={setOpenFilter}>
+        <SavePreset presets={presets} filters={filters} onPresets={setPresets} />
+      </FilterChips>
 
       {rows.length > 0 && (layout === "table" ? tableRows : filtered).length === 0 && (narrowed || activeStep) ? (
         <div className="flex flex-col items-center gap-3">
           <EmptyState icon={<Search size={20} />} title="No projects match" body="Change the search or the filters to see more." />
-          <Button variant="secondary" onClick={() => { setFilters([]); setQuery(""); setActiveStep(null); }}>Show every project</Button>
+          <Button variant="secondary" onClick={() => { clearFilters(); setQuery(""); setActiveStep(null); }}>Show every project</Button>
         </div>
       ) : layout === "table" && rows.length > 0 ? (
         <ProjectTable rows={tableRows} selectedId={selectedId} onSelect={select} setup={setup} onSetup={setSetup} />
