@@ -79,6 +79,27 @@ describe("BrowsePane", () => {
     expect(screen.queryByText(/2\.9 KB/)).not.toBeNull();
   });
 
+  it("the right-click menu keeps alike things together in submenus", async () => {
+    useSettings.setState({ notionDbId: "db" });
+    render(<BrowsePane account={account} section="all" path="" />);
+    const list = await screen.findByTestId("file-list");
+    const labels = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>(":scope > div > [role=menuitem]")].map((e) => e.textContent);
+    fireEvent.contextMenu(within(list).getByText("FolderA"));
+    let menu = screen.getByRole("menu");
+    expect(labels(menu)).toEqual(["Open", "Download", "Move to…", "Share", "Notion", "Status", "Star", "More", "Delete"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Notion" }));
+    expect(labels(screen.getAllByRole("menu")[1])).toEqual(["Share link…", "Confirm size…"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "More" }));
+    expect(labels(screen.getAllByRole("menu")[1])[0]).toBe("Copy name");
+    fireEvent.keyDown(document, { key: "Escape" });
+    // What stands alone isn't hidden in a submenu.
+    fireEvent.contextMenu(within(list).getByText("a.mxf"));
+    menu = screen.getByRole("menu");
+    expect(labels(menu)).toEqual(expect.arrayContaining(["Share link to Notion…", "Copy name"]));
+    expect(within(menu).queryByRole("menuitem", { name: "More" })).toBeNull();
+    useSettings.setState({ notionDbId: "" });
+  });
+
   it("double-click opens a folder; a single click only selects it", async () => {
     render(<BrowsePane account={account} section="all" path="" />);
     const list = await screen.findByTestId("file-list");

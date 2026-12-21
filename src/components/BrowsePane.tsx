@@ -5,7 +5,7 @@ import { CopyButton, copyAndTell } from "./ui/CopyText";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PaneGlyph } from "./ui/PaneGlyph";
 import { Dialog } from "./ui/Dialog";
-import { CheckSquare, TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, Users, X } from "lucide-react";
+import { CheckSquare, TextSearch, ChevronUp, X as XIcon, Download, Upload, Loader2, AlertCircle, List as ListIcon, LayoutGrid, Columns3, RefreshCw, Star, ChevronDown, ChevronLeft, ChevronRight, Check, Play, Eye, FolderSearch, FolderOpen, FileSearch, FileUp, FolderUp, ArrowUp, ArrowDown, FolderTree, Trash2, Calculator, Copy, Pause, HardDrive, Link2, FolderPlus, MoreHorizontal, Tag, Layers, FolderInput, ArrowDownUp, Users, X, Scale, Share2 } from "lucide-react";
 import { pickOpen } from "../store/file-picker";
 import { useApp, type Section, type ReviewTarget } from "../store/app";
 import { isVideo, isPreviewable, extOf } from "../lib/review";
@@ -1450,53 +1450,63 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // Build the right-click menu for one item - reuses every existing row action.
   const menuItems = (item: RcItem): MenuItem[] => {
     const isStar = starred.includes(item.Path);
-    const out: MenuItem[] = [];
+    const picked = selected.has(item.Path) ? items.filter((i) => selected.has(i.Path)) : [item];
+    // Alike ones share a submenu; one with nothing beside it stays in the menu itself.
+    const group = (label: string, icon: MenuItem["icon"], children: MenuItem[], alone?: string): MenuItem[] =>
+      children.length > 1 ? [{ label, icon, children }] : children.map((c) => ({ ...c, icon: c.icon ?? icon, label: alone ?? c.label }));
+    const notionIcon = NotionIcon as unknown as MenuItem["icon"];
+    const isDropbox = account.provider === "dropbox" && canShareFull;
+
+    // Get to it, or move it.
+    const go: MenuItem[] = [];
+    if (item.IsDir) go.push({ label: "Open", icon: FolderOpen, onClick: () => actionsRef.current.openDir(item) });
+    else if (isPreviewable(item.Name)) go.push({ label: "Preview", icon: Eye, onClick: () => usePreview.getState().open(account.id, reviewTarget(item)) });
+    go.push({ label: "Download", icon: Download, onClick: () => void enqueueItems([item]) });
+    if (canUpload) go.push({ label: "Move to…", icon: FolderInput, onClick: () => setMoveItems(picked) });
+
+    // Give it to somebody.
+    const share: MenuItem[] = [{ label: "Copy link", icon: Link2, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) }];
+    if (canShareFull) share.push({ label: "People and access…", icon: Users, onClick: () => setShareFull(item) });
+    const notion: MenuItem[] = [];
+    if (notionOn && isDropbox) notion.push({ label: "Share link…", icon: Link2, onClick: () => setShareNotion(picked.map((i) => ({ path: i.Path, name: i.Name, isDir: i.IsDir, id: i.ID }))) });
+    if (notionOn && item.IsDir) {
+      notion.push({
+        label: "Confirm size…",
+        icon: Scale,
+        onClick: () => setConfirmSize(picked.filter((i) => i.IsDir).map((i) => ({ path: i.Path, name: i.Name, date: dateOf(i), ...(folderIndexed(i.Path) ? { bytes: sizeOf(i), files: fileCountOf(i) } : {}) }))),
+      });
+    }
+    const give = [
+      ...group("Share", Share2, share),
+      ...group("Notion", notionIcon, notion, item.IsDir ? "Confirm size in Notion…" : "Share link to Notion…").map((m) => ({ ...m, icon: notionIcon })),
+    ];
+
+    // Keep it in order.
+    const tidy: MenuItem[] = [];
     if (item.IsDir) {
-      out.push({ label: "Open", icon: FolderOpen, onClick: () => actionsRef.current.openDir(item) });
-      out.push({ label: "Calculate size", icon: Calculator, onClick: () => calcSize(item.Path) });
-      out.push({ label: folderIndexed(item.Path) ? "Re-index folder" : "Index folder", icon: FolderSearch, disabled: showCrawl, onClick: () => indexFolder(item.Path) });
-      // Manual workflow status - nested submenu keeps the parent menu tidy.
-      // Clicking the active status clears it.
+      // Manual workflow status: clicking the active one clears it.
       const cur = folderStatusMap?.[item.Path];
       const STATUS_ICON = { downloading: Download, on_hold: Pause, downloaded: Check, copied: HardDrive } as const;
-      out.push({
+      tidy.push({
         label: cur ? `Status: ${FOLDER_STATUS_META[cur].label}` : "Status",
         icon: cur ? STATUS_ICON[cur] : Tag,
-        separator: true,
         children: FOLDER_STATUS_ORDER.map((st) => ({
           label: cur === st ? `${FOLDER_STATUS_META[st].label} ✓` : FOLDER_STATUS_META[st].label,
           icon: STATUS_ICON[st],
           onClick: () => setFolderStatus(account.id, item.Path, cur === st ? null : st),
         })),
       });
-    } else if (isPreviewable(item.Name)) {
-      out.push({ label: "Preview", icon: Eye, onClick: () => usePreview.getState().open(account.id, reviewTarget(item)) });
     }
-    out.push({ label: "Download", icon: Download, onClick: () => void enqueueItems([item]) });
-    out.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path, item) });
-    if (item.IsDir && notionOn) {
-      out.push({
-        label: "Confirm size in Notion…",
-        icon: NotionIcon as unknown as MenuItem["icon"],
-        onClick: () => {
-          const folders = selected.has(item.Path) ? items.filter((i) => i.IsDir && selected.has(i.Path)) : [item];
-          setConfirmSize(folders.map((i) => ({ path: i.Path, name: i.Name, date: dateOf(i), ...(folderIndexed(i.Path) ? { bytes: sizeOf(i), files: fileCountOf(i) } : {}) })));
-        },
-      });
+    tidy.push({ label: isStar ? "Unstar" : "Star", icon: Star, onClick: () => toggleStar(account.id, item.Path, item) });
+    const more: MenuItem[] = [{ label: "Copy name", icon: Copy, onClick: () => copyAndTell(item.Name) }];
+    if (item.IsDir) {
+      more.push({ label: "Calculate size", icon: Calculator, onClick: () => calcSize(item.Path) });
+      more.push({ label: folderIndexed(item.Path) ? "Re-index folder" : "Index folder", icon: FolderSearch, disabled: showCrawl, onClick: () => indexFolder(item.Path) });
     }
-    if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
-    out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
-    if (notionOn && account.provider === "dropbox" && canShareFull) {
-      out.push({
-        label: "Share link to Notion…",
-        icon: NotionIcon as unknown as MenuItem["icon"],
-        onClick: () => setShareNotion((selected.has(item.Path) ? items.filter((i) => selected.has(i.Path)) : [item]).map((i) => ({ path: i.Path, name: i.Name, isDir: i.IsDir, id: i.ID }))),
-      });
-    }
-    if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
-    out.push({ label: "Copy name", icon: Copy, onClick: () => copyAndTell(item.Name) });
-    out.push({ label: "Delete", icon: Trash2, danger: true, separator: true, onClick: () => setPendingDelete([item]) });
-    return out;
+    tidy.push(...group("More", MoreHorizontal, more));
+
+    const split = (l: MenuItem[]) => l.map((m, i) => (i ? m : { ...m, separator: true }));
+    return [...go, ...split(give), ...split(tidy), { label: "Delete", icon: Trash2, danger: true, separator: true, onClick: () => setPendingDelete([item]) }];
   };
 
   // Menu for right-clicking the empty space of a folder view (no item under it).
