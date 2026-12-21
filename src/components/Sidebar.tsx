@@ -35,7 +35,6 @@ import { useStorage, type Storage } from "../store/storage";
 import { useAccountMeta, accountLabel, type Meta } from "../store/account-meta";
 import { useIndex, type IndexEntry } from "../store/index-store";
 import { useAccountOrder, orderAccounts } from "../store/account-order";
-import { MorphPopover } from "./ui/MorphPopover";
 import { copyAndTell } from "./ui/CopyText";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FolderLinkIcon, NotionIcon, ProviderIcon, providerName } from "./icons";
@@ -118,8 +117,6 @@ export function Sidebar() {
   const emailErrors = useAccountMeta((s) => s.errors);
   const fetchEmail = useAccountMeta((s) => s.fetchEmail);
   const [addProvider, setAddProvider] = useState<Provider | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const connectRef = useRef<HTMLButtonElement>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
   // Collapse to a 60px icon rail (remembered). Toggled by the Home-row button,
@@ -452,7 +449,7 @@ export function Sidebar() {
                   </div>
                 ))
               : accountsLoaded && accounts.length === 0
-                ? <div className="px-4 py-4 text-[12.5px] text-[var(--mut)]">No accounts yet. Connect Google Drive or Dropbox below.</div>
+                ? <div className="px-4 py-4 text-[12.5px] text-[var(--mut)]">No accounts yet. Add Google Drive or Dropbox below.</div>
                 : null}
 
             {orderedAccounts.map((a, i) => (
@@ -485,6 +482,7 @@ export function Sidebar() {
                 onMove={onMoveAccount}
               />
             ))}
+            <AddAccountRow onPick={setAddProvider} />
           </div>
         </div>
       </div>
@@ -499,38 +497,6 @@ export function Sidebar() {
       <button onClick={toggleCollapsed} data-tip="Expand sidebar" aria-label="Expand sidebar" className="s-row s-rail">
         <PaneGlyph side="left" open={!collapsed} size={19} />
       </button>
-
-      {/* Connect account - the bottom row (TimerOS's profile slot). Outside the
-          scrolling list so its upward menu is never clipped. */}
-      <div className="relative">
-        <button
-          ref={connectRef}
-          onClick={() => setMenuOpen((o) => !o)}
-          data-tip={collapsed ? "Connect account" : undefined}
-          className="s-row h-[44px] !gap-[10px] !pl-[11px] text-[var(--mut)]"
-        >
-          <span className="s-ico flex h-[26px] w-[26px] items-center justify-center rounded-[var(--r-sm)] bg-[var(--well)] text-[var(--ink)]">
-            <Plus size={15} />
-          </span>
-          <span className="s-label s-fade text-[13.5px]">Connect account</span>
-        </button>
-        {/* Morphs up out of the button (portalled, so the sidebar's overflow
-            clip can never cut it off - in either sidebar state). */}
-        <MorphPopover anchorRef={connectRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={220} align="left" placement="top" className="p-2.5">
-          {(["drive", "dropbox"] as Provider[]).map((p) => (
-            <button
-              key={p}
-              onClick={() => {
-                setAddProvider(p);
-                setMenuOpen(false);
-              }}
-              className="menu-item"
-            >
-              <ProviderIcon provider={p} size={14} /> {providerName(p)}
-            </button>
-          ))}
-        </MorphPopover>
-      </div>
 
       {addProvider && <AddAccountDialog provider={addProvider} onClose={() => setAddProvider(null)} />}
     </aside>
@@ -591,6 +557,48 @@ function shortBytes(n: number): string {
   }
   const v = n >= 100 || Number.isInteger(n) ? Math.round(n) : Math.round(n * 10) / 10;
   return `${v} ${units[i]}`;
+}
+
+const PROVIDERS: Provider[] = ["drive", "dropbox"];
+
+/** The last branch of the Accounts tree: opens into the services an account can be added from. */
+function AddAccountRow({ onPick }: { onPick: (p: Provider) => void }) {
+  const [open, setOpen] = useState(false);
+  const pick = (p: Provider) => {
+    setOpen(false);
+    onPick(p);
+  };
+  return (
+    <div className="acct-row">
+      <span className="acct-branch" aria-hidden />
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Add account"
+        className="acct-item flex h-[40px] items-center gap-[10px] overflow-hidden rounded-[var(--r-ctl)] pl-[11px] pr-2 text-left text-[var(--mut)] transition-colors duration-150 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+      >
+        <span className="flex w-[18px] shrink-0 justify-center">
+          <Plus size={15} className={`transition-transform duration-300 ease-[var(--ease-out)] ${open ? "rotate-45" : ""}`} />
+        </span>
+        <span className="s-fade truncate text-[12.5px] font-medium">Add account</span>
+      </button>
+      <div className={`s-fold ${open ? "open" : ""}`} inert={!open}>
+        <div>
+          <div className="acct-sub" role="group" aria-label="Add an account from">
+            {PROVIDERS.map((p) => (
+              <div key={p} className="acct-sub-row">
+                <span className="acct-sub-branch" aria-hidden />
+                <button className="acct-sub-item" onClick={() => pick(p)}>
+                  <ProviderIcon provider={p} size={14} />
+                  <span className="acct-name truncate">{providerName(p)}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** A connected external drive in the sidebar: same tree row as an account (name, used of total, ring). */

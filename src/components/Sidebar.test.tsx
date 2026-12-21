@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -68,5 +68,19 @@ describe("Sidebar: Projects and Drives", () => {
     expect(pos("Projects")).toBeLessThan(pos("Files"));
     expect(pos("Files")).toBeLessThan(pos("Recent Folders")); // not in the saved list: after the saved ones
     expect(pos("Drives")).toBeLessThan(pos("Accounts"));
+  });
+
+  it("adding an account is the last branch of Accounts, and opens into the services", () => {
+    render(<Sidebar />);
+    const add = screen.getByRole("button", { name: "Add account" });
+    const rows = [...add.closest(".acct-list")!.children];
+    expect(rows[rows.length - 1].contains(add)).toBe(true);
+    expect(add.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(add);
+    expect(add.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(screen.getByRole("group", { name: "Add an account from" })).getByRole("button", { name: "Dropbox" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(add.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Connect account")).toBeNull();
   });
 });
