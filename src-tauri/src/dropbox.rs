@@ -121,17 +121,13 @@ fn api_post(token: &str, url: &str, body: &Value) -> Result<Value, String> {
 }
 
 /// Map a Dropbox list_folder entry to an rclone-shaped list item (so the indexer
-/// can reuse its existing `parse_entry`). Paths are made root-relative (the
-/// shared link root is "", nested files are "Sub/clip.mxf").
-fn map_entry(e: &Value) -> Option<Value> {
+/// can reuse its existing `parse_entry`). Its path is made of the folder that was
+/// listed ("" = the link itself) and its name: Dropbox leaves `path_display` out for
+/// somebody else's link, and it isn't always relative to the link when it's there.
+fn map_entry(e: &Value, dir: &str) -> Option<Value> {
     let tag = e.get(".tag").and_then(|t| t.as_str())?;
-    let name = e.get("name").and_then(|n| n.as_str())?;
-    // path_display is relative to the shared link, with a leading '/'.
-    let raw = e.get("path_display").and_then(|p| p.as_str()).unwrap_or("");
-    let path = raw.trim_start_matches('/').to_string();
-    if path.is_empty() {
-        return None;
-    }
+    let name = e.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty())?;
+    let path = if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") };
     match tag {
         "folder" => Some(json!({
             "Name": name, "Path": path, "Size": -1, "IsDir": true, "ModTime": "", "MimeType": ""
@@ -188,19 +184,20 @@ pub fn list_entries(app: &AppHandle, conn: &RcConnection, account_id: &str) -> R
     let info = link_info(app, account_id).ok_or_else(|| "no Dropbox link info".to_string())?;
     let token = crate::drive::dropbox_access_token(conn, &info.base)?;
 
-    let mut out = Vec::new();
-    let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
-    queue.push_back(String::new()); // "" = link root
+    walk(&|dir| list_dir(&token, &info.url, dir))
+}
+
+/// Every folder from the link's top down; `list` reads one ("" or "/Sub").
+fn walk(list: &dyn Fn(&str) -> Result<Vec<Value>, String>) -> Result<Vec<Value>, String> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut queue = std::collections::VecDeque::from([String::new()]);
     while let Some(dir) = queue.pop_front() {
-        for e in list_dir(&token, &info.url, &dir)? {
-            if e.get(".tag").and_then(|t| t.as_str()) == Some("folder") {
-                if let Some(pd) = e.get("path_display").and_then(|p| p.as_str()) {
-                    if !pd.is_empty() && pd != "/" {
-                        queue.push_back(pd.to_string());
-                    }
-                }
+        let at = if dir.is_empty() { String::new() } else { format!("/{dir}") };
+        for v in list(&at)?.iter().filter_map(|e| map_entry(e, &dir)) {
+            if v["IsDir"] == true {
+                queue.push_back(v["Path"].as_str().unwrap_or_default().to_string());
             }
-            out.extend(map_entry(&e));
+            out.push(v);
         }
     }
     Ok(out)
@@ -216,7 +213,7 @@ pub async fn dropbox_link_list(app: AppHandle, rclone: tauri::State<'_, RcloneSt
         let token = crate::drive::dropbox_access_token(&conn, &info.base)?;
         let path = path.trim_matches('/');
         let dir = if path.is_empty() { String::new() } else { format!("/{path}") };
-        Ok(list_dir(&token, &info.url, &dir)?.iter().filter_map(map_entry).collect())
+        Ok(list_dir(&token, &info.url, &dir)?.iter().filter_map(|e| map_entry(e, path)).collect())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -294,29 +291,25 @@ mod tests {
     }
 
     #[test]
-    fn maps_file_and_folder_entries_root_relative() {
-        let folder = json!({ ".tag": "folder", "name": "Sub", "path_display": "/Sub" });
-        let v = map_entry(&folder).unwrap();
-        assert_eq!(v["Path"], "Sub");
-        assert_eq!(v["IsDir"], true);
-        assert_eq!(v["Size"], -1);
-
-        let file = json!({
-            ".tag": "file", "name": "clip.mxf", "path_display": "/Sub/clip.mxf",
-            "size": 1234, "server_modified": "2026-01-02T03:04:05Z"
-        });
-        let v = map_entry(&file).unwrap();
-        assert_eq!(v["Path"], "Sub/clip.mxf");
-        assert_eq!(v["IsDir"], false);
-        assert_eq!(v["Size"], 1234);
-        assert_eq!(v["ModTime"], "2026-01-02T03:04:05Z");
+    fn a_link_that_leaves_its_paths_out_is_read_to_the_bottom() {
+        // What Dropbox answers for somebody else's link: names only.
+        let list = |dir: &str| {
+            Ok(match dir {
+                "" => vec![json!({ ".tag": "folder", "name": "PARTY" }), json!({ ".tag": "file", "name": "notes.txt", "size": 3 })],
+                "/PARTY" => vec![json!({ ".tag": "folder", "name": "AUDIO" })],
+                "/PARTY/AUDIO" => vec![json!({ ".tag": "file", "name": "a.wav", "size": 1234, "server_modified": "2026-01-02T03:04:05Z", "path_display": "/Work/PARTY/AUDIO/a.wav" })],
+                other => return Err(format!("asked for {other}")),
+            })
+        };
+        let all = walk(&list).unwrap();
+        assert_eq!(all.iter().map(|v| v["Path"].as_str().unwrap()).collect::<Vec<_>>(), ["PARTY", "notes.txt", "PARTY/AUDIO", "PARTY/AUDIO/a.wav"]);
+        assert_eq!((all[0]["IsDir"].clone(), all[0]["Size"].clone()), (json!(true), json!(-1)));
+        assert_eq!((all[3]["Size"].clone(), all[3]["ModTime"].clone()), (json!(1234), json!("2026-01-02T03:04:05Z")));
     }
 
     #[test]
-    fn skips_root_and_unknown_tags() {
-        // Root itself (empty path) is dropped.
-        assert!(map_entry(&json!({ ".tag": "folder", "name": "", "path_display": "/" })).is_none());
-        // Deleted/other tags are dropped.
-        assert!(map_entry(&json!({ ".tag": "deleted", "name": "x", "path_display": "/x" })).is_none());
+    fn skips_what_has_no_name_and_unknown_tags() {
+        assert!(map_entry(&json!({ ".tag": "folder", "name": "" }), "").is_none());
+        assert!(map_entry(&json!({ ".tag": "deleted", "name": "x" }), "").is_none());
     }
 }
