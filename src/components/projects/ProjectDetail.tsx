@@ -1,6 +1,7 @@
 import { CopyButton } from "../ui/CopyText";
 import { People } from "../ui/Avatar";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useKept } from "../../lib/kept";
 import { AlertCircle, Check, ChevronRight, ExternalLink, HardDrive, Link as LinkIcon, Trash2 } from "lucide-react";
 import { useProjects } from "../../store/projects";
 import { safeFolderName } from "../../lib/projects/match";
@@ -45,7 +46,7 @@ export function ProjectDetail({ row, header, onChooseDrive }: { row: Row; header
   const [removing, setRemoving] = useState(false);
   // Link groups fold. Until toggled, a group is open if it's Raw Data (the footage), short (two
   // links or fewer), or holds a link that needs the user (a problem, or a folder to confirm).
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useKept<Record<string, boolean>>(`projects:links:${p.id}`, {});
   const groupNeedsOpen = (t: string) => {
     const g = groupLinks(p, sources, authors).find((x) => x.title === t);
     if (!g) return false;

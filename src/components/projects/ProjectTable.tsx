@@ -7,7 +7,7 @@ import { dedupeLinks } from "../../lib/projects/links";
 import { loadJson, saveJson } from "../../lib/persisted";
 import { openNotionLink } from "../../lib/tauri/commands";
 import { useProjects } from "../../store/projects";
-import { StatusPill } from "../NotionStatus";
+import { MenuMore, StatusPill } from "../NotionStatus";
 import { People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
 import { PlainPopover } from "../ui/PlainPopover";
@@ -205,7 +205,7 @@ export function ProjectTable({ rows, selectedId, onSelect, setup, onSetup }: {
   };
 
   return (
-    <div ref={wrap} role="region" aria-label="Project list" className={`proj-table-wrap ${scrolled ? "is-scrolled" : ""}`} onScroll={(e) => { setScrolled(e.currentTarget.scrollLeft > 0); measure(); }}>
+    <div ref={wrap} data-keep="projects:table" role="region" aria-label="Project list" className={`proj-table-wrap ${scrolled ? "is-scrolled" : ""}`} onScroll={(e) => { setScrolled(e.currentTarget.scrollLeft > 0); measure(); }}>
       {moving && <style>{`.proj-table.is-moving .proj-tr > [data-c="${moving}"]{z-index:2;transition:none;background:var(--panel);box-shadow:var(--shadow-col)}.proj-table.is-settling .proj-tr > [data-c="${moving}"]{transition:transform ${SETTLE_MS}ms var(--side-ease)}`}</style>}
       <div ref={table} className={`proj-table ${moving ? "is-moving" : ""}`} role="table" aria-label="Projects" aria-rowcount={rows.length + 1} style={{ "--cols": template(setup), "--cols-w": `${total(setup)}px` } as React.CSSProperties}>
         <div className="proj-tr is-head" role="row">
@@ -241,18 +241,24 @@ export function ProjectTable({ rows, selectedId, onSelect, setup, onSetup }: {
   );
 }
 
+/** Columns the menu lists before "Show more". */
+const COLUMNS_SHORT = 6;
+
 /** Which columns show, and back to how the table started. */
 export function ColumnsMenu({ setup, onSetup }: { setup: ColumnSetup; onSetup: (s: ColumnSetup) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const ids = setup.order.filter((id) => id !== "name");
+  const shown = all || ids.length <= COLUMNS_SHORT + 1 ? ids : ids.slice(0, COLUMNS_SHORT);
   return (
     <>
-      <button ref={ref} type="button" className={`icon-btn shrink-0 ${open ? "on" : ""}`} aria-label="Columns" data-tip="Columns" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button ref={ref} type="button" className={`icon-btn shrink-0 ${open ? "on" : ""}`} aria-label="Columns" data-tip="Columns" aria-haspopup="menu" aria-expanded={open} onClick={() => { setAll(false); setOpen((o) => !o); }}>
         <SlidersHorizontal size={15} />
       </button>
       <PlainPopover anchorRef={ref} open={open} onClose={() => setOpen(false)} width={210} className="p-[5px]">
         <div role="menu" aria-label="Columns">
-          {setup.order.filter((id) => id !== "name").map((id) => {
+          {shown.map((id) => {
             const on = !setup.hidden.includes(id);
             return (
               <button key={id} role="menuitemcheckbox" aria-checked={on} className="menu-item filter-option w-full" onClick={() => onSetup({ ...setup, hidden: on ? [...setup.hidden, id] : setup.hidden.filter((x) => x !== id) })}>
@@ -261,6 +267,7 @@ export function ColumnsMenu({ setup, onSetup }: { setup: ColumnSetup; onSetup: (
               </button>
             );
           })}
+          {shown.length < ids.length && <MenuMore n={ids.length - shown.length} onClick={() => setAll(true)} />}
           <button role="menuitem" className="menu-item filter-option mt-1 w-full border-t border-[var(--line)]" onClick={() => onSetup(DEFAULT_SETUP)}>Reset columns</button>
         </div>
       </PlainPopover>

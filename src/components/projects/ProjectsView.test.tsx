@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
+import { forgetKept } from "../../lib/kept";
+
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
@@ -35,6 +37,7 @@ function seed(projects: NotionProject[], extra: Partial<ReturnType<typeof usePro
 }
 
 beforeEach(() => {
+  forgetKept();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) =>
     Promise.resolve(cmd === "list_external_drives" ? [OHIO] : cmd === "drive_project_folders" ? useProjects.getState().scans[OHIO.path] ?? [] : undefined),

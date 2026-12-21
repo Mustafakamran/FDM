@@ -33,6 +33,16 @@ export function sameFilters(a: Filter[], b: Filter[]): boolean {
   return said(a) === said(b);
 }
 
+/** The list with one preset put next to another: before it, or after it. */
+export function placePreset(list: Preset[], id: string, next: string, side: "before" | "after"): Preset[] {
+  const moved = list.find((p) => p.id === id);
+  const rest = list.filter((p) => p.id !== id);
+  const at = rest.findIndex((p) => p.id === next);
+  if (!moved || at < 0) return list;
+  rest.splice(side === "before" ? at : at + 1, 0, moved);
+  return rest;
+}
+
 /** The list with one preset moved a place. */
 export function movePreset(list: Preset[], id: string, by: -1 | 1): Preset[] {
   const at = list.findIndex((p) => p.id === id);

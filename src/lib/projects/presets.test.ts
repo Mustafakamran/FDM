@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadPresets, movePreset, sameFilters, savePresets, type Preset } from "./presets";
+import { loadPresets, movePreset, placePreset, sameFilters, savePresets, type Preset } from "./presets";
 import type { Filter } from "./filters";
 
 const client: Filter = { prop: "client", op: "is", values: ["lumen media", "kestrel films"] };
@@ -26,6 +26,12 @@ describe("presets", () => {
     expect(sameFilters([client], [client, { prop: "drive", op: "is", values: [] }])).toBe(true);
     expect(sameFilters([client], [{ ...client, op: "not" }])).toBe(false);
     expect(sameFilters([{ ...soon, values: ["custom"], from: "2026-12-01" }], [{ ...soon, values: ["custom"], from: "2026-12-02" }])).toBe(false);
+  });
+
+  it("goes right before or after another", () => {
+    expect(placePreset(list, "c", "a", "before").map((p) => p.id)).toEqual(["c", "a", "b"]);
+    expect(placePreset(list, "a", "b", "after").map((p) => p.id)).toEqual(["b", "a", "c"]);
+    expect(placePreset(list, "a", "gone", "after")).toBe(list);
   });
 
   it("moves one place, and stays put at the ends", () => {

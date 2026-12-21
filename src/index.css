@@ -2327,15 +2327,66 @@ svg.lucide {
 .filter-btn.filter-chip.is-on {
   background: var(--accw);
 }
-/* The saved ones, as tabs: the open one looks like a picked view button. */
+/* Search in the bar: an icon that opens into a field while it's used. */
+.proj-search {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  padding: 0 8.5px;
+  border-radius: var(--r-sm);
+  color: var(--mut);
+  cursor: pointer;
+  transition: width 0.28s var(--side-ease), background-color 0.2s ease, color 0.2s ease;
+}
+.proj-search:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.proj-search:focus-within,
+.proj-search.is-used {
+  width: 210px;
+  background: var(--well);
+  color: var(--mut);
+  cursor: text;
+}
+.proj-search input {
+  min-width: 0;
+  flex: 1;
+  background: none;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.proj-search:focus-within input,
+.proj-search.is-used input {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .proj-search {
+    transition: none;
+  }
+}
+/* The saved ones, as tabs: the open one in the accent colour, like a main button. */
 .filter-btn.preset-tab {
   padding: 0 10px;
   font-size: 13px;
+  touch-action: none;
 }
-.filter-btn.preset-tab.is-current {
+.filter-btn.preset-tab.is-lifted {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--shadow-ring);
+  box-shadow: var(--shadow-ring), 0 4px 14px rgb(0 0 0 / 0.14);
+  cursor: grabbing;
+}
+.filter-btn.preset-tab.is-current,
+.filter-btn.preset-tab.is-current:hover {
+  background: var(--acc);
+  color: var(--onacc);
 }
 .filter-option {
   min-height: 30px;

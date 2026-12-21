@@ -16,8 +16,9 @@ import { ProjectsOverview } from "./ProjectsOverview";
 import { SyncButton } from "./SyncButton";
 import { ProjectRow } from "./ProjectRow";
 import { ColumnsMenu, ProjectTable } from "./ProjectTable";
-import { AddFilter, FilterChips } from "./FilterBar";
+import { FilterChips, FilterToggle } from "./FilterBar";
 import { applyFilters, cleanFilters, filterActive, type Filter, type FilterProp } from "../../lib/projects/filters";
+import { useKept, useKeptScroll } from "../../lib/kept";
 import { loadPresets, savePresets, type Presets } from "../../lib/projects/presets";
 import { PresetTabs, SavePreset } from "./PresetTabs";
 import { loadSetup, saveSetup, type ColumnSetup } from "../../lib/projects/columns";
@@ -58,6 +59,8 @@ const clampCard = (w: number) => Math.round(Math.min(Math.max(420, window.innerW
 
 /** The filters in use (per machine). */
 const FILTERS_KEY = "projects_filters";
+/** Whether the row of filters shows (per machine). */
+const FILTER_ROW_KEY = "projects_filter_row";
 
 const COLLAPSE_AT = 5;
 const LIST_SCROLL = "scroll-fade -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-4";
@@ -79,8 +82,8 @@ export function ProjectsView() {
   const autoCopy = useSettings((s) => s.autoCopy);
   const setAutoCopy = useSettings((s) => s.setAutoCopy);
   const openSettings = useUI((s) => s.openSettings);
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useKept("projects:query", "");
+  const [selectedId, setSelectedId] = useKept<string | null>("projects:selected", null);
   const [layout, setLayoutState] = useState<ProjectsLayout>(() => {
     const saved = loadJson<ProjectsLayout>(LAYOUT_KEY, "list");
     return LAYOUTS.some((l) => l.id === saved) ? saved : "list";
@@ -106,6 +109,12 @@ export function ProjectsView() {
     setFiltersState(f);
     saveJson(FILTERS_KEY, f);
   };
+  const [filterRow, setFilterRowState] = useState(() => loadJson<boolean>(FILTER_ROW_KEY, filters.length > 0));
+  const setFilterRow = (v: boolean) => {
+    setFilterRowState(v);
+    setOpenFilter(null);
+    saveJson(FILTER_ROW_KEY, v);
+  };
   const clearFilters = () => {
     setFilters([]);
     if (presets.active) setPresets({ ...presets, active: null });
@@ -127,7 +136,7 @@ export function ProjectsView() {
   const [tight, setTight] = useState(false);
   const watchBar = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === "undefined") return;
-    const size = new ResizeObserver(() => setTight(el.clientWidth < 660));
+    const size = new ResizeObserver(() => setTight(el.clientWidth < 760));
     size.observe(el);
     return () => size.disconnect();
   }, []);
@@ -139,8 +148,11 @@ export function ProjectsView() {
     saveJson(wide ? PANEL_WIDE_KEY : PANEL_KEY, v);
   };
   const [picking, setPicking] = useState<Row | null>(null);
-  const [expanded, setExpanded] = useState<Partial<Record<Stage, boolean>>>({});
-  const [activeStep, setActiveStep] = useState<Stage | null>(null);
+  const [expanded, setExpanded] = useKept<Partial<Record<Stage, boolean>>>("projects:expanded", {});
+  const [activeStep, setActiveStep] = useKept<Stage | null>("projects:step", null);
+  // Going to another screen and back finds this one as it was, scrolled to the same place.
+  const page = useRef<HTMLDivElement>(null);
+  const keepScroll = useKeptScroll(page);
   const sectionRefs = useRef<Partial<Record<Stage, HTMLElement | null>>>({});
 
   useEffect(() => {
@@ -198,7 +210,7 @@ export function ProjectsView() {
   const selected = rows.find((r) => r.p.id === selectedId) ?? null;
 
   const tableRows = useMemo(() => (activeStep ? filtered.filter((r) => r.stage === activeStep) : filtered), [filtered, activeStep]);
-  const select = useCallback((id: string) => setSelectedId(id), []);
+  const select = useCallback((id: string) => setSelectedId(id), [setSelectedId]);
   const choose = useCallback((r: Row) => setPicking(r), []);
 
   // Cards waiting on a review: look into their newest link in the background, one at a time, so the
@@ -270,7 +282,7 @@ export function ProjectsView() {
 
   return (
     // Same frame as the Files view: header across the top, then the content and a docked details panel.
-    <div className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
+    <div ref={page} onScrollCapture={keepScroll} className="flex h-full min-h-0 flex-col gap-[14px] pl-1 pr-4 pt-[11px]">
       <PageHeader
         title="Projects"
         sub={syncLine}
@@ -305,29 +317,38 @@ export function ProjectsView() {
       {/* The board's columns already carry the stages and their counts. */}
       {layout !== "board" && <StepStrip counts={counts} active={activeStep} onPick={jump} />}
 
-      <PresetTabs presets={presets} filters={filters} onPresets={setPresets} onFilters={(f) => { setOpenFilter(null); setFilters(f); }} />
-
-      <div ref={watchBar} className="flex shrink-0 flex-wrap items-center gap-3">
-        <label className={`relative flex ${tight ? "min-w-[140px]" : "min-w-[220px]"} max-w-[360px] flex-1 items-center`}>
-          <Search size={14} className="pointer-events-none absolute left-3 text-[var(--mut)]" />
-          <input className="field w-full !pl-8" placeholder="Search projects" aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        {filters.length === 0 && <AddFilter filters={filters} onAdd={(prop) => { setFilters([{ prop, op: "is", values: [] }]); setOpenFilter(prop); }} />}
-        <div className="order-last ml-auto flex shrink-0 items-center gap-2">
-        {layout === "table" && <ColumnsMenu setup={setup} onSetup={setSetup} />}
-        <div className="seg" role="group" aria-label="View">
-          {LAYOUTS.map((l) => (
-            <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} aria-label={l.label} data-tip={tight ? l.label : undefined} onClick={() => setLayout(l.id)}>
-              <l.icon size={14} /> {!tight && l.label}
-            </button>
-          ))}
+      {/* One bar right above the projects, like Notion's: the presets, then what narrows and shows them. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+      <div ref={watchBar} className="flex shrink-0 items-center gap-3">
+        <PresetTabs presets={presets} filters={filters} onPresets={setPresets} onFilters={(f) => { setOpenFilter(null); setFilters(f); }} />
+        <div className="flex shrink-0 items-center gap-1">
+          <FilterToggle filters={filters} open={filterRow} onOpen={setFilterRow} />
+          <label className={`proj-search ${query ? "is-used" : ""}`} data-tip={query ? undefined : "Search"}>
+            <Search size={15} className="shrink-0" aria-hidden />
+            <input
+              placeholder="Search projects"
+              aria-label="Search projects"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setQuery(""); e.currentTarget.blur(); } }}
+            />
+          </label>
+          {layout === "table" && <ColumnsMenu setup={setup} onSetup={setSetup} />}
+          <div className="seg ml-1.5" role="group" aria-label="View">
+            {LAYOUTS.map((l) => (
+              <button key={l.id} className={layout === l.id ? "on" : ""} aria-pressed={layout === l.id} aria-label={l.label} data-tip={tight ? l.label : undefined} onClick={() => setLayout(l.id)}>
+                <l.icon size={14} /> {!tight && l.label}
+              </button>
+            ))}
+          </div>
         </div>
-        </div>
-        {error && <div className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
       </div>
-      <FilterChips rows={rows} filters={filters} onChange={(f) => (f.length ? setFilters(f) : clearFilters())} opened={openFilter} onOpened={setOpenFilter}>
-        <SavePreset presets={presets} filters={filters} onPresets={setPresets} />
-      </FilterChips>
+      {error && <div className="shrink-0 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
+      {filterRow && (
+        <FilterChips rows={rows} filters={filters} onChange={(f) => (f.length ? setFilters(f) : clearFilters())} opened={openFilter} onOpened={setOpenFilter}>
+          <SavePreset presets={presets} filters={filters} onPresets={setPresets} />
+        </FilterChips>
+      )}
 
       {rows.length > 0 && (layout === "table" ? tableRows : filtered).length === 0 && (narrowed || activeStep) ? (
         <div className="flex flex-col items-center gap-3">
@@ -339,7 +360,7 @@ export function ProjectsView() {
       ) : layout === "board" && rows.length > 0 ? (
         <ProjectBoard byStep={byStep} selectedId={selectedId} onSelect={select} onChooseDrive={choose} />
       ) : (
-      <div role="region" aria-label="Project list" className={LIST_SCROLL}>
+      <div role="region" aria-label="Project list" data-keep="projects:list" className={LIST_SCROLL}>
       {rows.length === 0 ? (
         <EmptyState
           icon={<Clapperboard size={20} />}
@@ -385,6 +406,7 @@ export function ProjectsView() {
       )}
       </div>
       )}
+      </div>
       {picking && <DrivePickDialog project={picking.p} onClose={() => setPicking(null)} />}
       </div>
       {/* Docked details panel (like Files): the selected project, or the overview. On narrow windows
@@ -392,6 +414,7 @@ export function ProjectsView() {
       {/* Slides open/closed on the sidebar's curve (width + the gap), like the Files details panel. */}
       <DockedPanel
         open={panelOpen}
+        keep={`projects:panel:${selected ? `${selected.p.id}:${style}` : "overview"}`}
         width={card ? clampCard(cardW) : 300}
         onResize={card ? (w, done) => { const v = clampCard(w); setCardW(v); if (done) saveJson(CARD_W_KEY, v); } : undefined}
         className={selected ? "" : "max-[899px]:hidden"}

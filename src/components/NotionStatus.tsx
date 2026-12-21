@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { create } from "zustand";
 import type { StatusOption } from "../lib/tauri/projects";
 import { loadJson, saveJson } from "../lib/persisted";
+import { useProjects } from "../store/projects";
 import { PlainPopover } from "./ui/PlainPopover";
 
 /** Notion's own colours for its status dots. */
@@ -35,16 +36,41 @@ export function StatusPill({ name, children }: { name: string; children?: React.
   );
 }
 
+/** The last line of a long menu: the rest of it. */
+export function MenuMore({ n, onClick }: { n: number; onClick: () => void }) {
+  return (
+    <button type="button" className="mt-1 flex h-[30px] w-full items-center gap-2 rounded-[var(--r-sm)] px-2 text-left text-[12.5px] font-medium text-[var(--mut)] hover:bg-[var(--hover)] hover:text-[var(--ink)]" onClick={onClick}>
+      <ChevronDown size={13} className="-ml-0.5 shrink-0" aria-hidden /> Show {n} more
+    </button>
+  );
+}
+
+/** How many statuses of each group a long menu starts with. */
+const SHORT = 4;
+/** A long list cut to each group's most used statuses (and the card's own), still in Notion's order. Pure. */
+export function shortStatuses(list: StatusOption[], value: string, inUse: string[]): StatusOption[] {
+  if (list.length <= SHORT * 2 + 2) return list;
+  const used = (o: StatusOption) => (same(o.name, value) ? Infinity : inUse.filter((n) => same(n, o.name)).length);
+  const keep = new Set([...new Set(list.map((o) => o.group))].flatMap((g) =>
+    list.filter((o) => o.group === g).map((o) => ({ o, n: used(o) })).sort((a, b) => (a.n === b.n ? 0 : b.n - a.n)).slice(0, SHORT).map((x) => x.o)));
+  // Folding a single one isn't worth a button.
+  return keep.size >= list.length - 1 ? list : list.filter((o) => keep.has(o));
+}
+
 /** The pill as a dropdown of every status, grouped the way Notion groups them. */
 export function StatusSelect({ value, onChange, label, busy = false, align }: { align?: "left" | "right"; value: string; onChange: (name: string) => void; label: string; busy?: boolean }) {
   const list = useStatuses((s) => s.list);
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const projects = useProjects((s) => s.projects);
+  const short = useMemo(() => (open ? shortStatuses(list, value, projects.map((p) => p.progress)) : list), [open, list, value, projects]);
   if (!list.length) return <StatusPill name={value} />;
-  const groups = [...new Set(list.map((o) => o.group))];
+  const shown = all ? list : short;
+  const groups = [...new Set(shown.map((o) => o.group))];
   return (
     <>
-      <button ref={ref} disabled={busy} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${value.trim() || "No status"}`} className="focus-accent max-w-full rounded-full transition-opacity hover:opacity-80">
+      <button ref={ref} disabled={busy} onClick={() => { setAll(false); setOpen((o) => !o); }} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${value.trim() || "No status"}`} className="focus-accent max-w-full rounded-full transition-opacity hover:opacity-80">
         <StatusPill name={value}>{busy ? <Loader2 size={12} className="shrink-0 animate-spin" /> : <ChevronDown size={12} className="-mr-0.5 shrink-0 text-[var(--mut)]" />}</StatusPill>
       </button>
       <PlainPopover anchorRef={ref} open={open} onClose={() => setOpen(false)} width={232} align={align} className="p-2">
@@ -52,7 +78,7 @@ export function StatusSelect({ value, onChange, label, busy = false, align }: { 
           {groups.map((g) => (
             <div key={g} className="pb-1 last:pb-0">
               {g && <div className="px-2 pb-1 pt-1.5 text-[11.5px] text-[var(--mut)]">{g}</div>}
-              {list.filter((o) => o.group === g).map((o) => (
+              {shown.filter((o) => o.group === g).map((o) => (
                 <button
                   key={o.name}
                   role="option"
@@ -71,6 +97,7 @@ export function StatusSelect({ value, onChange, label, busy = false, align }: { 
             </div>
           ))}
         </div>
+        {shown.length < list.length && <MenuMore n={list.length - shown.length} onClick={() => setAll(true)} />}
       </PlainPopover>
     </>
   );

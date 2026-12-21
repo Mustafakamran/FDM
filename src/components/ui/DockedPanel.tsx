@@ -12,6 +12,7 @@ export function DockedPanel({
   className = "",
   panelClassName = "",
   onResize,
+  keep,
   children,
 }: {
   open: boolean;
@@ -22,6 +23,8 @@ export function DockedPanel({
   panelClassName?: string;
   /** Makes the panel's left edge draggable: the width asked for, and whether the drag has ended. */
   onResize?: (width: number, done: boolean) => void;
+  /** What its scroll position is kept under (lib/kept). */
+  keep?: string;
   children: ReactNode;
 }) {
   const [mounted, setMounted] = useState(open);
@@ -80,6 +83,7 @@ export function DockedPanel({
       {mounted && onResize && <span className="panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize details" onPointerDown={grab} />}
       {mounted && (
         <div
+          data-keep={keep}
           style={{
             width,
             transform: entered ? "translateX(0)" : "translateX(24px)",

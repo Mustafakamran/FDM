@@ -20,16 +20,28 @@ const OPS: Array<{ id: FilterOp; label: string }> = [
   { id: "is", label: "is" }, { id: "not", label: "is not" }, { id: "empty", label: "is empty" }, { id: "filled", label: "is not empty" },
 ];
 
-/** Adds a filter: the same list from the button by the search box and the one after the chips. */
-export function AddFilter({ filters, onAdd, plain = false }: { filters: Filter[]; onAdd: (p: FilterProp) => void; plain?: boolean }) {
+const unused = (filters: Filter[]) => PROPS.filter((p) => !filters.some((f) => f.prop === p.id));
+
+/** The filter button in the bar, like Notion's: shows or hides the row of filters. Coloured while they narrow something. */
+export function FilterToggle({ filters, open, onOpen }: { filters: Filter[]; open: boolean; onOpen: (o: boolean) => void }) {
+  const label = open ? "Hide filters" : "Show filters";
+  return (
+    <button type="button" className={`icon-btn ${filters.some(filterActive) ? "!text-[var(--acc)]" : ""} ${open ? "on" : ""}`} aria-label={label} data-tip={label} aria-expanded={open} onClick={() => onOpen(!open)}>
+      <ListFilter size={16} />
+    </button>
+  );
+}
+
+/** Adds a filter: what it's about, from a list. */
+function AddFilter({ filters, onAdd }: { filters: Filter[]; onAdd: (p: FilterProp) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const left = PROPS.filter((p) => !filters.some((f) => f.prop === p.id));
+  const left = unused(filters);
   if (!left.length) return null;
   return (
     <>
       <button ref={ref} type="button" className={`filter-btn shrink-0 ${open ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {plain ? <Plus size={13} /> : <ListFilter size={14} />} Filter
+        <Plus size={13} /> Filter
       </button>
       <PlainPopover anchorRef={ref} open={open} onClose={() => setOpen(false)} width={210} align="left" className="p-[5px]">
         <div role="menu" aria-label="Filter by">
@@ -55,9 +67,8 @@ export function FilterChips({ rows, filters, onChange, opened, onOpened, childre
   /** Shown after "Clear all". */
   children?: React.ReactNode;
 }) {
-  if (!filters.length) return null;
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
+    <div className="fold-in flex shrink-0 flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
       {filters.map((f) => (
         <Chip
           key={f.prop}
@@ -69,8 +80,8 @@ export function FilterChips({ rows, filters, onChange, opened, onOpened, childre
           onRemove={() => { onOpened(null); onChange(filters.filter((x) => x.prop !== f.prop)); }}
         />
       ))}
-      <AddFilter plain filters={filters} onAdd={(prop) => { onChange([...filters, { prop, op: "is", values: [] }]); onOpened(prop); }} />
-      <button type="button" className="filter-btn" onClick={() => { onOpened(null); onChange([]); }}>Clear all</button>
+      <AddFilter filters={filters} onAdd={(prop) => { onChange([...filters, { prop, op: "is", values: [] }]); onOpened(prop); }} />
+      {filters.length > 0 && <button type="button" className="filter-btn" onClick={() => { onOpened(null); onChange([]); }}>Clear all</button>}
       {children}
     </div>
   );

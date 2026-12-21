@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useKept } from "../../lib/kept";
 import { ChevronsUpDown, CornerUpLeft, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { notionDeleteComment, notionEditComment, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
 import { toParts } from "../../lib/projects/mentions";
@@ -33,7 +34,7 @@ export function folded(list: CardComment[]): { first: CardComment[]; between: Ca
  * and doesn't tell apps which one answers which, so they're shown one after another, as Notion does.
  */
 export function Comments({ p, list, changes }: { p: NotionProject; list: CardComment[]; changes: CommentChanges }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept(`projects:comments:${p.id}`, false);
   // Counts up, so answering the same person twice works.
   const [reply, setReply] = useState<{ to: string; n: number } | null>(null);
   const { first, between, last } = folded(list);

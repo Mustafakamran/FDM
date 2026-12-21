@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}
 vi.mock("../../store/file-picker", () => ({ pickFolder: vi.fn(), pickOpen: vi.fn(), pickSave: vi.fn() }));
 
 import { ProjectsView } from "./ProjectsView";
+import { dropAt, tabsThatFit } from "./PresetTabs";
 import { ToastHost } from "../ToastHost";
 import { useProjects } from "../../store/projects";
 import { useSettings } from "../../store/settings";
@@ -15,7 +16,8 @@ import { usePreview } from "../../store/preview";
 import { useApp } from "../../store/app";
 import { useLinkKinds } from "../../lib/projects/open-render";
 import { useReview } from "../../store/review";
-import { useStatuses } from "../NotionStatus";
+import { shortStatuses, useStatuses } from "../NotionStatus";
+import { forgetKept } from "../../lib/kept";
 import type { NotionProject } from "../../lib/tauri/projects";
 
 const mk = (over: Partial<NotionProject>): NotionProject => ({
@@ -34,6 +36,7 @@ let refuse: string | null;
 let inNotion: NotionProject[];
 beforeEach(() => {
   localStorage.clear();
+  forgetKept();
   refuse = null;
   inNotion = CARDS;
   invokeMock.mockReset();
@@ -97,9 +100,65 @@ describe("Projects table", () => {
   });
 });
 
+describe("coming back to Projects", () => {
+  it("finds the search, the open project, the stage and the scrolling as they were", () => {
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search projects" }), { target: { value: "&" } });
+    fireEvent.click(screen.getAllByRole("row")[1]);
+    const list = () => screen.getByRole("region", { name: "Project list" });
+    list().scrollTop = 340;
+    fireEvent.scroll(list());
+    unmount();
+    render(<ProjectsView />);
+    expect((screen.getByRole("textbox", { name: "Search projects" }) as HTMLInputElement).value).toBe("&");
+    expect(screen.getAllByRole("row")[1].getAttribute("aria-selected")).toBe("true");
+    expect(list().scrollTop).toBe(340);
+    // The other views have their own place.
+    show("List");
+    expect(list().scrollTop).toBe(0);
+    show("Table");
+    expect(list().scrollTop).toBe(340);
+  });
+
+  it("waits for a panel that fills up later, unless it's scrolled meanwhile", () => {
+    vi.useFakeTimers();
+    try {
+      let max = 500;
+      const top = new WeakMap<Element, number>();
+      vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return top.get(this) ?? 0; });
+      vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, v: number) { top.set(this, Math.min(v, max)); });
+      const list = () => screen.getByRole("region", { name: "Project list" });
+      const a = render(<ProjectsView />);
+      list().scrollTop = 400;
+      fireEvent.scroll(list());
+      a.unmount();
+      max = 100;
+      const b = render(<ProjectsView />);
+      fireEvent.scroll(list());
+      expect(list().scrollTop).toBe(100);
+      max = 500;
+      act(() => void vi.advanceTimersByTime(200));
+      expect(list().scrollTop).toBe(400);
+      b.unmount();
+      max = 100;
+      render(<ProjectsView />);
+      list().scrollTop = 20;
+      fireEvent.scroll(list());
+      max = 500;
+      act(() => void vi.advanceTimersByTime(200));
+      expect(list().scrollTop).toBe(20);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Projects filters", () => {
   const open = (prop: string) => {
-    fireEvent.click(screen.getAllByRole("button", { name: "Filter" })[0]);
+    const closed = screen.queryByRole("button", { name: "Show filters" });
+    if (closed) fireEvent.click(closed);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(screen.getByRole("menuitem", { name: prop }));
   };
 
@@ -135,7 +194,9 @@ describe("Projects filters", () => {
 
 describe("Projects filter presets", () => {
   const filterBy = (client: RegExp) => {
-    fireEvent.click(screen.getAllByRole("button", { name: "Filter" })[0]);
+    const closed = screen.queryByRole("button", { name: "Show filters" });
+    if (closed) fireEvent.click(closed);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Client" }));
     fireEvent.click(screen.getByRole("checkbox", { name: client }));
   };
@@ -151,7 +212,7 @@ describe("Projects filter presets", () => {
   it("none to begin with; saved filters become a tab that brings them back", () => {
     const { unmount } = render(<ProjectsView />);
     show("Table");
-    expect(tabs()).toEqual([]);
+    expect(tabs()).toEqual(["All projects"]);
     expect(screen.queryByRole("button", { name: "Save as preset" })).toBeNull();
     filterBy(/Kestrel Films/);
     save("Save as preset", " Kestrel  work ");
@@ -168,6 +229,75 @@ describe("Projects filter presets", () => {
     expect(names()).toEqual(["Wynne & Bram"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(tab("All projects").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("the filter button opens the row, where filters are added from a list", () => {
+    render(<ProjectsView />);
+    expect(screen.queryByRole("group", { name: "Filters" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Filters" })).getAllByRole("button").map((b) => b.textContent!.trim())).toEqual(["Filter"]);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.getByRole("menu", { name: "Filter by" })).toBeTruthy();
+  });
+
+  it("the filter button hides and shows the row of filters, which stay on, and that's remembered", () => {
+    const { unmount } = render(<ProjectsView />);
+    show("Table");
+    filterBy(/Kestrel Films/);
+    fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+    expect(screen.queryByRole("group", { name: "Filters" })).toBeNull();
+    expect(names()).toEqual(["Wynne & Bram"]);
+    unmount();
+    render(<ProjectsView />);
+    expect(screen.queryByRole("group", { name: "Filters" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+    expect(screen.getByRole("button", { name: "Client: Kestrel Films" })).toBeTruthy();
+  });
+
+  it("tabs are dragged into another place, without opening the one that's dragged", async () => {
+    localStorage.setItem("projects_presets", JSON.stringify(["One", "Two", "Three"].map((name) => ({ id: name, name, filters: [] }))));
+    const at: Record<string, number> = { One: 100, Two: 164, Three: 228 };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return new DOMRect(at[(this as HTMLElement).dataset?.preset ?? ""] ?? 0, 0, 60, 28);
+    });
+    const settled = () => act(() => new Promise((r) => setTimeout(r, 230)));
+    render(<ProjectsView />);
+    fireEvent.pointerDown(tab("One"), { button: 0, clientX: 110 });
+    fireEvent.pointerMove(window, { clientX: 215 });
+    expect(tab("Two").style.transform).toBe("translateX(-64px)");
+    fireEvent.pointerUp(window);
+    fireEvent.click(tab("One"));
+    await settled();
+    expect(tabs()).toEqual(["All projects", "Two", "Three", "One"]);
+    expect(tab("One").getAttribute("aria-pressed")).toBe("false");
+    // Esc puts it back, and a press that hardly moves is still a click.
+    fireEvent.pointerDown(tab("Two"), { button: 0, clientX: 110 });
+    fireEvent.pointerMove(window, { clientX: 300 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await settled();
+    expect(tabs()).toEqual(["All projects", "Two", "Three", "One"]);
+    fireEvent.pointerDown(tab("Two"), { button: 0, clientX: 110 });
+    fireEvent.pointerMove(window, { clientX: 112 });
+    fireEvent.pointerUp(window);
+    fireEvent.click(tab("Two"));
+    expect(tab("Two").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a dragged tab takes a place once it covers half of the one there, whatever their widths", () => {
+    const boxes = [{ left: 0, width: 40 }, { left: 44, width: 100 }, { left: 148, width: 40 }];
+    expect(dropAt(boxes, 0, 50)).toBe(0);
+    expect(dropAt(boxes, 0, 60)).toBe(1);
+    expect(dropAt(boxes, 2, -60)).toBe(1);
+    expect(dropAt(boxes, 2, -500)).toBe(0);
+  });
+
+  it("as many tabs as fit, leaving room for how many more there are", () => {
+    expect(tabsThatFit([80, 60, 60, 60], 400)).toBe(3);
+    expect(tabsThatFit([80, 60, 60, 60], 274)).toBe(3);
+    expect(tabsThatFit([80, 60, 60, 60], 273)).toBe(1);
+    expect(tabsThatFit([80, 60, 60, 60], 100)).toBe(1);
+    expect(tabsThatFit([0, 0, 0], 0)).toBe(2);
   });
 
   it("changed filters are saved to the open preset, or put back", () => {
@@ -209,6 +339,26 @@ describe("Projects filter presets", () => {
     expect(names()).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(tabs()).toEqual(["All projects", "Both", "One"]);
+  });
+});
+
+describe("long menus", () => {
+  it("columns start with six and show the rest when asked", () => {
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Show 6 more" }));
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: /^Show \d+ more/ })).toBeNull();
+  });
+
+  it("statuses: each group's most used and the card's own, in Notion's order", () => {
+    const l = (group: string, ...names: string[]) => names.map((name) => ({ name, group, color: "gray" }));
+    const all = [...l("To-do", "A", "B", "C", "D", "E", "F"), ...l("In progress", "G", "H"), ...l("Complete", "I", "J", "K", "L", "M", "N")];
+    const short = shortStatuses(all, "n", ["f ", "F", "e", "J"]).map((o) => o.name);
+    expect(short).toEqual(["A", "B", "E", "F", "G", "H", "I", "J", "K", "N"]);
+    expect(shortStatuses(all.slice(0, 9), "A", [])).toHaveLength(9);
   });
 });
 
@@ -264,6 +414,7 @@ describe("Projects table columns", () => {
     render(<ProjectsView />);
     show("Table");
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show \d+ more/ }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Links" }));
     expect(heads()).not.toContain("links");
     fireEvent.click(screen.getByRole("menuitem", { name: "Reset columns" }));

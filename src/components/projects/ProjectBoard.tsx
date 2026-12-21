@@ -11,6 +11,7 @@ import { ReviewButton, hasWork } from "./ReviewButton";
 import { ActionButton } from "./ActionButton";
 import { PresenceList } from "./PresenceList";
 import { moveToStage } from "./moveCard";
+import { useKept } from "../../lib/kept";
 import { STEPS, type Row } from "./model";
 
 /** Cards a column starts with; a long one shows the rest when asked. */
@@ -32,7 +33,7 @@ export function ProjectBoard({ byStep, selectedId, onSelect, onChooseDrive }: {
   onChooseDrive: (r: Row) => void;
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [all, setAll] = useState<Partial<Record<Stage, boolean>>>({});
+  const [all, setAll] = useKept<Partial<Record<Stage, boolean>>>("projects:board-all", {});
   const board = useRef<HTMLDivElement>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
@@ -105,7 +106,7 @@ export function ProjectBoard({ byStep, selectedId, onSelect, onChooseDrive }: {
   }, []);
 
   return (
-    <div ref={board} className="proj-board" role="region" aria-label="Project board">
+    <div ref={board} data-keep="projects:board" className="proj-board" role="region" aria-label="Project board">
       {STEPS.map((s) => {
         const list = byStep[s.id];
         const shown = all[s.id] ? list : list.slice(0, FIRST);
@@ -116,7 +117,7 @@ export function ProjectBoard({ byStep, selectedId, onSelect, onChooseDrive }: {
               <h2 className="truncate">{s.title}</h2>
               <span className="tnum">{list.length}</span>
             </header>
-            <div className="proj-col-cards">
+            <div className="proj-col-cards" data-keep={`projects:board:${s.id}`}>
               {shown.map((r) => (
                 <BoardCard key={r.p.id} row={r} selected={r.p.id === selectedId} lifted={drag?.row.p.id === r.p.id} onSelect={onSelect} onChooseDrive={onChooseDrive} onPress={press} />
               ))}
