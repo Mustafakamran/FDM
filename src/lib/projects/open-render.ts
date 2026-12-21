@@ -8,6 +8,8 @@ import { classifyLink, driveFolderId, linkKey } from "./links";
 import type { RenderLink } from "./renders";
 import { fileKey, useReview } from "../../store/review";
 import { usePreview } from "../../store/preview";
+import { addDropboxLink } from "../tauri/commands";
+import { useAccountMeta } from "../../store/account-meta";
 import { useProjects } from "../../store/projects";
 import { useApp, type ReviewTarget } from "../../store/app";
 
@@ -22,6 +24,7 @@ export function kindOfFiles(files: Pick<LinkFile, "name">[]): LinkKind {
 }
 
 const KINDS_KEY = "projects_link_kinds_v1";
+const NAMES_KEY = "projects_link_names_v1";
 const KINDS_MAX = 2000;
 /** What each link held when FDM last looked, so the table knows which link is the render without asking again. */
 export const useLinkKinds = create<{ byLink: Record<string, LinkKind>; learn: (url: string, kind: LinkKind) => void }>((set, get) => ({
@@ -33,6 +36,18 @@ export const useLinkKinds = create<{ byLink: Record<string, LinkKind>; learn: (u
     // An empty folder is probably still uploading: never remembered.
     const byLink = Object.fromEntries([...all.slice(-KINDS_MAX), ...(kind === "empty" ? [] : [[k, kind] as const])]);
     saveJson(KINDS_KEY, byLink);
+    set({ byLink });
+  },
+}));
+
+/** What each link's folder (or file) is called, once FDM has looked. */
+export const useLinkNames = create<{ byLink: Record<string, string>; learn: (url: string, name: string) => void }>((set, get) => ({
+  byLink: loadJson<Record<string, string>>(NAMES_KEY, {}),
+  learn: (url, name) => {
+    const k = linkKey(url);
+    if (!name.trim() || get().byLink[k] === name) return;
+    const byLink = Object.fromEntries([...Object.entries(get().byLink).filter(([x]) => x !== k).slice(-KINDS_MAX), [k, name]]);
+    saveJson(NAMES_KEY, byLink);
     set({ byLink });
   },
 }));
@@ -50,11 +65,17 @@ export function linkContents(url: string, fresh = false): Promise<LinkContents> 
   if (hit && !fresh && Date.now() - hit.at < TTL_MS) return hit.contents;
   const contents = reviewLinkFiles(url).then((c) => {
     useLinkKinds.getState().learn(url, kindOfFiles(c.files));
+    useLinkNames.getState().learn(url, c.name);
     return c;
   });
   cache.set(key, { at: Date.now(), contents });
   contents.catch(() => cache.delete(key));
   return contents;
+}
+/** Find out what a link is called, one link at a time: a card can hold a dozen. */
+let asking: Promise<unknown> = Promise.resolve();
+export function learnName(url: string, wanted: () => boolean): void {
+  asking = asking.then(() => (wanted() && !useLinkNames.getState().byLink[linkKey(url)] ? linkContents(url) : undefined)).catch(() => {});
 }
 /** Ask again next time: the link's folder was copied into an account. */
 export const forgetLink = (url: string) => void cache.delete(linkKey(url));
@@ -103,14 +124,37 @@ export async function placeOfLink(p: NotionProject, link: string): Promise<{ acc
   return folder && !folder.folderId ? { accountId: folder.accountId, path: folder.path, name: folder.path.split("/").pop() || name } : null;
 }
 
+/** A Dropbox link to one file, which has no folder to look into. */
+export const isFileLink = (url: string) => /dropbox\.com\/(scl\/fi|s)\//.test(url);
+
+/** Show a Dropbox link's folder in Files without copying it: it's kept under Shared Links. */
+export async function lookInside(url: string, name: string): Promise<void> {
+  const boxes = useApp.getState().accounts.filter((a) => a.provider === "dropbox" && !a.id.startsWith("dropboxlink_"));
+  if (!boxes.length) throw new Error("Connect a Dropbox account to open this link in FDM.");
+  let failed: unknown;
+  // Any account can read an open link; one with a limit on who may see it needs the right one.
+  for (const b of boxes) {
+    try {
+      const a = await addDropboxLink(b.id, name, url);
+      if (!useAccountMeta.getState().byId[a.id]?.label) useAccountMeta.getState().setLabel(a.id, name);
+      await useApp.getState().loadAccounts();
+      return useApp.getState().setView({ kind: "browse", accountId: a.id, section: "all", path: "" });
+    } catch (e) {
+      failed = e;
+    }
+  }
+  throw failed;
+}
+
 /**
  * Show a link's folder in Files, in whichever of the user's accounts has it. Rejects when it isn't in
- * any of them (the link can still be opened in the browser).
+ * any of them and can't be looked into either (a Google folder, or a link to one file).
  */
 export async function openLinkFolder(p: NotionProject, link: string): Promise<void> {
   const at = await placeOfLink(p, link);
   if (at) return useApp.getState().setView({ kind: "browse", accountId: at.accountId, section: "all", path: at.path });
   const { folder, name } = await linkContents(link);
   if (folder) return openShortcutFolder(folder.accountId, name, folder.folderId);
+  if (classifyLink(link) === "dropbox" && !isFileLink(link)) return lookInside(link, name);
   throw new NotInAccounts(link, name);
 }

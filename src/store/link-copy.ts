@@ -2,10 +2,13 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { linkCopyList, linkCopyStart, linkCopyStop, type LinkCopy } from "../lib/tauri/projects";
 
+/** `inside`: asked from the link's own folder, so there's nothing to look into. */
+export interface CopyAsk { url: string; name: string; inside?: boolean }
+
 interface LinkCopies {
   /** The link whose folder isn't in any of the user's accounts: what to do is being asked. */
-  ask: { url: string; name: string } | null;
-  setAsk: (ask: { url: string; name: string } | null) => void;
+  ask: CopyAsk | null;
+  setAsk: (ask: CopyAsk | null) => void;
   /** Copies going on. */
   running: LinkCopy[];
   start: (url: string, accountId: string) => Promise<void>;

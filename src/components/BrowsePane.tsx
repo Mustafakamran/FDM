@@ -1,3 +1,4 @@
+import { LinkFolderActions } from "./projects/CopyToDropbox";
 import { marqueeRadii } from "../lib/marquee";
 import { matches } from "../lib/shortcuts";
 import { CopyButton, copyAndTell } from "./ui/CopyText";
@@ -1695,6 +1696,8 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
             </div>
           )}
         </div>
+
+        {!embedded && account.id.startsWith("dropboxlink_") && <LinkFolderActions account={account} name={displayLabel} />}
 
         {/* Upload local files/folders into the current folder (files land where
             you're looking). Hidden on read-only sources (Dropbox links). */}

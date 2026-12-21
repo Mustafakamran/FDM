@@ -148,12 +148,42 @@ fn map_entry(e: &Value) -> Option<Value> {
     }
 }
 
+/// One folder of a shared link ("" = the link itself, "/Sub" inside it), every page of it.
+fn list_dir(token: &str, url: &str, dir: &str) -> Result<Vec<Value>, String> {
+    let mut out = Vec::new();
+    let mut resp = api_post(
+        token,
+        LIST_FOLDER,
+        &json!({
+            "path": dir,
+            "shared_link": { "url": url },
+            "recursive": false,
+            "include_deleted": false,
+            "include_mounted_folders": true,
+            "include_non_downloadable_files": true
+        }),
+    )?;
+    loop {
+        if let Some(entries) = resp.get("entries").and_then(|e| e.as_array()) {
+            out.extend(entries.iter().cloned());
+        }
+        if !resp.get("has_more").and_then(|h| h.as_bool()).unwrap_or(false) {
+            return Ok(out);
+        }
+        let cursor = resp
+            .get("cursor")
+            .and_then(|c| c.as_str())
+            .ok_or_else(|| "list_folder: missing cursor".to_string())?
+            .to_string();
+        resp = api_post(token, LIST_FOLDER_CONTINUE, &json!({ "cursor": cursor }))?;
+    }
+}
+
 /// List a shared link's whole tree, returning rclone-shaped entries.
 ///
 /// Dropbox does NOT allow `recursive:true` on a `shared_link`, so we walk the
-/// tree ourselves: list each folder non-recursively (paginated via `/continue`)
-/// and enqueue subfolders. Subfolders are listed by passing their path
-/// (relative to the link root, e.g. "/Sub") alongside the same `shared_link`.
+/// tree ourselves: list each folder non-recursively and enqueue subfolders by
+/// their path relative to the link root, e.g. "/Sub".
 pub fn list_entries(app: &AppHandle, conn: &RcConnection, account_id: &str) -> Result<Vec<Value>, String> {
     let info = link_info(app, account_id).ok_or_else(|| "no Dropbox link info".to_string())?;
     let token = crate::drive::dropbox_access_token(conn, &info.base)?;
@@ -161,48 +191,51 @@ pub fn list_entries(app: &AppHandle, conn: &RcConnection, account_id: &str) -> R
     let mut out = Vec::new();
     let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
     queue.push_back(String::new()); // "" = link root
-
     while let Some(dir) = queue.pop_front() {
-        let mut resp = api_post(
-            &token,
-            LIST_FOLDER,
-            &json!({
-                "path": dir,
-                "shared_link": { "url": info.url },
-                "recursive": false,
-                "include_deleted": false,
-                "include_mounted_folders": true,
-                "include_non_downloadable_files": true
-            }),
-        )?;
-        loop {
-            if let Some(entries) = resp.get("entries").and_then(|e| e.as_array()) {
-                for e in entries {
-                    // Recurse into subfolders by their link-relative path.
-                    if e.get(".tag").and_then(|t| t.as_str()) == Some("folder") {
-                        if let Some(pd) = e.get("path_display").and_then(|p| p.as_str()) {
-                            if !pd.is_empty() && pd != "/" {
-                                queue.push_back(pd.to_string());
-                            }
-                        }
-                    }
-                    if let Some(v) = map_entry(e) {
-                        out.push(v);
+        for e in list_dir(&token, &info.url, &dir)? {
+            if e.get(".tag").and_then(|t| t.as_str()) == Some("folder") {
+                if let Some(pd) = e.get("path_display").and_then(|p| p.as_str()) {
+                    if !pd.is_empty() && pd != "/" {
+                        queue.push_back(pd.to_string());
                     }
                 }
             }
-            if !resp.get("has_more").and_then(|h| h.as_bool()).unwrap_or(false) {
-                break;
-            }
-            let cursor = resp
-                .get("cursor")
-                .and_then(|c| c.as_str())
-                .ok_or_else(|| "list_folder: missing cursor".to_string())?
-                .to_string();
-            resp = api_post(&token, LIST_FOLDER_CONTINUE, &json!({ "cursor": cursor }))?;
+            out.extend(map_entry(&e));
         }
     }
     Ok(out)
+}
+
+/// One folder of an added link, straight from Dropbox: the browser shows it without waiting for the
+/// whole link to be read.
+#[tauri::command]
+pub async fn dropbox_link_list(app: AppHandle, rclone: tauri::State<'_, RcloneState>, account_id: String, path: String) -> Result<Vec<Value>, String> {
+    let conn = crate::cloudcopy::connection(&rclone)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let info = link_info(&app, &account_id).ok_or("This link was removed")?;
+        let token = crate::drive::dropbox_access_token(&conn, &info.base)?;
+        let path = path.trim_matches('/');
+        let dir = if path.is_empty() { String::new() } else { format!("/{path}") };
+        Ok(list_dir(&token, &info.url, &dir)?.iter().filter_map(map_entry).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The web address of an added link.
+#[tauri::command]
+pub fn dropbox_link_url(app: AppHandle, account_id: String) -> Option<String> {
+    link_info(&app, &account_id).map(|i| i.url)
+}
+
+/// The id a link goes by: the one it has already, else its name's, numbered when another link has that.
+fn id_for(store: &HashMap<String, LinkInfo>, label: &str, url: &str) -> String {
+    let same = crate::review_links::stable_url(url);
+    if let Some((id, _)) = store.iter().find(|(_, i)| crate::review_links::stable_url(&i.url) == same) {
+        return id.clone();
+    }
+    let first = remote_name("dropboxlink", label);
+    (1..).map(|n| if n == 1 { first.clone() } else { format!("{first}_{n}") }).find(|id| !store.contains_key(id)).unwrap_or(first)
 }
 
 /// Core: register a Dropbox shared-link as a `dropboxlink_*` account (verify the
@@ -227,8 +260,8 @@ pub fn create_dropbox_link(
     api_post(&token, GET_METADATA, &json!({ "url": url }))
         .map_err(|e| format!("couldn't open that link: {e}"))?;
 
-    let remote = remote_name("dropboxlink", label);
     let mut store = load_store(app);
+    let remote = id_for(&store, label, &url);
     store.insert(remote.clone(), LinkInfo { url, base: base_account_id.to_string() });
     save_store(app, &store)?;
     parse_remote(&remote).ok_or_else(|| format!("bad remote name: {remote}"))
@@ -237,25 +270,28 @@ pub fn create_dropbox_link(
 /// Add a Dropbox shared-folder link as a browseable account. Reuses a connected
 /// Dropbox account's token (no extra sign-in, nothing copied into your Dropbox).
 #[tauri::command]
-pub fn add_dropbox_link(
-    app: AppHandle,
-    rclone: tauri::State<RcloneState>,
-    base_account_id: String,
-    label: String,
-    url: String,
-) -> Result<Account, String> {
-    let conn = rclone
-        .connection
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .ok_or_else(|| "rclone not started".to_string())?;
-    create_dropbox_link(&app, &conn, &base_account_id, &label, &url)
+pub async fn add_dropbox_link(app: AppHandle, rclone: tauri::State<'_, RcloneState>, base_account_id: String, label: String, url: String) -> Result<Account, String> {
+    let conn = crate::cloudcopy::connection(&rclone)?;
+    tauri::async_runtime::spawn_blocking(move || create_dropbox_link(&app, &conn, &base_account_id, &label, &url))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_added_again_is_the_same_one_and_another_with_its_name_is_not() {
+        let link = |u: &str| LinkInfo { url: u.into(), base: "dropbox_a".into() };
+        let store = HashMap::from([
+            ("dropboxlink_raw".to_string(), link("https://www.dropbox.com/scl/fo/one/x?rlkey=k&st=1&dl=0")),
+            ("dropboxlink_raw_2".to_string(), link("https://www.dropbox.com/scl/fo/two/x?rlkey=k")),
+        ]);
+        assert_eq!(id_for(&store, "Anything", "https://www.dropbox.com/scl/fo/one/x?rlkey=k&st=9&e=1&dl=0"), "dropboxlink_raw");
+        assert_eq!(id_for(&store, "RAW", "https://www.dropbox.com/scl/fo/three/x?rlkey=k"), "dropboxlink_raw_3");
+        assert_eq!(id_for(&store, "Day one", "https://www.dropbox.com/scl/fo/three/x?rlkey=k"), "dropboxlink_day_one");
+    }
 
     #[test]
     fn maps_file_and_folder_entries_root_relative() {

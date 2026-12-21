@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, f: (e: { payload: unknown }) => void) => { if (name === "link-copy") hear = f; return Promise.resolve(() => {}); },
 }));
 
-import { CopyPill, CopyToDropboxHost } from "./CopyToDropbox";
+import { CopyPill, CopyToDropboxHost, LinkFolderActions } from "./CopyToDropbox";
 import { OpenFolder } from "./LinkActions";
 import { ToastHost } from "../ToastHost";
 import { useApp } from "../../store/app";
@@ -29,7 +29,12 @@ beforeEach(() => {
   localStorage.clear();
   plan = async () => ({ name: "Mia & Leo RAW", files: 40, bytes: 100 * GB });
   invokeMock.mockReset();
-  invokeMock.mockImplementation(async (cmd: string) => {
+  invokeMock.mockImplementation(async (cmd: string, args?: { baseAccountId?: string }) => {
+    if (cmd === "dropbox_link_url") return URL_;
+    if (cmd === "add_dropbox_link") {
+      if (args?.baseAccountId === "dropbox_small") throw "couldn't open that link";
+      return { id: "dropboxlink_new", provider: "dropbox", label: "new" };
+    }
     if (cmd === "review_link_files") return { name: "Mia & Leo RAW", files: [], folder: null };
     if (cmd === "link_copy_plan") return plan();
     if (cmd === "link_copy_list") return [];
@@ -46,16 +51,29 @@ beforeEach(() => {
   useToasts.setState({ toasts: [] });
 });
 const ask = async () => {
-  render(<><OpenFolder p={project} url={URL_} /><CopyToDropboxHost /><ToastHost /></>);
-  fireEvent.click(screen.getByRole("button", { name: "Open folder in FDM" }));
+  render(<><LinkFolderActions account={{ id: "dropboxlink_1", provider: "dropbox", label: "x" }} name="Mia & Leo RAW" /><CopyToDropboxHost /><ToastHost /></>);
+  fireEvent.click(await screen.findByRole("button", { name: "Copy to Dropbox" }));
   return screen.findByRole("dialog");
 };
 
 describe("a Dropbox link that's in none of the accounts", () => {
+  it("opens in Files like any folder, kept under Shared Links by the folder's name", async () => {
+    const accounts = useApp.getState().accounts;
+    useApp.setState({ loadAccounts: async () => useApp.setState({ accounts: [...accounts, { id: "dropboxlink_new", provider: "dropbox", label: "new" }] }) } as never);
+    render(<><OpenFolder p={project} url={URL_} /><CopyToDropboxHost /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Open folder in FDM" }));
+    await waitFor(() => expect(useApp.getState().view).toEqual({ kind: "browse", accountId: "dropboxlink_new", section: "all", path: "" }));
+    // The first account couldn't read it: the next one was tried.
+    expect(invokeMock.mock.calls.filter((c) => c[0] === "add_dropbox_link").map((c) => c[1].baseAccountId)).toEqual(["dropbox_small", "dropbox_big"]);
+    expect(useAccountMeta.getState().byId.dropboxlink_new?.label).toBe("Mia & Leo RAW");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("asks where to copy it, with each account's free space; a full one can't be picked", async () => {
     const dlg = await ask();
     expect(useToasts.getState().toasts).toEqual([]);
     await within(dlg).findByText(/40 files/);
+    expect(within(dlg).queryByRole("button", { name: "Look inside" })).toBeNull();
     const radios = within(dlg).getAllByRole("radio");
     expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["Archive", "Studio"]);
     expect((radios[0] as HTMLButtonElement).disabled).toBe(true);

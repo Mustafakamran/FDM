@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listFolder, folderSize, resolveDriveShortcuts, type RcItem } from "../lib/rc/browse";
-import type { Account } from "../lib/tauri/commands";
+import { dropboxLinkList, type Account } from "../lib/tauri/commands";
 import { loadJson, saveJson } from "../lib/persisted";
 
 /** Folder size value: a byte count, or a status sentinel. */
@@ -151,14 +151,6 @@ export const useBrowse = create<BrowseState>((set, get) => ({
   // the call site.
   ensure: async (account, path) => {
     const k = key(account.id, path);
-    // Dropbox links have no rclone remote - the Rust index is their only source.
-    // Don't fall through to a live rclone list (it would hit a missing remote).
-    if (account.id.startsWith("dropboxlink_")) {
-      // Mark the listing as settled (empty live listing; the index supplies the
-      // items) so the browser doesn't wait on a fetch that never happens.
-      set((s) => ({ loading: { ...s.loading, [k]: false }, listings: s.listings[k] === undefined ? { ...s.listings, [k]: [] } : s.listings }));
-      return;
-    }
     const cached = get().listings[k];
     // Show cached immediately; only flip the spinner when we have nothing.
     if (cached === undefined) set((s) => ({ loading: { ...s.loading, [k]: true } }));
@@ -170,7 +162,8 @@ export const useBrowse = create<BrowseState>((set, get) => ({
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const items = await listFolder(account, path);
+          // A Dropbox link has no rclone remote: Dropbox itself lists it.
+          const items = account.id.startsWith("dropboxlink_") ? ((await dropboxLinkList(account.id, path)) ?? []) : await listFolder(account, path);
           set((s) => ({
             listings: { ...s.listings, [k]: items },
             loading: { ...s.loading, [k]: false },

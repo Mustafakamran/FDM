@@ -58,8 +58,8 @@ export function Deliveries({ p, renders }: { p: NotionProject; renders: RenderLi
           <div key={r.url} className="delivery-other">
             <span className="shrink-0" style={{ color: brandColor(r.url) }}><PlatformIcon url={r.url} size={13} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] text-[var(--ink)]" title={found[r.url]?.contents?.name}>{k === "error" ? "Couldn't be opened" : KIND_TEXT[k as keyof typeof KIND_TEXT]}</span>
-              <span className="block truncate text-[11.5px] text-[var(--faint)]">{who(r)}</span>
+              <span className="block truncate text-[12.5px] text-[var(--ink)]" title={found[r.url]?.contents?.name}>{k === "error" ? "Couldn't be opened" : found[r.url]?.contents?.name || KIND_TEXT[k as keyof typeof KIND_TEXT]}</span>
+              <span className="block truncate text-[11.5px] text-[var(--faint)]">{k !== "error" && found[r.url]?.contents?.name ? `${KIND_TEXT[k as keyof typeof KIND_TEXT]} · ` : ""}{who(r)}</span>
             </span>
             {found[r.url]?.contents?.folder && <OpenFolder p={p} url={r.url} label={false} />}
             <OpenInBrowser url={r.url} />

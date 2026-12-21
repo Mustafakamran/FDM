@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink, FolderOpen, Loader2, Play, Scale } from "lucide-react";
 import { openWebLink } from "../../lib/tauri/commands";
-import { linkContents, NotInAccounts, openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, type LinkKind } from "../../lib/projects/open-render";
+import { learnName, linkContents, NotInAccounts, openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, useLinkNames, type LinkKind } from "../../lib/projects/open-render";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { classifyLink, linkKey } from "../../lib/projects/links";
 import { useLinkCopies } from "../../store/link-copy";
 import type { NotionProject } from "../../lib/tauri/projects";
+import { useProjects } from "../../store/projects";
 import { useApp } from "../../store/app";
 import type { Account } from "../../lib/tauri/commands";
 import { ConfirmSizeDialog, type SizedFolder } from "./ConfirmSizeDialog";
@@ -25,7 +26,7 @@ export function OpenFolder({ p, url, label = true }: { p: NotionProject; url: st
     try {
       await openLinkFolder(p, url);
     } catch (err) {
-      // A Dropbox folder that isn't theirs yet: offer to copy it.
+      // One Dropbox file that isn't theirs yet: offer to copy it.
       if (err instanceof NotInAccounts && classifyLink(url) === "dropbox") useLinkCopies.getState().setAsk({ url, name: err.folder });
       else useToasts.getState().push(said(err), "error", 6000, { title: "Couldn't open the folder" });
     } finally {
@@ -75,9 +76,23 @@ export function OpenInBrowser({ url }: { url: string }) {
   );
 }
 
-/** A Dropbox or Drive link inside a comment or the card's text: what it holds, and what FDM can do with it. */
+/**
+ * A Dropbox or Drive link inside a comment or the card's text: the folder's name, and what FDM can do with it.
+ * Only what the editor delivered is a render; the account manager's links are footage, even when full of videos.
+ */
 export function LinkCard({ p, url }: { p: NotionProject; url: string }) {
-  const kind = useLinkKinds((s) => s.byLink[linkKey(url)]);
+  const key = linkKey(url);
+  const kind = useLinkKinds((s) => s.byLink[key]);
+  const name = useLinkNames((s) => s.byLink[key]);
+  const delivered = useProjects((s) => !!s.renders[p.id]?.some((r) => linkKey(r.url) === key));
+  const given = useProjects((s) => !delivered && [...(s.sources[p.id] ?? []), ...p.rawLinks, ...p.briefLinks].some((u) => linkKey(u) === key));
+  useEffect(() => {
+    if (name || !canOpenInFdm(url)) return;
+    let here = true;
+    learnName(url, () => here);
+    return () => { here = false; };
+  }, [url, name]);
+  const what = delivered && kind ? KIND_TEXT[kind] : "";
   const [busy, setBusy] = useState(false);
   const review = async () => {
     setBusy(true);
@@ -92,8 +107,9 @@ export function LinkCard({ p, url }: { p: NotionProject; url: string }) {
   return (
     <span className="link-card">
       <span className="shrink-0" style={{ color: brandColor(url) }}><PlatformIcon url={url} size={14} /></span>
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ink)]" title={url}>{kind ? KIND_TEXT[kind] : `${platformOf(url).label} link`}</span>
-      {canOpenInFdm(url) && (!kind || kind === "video") && (
+      <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ink)]" title={name ?? url}>{name || what || `${platformOf(url).label} link`}</span>
+      {name && what && <span className="shrink-0 text-[11.5px] text-[var(--mut)]">{what}</span>}
+      {canOpenInFdm(url) && !given && (!kind || kind === "video") && (
         <button type="button" className="link-act" disabled={busy} onClick={() => void review()}>
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Play size={12} />} Review
         </button>

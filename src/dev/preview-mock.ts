@@ -365,6 +365,15 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         : { name: "project file", files: [f("vada & corin.drp", 2.1e7, 1), f("song.mp3", 9e6, 1)] };
       return new Promise((r) => setTimeout(() => r({ ...got, folder: u.includes("raw13") ? null : { accountId: "dropbox_northlight", path: got.name, folderId: "" } }), 500));
     }
+    case "add_dropbox_link":
+      if (!ACCOUNTS.some((a) => a.id === "dropboxlink_vada_corin_raw")) ACCOUNTS.push({ id: "dropboxlink_vada_corin_raw", provider: "dropbox", label: "vada_corin_raw" });
+      return ACCOUNTS[ACCOUNTS.length - 1];
+    case "dropbox_link_url":
+      return "https://www.dropbox.com/scl/fo/raw13/a?rlkey=r&dl=0";
+    case "dropbox_link_list": {
+      const dir = (n: string) => ({ Name: n, Path: n, Size: -1, IsDir: true, ModTime: "", MimeType: "" });
+      return new Promise((r) => setTimeout(() => r(args.path ? [{ Name: "C0012.MP4", Path: `${String(args.path)}/C0012.MP4`, Size: 4.2e9, IsDir: false, ModTime: "2026-12-12T10:00:00Z", MimeType: "video/mp4" }] : [dir("CEREMONY"), dir("PARTY")]), 500));
+    }
     case "link_copy_plan":
       return new Promise((r) => setTimeout(() => r({ name: "Vada & Corin RAW", files: 412, bytes: 310 * GB }), 1200));
     case "link_copy_start":

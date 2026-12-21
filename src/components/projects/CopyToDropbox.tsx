@@ -5,9 +5,9 @@ import { useStorage } from "../../store/storage";
 import { accountLabel, useAccountMeta } from "../../store/account-meta";
 import { useToasts } from "../../store/toast";
 import { followLinkCopies, useLinkCopies } from "../../store/link-copy";
-import { addDropboxLink, openWebLink } from "../../lib/tauri/commands";
+import { dropboxLinkUrl, openWebLink, type Account } from "../../lib/tauri/commands";
 import { linkCopyPlan, type LinkCopy } from "../../lib/tauri/projects";
-import { forgetLink } from "../../lib/projects/open-render";
+import { forgetLink, isFileLink, lookInside } from "../../lib/projects/open-render";
 import { formatBytes } from "../../lib/format";
 import { AsyncButton } from "../ui/AsyncButton";
 import { BusyLine } from "../ui/BusyLine";
@@ -22,7 +22,7 @@ const openAt = (accountId: string, path: string) => useApp.getState().setView({ 
 export function CopyToDropboxHost() {
   const ask = useLinkCopies((s) => s.ask);
   useEffect(() => followLinkCopies(ended), []);
-  return ask && <CopyToDropboxDialog key={ask.url} url={ask.url} name={ask.name} onClose={() => useLinkCopies.getState().setAsk(null)} />;
+  return ask && <CopyToDropboxDialog key={ask.url} url={ask.url} name={ask.name} inside={!!ask.inside} onClose={() => useLinkCopies.getState().setAsk(null)} />;
 }
 
 function ended(c: LinkCopy) {
@@ -46,7 +46,7 @@ function ended(c: LinkCopy) {
 }
 
 /** Pick one of the user's Dropbox accounts to copy the folder into, or only look inside it. */
-function CopyToDropboxDialog({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+function CopyToDropboxDialog({ url, name, inside, onClose }: { url: string; name: string; inside: boolean; onClose: () => void }) {
   const accounts = useApp((s) => s.accounts);
   const boxes = useMemo(() => accounts.filter((a) => a.provider === "dropbox" && !a.id.startsWith("dropboxlink_")), [accounts]);
   const storage = useStorage((s) => s.byAccount);
@@ -82,30 +82,26 @@ function CopyToDropboxDialog({ url, name, onClose }: { url: string; name: string
     }
   };
   const look = async () => {
-    const base = chosen ?? boxes[0]?.id;
-    if (!base) return;
     try {
-      const a = await addDropboxLink(base, name, url);
-      useAccountMeta.getState().setLabel(a.id, name);
-      await useApp.getState().loadAccounts();
+      await lookInside(url, name);
       onClose();
-      openAt(a.id, "");
     } catch (e) {
       setProblem(said(e));
     }
   };
+  const browsable = !inside && !isFileLink(url);
 
   return (
     <Dialog
       onClose={onClose}
       width={520}
       icon={<ProviderIcon provider="dropbox" size={18} />}
-      title={`“${name}” isn't in your Dropbox`}
-      subtitle="It's only shared by a link. Copy it to one of your accounts to work with it in FDM."
+      title={inside ? `Copy “${name}” to Dropbox` : `“${name}” isn't in your Dropbox`}
+      subtitle={inside ? "Everything in the link goes into a folder of its own." : "It's only shared by a link. Copy it to one of your accounts to work with it in FDM."}
       footer={
         <>
           <button className="btn mr-auto" onClick={() => { void openWebLink(url); onClose(); }}><ExternalLink size={14} /> Browser</button>
-          <AsyncButton variant="secondary" onAction={look} disabled={!boxes.length}><FolderOpen size={14} /> Look inside</AsyncButton>
+          {browsable && <AsyncButton variant="secondary" onAction={look} disabled={!boxes.length}><FolderOpen size={14} /> Look inside</AsyncButton>}
           <AsyncButton onAction={copy} disabled={!chosen || !plan || already}><Copy size={14} /> {already ? "Copying already" : "Copy to Dropbox"}</AsyncButton>
         </>
       }
@@ -146,10 +142,29 @@ function CopyToDropboxDialog({ url, name, onClose }: { url: string; name: string
           })}
         </div>
         {problem && <p role="alert" className="text-[13px] text-[var(--err)]">{problem}</p>}
-        {plan && !best && boxes.length > 0 && <p role="alert" className="text-[13px] text-[var(--err)]">None of your Dropbox accounts has {formatBytes(plan.bytes)} free. You can still look inside without copying.</p>}
-        <p className="text-[12.5px] text-[var(--mut)]">Dropbox copies the files itself where it can, so it mostly doesn&apos;t use your internet. Keep FDM open until it&apos;s done. Look inside opens the folder under Shared Links without copying it.</p>
+        {plan && !best && boxes.length > 0 && <p role="alert" className="text-[13px] text-[var(--err)]">None of your Dropbox accounts has {formatBytes(plan.bytes)} free.{browsable && " You can still look inside without copying."}</p>}
+        <p className="text-[12.5px] text-[var(--mut)]">Dropbox copies the files itself where it can, so it mostly doesn&apos;t use your internet. Keep FDM open until it&apos;s done.{browsable && " Look inside opens the folder under Shared Links without copying it."}</p>
       </div>
     </Dialog>
+  );
+}
+
+/** In a link's own folder in Files: what can be done with the whole link. */
+export function LinkFolderActions({ account, name }: { account: Account; name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setUrl(null);
+    dropboxLinkUrl(account.id).then((u) => alive && setUrl(u ?? null), () => {});
+    return () => { alive = false; };
+  }, [account.id]);
+  const copying = useLinkCopies((s) => !!url && s.running.some((c) => c.url === url));
+  if (!url) return null;
+  return (
+    <>
+      <button type="button" className="icon-btn shrink-0" aria-label="Open link in browser" data-tip="Open in browser" onClick={() => void openWebLink(url)}><ExternalLink size={15} /></button>
+      <button type="button" className="btn primary" disabled={copying} data-tip={copying ? undefined : "Copy this link into one of your accounts"} onClick={() => useLinkCopies.getState().setAsk({ url, name, inside: true })}><Copy size={14} /> {copying ? "Copying…" : "Copy to Dropbox"}</button>
+    </>
   );
 }
 

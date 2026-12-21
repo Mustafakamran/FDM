@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { RcItem } from "../rc/browse";
 
 export type Provider = "drive" | "dropbox";
 
@@ -216,6 +217,11 @@ export function getOrCreateTeamDriveLink(baseAccountId: string, label: string, t
 export function addDropboxLink(baseAccountId: string, label: string, url: string): Promise<Account> {
   return invoke<Account>("add_dropbox_link", { baseAccountId, label, url });
 }
+
+/** One folder of an added Dropbox link, straight from Dropbox. */
+export const dropboxLinkList = (accountId: string, path: string) => invoke<RcItem[]>("dropbox_link_list", { accountId, path });
+/** The web address of an added Dropbox link. */
+export const dropboxLinkUrl = (accountId: string) => invoke<string | null>("dropbox_link_url", { accountId });
 
 /** Base URL of the loopback streaming proxy (review player). Append `/media?…`. */
 export function streamBase(): Promise<string> {

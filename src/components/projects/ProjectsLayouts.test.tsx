@@ -482,8 +482,9 @@ describe("Reviewing the editor's link", () => {
     fireEvent.click(document.querySelector('[data-project="a"]')!);
     const panel = screen.getByRole("complementary", { name: "Project details" });
     expect(await within(panel).findByRole("button", { name: "Review HLF v2.mp4" })).toBeTruthy();
-    expect(within(panel).getByText("Project files")).toBeTruthy();
-    expect(within(panel).getByText("Songs")).toBeTruthy();
+    expect(within(panel).getByText("project file")).toBeTruthy();
+    expect(within(panel).getByText(/^Project files · Maren/)).toBeTruthy();
+    expect(within(panel).getByText(/^Songs · Maren/)).toBeTruthy();
     // The table learned it too: its button is the film's link now.
     expect(await screen.findByRole("button", { name: "Review Dropbox link from Tobin" })).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Open folder in FDM" }));
