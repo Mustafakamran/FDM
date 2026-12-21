@@ -49,7 +49,7 @@ pub struct LinkContents {
 }
 
 /// The same link however it was copied: `st` and `dl` change on every copy.
-fn stable_url(url: &str) -> String {
+pub(crate) fn stable_url(url: &str) -> String {
     let (base, query) = url.trim().split_once('?').unwrap_or((url.trim(), ""));
     let mut keep: Vec<&str> = query.split('&').filter(|p| !p.is_empty() && !matches!(p.split('=').next(), Some("st" | "dl" | "raw" | "e"))).collect();
     keep.sort_unstable();
@@ -146,6 +146,14 @@ fn dropbox_contents(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<L
         dropbox_list(&client, &read_as.1, json!({ "path": path, "shared_link": { "url": url } }))
     };
     let top = if is_file { Vec::new() } else { list("")?.ok_or("Dropbox couldn't list this link's folder")? };
+    if own.is_none() {
+        // A copy FDM made of this link, as long as it's still there.
+        own = crate::linkcopy::copy_of(app, url).into_iter().find_map(|(acct, path)| {
+            let a = accounts.iter().find(|a| a.0 == acct)?;
+            dropbox_post(&client, &a.1, "files/get_metadata", &json!({ "path": format!("/{path}") })).ok().flatten()?;
+            Some((a, path))
+        });
+    }
     if own.is_none() && !is_file {
         let want = fingerprint(&top);
         own = accounts.iter().find_map(|a| dropbox_same_folder(&client, &a.1, &name, &want).map(|p| (a, p)));

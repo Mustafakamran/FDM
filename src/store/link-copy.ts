@@ -1,0 +1,44 @@
+import { listen } from "@tauri-apps/api/event";
+import { create } from "zustand";
+import { linkCopyList, linkCopyStart, linkCopyStop, type LinkCopy } from "../lib/tauri/projects";
+
+interface LinkCopies {
+  /** The link whose folder isn't in any of the user's accounts: what to do is being asked. */
+  ask: { url: string; name: string } | null;
+  setAsk: (ask: { url: string; name: string } | null) => void;
+  /** Copies going on. */
+  running: LinkCopy[];
+  start: (url: string, accountId: string) => Promise<void>;
+  stop: (id: number) => void;
+  take: (c: LinkCopy) => void;
+}
+
+export const useLinkCopies = create<LinkCopies>((set) => ({
+  ask: null,
+  setAsk: (ask) => set({ ask }),
+  running: [],
+  start: async (url, accountId) => {
+    const c = await linkCopyStart(url, accountId);
+    // An event may have been quicker.
+    set((s) => (s.running.some((x) => x.id === c.id) ? s : { running: [...s.running, c] }));
+  },
+  stop: (id) => void linkCopyStop(id).catch(() => {}),
+  take: (c) => set((s) => {
+    const rest = s.running.filter((x) => x.id !== c.id);
+    if (c.state !== "running") return { running: rest };
+    const at = s.running.findIndex((x) => x.id === c.id);
+    return { running: at < 0 ? [...rest, c] : s.running.map((x) => (x.id === c.id ? c : x)) };
+  }),
+}));
+
+/** Follow the copies; `onEnd` hears how each one ended. Returns how to stop. */
+export function followLinkCopies(onEnd: (c: LinkCopy) => void): () => void {
+  let off: (() => void) | undefined;
+  let gone = false;
+  void linkCopyList().then((l) => (l ?? []).forEach(useLinkCopies.getState().take)).catch(() => {});
+  listen<LinkCopy>("link-copy", (e) => {
+    useLinkCopies.getState().take(e.payload);
+    if (e.payload.state !== "running") onEnd(e.payload);
+  }).then((f) => (gone ? f() : (off = f))).catch(() => {});
+  return () => { gone = true; off?.(); };
+}

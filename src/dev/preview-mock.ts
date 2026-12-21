@@ -19,6 +19,7 @@ const ACCOUNTS: Account[] = [
   { id: "drive_northlightstudio", provider: "drive", label: "Northlight" },
   { id: "drive_harborfilms", provider: "drive", label: "Harbor Films" },
   { id: "dropbox_northlightstudio", provider: "dropbox", label: "Northlight" },
+  { id: "dropbox_harborfilms", provider: "dropbox", label: "Harbor Films" },
   { id: "drivelink_shared_dailies", provider: "drive", label: "Shared dailies" },
 ];
 
@@ -130,6 +131,7 @@ const PROJECTS = [
   { ...PROJECT_BASE, id: "pr11", assigneeIds: ["e1"], assigneeNames: ["Rowan Hale"], startDate: "2026-11-20", approvedDate: "2026-12-11", name: "Hana & Leo", client: "Coastline Media", rawLinks: [], accountManagerNames: [], progress: "approved", hardDrives: [], sizeGb: null, url: "https://www.notion.so/pr11" },
 ];
 
+let copying: Record<string, unknown> | null = null;
 let tick = 0;
 function jobs(): JobStatus[] {
   tick += 1;
@@ -239,7 +241,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         case "operations/list":
           return { list: listDir(p.fs, p.remote) };
         case "operations/about":
-          return accountOf(p.fs).startsWith("dropbox") ? { used: 1.9 * TB, total: 2 * TB } : { used: 474.98 * GB, total: 5 * TB };
+          return accountOf(p.fs) === "dropbox_harborfilms" ? { used: 1.2 * TB, total: 3 * TB } : accountOf(p.fs).startsWith("dropbox") ? { used: 1.9 * TB, total: 2 * TB } : { used: 474.98 * GB, total: 5 * TB };
         case "operations/size":
           return { bytes: folderBytes(p.fs), count: 12 };
         case "core/version":
@@ -359,9 +361,19 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       const f = (path: string, size: number, h: number) => ({ accountId: "dropboxlink_rv1", path, name: path, fileId: "", size, modified: new Date(Date.now() - h * 3600_000).toISOString() });
       const got = u.includes("cut2") ? { name: "Vada & Corin v2", files: [f("Vada & Corin HLF v2.mp4", 2.4e9, 3.2), f("Teaser v2.mp4", 3.1e8, 4)] }
         : u.includes("cut1") ? { name: "Vada & Corin", files: [f("Vada & Corin HLF.mp4", 2.6e9, 71)] }
+        : u.includes("raw13") ? { name: "Vada & Corin RAW", files: [] }
         : { name: "project file", files: [f("vada & corin.drp", 2.1e7, 1), f("song.mp3", 9e6, 1)] };
-      return new Promise((r) => setTimeout(() => r({ ...got, folder: { accountId: "dropbox_northlight", path: got.name, folderId: "" } }), 500));
+      return new Promise((r) => setTimeout(() => r({ ...got, folder: u.includes("raw13") ? null : { accountId: "dropbox_northlight", path: got.name, folderId: "" } }), 500));
     }
+    case "link_copy_plan":
+      return new Promise((r) => setTimeout(() => r({ name: "Vada & Corin RAW", files: 412, bytes: 310 * GB }), 1200));
+    case "link_copy_start":
+      copying = { id: 1, url: args.url, accountId: args.accountId, name: "Vada & Corin RAW", path: "Vada & Corin RAW", files: 412, bytes: 310 * GB, doneFiles: 96, doneBytes: 74 * GB, hereBytes: 0, now: "Card A/C0012.MP4", state: "running", error: null };
+      return copying;
+    case "link_copy_list":
+      return copying ? [copying] : [];
+    case "link_copy_stop":
+      return null;
     case "notion_card": {
       const t = (text: string, o: object = {}) => ({ text, ...o });
       const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();

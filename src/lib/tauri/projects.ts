@@ -140,3 +140,25 @@ export const driveFindReader = (folderId: string) => invoke<DriveReader | null>(
 /** Recursive size of a local/drive folder (src-tauri/src/localfs.rs). */
 export interface FolderSize { bytes: number; files: number; folders: number }
 export const localFolderSize = (path: string) => invoke<FolderSize>("local_folder_size", { path });
+
+/** A copy of somebody's Dropbox link into one of the user's accounts (src-tauri/src/linkcopy.rs). */
+export interface LinkCopy {
+  id: number;
+  url: string;
+  accountId: string;
+  name: string;
+  path: string;
+  files: number;
+  bytes: number;
+  doneFiles: number;
+  doneBytes: number;
+  /** Bytes that had to pass through this computer. */
+  hereBytes: number;
+  now: string;
+  state: "running" | "done" | "failed" | "stopped";
+  error: string | null;
+}
+export const linkCopyPlan = (url: string) => invoke<{ name: string; files: number; bytes: number }>("link_copy_plan", { url });
+export const linkCopyStart = (url: string, accountId: string) => invoke<LinkCopy>("link_copy_start", { url, accountId });
+export const linkCopyList = () => invoke<LinkCopy[]>("link_copy_list");
+export const linkCopyStop = (id: number) => invoke<void>("link_copy_stop", { id });

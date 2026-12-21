@@ -5,6 +5,8 @@ import { useIndex, type IndexEntry } from "../store/index-store";
 import { useApp } from "../store/app";
 import { formatBytes } from "../lib/format";
 import { StatusPill } from "./ui/StatusPill";
+import { useLinkCopies } from "../store/link-copy";
+import { CopyPill } from "./projects/CopyToDropbox";
 
 const n = (v: number, one: string) => `${v.toLocaleString()} ${one}${v === 1 ? "" : "s"}`;
 
@@ -29,7 +31,7 @@ const day = (iso?: string) => {
 
 /**
  * What's being indexed right now, as a pill at the top centre like the Notion sync's: one for each
- * account, with Stop. Opened, it shows what has been found so far. When a crawl finishes or fails,
+ * account, with Stop (and copies of Dropbox links going on). Opened, it shows what has been found so far. When a crawl finishes or fails,
  * the result is a notification (index-store) and its pill goes away.
  */
 export function IndexBanner() {
@@ -40,7 +42,8 @@ export function IndexBanner() {
 
   // Pop-ups at the top centre (ToastHost) make room for the pills, whatever their height.
   const stack = useRef<HTMLDivElement>(null);
-  const shown = active.length > 0;
+  const copies = useLinkCopies((s) => s.running);
+  const shown = active.length + copies.length > 0;
   useEffect(() => {
     const el = stack.current;
     if (!shown || !el) return;
@@ -59,6 +62,7 @@ export function IndexBanner() {
   // On the window itself, so it lines up with the Notion pill whatever page is open.
   return createPortal(
     <div ref={stack} className="index-stack">
+      {copies.map((c) => <CopyPill key={c.id} c={c} />)}
       {active.map(([id, e]) => (
         <IndexPill key={`${id}:${e.targetPath ?? ""}`} id={id} entry={e} account={labels.get(id) ?? id} />
       ))}

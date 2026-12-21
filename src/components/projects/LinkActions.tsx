@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ExternalLink, FolderOpen, Loader2, Play, Scale } from "lucide-react";
 import { openWebLink } from "../../lib/tauri/commands";
-import { openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, type LinkKind } from "../../lib/projects/open-render";
+import { linkContents, NotInAccounts, openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, type LinkKind } from "../../lib/projects/open-render";
 import { canOpenInFdm } from "../../lib/projects/renders";
-import { linkKey } from "../../lib/projects/links";
+import { classifyLink, linkKey } from "../../lib/projects/links";
+import { useLinkCopies } from "../../store/link-copy";
 import type { NotionProject } from "../../lib/tauri/projects";
 import { useApp } from "../../store/app";
 import type { Account } from "../../lib/tauri/commands";
@@ -24,7 +25,9 @@ export function OpenFolder({ p, url, label = true }: { p: NotionProject; url: st
     try {
       await openLinkFolder(p, url);
     } catch (err) {
-      useToasts.getState().push(said(err), "error", 6000, { title: "Couldn't open the folder" });
+      // A Dropbox folder that isn't theirs yet: offer to copy it.
+      if (err instanceof NotInAccounts && classifyLink(url) === "dropbox") useLinkCopies.getState().setAsk({ url, name: err.folder });
+      else useToasts.getState().push(said(err), "error", 6000, { title: "Couldn't open the folder" });
     } finally {
       setBusy(false);
     }
@@ -45,6 +48,7 @@ export function ConfirmSize({ p, url }: { p: NotionProject; url: string }) {
     try {
       const at = await placeOfLink(p, url);
       const account = at && useApp.getState().accounts.find((a) => a.id === at.accountId);
+      if (!at && classifyLink(url) === "dropbox") return useLinkCopies.getState().setAsk({ url, name: (await linkContents(url)).name });
       if (!at || !account) throw new Error("This folder isn't in any of your accounts yet, so FDM can't count it.");
       setAsk({ account, folder: { path: at.path, name: at.name, date: "" } });
     } catch (err) {

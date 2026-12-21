@@ -9,6 +9,7 @@ pub mod cloudcopy;
 pub mod health;
 pub mod extdrives;
 pub mod fileops;
+pub mod linkcopy;
 pub mod localfs;
 pub mod download;
 pub mod drive;
@@ -439,6 +440,10 @@ pub fn run() {
             fileops::file_quick_look,
             fileops::file_apps,
             fileops::file_copy,
+            linkcopy::link_copy_plan,
+            linkcopy::link_copy_start,
+            linkcopy::link_copy_list,
+            linkcopy::link_copy_stop,
             fileops::file_share,
             fileops::file_share_targets,
             fileops::file_share_to,

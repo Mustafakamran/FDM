@@ -10,13 +10,14 @@ export interface Storage {
 
 interface StorageState {
   byAccount: Record<string, Storage>;
-  fetch: (account: Account) => Promise<void>;
+  /** `again`: also when it's known already (space changes). */
+  fetch: (account: Account, again?: boolean) => Promise<void>;
 }
 
 export const useStorage = create<StorageState>((set, get) => ({
   byAccount: {},
-  fetch: async (account) => {
-    if (get().byAccount[account.id]) return;
+  fetch: async (account, again = false) => {
+    if (!again && get().byAccount[account.id]) return;
     try {
       const r = await new RcClient().call<{ used?: number; total?: number }>("operations/about", {
         fs: buildFs(account),

@@ -56,6 +56,8 @@ export function linkContents(url: string, fresh = false): Promise<LinkContents> 
   contents.catch(() => cache.delete(key));
   return contents;
 }
+/** Ask again next time: the link's folder was copied into an account. */
+export const forgetLink = (url: string) => void cache.delete(linkKey(url));
 export const videosOf = (c: LinkContents) => c.files.filter((f) => isVideo(f.name));
 
 const target = (f: LinkFile, link: string): ReviewTarget => ({
@@ -84,6 +86,13 @@ export async function reviewLinks(p: NotionProject, links: string[]): Promise<vo
   throw new Error(links.length > 1 ? "None of the editor's links has a video in it." : "There's no video in that link. The editor may still be uploading.");
 }
 
+/** The link opens, but its folder isn't in any of the user's accounts. */
+export class NotInAccounts extends Error {
+  constructor(readonly url: string, readonly folder: string) {
+    super(`"${folder}" isn't in any of your ${classifyLink(url) === "dropbox" ? "Dropbox" : "Google"} accounts. You can open the link in your browser.`);
+  }
+}
+
 /** Where a link's folder is among the user's accounts, or null when it's in none of them by path. */
 export async function placeOfLink(p: NotionProject, link: string): Promise<{ accountId: string; path: string; name: string } | null> {
   if (driveFolderId(link)) {
@@ -103,5 +112,5 @@ export async function openLinkFolder(p: NotionProject, link: string): Promise<vo
   if (at) return useApp.getState().setView({ kind: "browse", accountId: at.accountId, section: "all", path: at.path });
   const { folder, name } = await linkContents(link);
   if (folder) return openShortcutFolder(folder.accountId, name, folder.folderId);
-  throw new Error(`"${name}" isn't in any of your ${classifyLink(link) === "dropbox" ? "Dropbox" : "Google"} accounts. You can open the link in your browser.`);
+  throw new NotInAccounts(link, name);
 }
