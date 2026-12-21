@@ -6186,7 +6186,7 @@ html:not(.light) .note-marker-dot {
   --g-more: 0.9;
 }
 /* The body itself, worked out wherever it's drawn, so the amounts above count. */
-:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .settings-dlg, .morph-shell, .glass-demo-menu) {
+:root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .settings-dlg, .wn-rail, .morph-shell, .glass-demo-menu) {
   --glass: color-mix(in srgb, color-mix(in srgb, var(--acc) var(--g-accent, 0%), var(--g-base)) calc(min(1, var(--g-tint, 0.42) + var(--g-more)) * 100%), transparent);
 }
 :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
@@ -6195,13 +6195,13 @@ html:not(.light) .note-marker-dot {
   backdrop-filter: var(--glass-behind);
 }
 /* Quiet text has other things showing behind it there, so it's a shade stronger. Blocks inside glass are see-through too. */
-:root[data-surface="frosted"][data-surface]:not(.light) :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
+:root[data-surface="frosted"][data-surface]:not(.light) :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav, .wn-rail) {
   --mut: rgba(255, 255, 255, 0.7);
   --well: rgba(255, 255, 255, 0.075);
   --panel: rgba(255, 255, 255, 0.05);
   --soft: rgba(255, 255, 255, 0.06);
 }
-:root.light[data-surface="frosted"] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav) {
+:root.light[data-surface="frosted"] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-body, .settings-nav, .wn-rail) {
   --mut: rgba(0, 0, 0, 0.64);
   --well: rgba(0, 0, 0, 0.05);
   --panel: rgba(255, 255, 255, 0.4);
@@ -6247,6 +6247,22 @@ html:not(.light) .note-marker-dot {
   background: transparent;
   box-shadow: none;
 }
+/* What's new: the same, its list of updates in glass beside the solid notes. */
+:root[data-surface="frosted"][data-surface][data-surface] .wn-sheet {
+  background: transparent;
+}
+:root[data-surface="frosted"][data-surface][data-surface] .wn-main {
+  background: var(--raised);
+}
+:root[data-surface="frosted"][data-surface][data-surface] .wn-rail {
+  background: var(--glass);
+  box-shadow: inset -1px 0 0 var(--edge);
+  backdrop-filter: blur(calc(var(--g-blur, 10px) + 8px)) saturate(var(--g-colour, 1.9));
+}
+/* It fades out on closing, and glass can't blur while it fades: solid for that moment. */
+:root[data-surface="frosted"][data-surface][data-surface] .wn-scrim.opacity-0 .wn-rail {
+  background: var(--raised);
+}
 /* Less dim behind Settings: there has to be something for the glass to show. */
 :root[data-surface="frosted"][data-surface]:not(.light) .settings-backdrop {
   background: rgba(0, 0, 0, 0.12);
@@ -6255,11 +6271,11 @@ html:not(.light) .note-marker-dot {
   background: transparent;
 }
 /* A layer that fades in is its own little world: glass inside it would have nothing to blur. */
-:root[data-surface="frosted"][data-surface][data-surface] .settings-backdrop.animate-fade {
+:root[data-surface="frosted"][data-surface][data-surface] :is(.settings-backdrop, .wn-scrim).animate-fade {
   animation: none;
 }
 /* (So the dialog arrives by moving alone, without fading.) */
-:root[data-surface="frosted"][data-surface][data-surface] .settings-dlg {
+:root[data-surface="frosted"][data-surface][data-surface] :is(.settings-dlg, .wn-sheet.animate-pop) {
   animation: settings-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 @keyframes settings-in {
@@ -6278,6 +6294,7 @@ html:not(.light) .note-marker-dot {
    View transitions came in the same WebKit (18); testing backdrop-filter itself gets rewritten by the build. */
 @supports not (view-transition-name: none) {
   :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .morph-glass),
+  :root[data-surface="frosted"][data-surface][data-surface] .wn-rail,
   :root[data-surface="frosted"][data-surface][data-surface] .settings-dlg::before {
     -webkit-backdrop-filter: blur(10px) saturate(1.9);
   }
