@@ -10,6 +10,7 @@ import { useProjects } from "../../store/projects";
 import { MenuMore, StatusPill } from "../NotionStatus";
 import { People } from "../ui/Avatar";
 import { CopyButton } from "../ui/CopyText";
+import { PaneGlyph } from "../ui/PaneGlyph";
 import { PlainPopover } from "../ui/PlainPopover";
 import { PlatformIcon, platformOf } from "./LinkChip";
 import { ReviewButton } from "./ReviewButton";
@@ -292,7 +293,10 @@ const TableRow = memo(function TableRow({ row, columns, selected, onSelect }: { 
         onSelect(p.id);
       }}
     >
-      {columns.map((id) => <div key={id} role="cell" data-c={id} style={slide(id)}>{CELL[id](row)}</div>)}
+      {columns.map((id) => <div key={id} role="cell" data-c={id} style={slide(id)}>{CELL[id](row)}{id === "name" && !selected && (
+        // The row opens it too; this says so, like Notion's.
+        <button type="button" tabIndex={-1} className="row-open" aria-label={`Open ${p.name}`} onClick={(e) => { e.stopPropagation(); onSelect(p.id); }}><PaneGlyph side="right" open size={14} /> Open</button>
+      )}</div>)}
     </div>
   );
 });

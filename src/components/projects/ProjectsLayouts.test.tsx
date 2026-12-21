@@ -91,6 +91,15 @@ describe("Projects table", () => {
     expect(screen.getAllByRole("row")[1].getAttribute("aria-selected")).toBe("true");
   });
 
+  it("a row has a button that opens its panel, gone while it's open", () => {
+    render(<ProjectsView />);
+    show("Table");
+    fireEvent.click(screen.getByRole("button", { name: "Open Mia & Leo" }));
+    expect(within(screen.getByRole("complementary", { name: "Project details" })).getByText("Mia & Leo")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Mia & Leo" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Wynne & Bram" })).toBeTruthy();
+  });
+
   it("the chosen view is remembered", () => {
     const { unmount } = render(<ProjectsView />);
     show("Table");
