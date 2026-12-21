@@ -314,14 +314,20 @@ pub fn copy_of(app: &AppHandle, url: &str) -> Vec<(String, String)> {
     kept(app).remove(&crate::review_links::stable_url(url)).unwrap_or_default().into_iter().filter(|k| k.whole).map(|k| (k.account, k.path.trim_start_matches('/').to_string())).collect()
 }
 
-/// "/Name", or "/Name (1)"… when something else has that name.
-fn free_path(name: &str, is_file: bool, taken: &dyn Fn(&str) -> Result<bool, Refused>) -> Result<String, Refused> {
+/// Where in an account a copy goes: "" is its top level, otherwise "/Folder/Sub".
+fn folder_path(chosen: &str) -> String {
+    let p = chosen.trim().trim_matches('/');
+    if p.is_empty() { String::new() } else { format!("/{p}") }
+}
+
+/// "/Name" in `dir`, or "/Name (1)"… when something else has that name.
+fn free_path(dir: &str, name: &str, is_file: bool, taken: &dyn Fn(&str) -> Result<bool, Refused>) -> Result<String, Refused> {
     let (stem, ext) = match name.rfind('.').filter(|i| is_file && *i > 0) {
         Some(i) => name.split_at(i),
         None => (name, ""),
     };
     for n in 0..200 {
-        let p = if n == 0 { format!("/{name}") } else { format!("/{stem} ({n}){ext}") };
+        let p = if n == 0 { format!("{dir}/{name}") } else { format!("{dir}/{stem} ({n}){ext}") };
         if !taken(&p)? {
             return Ok(p);
         }
@@ -335,6 +341,8 @@ struct Copying {
     id: u32,
     url: String,
     account: String,
+    /// The folder in the account that gets the copy ("" for its top level).
+    dir: String,
     name: Mutex<String>,
     path: Mutex<String>,
     files: AtomicU64,
@@ -568,10 +576,10 @@ fn run(app: &AppHandle, conn: &RcConnection, copy: &Copying) -> Result<(), Refus
         Err(e) => Err(e),
     };
     // Its own folder, or the one an earlier run began: never another folder that happens to have the name.
-    let earlier = kept(app).remove(&crate::review_links::stable_url(&copy.url)).unwrap_or_default().into_iter().find(|k| k.account == copy.account);
+    let earlier = kept(app).remove(&crate::review_links::stable_url(&copy.url)).unwrap_or_default().into_iter().find(|k| k.account == copy.account && k.path.rsplit_once('/').is_some_and(|(d, _)| d.eq_ignore_ascii_case(&copy.dir)));
     let root = match earlier {
         Some(k) if there(&k.path)? => k.path,
-        _ => free_path(&tree.name, tree.is_file, &there)?,
+        _ => free_path(&copy.dir, &tree.name, tree.is_file, &there)?,
     };
     *lock(&copy.path) = root.clone();
     keep(app, &copy.url, Kept { account: copy.account.clone(), path: root.clone(), whole: false });
@@ -686,9 +694,9 @@ pub async fn link_copy_plan(state: tauri::State<'_, RcloneState>, url: String) -
     .map_err(|e| e.to_string())?
 }
 
-/// Start copying the link into `account_id`; progress arrives as `link-copy` events.
+/// Start copying the link into `account_id` (in `folder`, or its top level); progress arrives as `link-copy` events.
 #[tauri::command]
-pub async fn link_copy_start(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String, account_id: String) -> Result<LinkCopy, String> {
+pub async fn link_copy_start(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String, account_id: String, folder: Option<String>) -> Result<LinkCopy, String> {
     let conn = connection(&state)?;
     if !account_id.starts_with("dropbox_") {
         return Err("Pick one of your Dropbox accounts.".into());
@@ -701,7 +709,7 @@ pub async fn link_copy_start(app: AppHandle, state: tauri::State<'_, RcloneState
         }
         let n = || AtomicU64::new(0);
         let copy = Arc::new(Copying {
-            id: NEXT.fetch_add(1, Ordering::SeqCst), url, account: account_id, name: Mutex::default(), path: Mutex::default(), files: n(), bytes: n(), done_files: n(), done_bytes: n(), here: n(),
+            id: NEXT.fetch_add(1, Ordering::SeqCst), url, account: account_id, dir: folder_path(folder.as_deref().unwrap_or("")), name: Mutex::default(), path: Mutex::default(), files: n(), bytes: n(), done_files: n(), done_bytes: n(), here: n(),
             now: Mutex::default(), stop: AtomicBool::new(false), end: Mutex::new(None),
         });
         all.retain(|c| lock(&c.end).is_none());
@@ -757,10 +765,18 @@ mod tests {
     #[test]
     fn never_into_a_folder_that_was_there_already() {
         let taken = |p: &str| Ok(["/Mia & Leo", "/Mia & Leo (1)", "/v1.2 cut.mov"].contains(&p));
-        assert_eq!(free_path("Mia & Leo", false, &taken).unwrap(), "/Mia & Leo (2)");
-        assert_eq!(free_path("Vada & Corin", false, &taken).unwrap(), "/Vada & Corin");
-        assert_eq!(free_path("v1.2 cut.mov", true, &taken).unwrap(), "/v1.2 cut (1).mov");
-        assert!(free_path("x", false, &|_| Err(Refused { why: "offline".into() })).is_err(), "not knowing isn't free");
+        assert_eq!(free_path("", "Mia & Leo", false, &taken).unwrap(), "/Mia & Leo (2)");
+        assert_eq!(free_path("", "Vada & Corin", false, &taken).unwrap(), "/Vada & Corin");
+        assert_eq!(free_path("", "v1.2 cut.mov", true, &taken).unwrap(), "/v1.2 cut (1).mov");
+        assert!(free_path("", "x", false, &|_| Err(Refused { why: "offline".into() })).is_err(), "not knowing isn't free");
+    }
+
+    #[test]
+    fn goes_into_the_folder_that_was_chosen() {
+        assert_eq!(folder_path(""), "");
+        assert_eq!(folder_path(" /Clients/2026/ "), "/Clients/2026");
+        let taken = |p: &str| Ok(p == "/Clients/Mia & Leo");
+        assert_eq!(free_path("/Clients", "Mia & Leo", false, &taken).unwrap(), "/Clients/Mia & Leo (1)");
     }
 
     #[test]

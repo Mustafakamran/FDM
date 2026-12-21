@@ -1,27 +1,27 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
-import { linkCopyList, linkCopyStart, linkCopyStop, type LinkCopy } from "../lib/tauri/projects";
+import { linkCopyList, linkCopyStart, linkCopyStop, type LinkCopy, type NotionProject } from "../lib/tauri/projects";
 
-/** `inside`: asked from the link's own folder, so there's nothing to look into. */
-export interface CopyAsk { url: string; name: string; inside?: boolean }
+/** A link to show in the link browser, with what's known of it already. */
+export interface OpenedLink { url: string; name?: string; project?: NotionProject }
 
 interface LinkCopies {
-  /** The link whose folder isn't in any of the user's accounts: what to do is being asked. */
-  ask: CopyAsk | null;
-  setAsk: (ask: CopyAsk | null) => void;
+  /** The link that's open in the link browser. */
+  open: OpenedLink | null;
+  show: (link: OpenedLink | null) => void;
   /** Copies going on. */
   running: LinkCopy[];
-  start: (url: string, accountId: string) => Promise<void>;
+  start: (url: string, accountId: string, folder: string) => Promise<void>;
   stop: (id: number) => void;
   take: (c: LinkCopy) => void;
 }
 
 export const useLinkCopies = create<LinkCopies>((set) => ({
-  ask: null,
-  setAsk: (ask) => set({ ask }),
+  open: null,
+  show: (open) => set({ open }),
   running: [],
-  start: async (url, accountId) => {
-    const c = await linkCopyStart(url, accountId);
+  start: async (url, accountId, folder) => {
+    const c = await linkCopyStart(url, accountId, folder);
     // An event may have been quicker.
     set((s) => (s.running.some((x) => x.id === c.id) ? s : { running: [...s.running, c] }));
   },

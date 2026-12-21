@@ -13,7 +13,7 @@ import { useProjects } from "../../store/projects";
 import { useSettings } from "../../store/settings";
 import { useToasts } from "../../store/toast";
 import { usePreview } from "../../store/preview";
-import { useApp } from "../../store/app";
+import { useLinkCopies } from "../../store/link-copy";
 import { useLinkKinds } from "../../lib/projects/open-render";
 import { useReview } from "../../store/review";
 import { shortStatuses, useStatuses } from "../NotionStatus";
@@ -488,7 +488,7 @@ describe("Reviewing the editor's link", () => {
     // The table learned it too: its button is the film's link now.
     expect(await screen.findByRole("button", { name: "Review Dropbox link from Tobin" })).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Open folder in FDM" }));
-    await waitFor(() => expect(useApp.getState().view).toEqual({ kind: "browse", accountId: "dropbox_tobin", section: "all", path: "Work/project file" }));
+    expect(useLinkCopies.getState().open).toMatchObject({ url: url("proj"), name: "project file", project: { id: "a" } });
   });
 
   it("the Notion card view shows the card, changes its status, and is remembered", async () => {

@@ -117,47 +117,113 @@ fn parent(path: &str) -> String {
     path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default()
 }
 
-fn dropbox_contents(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<LinkContents, String> {
-    let client = http()?;
+/// A Dropbox link, read by one of the user's accounts.
+struct Opened {
+    /// Every connected account and its token.
+    accounts: Vec<(String, String)>,
+    /// The one that reads the link (the owner, when there is one).
+    reader: usize,
+    meta: Value,
+    name: String,
+    is_file: bool,
+    /// The account that has the folder (or file) itself, and where.
+    own: Option<(usize, String)>,
+    /// The link's top level; empty for a file.
+    top: Vec<Value>,
+}
+
+/// `whose`: also find out whether one of the accounts has it, which asks each of them.
+fn dropbox_open(app: &AppHandle, conn: &RcConnection, client: &reqwest::blocking::Client, url: &str, whose: bool) -> Result<Opened, String> {
     let names = accounts_with_prefix(conn, "dropbox")?;
     if names.is_empty() {
         return Err("Connect a Dropbox account to open this link in FDM".into());
     }
     let accounts: Vec<(String, String)> = names.into_iter().filter_map(|a| fetch_token(conn, Kind::Dropbox, &a).ok().map(|t| (a, t))).collect();
     // Any account can read the link; the one that has the folder itself is where it opens.
-    let mut reader: Option<(&(String, String), Value)> = None;
-    let mut own: Option<(&(String, String), String)> = None;
-    for acct in &accounts {
-        let Ok(Some(meta)) = dropbox_post(&client, &acct.1, "sharing/get_shared_link_metadata", &json!({ "url": url })) else { continue };
-        if let Some(path) = dropbox_own_path(&client, &acct.1, &meta) {
-            own = Some((acct, path));
-            reader = Some((acct, meta));
+    let mut reader: Option<(usize, Value)> = None;
+    let mut own: Option<(usize, String)> = None;
+    for (i, acct) in accounts.iter().enumerate() {
+        let Ok(Some(meta)) = dropbox_post(client, &acct.1, "sharing/get_shared_link_metadata", &json!({ "url": url })) else { continue };
+        if !whose {
+            reader = Some((i, meta));
             break;
         }
-        reader.get_or_insert((acct, meta));
+        if let Some(path) = dropbox_own_path(client, &acct.1, &meta) {
+            own = Some((i, path));
+            reader = Some((i, meta));
+            break;
+        }
+        reader.get_or_insert((i, meta));
     }
-    let Some((read_as, meta)) = reader else {
+    let Some((reader, meta)) = reader else {
         return Err("Dropbox couldn't open this link. It may have been removed or need access.".into());
     };
     let name = text(&meta, "name");
     let is_file = meta[".tag"] == "file";
-    let list = |dir: &str| {
-        let path = if dir.is_empty() { String::new() } else { format!("/{dir}") };
-        dropbox_list(&client, &read_as.1, json!({ "path": path, "shared_link": { "url": url } }))
-    };
-    let top = if is_file { Vec::new() } else { list("")?.ok_or("Dropbox couldn't list this link's folder")? };
-    if own.is_none() {
+    let top = if is_file { Vec::new() } else { dropbox_list(client, &accounts[reader].1, json!({ "path": "", "shared_link": { "url": url } }))?.ok_or("Dropbox couldn't list this link's folder")? };
+    if whose && own.is_none() {
         // A copy FDM made of this link, as long as it's still there.
         own = crate::linkcopy::copy_of(app, url).into_iter().find_map(|(acct, path)| {
-            let a = accounts.iter().find(|a| a.0 == acct)?;
-            dropbox_post(&client, &a.1, "files/get_metadata", &json!({ "path": format!("/{path}") })).ok().flatten()?;
-            Some((a, path))
+            let i = accounts.iter().position(|a| a.0 == acct)?;
+            dropbox_post(client, &accounts[i].1, "files/get_metadata", &json!({ "path": format!("/{path}") })).ok().flatten()?;
+            Some((i, path))
         });
     }
-    if own.is_none() && !is_file {
+    if whose && own.is_none() && !is_file {
         let want = fingerprint(&top);
-        own = accounts.iter().find_map(|a| dropbox_same_folder(&client, &a.1, &name, &want).map(|p| (a, p)));
+        own = accounts.iter().enumerate().find_map(|(i, a)| dropbox_same_folder(client, &a.1, &name, &want).map(|p| (i, p)));
     }
+    Ok(Opened { accounts, reader, meta, name, is_file, own, top })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkTop {
+    name: String,
+    is_file: bool,
+    /// What the link can be browsed and played as; it's not one of the user's Shared Links.
+    account_id: String,
+    /// The first folder, the way rclone lists one.
+    items: Vec<Value>,
+}
+
+/// A Dropbox link's name and first folder, as quickly as they can be had.
+#[tauri::command]
+pub async fn link_open(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String) -> Result<LinkTop, String> {
+    let conn = connection(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let o = dropbox_open(&app, &conn, &http()?, &url, false)?;
+        let id = link_id(&url);
+        crate::dropbox::remember_review_link(&app, &id, &url, &o.accounts[o.reader].0)?;
+        let list = if o.is_file { std::slice::from_ref(&o.meta) } else { &o.top[..] };
+        let items = list.iter().map(|e| {
+            let dir = e[".tag"] == "folder";
+            json!({ "Name": text(e, "name"), "Path": text(e, "name"), "Size": if dir { -1 } else { e["size"].as_i64().unwrap_or(0) }, "IsDir": dir, "ModTime": text(e, "server_modified"), "MimeType": "" })
+        }).collect();
+        Ok(LinkTop { name: o.name, is_file: o.is_file, account_id: id, items })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Where a Dropbox link's folder is in the user's own accounts, if it's in one.
+#[tauri::command]
+pub async fn link_own(app: AppHandle, state: tauri::State<'_, RcloneState>, url: String) -> Result<Option<OwnFolder>, String> {
+    let conn = connection(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let o = dropbox_open(&app, &conn, &http()?, &url, true)?;
+        Ok(o.own.map(|(i, p)| OwnFolder { account_id: o.accounts[i].0.clone(), path: if o.is_file { parent(&p) } else { p }, folder_id: String::new() }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn dropbox_contents(app: &AppHandle, conn: &RcConnection, url: &str) -> Result<LinkContents, String> {
+    let client = http()?;
+    let Opened { accounts, reader, meta, name, is_file, own, top } = dropbox_open(app, conn, &client, url, true)?;
+    let read_as = &accounts[reader];
+    let own = own.map(|(i, p)| (&accounts[i], p));
+    let list = |dir: &str| dropbox_list(&client, &read_as.1, json!({ "path": format!("/{dir}"), "shared_link": { "url": url } }));
 
     let id = match &own {
         Some((a, _)) => a.0.clone(),

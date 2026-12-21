@@ -364,6 +364,8 @@ pub fn run() {
             accounts::list_accounts,
             cloudcopy::dropbox_link_meta,
             review_links::review_link_files,
+            review_links::link_open,
+            review_links::link_own,
             cloudcopy::dropbox_find_saved,
             cloudcopy::dropbox_saved_snapshot,
             cloudcopy::drive_find_reader,

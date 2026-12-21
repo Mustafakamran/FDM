@@ -374,6 +374,12 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       const dir = (n: string) => ({ Name: n, Path: n, Size: -1, IsDir: true, ModTime: "", MimeType: "" });
       return new Promise((r) => setTimeout(() => r(args.path ? [{ Name: "C0012.MP4", Path: `${String(args.path)}/C0012.MP4`, Size: 4.2e9, IsDir: false, ModTime: "2026-12-12T10:00:00Z", MimeType: "video/mp4" }] : [dir("CEREMONY"), dir("PARTY")]), 500));
     }
+    case "link_open": {
+      const dir = (n: string) => ({ Name: n, Path: n, Size: -1, IsDir: true, ModTime: "", MimeType: "" });
+      return new Promise((r) => setTimeout(() => r({ name: "Vada & Corin RAW", isFile: false, accountId: "dropboxlink_rv1", items: [dir("PARTY"), dir("CEREMONY"), { Name: "Shot list.pdf", Path: "Shot list.pdf", Size: 2.1e6, IsDir: false, ModTime: "2026-12-12T10:00:00Z", MimeType: "" }] }), 2500));
+    }
+    case "link_own":
+      return new Promise((r) => setTimeout(() => r(String(args.url).includes("raw13") ? null : { accountId: "dropbox_northlightstudio", path: "Renders/Vada & Corin v2", folderId: "" }), 3200));
     case "link_copy_plan":
       return new Promise((r) => setTimeout(() => r({ name: "Vada & Corin RAW", files: 412, bytes: 310 * GB }), 1200));
     case "link_copy_start":

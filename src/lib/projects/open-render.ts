@@ -3,12 +3,11 @@ import { reviewLinkFiles, type LinkContents, type LinkFile, type NotionProject }
 import { isAudio, isVideo } from "../review";
 import { projectApp } from "../file-types";
 import { loadJson, saveJson } from "../persisted";
-import { openShortcutFolder } from "../drive-link";
-import { classifyLink, driveFolderId, linkKey } from "./links";
+import { driveFolderId, linkKey } from "./links";
 import type { RenderLink } from "./renders";
 import { fileKey, useReview } from "../../store/review";
 import { usePreview } from "../../store/preview";
-import { addDropboxLink } from "../tauri/commands";
+import { addDropboxLink, getOrCreateDriveLink } from "../tauri/commands";
 import { useAccountMeta } from "../../store/account-meta";
 import { useProjects } from "../../store/projects";
 import { useApp, type ReviewTarget } from "../../store/app";
@@ -107,13 +106,6 @@ export async function reviewLinks(p: NotionProject, links: string[]): Promise<vo
   throw new Error(links.length > 1 ? "None of the editor's links has a video in it." : "There's no video in that link. The editor may still be uploading.");
 }
 
-/** The link opens, but its folder isn't in any of the user's accounts. */
-export class NotInAccounts extends Error {
-  constructor(readonly url: string, readonly folder: string) {
-    super(`"${folder}" isn't in any of your ${classifyLink(url) === "dropbox" ? "Dropbox" : "Google"} accounts. You can open the link in your browser.`);
-  }
-}
-
 /** Where a link's folder is among the user's accounts, or null when it's in none of them by path. */
 export async function placeOfLink(p: NotionProject, link: string): Promise<{ accountId: string; path: string; name: string } | null> {
   if (driveFolderId(link)) {
@@ -123,9 +115,6 @@ export async function placeOfLink(p: NotionProject, link: string): Promise<{ acc
   const { folder, name } = await linkContents(link);
   return folder && !folder.folderId ? { accountId: folder.accountId, path: folder.path, name: folder.path.split("/").pop() || name } : null;
 }
-
-/** A Dropbox link to one file, which has no folder to look into. */
-export const isFileLink = (url: string) => /dropbox\.com\/(scl\/fi|s)\//.test(url);
 
 /** Show a Dropbox link's folder in Files without copying it: it's kept under Shared Links. */
 export async function lookInside(url: string, name: string): Promise<void> {
@@ -146,15 +135,13 @@ export async function lookInside(url: string, name: string): Promise<void> {
   throw failed;
 }
 
-/**
- * Show a link's folder in Files, in whichever of the user's accounts has it. Rejects when it isn't in
- * any of them and can't be looked into either (a Google folder, or a link to one file).
- */
-export async function openLinkFolder(p: NotionProject, link: string): Promise<void> {
-  const at = await placeOfLink(p, link);
-  if (at) return useApp.getState().setView({ kind: "browse", accountId: at.accountId, section: "all", path: at.path });
+/** Where a Google Drive link's folder is browsed: where it is in an account, else as a linked folder of its own. */
+export async function openDriveLink(p: NotionProject | undefined, link: string): Promise<{ accountId: string; path: string; name: string }> {
+  const at = p && (await placeOfLink(p, link));
+  if (at) return at;
   const { folder, name } = await linkContents(link);
-  if (folder) return openShortcutFolder(folder.accountId, name, folder.folderId);
-  if (classifyLink(link) === "dropbox" && !isFileLink(link)) return lookInside(link, name);
-  throw new NotInAccounts(link, name);
+  if (!folder) throw new Error("This link is to one file, not a folder. Open it in your browser.");
+  const a = await getOrCreateDriveLink(folder.accountId, name, folder.folderId);
+  await useApp.getState().loadAccounts();
+  return { accountId: a.id, path: "", name };
 }

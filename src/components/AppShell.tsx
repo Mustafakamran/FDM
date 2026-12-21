@@ -14,7 +14,7 @@ import { TransfersView } from "./TransfersView";
 import { Dashboard } from "./Dashboard";
 import { ConnectView } from "./ConnectView";
 import { IndexBanner } from "./IndexBanner";
-import { CopyToDropboxHost } from "./projects/CopyToDropbox";
+import { LinkBrowserHost } from "./projects/CopyToDropbox";
 import { SavePrompt } from "./SavePrompt";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { FilePickerHost } from "./FilePicker";
@@ -165,7 +165,7 @@ export function AppShell() {
           </main>
           {/* Indexing status floats at the top centre, everywhere. */}
           <IndexBanner />
-          <CopyToDropboxHost />
+          <LinkBrowserHost />
         </div>
       </div>
     </div>

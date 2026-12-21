@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, FolderOpen, Loader2, Play, Scale } from "lucide-react";
 import { openWebLink } from "../../lib/tauri/commands";
-import { learnName, linkContents, NotInAccounts, openLinkFolder, placeOfLink, reviewLinks, useLinkKinds, useLinkNames, type LinkKind } from "../../lib/projects/open-render";
+import { learnName, placeOfLink, reviewLinks, useLinkKinds, useLinkNames, type LinkKind } from "../../lib/projects/open-render";
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { classifyLink, linkKey } from "../../lib/projects/links";
 import { useLinkCopies } from "../../store/link-copy";
@@ -17,25 +17,17 @@ export const KIND_TEXT: Record<LinkKind, string> = { video: "Render", project: "
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Opens a link's folder in Files, wherever it is among the user's accounts. */
+/** Shows a link's folder in the link browser, at once. */
 export function OpenFolder({ p, url, label = true }: { p: NotionProject; url: string; label?: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const open = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setBusy(true);
-    try {
-      await openLinkFolder(p, url);
-    } catch (err) {
-      // One Dropbox file that isn't theirs yet: offer to copy it.
-      if (err instanceof NotInAccounts && classifyLink(url) === "dropbox") useLinkCopies.getState().setAsk({ url, name: err.folder });
-      else useToasts.getState().push(said(err), "error", 6000, { title: "Couldn't open the folder" });
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <button type="button" className={label ? "link-act" : "icon-btn -my-1.5 shrink-0"} aria-label="Open folder in FDM" data-tip={label ? undefined : "Open folder in FDM"} disabled={busy} onClick={(e) => void open(e)}>
-      {busy ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />} {label && "Open folder"}
+    <button
+      type="button"
+      className={label ? "link-act" : "icon-btn -my-1.5 shrink-0"}
+      aria-label="Open folder in FDM"
+      data-tip={label ? undefined : "Open folder in FDM"}
+      onClick={(e) => { e.stopPropagation(); useLinkCopies.getState().show({ url, name: useLinkNames.getState().byLink[linkKey(url)], project: p }); }}
+    >
+      <FolderOpen size={13} /> {label && "Open folder"}
     </button>
   );
 }
@@ -49,7 +41,7 @@ export function ConfirmSize({ p, url }: { p: NotionProject; url: string }) {
     try {
       const at = await placeOfLink(p, url);
       const account = at && useApp.getState().accounts.find((a) => a.id === at.accountId);
-      if (!at && classifyLink(url) === "dropbox") return useLinkCopies.getState().setAsk({ url, name: (await linkContents(url)).name });
+      if (!at && classifyLink(url) === "dropbox") return useLinkCopies.getState().show({ url, project: p });
       if (!at || !account) throw new Error("This folder isn't in any of your accounts yet, so FDM can't count it.");
       setAsk({ account, folder: { path: at.path, name: at.name, date: "" } });
     } catch (err) {

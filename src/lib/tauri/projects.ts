@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { RcItem } from "../rc/browse";
 
 /** camelCase mirror of the Rust `NotionProject` (src-tauri/src/notion.rs). */
 export interface NotionProject {
@@ -159,6 +160,12 @@ export interface LinkCopy {
   error: string | null;
 }
 export const linkCopyPlan = (url: string) => invoke<{ name: string; files: number; bytes: number }>("link_copy_plan", { url });
-export const linkCopyStart = (url: string, accountId: string) => invoke<LinkCopy>("link_copy_start", { url, accountId });
+/** `folder`: where in the account, "" for its top level. */
+export const linkCopyStart = (url: string, accountId: string, folder: string) => invoke<LinkCopy>("link_copy_start", { url, accountId, folder });
+/** A Dropbox link's name and first folder, quickly; `accountId` browses the rest (dropboxLinkList). */
+export interface LinkTop { name: string; isFile: boolean; accountId: string; items: RcItem[] }
+export const linkOpen = (url: string) => invoke<LinkTop>("link_open", { url });
+/** Where a Dropbox link's folder is in the user's own accounts, or null. */
+export const linkOwn = (url: string) => invoke<LinkContents["folder"]>("link_own", { url });
 export const linkCopyList = () => invoke<LinkCopy[]>("link_copy_list");
 export const linkCopyStop = (id: number) => invoke<void>("link_copy_stop", { id });
