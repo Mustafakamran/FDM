@@ -12,6 +12,7 @@ export const SETTINGS: SettingEntry[] = [
     ["Accent colour", "color mono blue purple rose orange teal appearance"],
     ["Surfaces", "glass frosted clear tinted material blur body tint colour saturation edge light thickness transparent style appearance solid"],
     ["High contrast", "black dark accessibility appearance"],
+    ["Smooth scrolling", "scroll wheel smoothness glide inertia momentum mouse trackpad motion"],
     ["Show scrollbars", "scroll bar hide appearance"],
     ["Sidebar order", "rearrange menu reset"],
     ["Launch at login", "startup start boot open automatically background"],

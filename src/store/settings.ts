@@ -1,3 +1,4 @@
+import { startSmoothScroll } from "../lib/smooth-scroll";
 import { cleanGlass, glassVars, MATERIALS, type Glass } from "../lib/glass";
 import { create } from "zustand";
 import { loadJson, saveJson, loadRaw } from "../lib/persisted";
@@ -32,6 +33,10 @@ export interface AppSettings {
   singleClickOpen: boolean;
   /** Scrollbars appear while you scroll. Off: never, everything still scrolls. */
   showScrollbars: boolean;
+  /** Lists glide to where the wheel sends them (lib/smooth-scroll). */
+  smoothScroll: boolean;
+  /** How long they glide, 0-100. */
+  scrollSmoothness: number;
   /** Menus, tooltips, notifications and the Settings sidebar: plain, or glass. */
   surface: Surface;
   /** How that glass looks. */
@@ -67,6 +72,8 @@ const DEFAULTS: AppSettings = {
   completionSound: true,
   singleClickOpen: false,
   showScrollbars: false,
+  smoothScroll: true,
+  scrollSmoothness: 40,
   surface: "solid",
   glass: MATERIALS.regular,
   notionDbId: "",
@@ -94,6 +101,8 @@ interface SettingsState extends AppSettings {
   setCompletionSound: (v: boolean) => void;
   setSingleClickOpen: (v: boolean) => void;
   setShowScrollbars: (v: boolean) => void;
+  setSmoothScroll: (v: boolean) => void;
+  setScrollSmoothness: (v: number) => void;
   setSurface: (v: Surface) => void;
   setGlass: (v: Glass) => void;
   setNotionDbId: (v: string) => void;
@@ -119,6 +128,8 @@ export const useSettings = create<SettingsState>((set, get) => {
     completionSound: s.completionSound,
     singleClickOpen: s.singleClickOpen,
     showScrollbars: s.showScrollbars,
+    smoothScroll: s.smoothScroll,
+    scrollSmoothness: s.scrollSmoothness,
     surface: s.surface,
     glass: s.glass,
     notionDbId: s.notionDbId,
@@ -147,6 +158,8 @@ export const useSettings = create<SettingsState>((set, get) => {
     setCompletionSound: (completionSound) => persist({ completionSound }),
     setSingleClickOpen: (singleClickOpen) => persist({ singleClickOpen }),
     setShowScrollbars: (showScrollbars) => persist({ showScrollbars }),
+    setSmoothScroll: (smoothScroll) => persist({ smoothScroll }),
+    setScrollSmoothness: (v) => persist({ scrollSmoothness: Math.max(0, Math.min(100, Math.round(v))) }),
     setSurface: (surface) => persist({ surface }),
     setGlass: (glass) => persist({ glass: cleanGlass(glass) }),
     setNotionDbId: (notionDbId) => persist({ notionDbId }),
@@ -181,6 +194,19 @@ const applyLook = (s: Pick<AppSettings, "showScrollbars" | "surface" | "glass">)
 applyLook(useSettings.getState());
 useSettings.subscribe((s, was) => {
   if (s.showScrollbars !== was.showScrollbars || s.surface !== was.surface || s.glass !== was.glass) applyLook(s);
+});
+
+/** Smooth scrolling runs while it's on; a computer set to reduce motion goes without. */
+let stopScroll: (() => void) | null = null;
+const applyScroll = (on: boolean) => {
+  if (typeof window === "undefined") return;
+  stopScroll?.();
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  stopScroll = on && !still ? startSmoothScroll(() => useSettings.getState().scrollSmoothness) : null;
+};
+applyScroll(useSettings.getState().smoothScroll);
+useSettings.subscribe((s, was) => {
+  if (s.smoothScroll !== was.smoothScroll) applyScroll(s.smoothScroll);
 });
 
 /** Notion is set up: a database id and a saved token. Projects and Drives only appear then. */

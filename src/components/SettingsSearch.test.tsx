@@ -85,6 +85,15 @@ describe("General settings", () => {
     expect(document.documentElement.dataset.surface).toBe("solid");
   });
 
+  it("smooth scrolling is on, can be tuned, and switched off", () => {
+    render(<SettingsDialog />);
+    fireEvent.change(screen.getByRole("slider", { name: "Smoothness" }), { target: { value: "75" } });
+    expect(JSON.parse(localStorage.getItem("app_settings_v1")!)).toMatchObject({ smoothScroll: true, scrollSmoothness: 75 });
+    fireEvent.click(screen.getByRole("switch", { name: "Smooth scrolling" }));
+    expect(screen.queryByRole("slider", { name: "Smoothness" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Smooth scrolling" }));
+  });
+
   it("the glass controls show only with glass surfaces: a material sets them all, and each can be adjusted", () => {
     render(<SettingsDialog />);
     expect(screen.queryByRole("slider", { name: "Blur" })).toBeNull();

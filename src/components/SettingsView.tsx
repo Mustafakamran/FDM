@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, Search, X, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -143,6 +144,9 @@ export function SettingsView() {
   const sidebarOrder = useSettings((s) => s.sidebarOrder);
   const setSidebarOrder = useSettings((s) => s.setSidebarOrder);
   const showScrollbars = useSettings((s) => s.showScrollbars);
+  const { smoothScroll, setSmoothScroll, scrollSmoothness, setScrollSmoothness } = useSettings(useShallow((s) => ({
+    smoothScroll: s.smoothScroll, setSmoothScroll: s.setSmoothScroll, scrollSmoothness: s.scrollSmoothness, setScrollSmoothness: s.setScrollSmoothness,
+  })));
   const setShowScrollbars = useSettings((s) => s.setShowScrollbars);
   const surface = useSettings((s) => s.surface);
   const setSurface = useSettings((s) => s.setSurface);
@@ -480,6 +484,25 @@ export function SettingsView() {
                 >
                   <Switch on={highContrast} onChange={setHighContrast} label="High contrast" />
                 </Row>
+                <Row title="Smooth scrolling" hint="Lists and pages glide instead of jumping with the wheel.">
+                  <Switch on={smoothScroll} onChange={setSmoothScroll} label="Smooth scrolling" />
+                </Row>
+                {smoothScroll && (
+                  <Row title="Smoothness" hint="Further right glides for longer. Scroll this page to feel it.">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={scrollSmoothness}
+                      onChange={(e) => setScrollSmoothness(Number(e.target.value))}
+                      aria-label="Smoothness"
+                      className="slim-range w-[180px]"
+                      style={{ "--at": `${scrollSmoothness}%` } as React.CSSProperties}
+                    />
+                    <span className="tnum w-[38px] text-right text-[12.5px] text-[var(--mut)]">{scrollSmoothness}%</span>
+                  </Row>
+                )}
                 <Row title="Show scrollbars" hint="While you scroll. Off, they stay hidden and everything still scrolls.">
                   <Switch on={showScrollbars} onChange={setShowScrollbars} label="Show scrollbars" />
                 </Row>
