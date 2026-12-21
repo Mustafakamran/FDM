@@ -68,7 +68,7 @@ export function FilterChips({ rows, filters, onChange, opened, onOpened, childre
   children?: React.ReactNode;
 }) {
   return (
-    <div className="fold-in flex shrink-0 flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
       {filters.map((f) => (
         <Chip
           key={f.prop}

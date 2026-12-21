@@ -2327,6 +2327,27 @@ svg.lucide {
 .filter-btn.filter-chip.is-on {
   background: var(--accw);
 }
+/* A strip that unrolls (ui/Reveal). */
+.reveal {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.34s cubic-bezier(0.45, 0, 0.2, 1), margin-top 0.34s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.3s ease;
+}
+.reveal.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
+  }
+}
 /* Search in the bar: an icon that opens into a field while it's used. */
 .proj-search {
   display: flex;

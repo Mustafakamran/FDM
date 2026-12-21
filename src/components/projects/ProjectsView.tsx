@@ -32,6 +32,7 @@ import { canOpenInFdm } from "../../lib/projects/renders";
 import { openNotionLink } from "../../lib/tauri/commands";
 import { ProjectDetail } from "./ProjectDetail";
 import { STEPS, ago, buildRows, type Row } from "./model";
+import { Reveal } from "../ui/Reveal";
 import { PaneGlyph } from "../ui/PaneGlyph";
 import { DockedPanel } from "../ui/DockedPanel";
 import { Switch } from "../ui/Switch";
@@ -344,11 +345,11 @@ export function ProjectsView() {
         </div>
       </div>
       {error && <div className="shrink-0 truncate text-[12.5px] text-[var(--err)]" title={error}>{error}</div>}
-      {filterRow && (
+      <Reveal open={filterRow} gap={10}>
         <FilterChips rows={rows} filters={filters} onChange={(f) => (f.length ? setFilters(f) : clearFilters())} opened={openFilter} onOpened={setOpenFilter}>
           <SavePreset presets={presets} filters={filters} onPresets={setPresets} />
         </FilterChips>
-      )}
+      </Reveal>
 
       {rows.length > 0 && (layout === "table" ? tableRows : filtered).length === 0 && (narrowed || activeStep) ? (
         <div className="flex flex-col items-center gap-3">

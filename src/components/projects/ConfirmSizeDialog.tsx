@@ -9,6 +9,7 @@ import { drawSizes, filesText } from "../../lib/projects/size-picture";
 import { formatBytes } from "../../lib/format";
 import { useProjects } from "../../store/projects";
 import { useHome } from "../../store/home";
+import { useTheme } from "../../store/theme";
 import { useToasts } from "../../store/toast";
 import { PickProject, useLiveMatches } from "../ReviewNotion";
 import { StatusPill } from "../NotionStatus";
@@ -72,7 +73,8 @@ export function ConfirmSizeDialog({ account, folders, project, onClose }: { acco
   const known = rows.every((r) => r.bytes >= 0 && r.files >= 0);
   const fresh = folders.every((f) => counted[f.path]);
   const key = JSON.stringify(rows);
-  const picture = useMemo(() => (known ? drawSizes(rows) : ""), [known, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dark = useTheme((s) => s.theme) === "dark";
+  const picture = useMemo(() => (known ? drawSizes(rows, dark) : ""), [known, key, dark]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the words: the card's account manager is tagged until something else is typed
   const [text, setText] = useState(WORDS);

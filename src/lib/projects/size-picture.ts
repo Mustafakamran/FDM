@@ -12,6 +12,10 @@ const W = 820;
 const ROW = 66;
 const SCALE = 2;
 const TEAL = "#4fb8ac";
+const LOOKS = {
+  dark: { back: "#0d0d0e", ink: "#ffffff", quiet: "rgba(255,255,255,0.6)", line: "rgba(255,255,255,0.08)", sum: "rgba(255,255,255,0.14)" },
+  light: { back: "#f3f3f3", ink: "#1c1c1c", quiet: "rgba(0,0,0,0.58)", line: "rgba(0,0,0,0.08)", sum: "rgba(0,0,0,0.13)" },
+};
 
 /** Cut to fit, ending in "…". */
 function fit(c: CanvasRenderingContext2D, text: string, max: number): string {
@@ -23,9 +27,10 @@ function fit(c: CanvasRenderingContext2D, text: string, max: number): string {
 
 /**
  * The folders as a picture: name, number of files, date and size, the way Files shows them. Several
- * folders get a total. Always the same dark look, whatever theme FDM is in, so the team sees one thing.
+ * folders get a total. In the theme FDM is in.
  */
-export function drawSizes(rows: SizeRow[]): string {
+export function drawSizes(rows: SizeRow[], dark: boolean): string {
+  const look = LOOKS[dark ? "dark" : "light"];
   const total = rows.length > 1;
   const canvas = document.createElement("canvas");
   const h = ROW * rows.length + (total ? 44 : 0);
@@ -41,13 +46,13 @@ export function drawSizes(rows: SizeRow[]): string {
     c.textAlign = align;
     c.fillText(s, x, y);
   };
-  c.fillStyle = "#0d0d0e";
+  c.fillStyle = look.back;
   c.fillRect(0, 0, W, h);
   c.textBaseline = "middle";
   rows.forEach((r, i) => {
     const y = i * ROW;
     if (i) {
-      c.fillStyle = "rgba(255,255,255,0.08)";
+      c.fillStyle = look.line;
       c.fillRect(20, y, W - 40, 1);
     }
     // Folder: a darker tab behind a solid front.
@@ -60,17 +65,17 @@ export function drawSizes(rows: SizeRow[]): string {
     c.roundRect(20, y + 24, 38, 25, 4);
     c.fill();
     c.font = `600 16px ${font}`;
-    text(fit(c, r.name, 380), 74, y + 25, 16, "#ffffff", 600);
-    text(filesText(r.files), 74, y + 46, 13, "rgba(255,255,255,0.6)");
-    text(longDay(r.date), 590, y + ROW / 2, 14, "rgba(255,255,255,0.6)", 400, "right");
-    text(formatBytes(r.bytes), W - 24, y + ROW / 2, 16, "#ffffff", 600, "right");
+    text(fit(c, r.name, 380), 74, y + 25, 16, look.ink, 600);
+    text(filesText(r.files), 74, y + 46, 13, look.quiet);
+    text(longDay(r.date), 590, y + ROW / 2, 14, look.quiet, 400, "right");
+    text(formatBytes(r.bytes), W - 24, y + ROW / 2, 16, look.ink, 600, "right");
   });
   if (total) {
     const y = ROW * rows.length;
-    c.fillStyle = "rgba(255,255,255,0.14)";
+    c.fillStyle = look.sum;
     c.fillRect(0, y, W, 1);
-    text(`${rows.length} folders · ${filesText(rows.reduce((n, r) => n + r.files, 0))}`, 74, y + 23, 13.5, "rgba(255,255,255,0.7)");
-    text(formatBytes(rows.reduce((n, r) => n + r.bytes, 0)), W - 24, y + 23, 16, "#ffffff", 600, "right");
+    text(`${rows.length} folders · ${filesText(rows.reduce((n, r) => n + r.files, 0))}`, 74, y + 23, 13.5, look.quiet);
+    text(formatBytes(rows.reduce((n, r) => n + r.bytes, 0)), W - 24, y + 23, 16, look.ink, 600, "right");
   }
   return canvas.toDataURL("image/png");
 }
