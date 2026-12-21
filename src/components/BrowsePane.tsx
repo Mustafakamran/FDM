@@ -27,6 +27,7 @@ import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { providerName, ProviderIcon } from "./icons";
 import { Skeleton, EmptyState } from "./ui";
 import { ConfirmSizeDialog, type SizedFolder } from "./projects/ConfirmSizeDialog";
+import { ShareToNotion, type SharedItem } from "./projects/ShareToNotion";
 import { NotionIcon } from "./icons";
 import { ContextMenu, type MenuItem } from "./ui/ContextMenu";
 import { FileIcon } from "./ui/FileIcon";
@@ -569,6 +570,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // The full Share dialog (people, roles, link access) - Drive and Dropbox accounts.
   // Folders whose size and file count are being sent to their Notion card.
   const [confirmSize, setConfirmSize] = useState<SizedFolder[] | null>(null);
+  const [shareNotion, setShareNotion] = useState<SharedItem[] | null>(null);
   const notionOn = useSettings((s) => !!s.notionDbId);
   const [shareFull, setShareFull] = useState<RcItem | null>(null);
   const canShareFull = (account.provider === "drive" || account.provider === "dropbox") && !account.id.startsWith("dropboxlink_");
@@ -1484,6 +1486,13 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     }
     if (canUpload) out.push({ label: "Move to…", icon: FolderInput, separator: true, onClick: () => setMoveItems(selected.has(item.Path) && selected.size > 1 ? items.filter((i) => selected.has(i.Path)) : [item]) });
     out.push({ label: "Copy link", icon: Link2, separator: !canUpload, onClick: () => setShare({ item, anchor: { x: menu?.x ?? window.innerWidth / 2, y: menu?.y ?? window.innerHeight / 2 } }) });
+    if (notionOn && account.provider === "dropbox" && canShareFull) {
+      out.push({
+        label: "Share link to Notion…",
+        icon: NotionIcon as unknown as MenuItem["icon"],
+        onClick: () => setShareNotion((selected.has(item.Path) ? items.filter((i) => selected.has(i.Path)) : [item]).map((i) => ({ path: i.Path, name: i.Name, isDir: i.IsDir, id: i.ID }))),
+      });
+    }
     if (canShareFull) out.push({ label: "Share…", icon: Users, onClick: () => setShareFull(item) });
     out.push({ label: "Copy name", icon: Copy, onClick: () => copyAndTell(item.Name) });
     out.push({ label: "Delete", icon: Trash2, danger: true, separator: true, onClick: () => setPendingDelete([item]) });
@@ -2170,6 +2179,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
           onClose={() => setShareFull(null)}
         />
       )}
+      {shareNotion && <ShareToNotion account={account} items={shareNotion} onClose={() => setShareNotion(null)} />}
       {confirmSize && <ConfirmSizeDialog account={account} folders={confirmSize} onClose={() => setConfirmSize(null)} />}
       {moveItems && moveItems.length > 0 && <MoveDialog account={account} items={moveItems} onClose={() => setMoveItems(null)} onMoved={() => setMoveItems(null)} />}
     </div>

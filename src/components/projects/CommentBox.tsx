@@ -3,6 +3,8 @@ import { ArrowUp, AtSign, Loader2, Paperclip, X } from "lucide-react";
 import { notionPostComment, notionReviewCard, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
 import { findPeople, mentionAt, toParts } from "../../lib/projects/mentions";
 import { asPng, pastedPicture, pickPicture, type Picture } from "../../lib/picture";
+import { namesFor } from "../../lib/projects/open-render";
+import { useProjects } from "../../store/projects";
 import { Avatar } from "../ui/Avatar";
 import { useHome } from "../../store/home";
 
@@ -66,12 +68,14 @@ export function CommentBox({ p, reply = null, onPosted }: { p: NotionProject; re
     setBusy(true);
     setError("");
     try {
-      const c = await notionPostComment(p.id, toParts(text, picked), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) });
+      const c = await notionPostComment(p.id, toParts(text, picked, await namesFor(text)), author || null, pic && { name: pic.name, base64: pic.url.slice(pic.url.indexOf(",") + 1) });
       drafts.delete(p.id);
       setText("");
       setPicked([]);
       setPic(null);
       onPosted(c);
+      // A link in it may be the editor's render.
+      if (/https?:\/\//.test(text)) void useProjects.getState().refreshComments(p.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

@@ -6,6 +6,17 @@ const box = (id: string, st = "1") => `https://www.dropbox.com/scl/fo/${id}/x?rl
 const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T10:00:00.000Z`;
 
 describe("splitComments", () => {
+  it("knows who shared a link through FDM by the name they gave there", () => {
+    const named = { ...card, accountManagerNames: ["Tobin Ray"], assigneeNames: ["Corin Vale"] };
+    const out = splitComments(named, [
+      { url: box("cut"), authorId: "", author: "Corin", fdm: true, at: day(2) },
+      { url: box("raw2"), authorId: "", author: "Tobin", fdm: true, at: day(3) },
+      { url: box("other"), authorId: "", author: "Tob", fdm: true, at: day(1) },
+    ]);
+    expect(out.renders.map((r) => [r.url, r.by])).toEqual([[box("cut"), "Corin"], [box("other"), "Tob"]]);
+    expect(out.footage.map((l) => l.url)).toEqual([box("raw2")]);
+  });
+
   it("takes links from the editor and teammates as deliveries, newest first, and the manager's as footage", () => {
     const { footage, renders } = splitComments(card, [
       { url: "https://we.tl/t-more", authorId: "am", at: day(1) },

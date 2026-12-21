@@ -11,7 +11,14 @@ export interface RenderLink {
   note: string;
 }
 
-type Card = Pick<NotionProject, "accountManagerIds" | "assigneeIds" | "rawLinks" | "briefLinks">;
+type Card = Pick<NotionProject, "accountManagerIds" | "assigneeIds" | "rawLinks" | "briefLinks"> & Partial<Pick<NotionProject, "accountManagerNames" | "assigneeNames">>;
+
+const plain = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+/** Whether the name somebody gave in FDM ("Corin") is one of these people ("Corin Vale"). */
+const among = (given: string, names: string[] = []) => {
+  const g = plain(given);
+  return !!g && names.some((n) => plain(n) === g || plain(n).startsWith(`${g} `));
+};
 
 /**
  * A card's comment links, split by what they are. The account manager brings footage and references;
@@ -21,21 +28,22 @@ type Card = Pick<NotionProject, "accountManagerIds" | "assigneeIds" | "rawLinks"
  */
 export function splitComments(p: Card, links: CommentLink[]): { footage: CommentLink[]; renders: RenderLink[] } {
   const managers = new Set(p.accountManagerIds.filter((id) => !p.assigneeIds.includes(id)));
+  const byManager = (l: CommentLink) => (l.fdm ? among(l.author ?? "", p.accountManagerNames) && !among(l.author ?? "", p.assigneeNames) : managers.has(l.authorId));
   const known = new Set([...p.rawLinks, ...p.briefLinks].map(linkKey));
   const firstByManager = new Map<string, boolean>();
   for (const l of links) {
     const k = linkKey(l.url);
-    if (!firstByManager.has(k)) firstByManager.set(k, managers.has(l.authorId));
+    if (!firstByManager.has(k)) firstByManager.set(k, byManager(l));
   }
   const footage: CommentLink[] = [];
   const renders = new Map<string, RenderLink>();
   for (const l of links) {
     const k = linkKey(l.url);
     if (firstByManager.get(k)) {
-      if (managers.has(l.authorId)) footage.push(l);
+      if (byManager(l)) footage.push(l);
       continue;
     }
-    if (managers.has(l.authorId) || known.has(k) || classifyLink(l.url) === "other") continue;
+    if (byManager(l) || known.has(k) || classifyLink(l.url) === "other") continue;
     const at = Date.parse(l.at ?? "") || 0;
     const old = renders.get(k);
     if (!old || at >= old.at) renders.set(k, { url: l.url, by: l.author ?? "", at, note: l.note || old?.note || "" });

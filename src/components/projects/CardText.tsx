@@ -4,6 +4,7 @@ import { notionImage, type NotionProject, type TextRun } from "../../lib/tauri/p
 import { openNotionLink, openWebLink } from "../../lib/tauri/commands";
 import { saveCardFile } from "../../lib/projects/card-file";
 import { canOpenInFdm } from "../../lib/projects/renders";
+import { linkify } from "../../lib/projects/mentions";
 import { LinkCard } from "./LinkActions";
 
 /** Opens a picture of the card large. */
@@ -21,11 +22,13 @@ export function longDate(iso: string): string {
 export const isHttp = (u: string | undefined): u is string => !!u && /^https?:\/\//i.test(u);
 
 /** Text with Notion's styling. Links open in the browser; ones FDM can open follow as cards. */
-export function Text({ p, runs }: { p: NotionProject; runs: TextRun[] | null }) {
-  if (!runs) return null;
+export function Text({ p, runs: given }: { p: NotionProject; runs: TextRun[] | null }) {
+  if (!given) return null;
+  const runs = linkify(given);
   const links = [...new Set(runs.map((r) => r.href).filter((u): u is string => isHttp(u) && canOpenInFdm(u)))];
-  // A run that is just such a link's address says nothing its card doesn't.
-  const shown = runs.filter((r) => !(r.href && links.includes(r.href) && /^https?:\/\//.test(r.text.trim())));
+  // A link that's just its address, or alone on its line (its folder's name), says nothing its card doesn't.
+  const alone = (i: number) => (i === 0 || /\n\s*$/.test(runs[i - 1].text)) && (i === runs.length - 1 || /^\s*\n/.test(runs[i + 1].text));
+  const shown = runs.filter((r, i) => !(r.href && links.includes(r.href) && (/^https?:\/\//.test(r.text.trim()) || alone(i))));
   // Taking a link out can leave blank lines where it stood.
   while (shown[0] && !shown[0].text.trim()) shown.shift();
   while (shown.length && !shown[shown.length - 1].text.trim()) shown.pop();

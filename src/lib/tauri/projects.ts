@@ -26,7 +26,7 @@ export interface NotionProject {
 }
 
 /** A link from a comment, with who posted it, when, and what else they wrote. */
-export interface CommentLink { url: string; authorId: string; author?: string; at?: string; note?: string }
+export interface CommentLink { url: string; authorId: string; author?: string; at?: string; note?: string; /** Posted through FDM: `author` is the name given there, and there is no id. */ fdm?: boolean }
 /** A file behind a Dropbox or Google Drive link, playable as `accountId` + `path` / `fileId`. */
 export interface LinkFile { accountId: string; path: string; name: string; fileId: string; size: number; modified: string }
 /** What's behind a link: its files newest first, and its folder in one of the user's accounts (Dropbox by path, Drive by id). */
@@ -83,7 +83,7 @@ export interface ReviewCard { progress: string; editors: Person[]; accountManage
 /** A choice of the card's `progress`, with Notion's colour name and group. */
 export interface StatusOption { name: string; color: string; group: string }
 /** A piece of a Notion comment: text, or someone to tag. */
-export type CommentPart = { text: string } | { user: string };
+export type CommentPart = { text: string; /** The words are a link to this. */ link?: string } | { user: string };
 export interface ReviewCommentBody { parts: CommentPart[]; pdfBase64: string | null; pdfName: string | null; author?: string | null }
 /** The card's progress, editor, account manager and who can be tagged, read fresh. */
 export const notionReviewCard = (pageId: string) => invoke<ReviewCard>("notion_review_card", { pageId });

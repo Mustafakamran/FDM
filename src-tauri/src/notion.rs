@@ -53,6 +53,9 @@ pub struct CommentLink {
     /// ISO time of the comment.
     pub at: String,
     pub note: String,
+    /// Posted through FDM: Notion only knows it came from the integration, so `author` is the name given in FDM.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fdm: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -619,15 +622,25 @@ pub(crate) fn user_name(c: &reqwest::blocking::Client, tok: &str, id: &str) -> S
 /// Every link in one page of comments, in order.
 fn collect_comment_links(resp: &Value, out: &mut Vec<CommentLink>) {
     for cm in resp["results"].as_array().into_iter().flatten() {
-        // FDM's own comments (a sent review links the file it's about) aren't deliveries.
-        if cm["display_name"]["type"] == "custom" {
-            continue;
-        }
-        let links = run_links(&cm["rich_text"]);
-        if links.is_empty() {
+        let custom = cm["display_name"]["type"] == "custom";
+        let by = cm["display_name"]["resolved_name"].as_str().unwrap_or("");
+        let fdm = custom && (by == "FDM" || by.starts_with("FDM · "));
+        if custom && !fdm {
             continue;
         }
         let note = note_text(&cm["rich_text"]);
+        let links = if fdm { shared_links(cm, &note) } else { run_links(&cm["rich_text"]) };
+        if fdm {
+            out.extend(links.into_iter().map(|url| CommentLink {
+                url,
+                author_id: String::new(),
+                author: by.trim_start_matches("FDM").trim_start_matches(" · ").to_string(),
+                at: cm["created_time"].as_str().unwrap_or("").to_string(),
+                note: note.clone(),
+                fdm: true,
+            }));
+            continue;
+        }
         for url in links {
             out.push(CommentLink {
                 url,
@@ -635,9 +648,30 @@ fn collect_comment_links(resp: &Value, out: &mut Vec<CommentLink>) {
                 author: cm["created_by"]["name"].as_str().unwrap_or("").to_string(),
                 at: cm["created_time"].as_str().unwrap_or("").to_string(),
                 note: note.clone(),
+                fdm: false,
             });
         }
     }
+}
+
+/// The links somebody shared in a comment posted through FDM. A review sent from FDM links the file it's
+/// about as plain words, with something said about it: that's no delivery. A shared link shows as its
+/// folder's name, or (from older versions) is all the comment says.
+fn shared_links(cm: &Value, note: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for r in cm["rich_text"].as_array().into_iter().flatten() {
+        if let Some(h) = r["text"]["link"]["url"].as_str().or(r["href"].as_str()) {
+            for l in extract_links(h) {
+                push_unique(&mut out, l);
+            }
+        }
+    }
+    if out.is_empty() && note.is_empty() && cm["attachments"].as_array().is_none_or(|a| a.is_empty()) {
+        out = run_links(&cm["rich_text"]);
+    }
+    // An address in the owner's own account, which nobody else can look into.
+    out.retain(|l| !l.contains("dropbox.com/home"));
+    out
 }
 
 /// What a comment says besides its links and who it tags, shortened.
@@ -868,7 +902,12 @@ pub struct StatusOption {
 #[serde(untagged)]
 pub enum CommentPart {
     Mention { user: String },
-    Text { text: String },
+    Text {
+        text: String,
+        /// Where it leads: the words show as a link, not the address.
+        #[serde(default)]
+        link: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1021,10 +1060,14 @@ pub(crate) fn rich_parts(parts: &[CommentPart]) -> Vec<Value> {
         .iter()
         .filter_map(|p| match p {
             CommentPart::Mention { user } => Some(json!({ "type": "mention", "mention": { "type": "user", "user": { "id": user } } })),
-            CommentPart::Text { text } if text.is_empty() => None,
-            CommentPart::Text { text } => {
+            CommentPart::Text { text, .. } if text.is_empty() => None,
+            CommentPart::Text { text, link } => {
                 let content: String = text.chars().take(2000).collect();
-                Some(json!({ "type": "text", "text": { "content": content } }))
+                let mut t = json!({ "content": content });
+                if let Some(url) = link.as_deref().filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
+                    t["link"] = json!({ "url": url });
+                }
+                Some(json!({ "type": "text", "text": t }))
             }
         })
         .collect()
@@ -1268,11 +1311,20 @@ mod tests {
                 {"type": "mention", "plain_text": "@Tobin", "mention": {"user": {"id": "u2"}}},
                 {"type": "text", "plain_text": " final is 6 min ", "href": null}]},
             {"created_by": {"id": "bot"}, "display_name": {"type": "custom", "resolved_name": "FDM"}, "rich_text": [{"plain_text": "https://www.dropbox.com/home/x", "href": null}]},
+            {"created_by": {"id": "bot"}, "display_name": {"type": "custom", "resolved_name": "FDM · Mustafa"}, "rich_text": [{"plain_text": "GTG\nhttps://www.dropbox.com/scl/fi/cut/b.mp4?rlkey=k", "href": null}]},
+            {"created_by": {"id": "bot"}, "display_name": {"type": "custom", "resolved_name": "FDM · Corin"}, "rich_text": [
+                {"type": "mention", "plain_text": "@Tobin"}, {"type": "text", "plain_text": " v2, shorter\n", "href": null},
+                {"type": "text", "plain_text": "Mia & Leo v2", "href": "https://www.dropbox.com/scl/fo/v2/b?rlkey=k", "text": {"link": {"url": "https://www.dropbox.com/scl/fo/v2/b?rlkey=k"}}}]},
+            {"created_by": {"id": "bot"}, "display_name": {"type": "custom", "resolved_name": "FDM · Corin"}, "rich_text": [
+                {"type": "mention", "plain_text": "@Tobin"}, {"type": "text", "plain_text": "\nhttps://www.dropbox.com/scl/fo/v1/b?rlkey=k", "href": null}]},
             {"created_by": {"id": "ed1"}, "rich_text": [{"plain_text": "no link here", "href": null}]}
         ]});
         let mut out = Vec::new();
         super::collect_comment_links(&page, &mut out);
-        assert_eq!(out.len(), 2);
+        assert_eq!(out.len(), 4);
+        // Through FDM: a shared link, wrapped or on its own, by the name given there. A review's link isn't one.
+        assert_eq!((out[2].url.as_str(), out[2].author.as_str(), out[2].fdm), ("https://www.dropbox.com/scl/fo/v2/b?rlkey=k", "Corin", true));
+        assert_eq!((out[3].url.as_str(), out[3].author.as_str()), ("https://www.dropbox.com/scl/fo/v1/b?rlkey=k", "Corin"));
         assert_eq!((out[0].author_id.as_str(), out[0].note.as_str()), ("am1", "see"));
         assert_eq!((out[1].author_id.as_str(), out[1].note.as_str()), ("ed1", "final is 6 min"));
         assert_eq!(serde_json::to_value(&out[1]).unwrap()["at"], "2026-12-02T10:00:00.000Z");

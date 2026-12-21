@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { namesFor } from "../../lib/projects/open-render";
 import { useKept } from "../../lib/kept";
 import { ChevronsUpDown, CornerUpLeft, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { notionDeleteComment, notionEditComment, type CardComment, type NotionProject, type Person } from "../../lib/tauri/projects";
@@ -108,7 +109,8 @@ function Comment({ p, c, changes, onReply }: { p: NotionProject; c: CardComment;
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function EditComment({ p, c, onDone }: { p: NotionProject; c: CardComment; onDone: (next: CardComment | null) => void }) {
-  const was = (c.text ?? []).map((r) => r.text).join("");
+  // A link is edited as its address, and goes back under the name it had.
+  const was = (c.text ?? []).map((r) => r.href ?? r.text).join("");
   const [text, setText] = useState(was);
   // The people it tags stay tagged.
   const [picked, setPicked] = useState<Person[]>(() => (c.text ?? []).filter((r) => r.mention && r.user).map((r) => ({ id: r.user!, name: r.text.replace(/^@/, "") })));
@@ -120,7 +122,8 @@ function EditComment({ p, c, onDone }: { p: NotionProject; c: CardComment; onDon
     setBusy(true);
     setError("");
     try {
-      onDone(await notionEditComment(c.id, toParts(text, picked)));
+      const names = await namesFor(text);
+      onDone(await notionEditComment(c.id, toParts(text, picked, (u) => names(u) ?? c.text?.find((r) => r.href === u)?.text)));
     } catch (e) {
       setError(said(e));
       setBusy(false);

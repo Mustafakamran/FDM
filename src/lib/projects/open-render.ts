@@ -1,10 +1,11 @@
 import { create } from "zustand";
-import { reviewLinkFiles, type LinkContents, type LinkFile, type NotionProject } from "../tauri/projects";
+import { linkOpen, reviewLinkFiles, type LinkContents, type LinkFile, type NotionProject } from "../tauri/projects";
 import { isAudio, isVideo } from "../review";
 import { projectApp } from "../file-types";
 import { loadJson, saveJson } from "../persisted";
-import { driveFolderId, linkKey } from "./links";
-import type { RenderLink } from "./renders";
+import { classifyLink, driveFolderId, linkKey } from "./links";
+import { atAddresses } from "./mentions";
+import { canOpenInFdm, type RenderLink } from "./renders";
 import { fileKey, useReview } from "../../store/review";
 import { usePreview } from "../../store/preview";
 import { addDropboxLink, getOrCreateDriveLink } from "../tauri/commands";
@@ -75,6 +76,19 @@ export function linkContents(url: string, fresh = false): Promise<LinkContents> 
 let asking: Promise<unknown> = Promise.resolve();
 export function learnName(url: string, wanted: () => boolean): void {
   asking = asking.then(() => (wanted() && !useLinkNames.getState().byLink[linkKey(url)] ? linkContents(url) : undefined)).catch(() => {});
+}
+/**
+ * The names of the links in what's about to be posted, for the ones FDM can look into. Only waits a
+ * moment: a comment mustn't hang on a slow link, which then goes out as its address.
+ */
+export async function namesFor(text: string): Promise<(url: string) => string | undefined> {
+  const nameOf = (url: string) => useLinkNames.getState().byLink[linkKey(url)];
+  const unknown = atAddresses(text).filter((u, i) => i % 2 && !nameOf(u) && canOpenInFdm(u));
+  await Promise.race([
+    Promise.allSettled(unknown.map((u) => (classifyLink(u) === "dropbox" ? linkOpen(u) : linkContents(u)).then((l) => l && useLinkNames.getState().learn(u, l.name)))),
+    new Promise((r) => setTimeout(r, unknown.length ? 5000 : 0)),
+  ]);
+  return nameOf;
 }
 /** Ask again next time: the link's folder was copied into an account. */
 export const forgetLink = (url: string) => void cache.delete(linkKey(url));

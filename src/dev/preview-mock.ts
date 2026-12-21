@@ -380,6 +380,8 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "link_own":
       return new Promise((r) => setTimeout(() => r(String(args.url).includes("raw13") ? null : { accountId: "dropbox_northlightstudio", path: "Renders/Vada & Corin v2", folderId: "" }), 3200));
+    case "dropbox_share_link":
+      return new Promise((r) => setTimeout(() => r("https://www.dropbox.com/scl/fo/raw13/a?rlkey=r&dl=0"), 700));
     case "link_copy_plan":
       return new Promise((r) => setTimeout(() => r({ name: "Vada & Corin RAW", files: 412, bytes: 310 * GB }), 1200));
     case "link_copy_start":
@@ -408,6 +410,7 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
         blocks: [{ kind: "paragraph", depth: 0, text: [t("PC 2 > Download")] }],
         comments: [
           { id: "1", author: "Remy Rivera", at: at(90), text: [t("@Noor Aziz", { mention: true }), t(" the client is happy with the songs, go ahead.\n\n\n")], files: [{ name: "a.png", url: "https://file.notion.so/a.png?s=1", image: true }, { name: "b.png", url: "https://file.notion.so/b.png?s=1", image: true }] },
+          { id: "3", author: "FDM · Noor", at: at(4), text: [t("@Remy Rivera", { mention: true }), t("\nhttps://www.dropbox.com/scl/fo/raw13/a?rlkey=r&dl=0")], files: [], fdm: true },
           { id: "2", author: "Noor Aziz", at: at(3), text: [t(url, { href: url }), t("\n"), t("@Remy Rivera", { mention: true }), t(" changed the song and trimmed the first half. Runtime is now 6 minutes 30.")], files: [] },
         ],
       }), 600));
@@ -422,11 +425,11 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "notion_edit_comment": {
       const a = args as { commentId: string; parts: ({ text: string } | { user: string })[] };
-      return { id: a.commentId, author: "", at: "", text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text })), files: [], thread: "", fdm: true };
+      return { id: a.commentId, author: "", at: "", text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text, href: (x as { link?: string }).link })), files: [], thread: "", fdm: true };
     }
     case "notion_post_comment": {
       const a = args as { parts: ({ text: string } | { user: string })[]; author: string | null; thread?: string };
-      return new Promise((r) => setTimeout(() => r({ id: String(Date.now()), author: a.author ? `FDM · ${a.author}` : "FDM", at: new Date().toISOString(), text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text })), files: [], thread: a.thread ?? `d${Date.now()}`, fdm: true }), 700));
+      return new Promise((r) => setTimeout(() => r({ id: String(Date.now()), author: a.author ? `FDM · ${a.author}` : "FDM", at: new Date().toISOString(), text: a.parts.map((x) => ("user" in x ? { text: "@Noor Aziz", mention: true, user: x.user } : { text: x.text, href: (x as { link?: string }).link })), files: [], thread: a.thread ?? `d${Date.now()}`, fdm: true }), 700));
     }
     case "notion_review_card":
       return {

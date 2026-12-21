@@ -205,7 +205,7 @@ fn is_id(id: &str) -> bool {
 /// The comment's words, ready for Notion, or why they can't be sent.
 fn sendable(parts: Vec<CommentPart>) -> Result<Vec<CommentPart>, String> {
     let parts = in_pieces(parts);
-    if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text } if !text.trim().is_empty())) {
+    if !parts.iter().any(|p| matches!(p, CommentPart::Mention { .. }) || matches!(p, CommentPart::Text { text, .. } if !text.trim().is_empty())) {
         return Err("Write something first".to_string());
     }
     if parts.len() > 100 {
@@ -259,9 +259,9 @@ fn in_pieces(parts: Vec<CommentPart>) -> Vec<CommentPart> {
     parts
         .into_iter()
         .flat_map(|p| match p {
-            CommentPart::Text { text } => {
+            CommentPart::Text { text, link } => {
                 let chars: Vec<char> = text.chars().collect();
-                chars.chunks(1900).map(|c| CommentPart::Text { text: c.iter().collect() }).collect()
+                chars.chunks(1900).map(|c| CommentPart::Text { text: c.iter().collect(), link: link.clone() }).collect()
             }
             tag => vec![tag],
         })
@@ -444,6 +444,16 @@ mod tests {
     }
 
     #[test]
+    fn a_link_goes_out_under_its_name() {
+        let parts: Vec<CommentPart> = serde_json::from_value(json!([{ "text": "v2:\n" }, { "text": "Mia & Leo", "link": "https://www.dropbox.com/scl/fo/a" }, { "text": "x", "link": "file:///etc" }])).unwrap();
+        assert_eq!(rich_parts(&in_pieces(parts)), vec![
+            json!({"type": "text", "text": {"content": "v2:\n"}}),
+            json!({"type": "text", "text": {"content": "Mia & Leo", "link": {"url": "https://www.dropbox.com/scl/fo/a"}}}),
+            json!({"type": "text", "text": {"content": "x"}}),
+        ]);
+    }
+
+    #[test]
     fn rich_text_keeps_its_look_and_links() {
         let r = runs(&json!([
             {"type": "text", "plain_text": "Start:", "href": null, "annotations": {"bold": true, "italic": false}},
@@ -457,15 +467,15 @@ mod tests {
     #[test]
     fn a_long_comment_goes_in_pieces_and_loses_nothing() {
         let long = "ü".repeat(4000);
-        let out = in_pieces(vec![CommentPart::Mention { user: "u1".into() }, CommentPart::Text { text: long.clone() }]);
+        let out = in_pieces(vec![CommentPart::Mention { user: "u1".into() }, CommentPart::Text { text: long.clone(), link: None }]);
         assert_eq!(out.len(), 4);
-        let back: String = out.iter().map(|p| if let CommentPart::Text { text } = p { text.as_str() } else { "" }).collect();
+        let back: String = out.iter().map(|p| if let CommentPart::Text { text, .. } = p { text.as_str() } else { "" }).collect();
         assert_eq!(back, long);
     }
 
     #[test]
     fn an_answer_goes_to_its_discussion_not_the_page() {
-        let post = || review_comment_body_from("p1", &[CommentPart::Text { text: "yes".into() }], None, Some("Corin"));
+        let post = || review_comment_body_from("p1", &[CommentPart::Text { text: "yes".into(), link: None }], None, Some("Corin"));
         assert_eq!(in_thread(post(), None)["parent"]["page_id"], "p1");
         let b = in_thread(post(), Some("d1"));
         assert!(b.get("parent").is_none());
