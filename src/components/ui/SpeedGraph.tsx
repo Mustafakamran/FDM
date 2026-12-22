@@ -90,7 +90,6 @@ export function SpeedGraph({
   const ref = useRef<HTMLDivElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const lineRef = useRef<SVGPathElement>(null);
-  const glowRef = useRef<SVGPathElement>(null);
   const areaRef = useRef<SVGPathElement>(null);
   const headRef = useRef<SVGGElement>(null);
   const [w, setW] = useState(320);
@@ -135,7 +134,6 @@ export function SpeedGraph({
         scale.current = scale.current ? easeScale(scale.current, target, now - prev) : target;
         const p = paths(buf, width, h, scale.current);
         lineRef.current?.setAttribute("d", p.line);
-        glowRef.current?.setAttribute("d", p.line);
         areaRef.current?.setAttribute("d", p.area);
         headRef.current?.setAttribute("transform", `translate(${width - 3} ${p.headY.toFixed(1)})`);
         const drift = Math.min(1, (now - anchor.current) / interval.current);
@@ -191,28 +189,25 @@ export function SpeedGraph({
       <svg width={w} height={height} className="block overflow-visible" shapeRendering="geometricPrecision">
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.32" />
-            <stop offset="0.7" stopColor={color} stopOpacity="0.07" />
+            <stop offset="0" stopColor={color} stopOpacity="0.55" />
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
-        <line x1={0} x2={w} y1={height - 1} y2={height - 1} stroke="var(--edge)" strokeDasharray="2 4" />
+        <line x1={0} x2={w} y1={height - 1} y2={height - 1} stroke="var(--chart-grid)" strokeDasharray="4 4" />
         <g ref={gRef}>
           <path ref={areaRef} data-part="area" d={initial.area} fill={`url(#fill-${uid})`} />
-          {/* A wide faint copy under the line = its soft glow. */}
-          <path ref={glowRef} d={initial.line} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.14} strokeLinejoin="round" strokeLinecap="round" />
           <path
             ref={lineRef}
             data-part="line"
             d={initial.line}
             fill="none"
             stroke={color}
-            strokeWidth={1.75}
+            strokeWidth={height < 50 ? 2 : 2.6}
             strokeLinejoin="round"
             strokeLinecap="round"
           />
         </g>
-        {hoverX != null && <line x1={hoverX} x2={hoverX} y1={0} y2={height} stroke="var(--edge-strong)" strokeDasharray="2 3" />}
+        {hoverX != null && <line x1={hoverX} x2={hoverX} y1={0} y2={height} stroke="var(--mut)" strokeDasharray="3 3" />}
         {hoverX != null && hoverVal != null && <circle data-part="hover-dot" cx={hoverX} cy={hoverY} r={3.25} fill={color} stroke="var(--raised)" strokeWidth={1.5} />}
         {/* The live head of the curve, with a soft pulse. */}
         <g ref={headRef} data-part="head" transform={`translate(${w - 3} ${initial.headY.toFixed(1)})`}>

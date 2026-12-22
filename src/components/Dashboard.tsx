@@ -9,7 +9,11 @@ import { useTransfers } from "../store/transfers";
 import { useHistory } from "../store/history";
 import { useAccountMeta, accountLabel } from "../store/account-meta";
 import { formatBytes, formatSpeed, formatEta } from "../lib/format";
-import { placeTip, ringSegments } from "../lib/ring";
+import { placeTip } from "../lib/ring";
+import { calm, mix, useChartLook, type ChartLook } from "../lib/chart-look";
+import { partAt, ringOption } from "../lib/day-chart";
+import { useAnimated } from "../lib/use-animated";
+import { EChart } from "./ui/EChart";
 import { useNewFolders } from "../lib/use-new-folders";
 import { isSharedLink } from "../lib/lane";
 import { ProviderIcon, providerName } from "./icons";
@@ -329,28 +333,20 @@ function ActiveTransfers({ jobs, speed, eta, onOpen }: { jobs: Job[]; speed: num
 }
 
 /** A drive's slice colour: your accent, deepest for the biggest drive, lighter down the list. */
-function sliceColor(rank: number, count: number): string {
-  const pct = count <= 1 ? 100 : Math.round(100 - (rank / (count - 1)) * 70);
-  return `color-mix(in srgb, var(--acc) ${pct}%, var(--well))`;
+function sliceColor(rank: number, count: number, look: ChartLook): string {
+  return mix(look.main, look.grid, count <= 1 ? 1 : 1 - (rank / (count - 1)) * 0.7);
 }
 
 /** Storage: one ring slice per drive (its share of all your capacity); hover a slice for that drive. */
 function StorageRing({ drives, used, cap }: { drives: { id: string; label: string; provider: "drive" | "dropbox"; used: number; total: number }[]; used: number; cap: number }) {
-  const R = 70;
-  const C = 2 * Math.PI * R;
-  const [shown, setShown] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => {
-    const t = requestAnimationFrame(() => setShown(1));
-    return () => cancelAnimationFrame(t);
-  }, []);
+  const look = useChartLook();
   // Biggest first, so the deepest shade leads round the ring.
-  const sorted = [...drives].sort((x, y) => y.used - x.used);
-  const segs = ringSegments(
-    sorted.map((d) => d.used),
-    cap,
-    0,
-  );
+  const sorted = [...drives].filter((d) => d.used > 0).sort((x, y) => y.used - x.used);
+  const [hover, setHover] = useState<number | null>(null);
+  const parts = cap > 0 ? sorted.map((d, i) => ({ share: d.used / cap, color: sliceColor(i, sorted.length, look) })) : [];
+  const key = JSON.stringify([parts, hover]);
+  // The others step back while one is pointed at.
+  const option = useMemo(() => ringOption(parts.map((p, i) => (hover === null || hover === i ? p : { ...p, color: mix(p.color, look.grid, 0.45) })), look, calm()), [key, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const h = hover !== null ? sorted[hover] : null;
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -361,36 +357,23 @@ function StorageRing({ drives, used, cap }: { drives: { id: string; label: strin
     if (el && (el.offsetWidth !== tipSize.w || el.offsetHeight !== tipSize.h)) setTipSize({ w: el.offsetWidth, h: el.offsetHeight });
   });
   const tipPos = tip ? placeTip(tip.x, tip.y, tipSize.w, tipSize.h, window.innerWidth, window.innerHeight) : null;
-  const usedShare = cap > 0 ? Math.min(1, used / cap) * shown : 0;
+  const counted = useAnimated(used);
   return (
     <div className="ui-card flex flex-col overflow-hidden">
       <CardHead title="Storage" sub={cap > 0 ? `${formatBytes(used)} of ${formatBytes(cap)} · ${Math.round((used / cap) * 100)}% used` : "Capacity across your accounts"} />
       <div className="flex min-h-0 flex-1 items-center justify-center pt-2">
         <div className="relative aspect-square h-full max-h-[200px] min-h-[150px]">
-          <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
-            {/* Free space: the rest of the ring, after the drives' slices. */}
-            <circle cx="90" cy="90" r={R} fill="none" stroke="var(--well)" strokeWidth="16" strokeDasharray={`${Math.max(0, 1 - usedShare) * C} ${C}`} strokeDashoffset={-usedShare * C} />
-            {segs.map((sg) => (
-              <circle
-                key={sorted[sg.index].id}
-                cx="90"
-                cy="90"
-                r={R}
-                fill="none"
-                strokeWidth={hover === sg.index ? 20 : 16}
-                strokeLinecap="butt"
-                strokeDasharray={`${sg.length * C * shown} ${C}`}
-                strokeDashoffset={-sg.start * C}
-                className="cursor-default"
-                style={{ stroke: sliceColor(sg.index, sorted.length), transition: "stroke-dasharray 1.1s var(--ease-out), stroke-width 0.15s ease, opacity 0.15s ease", opacity: hover === null || hover === sg.index ? 1 : 0.45 }}
-                onMouseEnter={() => setHover(sg.index)}
-                onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY })}
-                onMouseLeave={() => setHover((h) => (h === sg.index ? null : h))}
-              />
-            ))}
-          </svg>
+          <EChart
+            option={option}
+            label={sorted.map((d) => `${d.label}: ${formatBytes(d.used)}`).join(", ") || "Nothing stored"}
+            className="absolute inset-0"
+            onRing={(at) => {
+              setHover(at ? partAt(parts, at.share) : null);
+              if (at) setTip({ x: at.x, y: at.y });
+            }}
+          />
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-            <span className="tnum text-[24px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(used)}</span>
+            <span className="tnum text-[24px] font-medium tracking-[-0.03em] text-[var(--ink)]">{formatBytes(counted)}</span>
             <span className="text-[11.5px] text-[var(--mut)]">{cap > 0 ? `of ${formatBytes(cap)}` : "used"}</span>
           </div>
         </div>
@@ -398,7 +381,7 @@ function StorageRing({ drives, used, cap }: { drives: { id: string; label: strin
       {h && tip &&
         createPortal(
           <div ref={tipRef} className="ring-tip" style={{ left: tipPos!.left, top: tipPos!.top, visibility: tipSize.w ? "visible" : "hidden" }}>
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: sliceColor(hover!, sorted.length) }} />
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: sliceColor(hover!, sorted.length, look) }} />
             <ProviderIcon provider={h.provider} size={13} />
             <span className="font-medium text-[var(--ink)]">{h.label}</span>
             <span className="tnum font-semibold text-[var(--ink)]">{formatBytes(h.used)}</span>
