@@ -6253,7 +6253,7 @@ html:not(.light) .note-marker-dot {
    along with the blur beside it: on a Mac there would be no glass at all.)
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-surface="frosted"][data-surface][data-surface] {
-  --g-base: rgb(46 46 50);
+  --g-base: rgb(48 48 48);
   --g-more: 0.1;
   --g-demo: 0.1;
   --frost-rim:
@@ -6272,12 +6272,12 @@ html:not(.light) .note-marker-dot {
     0 calc(-10px * var(--g-depth, 0.3)) calc(26px * var(--g-depth, 0.3)) calc(-8px * var(--g-depth, 0.3)) rgb(0 0 0 / calc(0.3 * var(--g-depth, 0.3))) inset, 0 16px 36px -16px rgba(0, 0, 0, 0.3);
 }
 :root.hc:not(.light)[data-surface="frosted"][data-surface][data-surface] {
-  --g-base: rgb(8 8 9);
+  --g-base: rgb(8 8 8);
   --g-more: 0.2;
 }
 /* The timeline viewer is always dark, so its pop-ups are too. */
 :root[data-surface="frosted"][data-surface][data-surface] .proj-view {
-  --g-base: rgb(46 46 50);
+  --g-base: rgb(48 48 48);
   --g-more: 0.1;
 }
 /* Notifications and tooltips come and go over anything, so they have more body. */
@@ -6289,7 +6289,7 @@ html:not(.light) .note-marker-dot {
 }
 /* Dark glass on a light page, or they'd be white on white. */
 :root.light[data-surface="frosted"][data-surface][data-surface] .animate-tip[role="tooltip"] {
-  --g-base: rgb(24 24 27);
+  --g-base: rgb(24 24 24);
   --g-more: 0.34;
   --frost-rim: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 10px 24px -10px rgba(0, 0, 0, 0.4);
   color: #fff;
