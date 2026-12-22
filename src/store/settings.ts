@@ -1,5 +1,5 @@
 import { startSmoothScroll } from "../lib/smooth-scroll";
-import { cleanGlass, glassVars, MATERIALS, type Glass } from "../lib/glass";
+import { cleanGlass, glassVars, MATERIALS, savedGlass, type Glass } from "../lib/glass";
 import { create } from "zustand";
 import { loadJson, saveJson, loadRaw } from "../lib/persisted";
 import type { SaveLocation } from "../lib/projects/location";
@@ -91,7 +91,7 @@ const DEFAULTS: AppSettings = {
 
 function load(): AppSettings {
   const saved = loadJson<Partial<AppSettings>>(KEY, {});
-  return { ...DEFAULTS, ...saved, glass: cleanGlass(saved.glass) };
+  return { ...DEFAULTS, ...saved, glass: savedGlass(saved.glass) };
 }
 
 interface SettingsState extends AppSettings {

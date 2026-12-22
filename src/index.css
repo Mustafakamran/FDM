@@ -6216,8 +6216,8 @@ html:not(.light) .note-marker-dot {
   --g-demo: 0.1;
   --frost-rim:
     0 0 0 1px rgb(255 255 255 / calc(0.02 + 0.16 * var(--g-edge, 0.35))) inset, 0 1px 0 rgb(255 255 255 / calc(0.22 * var(--g-edge, 0.35))) inset,
-    0 0 calc(22px * var(--g-depth, 0.3)) rgb(255 255 255 / calc(0.16 * var(--g-depth, 0.3))) inset, 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
-  --glass-behind: blur(var(--g-blur, 10px)) saturate(var(--g-colour, 1.9));
+    0 0 calc(22px * var(--g-depth, 0.35)) rgb(255 255 255 / calc(0.16 * var(--g-depth, 0.35))) inset, 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --glass-behind: blur(var(--g-blur, 5px)) saturate(var(--g-colour, 1.4));
 }
 :root.light[data-surface="frosted"][data-surface][data-surface] {
   --outer-flat: #f1f1f0;
@@ -6227,7 +6227,7 @@ html:not(.light) .note-marker-dot {
   --g-demo: 0;
   --frost-rim:
     0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 1px rgb(255 255 255 / calc(0.2 + 0.8 * var(--g-edge, 0.35))) inset,
-    0 calc(-10px * var(--g-depth, 0.3)) calc(26px * var(--g-depth, 0.3)) calc(-8px * var(--g-depth, 0.3)) rgb(0 0 0 / calc(0.3 * var(--g-depth, 0.3))) inset, 0 16px 36px -16px rgba(0, 0, 0, 0.3);
+    0 calc(-10px * var(--g-depth, 0.35)) calc(26px * var(--g-depth, 0.35)) calc(-8px * var(--g-depth, 0.35)) rgb(0 0 0 / calc(0.3 * var(--g-depth, 0.35))) inset, 0 16px 36px -16px rgba(0, 0, 0, 0.3);
 }
 :root.hc:not(.light)[data-surface="frosted"][data-surface][data-surface] {
   --g-base: rgb(8 8 8);
@@ -6258,7 +6258,7 @@ html:not(.light) .note-marker-dot {
 }
 /* The body itself, worked out wherever it's drawn, so the amounts above count. */
 :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\], .settings-dlg, .wn-rail, .morph-shell, .glass-demo-menu) {
-  --glass: color-mix(in srgb, color-mix(in srgb, var(--acc) var(--g-accent, 0%), var(--g-base)) calc(min(1, var(--g-tint, 0.42) + var(--g-more)) * 100%), transparent);
+  --glass: color-mix(in srgb, color-mix(in srgb, var(--acc) var(--g-accent, 0%), var(--g-base)) calc(min(1, var(--g-tint, 0.6) + var(--g-more)) * 100%), transparent);
 }
 :root[data-surface="frosted"][data-surface][data-surface] :is(.plain-popover, .filter-menu, .comment-people, .ui-pop, .sync-pill, .audio-meter-menu, .wk-tip, .ring-tip, .animate-tip[role="tooltip"], .drag-chip, .search-wrap.is-open .search-shell, [data-transfer-drop], .bg-\[var\(--raised\)\].shadow-\[var\(--shadow-pop\)\]) {
   background: var(--glass);
@@ -6312,7 +6312,7 @@ html:not(.light) .note-marker-dot {
   width: var(--nav-w);
   background: var(--glass);
   box-shadow: inset -1px 0 0 var(--edge);
-  backdrop-filter: blur(calc(var(--g-blur, 10px) + 8px)) saturate(var(--g-colour, 1.9));
+  backdrop-filter: blur(calc(var(--g-blur, 5px) + 8px)) saturate(var(--g-colour, 1.4));
 }
 :root[data-surface="frosted"][data-surface][data-surface] .settings-nav {
   background: transparent;
@@ -6328,7 +6328,7 @@ html:not(.light) .note-marker-dot {
 :root[data-surface="frosted"][data-surface][data-surface] .wn-rail {
   background: var(--glass);
   box-shadow: inset -1px 0 0 var(--edge);
-  backdrop-filter: blur(calc(var(--g-blur, 10px) + 8px)) saturate(var(--g-colour, 1.9));
+  backdrop-filter: blur(calc(var(--g-blur, 5px) + 8px)) saturate(var(--g-colour, 1.4));
 }
 /* It fades out on closing, and glass can't blur while it fades: solid for that moment. */
 :root[data-surface="frosted"][data-surface][data-surface] .wn-scrim.opacity-0 .wn-rail {

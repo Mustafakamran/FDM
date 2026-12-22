@@ -1,6 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, Search, X, type LucideIcon } from "lucide-react";
+import { FolderOpen, Check, Download, Loader2, Copy, Puzzle, Sun, Moon, Monitor, ArrowDownUp, Power, KeyRound, Code2, SlidersHorizontal, FileText, RotateCw, Info, Keyboard, Database, Search, X, type LucideIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFolder } from "../store/file-picker";
 import { getVersion } from "@tauri-apps/api/app";
@@ -18,7 +18,7 @@ import { useUpdater } from "../store/updater";
 import { StorageSection } from "./StorageSection";
 import { KeyboardSection } from "./KeyboardSection";
 import { AppSection, CreatorSection } from "./AboutSection";
-import { useTheme } from "../store/theme";
+import { themeFor, useTheme, type ThemeMode } from "../store/theme";
 import { switchThemeWithReveal } from "../lib/theme-reveal";
 import { GlassSettings } from "./GlassSettings";
 import { AccentPicker } from "./AccentPicker";
@@ -33,6 +33,8 @@ import { parseNotionId, notionTest } from "../lib/tauri/projects";
 const INGEST_PORT = 53713;
 
 type Tab = SettingsTab;
+const PLATFORM = typeof navigator === "undefined" ? "" : navigator.platform || navigator.userAgent;
+const SYSTEM_NAME = /mac/i.test(PLATFORM) ? "macOS" : /win/i.test(PLATFORM) ? "Windows" : "the system";
 
 const NotionIcon = NotionMark as unknown as LucideIcon;
 
@@ -137,7 +139,14 @@ function Kbd({ children }: { children: ReactNode }) {
 export function SettingsView() {
   const [tab, setTab] = useState<Tab>("general");
   const theme = useTheme((s) => s.theme);
-  const setTheme = useTheme((s) => s.setTheme);
+  const mode = useTheme((s) => s.mode);
+  const pickMode = (el: HTMLElement, m: ThemeMode) => {
+    const { setMode } = useTheme.getState();
+    if (m === mode) return;
+    const to = themeFor(m);
+    if (to === theme) setMode(m);
+    else switchThemeWithReveal(el, to, () => setMode(m));
+  };
   const accent = useTheme((s) => s.accent);
   const highContrast = useTheme((s) => s.highContrast);
   const completionPopups = useSettings((s) => s.completionPopups);
@@ -453,14 +462,13 @@ export function SettingsView() {
           {tab === "general" && (
             <>
               <Section title="Appearance">
-                <Row title="Theme" hint="Light or dark interface.">
-                  <div className="seg">
-                    <button onClick={(e) => theme !== "light" && switchThemeWithReveal(e.currentTarget, "light", setTheme)} className={theme === "light" ? "on" : ""}>
-                      <Sun size={13} /> Light
-                    </button>
-                    <button onClick={(e) => theme !== "dark" && switchThemeWithReveal(e.currentTarget, "dark", setTheme)} className={theme === "dark" ? "on" : ""}>
-                      <Moon size={13} /> Dark
-                    </button>
+                <Row title="Theme" hint={`Light, dark, or whichever ${SYSTEM_NAME} is in.`}>
+                  <div className="seg" role="group" aria-label="Theme">
+                    {([["light", Sun, "Light"], ["dark", Moon, "Dark"], ["system", Monitor, `Match ${SYSTEM_NAME}`]] as const).map(([m, Icon, label]) => (
+                      <button key={m} aria-pressed={mode === m} onClick={(e) => pickMode(e.currentTarget, m)} className={mode === m ? "on" : ""}>
+                        <Icon size={13} /> {label}
+                      </button>
+                    ))}
                   </div>
                 </Row>
                 <Row title="Accent colour" stack hint="Used for primary buttons, selection and progress.">

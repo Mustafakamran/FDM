@@ -17,7 +17,7 @@ export type Material = "clear" | "regular" | "frosted" | "tinted";
 
 export const MATERIALS: Record<Material, Glass> = {
   clear: { blur: 4, tint: 20, colour: 180, edge: 45, depth: 45, accent: false },
-  regular: { blur: 10, tint: 42, colour: 190, edge: 35, depth: 30, accent: false },
+  regular: { blur: 5, tint: 60, colour: 140, edge: 35, depth: 35, accent: false },
   frosted: { blur: 24, tint: 60, colour: 150, edge: 20, depth: 10, accent: false },
   tinted: { blur: 12, tint: 46, colour: 190, edge: 35, depth: 30, accent: true },
 };
@@ -35,6 +35,14 @@ export function cleanGlass(g: Partial<Glass> | undefined): Glass {
     out[k] = typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : base[k];
   }
   return out;
+}
+
+/** Regular as it was up to December 2026. */
+const OLD_REGULAR: Glass = { blur: 10, tint: 42, colour: 190, edge: 35, depth: 30, accent: false };
+/** What was saved: someone who had Regular (every saved setting has it, touched or not) gets today's. */
+export function savedGlass(g: Partial<Glass> | undefined): Glass {
+  const out = cleanGlass(g);
+  return (Object.keys(OLD_REGULAR) as Array<keyof Glass>).every((k) => out[k] === OLD_REGULAR[k]) ? MATERIALS.regular : out;
 }
 
 /** Which ready-made glass this is, if it's one. */

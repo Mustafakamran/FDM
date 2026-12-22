@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { loadRaw, saveRaw } from "../lib/persisted";
 
 export type Theme = "dark" | "light";
+/** What was chosen: one look, or whichever the computer is in. */
+export type ThemeMode = Theme | "system";
 const THEME_KEY = "theme";
 const ACCENT_KEY = "accent";
 const HC_KEY = "high_contrast";
@@ -42,12 +44,18 @@ function loadHighContrast(): boolean {
   return on;
 }
 
-function loadTheme(): Theme {
+/** The computer's own setting. The window has no theme of its own, so the web view reports it. */
+const system = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: light)") : undefined;
+const systemTheme = (): Theme => (system?.matches ? "light" : "dark");
+const themeOf = (m: ThemeMode): Theme => (m === "system" ? systemTheme() : m);
+
+function loadMode(): ThemeMode {
   const t = loadRaw(THEME_KEY, "dark");
-  const v: Theme = t === "light" ? "light" : "dark";
-  applyTheme(v);
-  return v;
+  const mode: ThemeMode = t === "light" || t === "system" ? t : "dark";
+  applyTheme(themeOf(mode));
+  return mode;
 }
+const startMode = loadMode();
 
 function loadAccent(): Accent {
   const a = loadRaw(ACCENT_KEY, "mono");
@@ -57,24 +65,30 @@ function loadAccent(): Accent {
 }
 
 interface ThemeState {
+  /** How FDM looks now. */
   theme: Theme;
+  mode: ThemeMode;
   accent: Accent;
   highContrast: boolean;
   toggle: () => void;
   setTheme: (t: Theme) => void;
+  setMode: (m: ThemeMode) => void;
   setAccent: (a: Accent) => void;
   setHighContrast: (on: boolean) => void;
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
-  theme: loadTheme(),
+  theme: themeOf(startMode),
+  mode: startMode,
   accent: loadAccent(),
   highContrast: loadHighContrast(),
   toggle: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),
-  setTheme: (t) => {
-    saveRaw(THEME_KEY, t);
-    applyTheme(t);
-    set({ theme: t });
+  setTheme: (t) => get().setMode(t),
+  setMode: (mode) => {
+    saveRaw(THEME_KEY, mode);
+    const theme = themeOf(mode);
+    applyTheme(theme);
+    set({ mode, theme });
   },
   setAccent: (a) => {
     saveRaw(ACCENT_KEY, a);
@@ -87,6 +101,16 @@ export const useTheme = create<ThemeState>((set, get) => ({
     set({ highContrast: on });
   },
 }));
+
+// The computer switched (by hand, or at sunset): follow it, if that was chosen.
+system?.addEventListener?.("change", () => {
+  if (useTheme.getState().mode !== "system") return;
+  const theme = systemTheme();
+  applyTheme(theme);
+  useTheme.setState({ theme });
+});
+/** What "system" would look like now. */
+export const themeFor = themeOf;
 
 /** The Windows installer's window matches FDM: tell the native side how it looks now. An older FDM doesn't know the command, and that's fine. */
 export function shareLook() {
