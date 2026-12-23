@@ -6312,7 +6312,7 @@ html:not(.light) .note-marker-dot {
   width: var(--nav-w);
   background: var(--glass);
   box-shadow: inset -1px 0 0 var(--edge);
-  backdrop-filter: blur(calc(var(--g-blur, 5px) + 8px)) saturate(var(--g-colour, 1.4));
+  backdrop-filter: var(--glass-behind);
 }
 :root[data-surface="frosted"][data-surface][data-surface] .settings-nav {
   background: transparent;
@@ -6328,7 +6328,7 @@ html:not(.light) .note-marker-dot {
 :root[data-surface="frosted"][data-surface][data-surface] .wn-rail {
   background: var(--glass);
   box-shadow: inset -1px 0 0 var(--edge);
-  backdrop-filter: blur(calc(var(--g-blur, 5px) + 8px)) saturate(var(--g-colour, 1.4));
+  backdrop-filter: var(--glass-behind);
 }
 /* It fades out on closing, and glass can't blur while it fades: solid for that moment. */
 :root[data-surface="frosted"][data-surface][data-surface] .wn-scrim.opacity-0 .wn-rail {
