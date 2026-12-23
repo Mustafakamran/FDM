@@ -76,6 +76,8 @@ interface IndexState {
   /** Epoch-ms of the user's last Stop per account - lets a queued multi-folder
    *  index (selection bar) halt instead of starting the next folder. */
   cancelledAt: Record<string, number>;
+  /** Hear about index changes from the start, not only once a drive was opened. */
+  listen: () => Promise<void>;
   ensure: (account: Account) => Promise<void>;
   /** Restore a saved index from disk into the backend (no crawl) - call on open so
    *  persisted folder sizes/counts come back instantly, even with auto-index off. */
@@ -201,6 +203,8 @@ export const useIndex = create<IndexState>((set, get) => {
     slices: {},
     infos: {},
     cancelledAt: {},
+
+    listen: () => ensureListeners(),
 
     ensure: async (account) => {
       autoIndexCancelled.delete(account.id); // an explicit start re-enables auto

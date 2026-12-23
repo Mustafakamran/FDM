@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { cacheSizes, clearAllCaches, clearCache, type CacheId, type CacheSizes } from "../lib/storage";
 import { formatBytes } from "../lib/format";
 import { FeedbackButton } from "./ui/FeedbackButton";
+import { CatalogSection } from "./CatalogProgress";
 
 const ROWS: Array<{ id: CacheId; title: string; hint: string }> = [
   { id: "video", title: "Video previews", hint: "Converted pieces of the videos you played. Emptied each time FDM closes, and never above 2 GB." },
@@ -26,6 +27,8 @@ export function StorageSection() {
   const total = sizes ? Object.values(sizes).reduce((a, b) => a + b, 0) : null;
 
   return (
+    <>
+    <CatalogSection />
     <section className="ui-card px-5 pb-1 pt-4">
       <div data-setting="Clear all" className="flex items-center justify-between gap-5">
         <div className="min-w-0">
@@ -54,5 +57,6 @@ export function StorageSection() {
         </p>
       </div>
     </section>
+    </>
   );
 }

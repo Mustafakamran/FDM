@@ -22,6 +22,8 @@ export interface AppSettings {
    * quota and hammer the same daemon that serves live browsing. Opt-in.
    */
   autoIndex: boolean;
+  /** Keep a list of everything on every drive, for instant search and current folder sizes (Rust: catalog.rs). */
+  liveIndex: boolean;
   /** Show the floating Transfers drawer (collapses to a circular button). */
   showTransferDrawer: boolean;
   /** Desktop notification when a transfer completes. */
@@ -67,6 +69,7 @@ export interface AppSettings {
 
 const DEFAULTS: AppSettings = {
   autoIndex: false,
+  liveIndex: true,
   showTransferDrawer: true,
   notifyOnComplete: true,
   completionSound: true,
@@ -96,6 +99,7 @@ function load(): AppSettings {
 
 interface SettingsState extends AppSettings {
   setAutoIndex: (v: boolean) => void;
+  setLiveIndex: (v: boolean) => void;
   setShowTransferDrawer: (v: boolean) => void;
   setNotifyOnComplete: (v: boolean) => void;
   setCompletionSound: (v: boolean) => void;
@@ -123,6 +127,7 @@ interface SettingsState extends AppSettings {
 export const useSettings = create<SettingsState>((set, get) => {
   const pick = (s: AppSettings): AppSettings => ({
     autoIndex: s.autoIndex,
+    liveIndex: s.liveIndex,
     showTransferDrawer: s.showTransferDrawer,
     notifyOnComplete: s.notifyOnComplete,
     completionSound: s.completionSound,
@@ -153,6 +158,7 @@ export const useSettings = create<SettingsState>((set, get) => {
   return {
     ...load(),
     setAutoIndex: (autoIndex) => persist({ autoIndex }),
+    setLiveIndex: (liveIndex) => persist({ liveIndex }),
     setShowTransferDrawer: (showTransferDrawer) => persist({ showTransferDrawer }),
     setNotifyOnComplete: (notifyOnComplete) => persist({ notifyOnComplete }),
     setCompletionSound: (completionSound) => persist({ completionSound }),

@@ -8,7 +8,7 @@ import { useIndex } from "../store/index-store";
 import type { Account } from "./tauri/commands";
 import { useDebounced } from "./use-debounced";
 
-/** How long typing has to pause before a search runs. */
+/** How long typing has to pause before a search inside one drive or folder runs. */
 export const SEARCH_SETTLE_MS = 450;
 import type { RcItem } from "./rc/browse";
 
@@ -24,6 +24,8 @@ export interface ScopedSearch {
   /** The folder path being searched for folder scope. */
   folderPath?: string;
   hits: GlobalHit[];
+  /** How many match in all, when more than `hits`. */
+  total?: number;
   loading: boolean;
   error?: string;
   /** Folder scope only: false when the drive isn't indexed, so results are
@@ -43,7 +45,7 @@ function nameMatches(name: string, q: string): boolean {
 
 /**
  * Resolve the current query into results for the effective scope:
- *   • "all"    → live search across every connected drive (search_all_accounts).
+ *   • "all"    → every connected drive, from the list FDM keeps: on each keystroke (store/global-search).
  *   • "drive"  → live server-side search of the current drive (account_search),
  *                recursive across the whole drive.
  *   • "folder" → the folder you're in: its whole subtree when that drive has been
@@ -54,11 +56,8 @@ function nameMatches(name: string, q: string): boolean {
  * drive root to "drive", anywhere else to "all"; the user can override per search.
  */
 export function useScopedSearch(): ScopedSearch {
-  // Search once you've stopped typing (not on every keystroke).
   const typed = useSearch((s) => s.q).trim();
-  const q = useDebounced(typed, SEARCH_SETTLE_MS);
-  // Still typing: the search hasn't run for what's in the box yet.
-  const typing = typed !== q;
+  const settled = useDebounced(typed, SEARCH_SETTLE_MS);
   const scopeOverride = useSearch((s) => s.scopeOverride);
   const view = useApp((s) => s.view);
   const accounts = useApp((s) => s.accounts);
@@ -80,18 +79,24 @@ export function useScopedSearch(): ScopedSearch {
   // (and Find in folder covers the folder you're in). An explicit override still wins.
   const scope: SearchScope = scopeOverride && available.includes(scopeOverride) ? scopeOverride : "all";
 
-  // Fire the server-side searches for the active scope (both stores debounce +
-  // cache internally, so re-runs are cheap).
+  // All drives are searched in memory, so at once; the others once you've stopped typing.
+  const q = scope === "all" ? typed : settled;
+  const answered = useGlobalSearch((s) => s.answered);
+  const typing = scope === "all" ? typed !== "" && answered === "" : typed !== q;
+  const only = useSearch((s) => s.filters.accounts);
+  const wide = useSearch((s) => s.filters.kind !== "all" || s.filters.modified !== "any");
+
   const globalRun = useGlobalSearch((s) => s.run);
   useEffect(() => {
+    if (scope === "all") return globalRun(q, { accounts: only, wide });
     if (!q) return;
-    if (scope === "all") globalRun(q);
-    else if (scope === "drive" && account) useBrowse.getState().search(account, q);
+    if (scope === "drive" && account) useBrowse.getState().search(account, q);
     // "folder" needs no request - it filters cached data below.
-  }, [q, scope, account, globalRun]);
+  }, [q, scope, account, globalRun, only, wide]);
 
   // --- Read results for the active scope ---
   const globalResults = useGlobalSearch((s) => s.results);
+  const globalTotal = useGlobalSearch((s) => s.total);
   const globalLoading = useGlobalSearch((s) => s.loading);
   const globalError = useGlobalSearch((s) => s.error);
 
@@ -130,7 +135,7 @@ export function useScopedSearch(): ScopedSearch {
   if (!q) return { typing, scope, available, account, folderPath, hits: EMPTY, loading: false, folderRecursive: false };
 
   if (scope === "all") {
-    return { typing, scope, available, hits: globalResults, loading: globalLoading, error: globalError, folderRecursive: false };
+    return { typing, scope, available, hits: globalResults, total: globalTotal, loading: globalLoading, error: globalError, folderRecursive: false };
   }
   if (scope === "drive") {
     return {

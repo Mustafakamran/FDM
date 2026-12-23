@@ -31,7 +31,7 @@ const PROGRESS_EVERY: usize = 25;
 
 /// A file/folder entry, serialized with rclone's PascalCase field names so the
 /// frontend's RcItem shape matches directly.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Entry {
     name: String,
@@ -44,17 +44,43 @@ pub struct Entry {
     id: String,
 }
 
+impl Entry {
+    pub fn new(name: String, path: String, size: i64, is_dir: bool, mod_time: String, mime_type: String, id: String) -> Self {
+        Entry { name, path, size, is_dir, mod_time, mime_type, id }
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    pub fn time(&self) -> &str {
+        &self.mod_time
+    }
+    pub fn is_dir(&self) -> bool {
+        self.is_dir
+    }
+    pub fn set_size(&mut self, size: i64) {
+        self.size = size;
+    }
+}
+
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Agg {
     size: i64,
     latest: String,
     file_count: i64,
+    folder_count: i64,
 }
 
 #[derive(Clone, Serialize)]
 pub struct AccountIndex {
-    tree: HashMap<String, Vec<Entry>>,
+    /// Shared with the catalogue, which searches the same entries.
+    tree: HashMap<String, Vec<Arc<Entry>>>,
     agg: HashMap<String, Agg>,
 }
 
@@ -136,7 +162,7 @@ fn normalize_path(folder: &str, raw: &str) -> String {
 
 /// Civil (year, month, day) from days since the Unix epoch — Howard Hinnant's
 /// algorithm, dep-free. Used to turn "now" into a YYYY-MM-DD ceiling.
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097; // [0, 146096]
@@ -209,7 +235,11 @@ impl CrawlStats {
 }
 
 fn build_index(entries: &[Entry]) -> AccountIndex {
-    let mut tree: HashMap<String, Vec<Entry>> = HashMap::new();
+    build_shared(entries.iter().cloned().map(Arc::new))
+}
+
+fn build_shared(entries: impl Iterator<Item = Arc<Entry>>) -> AccountIndex {
+    let mut tree: HashMap<String, Vec<Arc<Entry>>> = HashMap::new();
     let mut agg: HashMap<String, Agg> = HashMap::new();
     for e in entries {
         let parent = match e.path.rfind('/') {
@@ -219,25 +249,33 @@ fn build_index(entries: &[Entry]) -> AccountIndex {
         tree.entry(parent).or_default().push(e.clone());
         if e.is_dir {
             agg.entry(e.path.clone()).or_default();
-        } else {
-            let mut p = e.path.clone();
-            while let Some(i) = p.rfind('/') {
-                p.truncate(i);
-                let a = agg.entry(p.clone()).or_default();
-                a.size += e.size.max(0);
-                a.file_count += 1;
-                if e.mod_time > a.latest {
-                    a.latest = e.mod_time.clone();
-                }
+        }
+        // Up through the folders it's in.
+        let mut p = e.path.as_str();
+        while let Some(i) = p.rfind('/') {
+            p = &p[..i];
+            if !agg.contains_key(p) {
+                agg.insert(p.to_string(), Agg::default());
+            }
+            let a = agg.get_mut(p).expect("just made");
+            if e.is_dir {
+                a.folder_count += 1;
+                continue;
+            }
+            a.size += e.size.max(0);
+            a.file_count += 1;
+            if e.mod_time > a.latest {
+                a.latest = e.mod_time.clone();
             }
         }
     }
     for v in tree.values_mut() {
+        v.sort_by_cached_key(|e| e.name.to_lowercase());
         v.sort_by(|a, b| {
             if a.is_dir != b.is_dir {
                 return if a.is_dir { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };
             }
-            a.name.to_lowercase().cmp(&b.name.to_lowercase())
+            std::cmp::Ordering::Equal
         });
     }
     AccountIndex { tree, agg }
@@ -293,7 +331,7 @@ fn index_path(app: &AppHandle, account_id: &str) -> Result<std::path::PathBuf, S
     Ok(dir.join(format!("index_{account_id}.json")))
 }
 
-fn load_from_disk(app: &AppHandle, account_id: &str) -> Option<Vec<Entry>> {
+pub(crate) fn load_from_disk(app: &AppHandle, account_id: &str) -> Option<Vec<Entry>> {
     let path = index_path(app, account_id).ok()?;
     let raw = std::fs::read_to_string(path).ok()?;
     let v: Value = serde_json::from_str(&raw).ok()?;
@@ -571,6 +609,9 @@ fn finish_cancelled(app: &AppHandle, account_id: &str) {
 /// crawl — all on a background thread. Emits index-progress / index-ready / index-error.
 #[tauri::command]
 pub fn index_start(app: AppHandle, account_id: String) {
+    if already(&app, &account_id) {
+        return;
+    }
     {
         let state = app.state::<IndexState>();
         if lock(&state.indexes).contains_key(&account_id) {
@@ -615,6 +656,11 @@ pub fn index_start(app: AppHandle, account_id: String) {
 /// Incremental refresh: keep already-indexed folders, only crawl missing/new ones.
 #[tauri::command]
 pub fn index_recrawl(app: AppHandle, account_id: String) {
+    if let Some(base) = crate::catalog::covers(&app, &account_id) {
+        emit_progress(&app, &account_id, 0, 0, &CrawlStats::default(), "");
+        crate::catalog::look_now(&app, &base, true);
+        return;
+    }
     {
         let state = app.state::<IndexState>();
         let mut st = lock(&state.status);
@@ -648,6 +694,14 @@ pub fn index_recrawl(app: AppHandle, account_id: String) {
 /// store. Emits index-progress / index-ready / index-error. Cancellable.
 #[tauri::command]
 pub fn index_folder(app: AppHandle, account_id: String, folder_path: String) {
+    // Known from the catalogue: nothing to read, only what changed lately.
+    if let Some(base) = crate::catalog::covers(&app, &account_id) {
+        if lock(&app.state::<IndexState>().indexes).get(&account_id).is_some_and(|i| i.agg.contains_key(&folder_path)) {
+            crate::catalog::look_now(&app, &base, false);
+            let _ = app.emit("index-ready", json!({ "accountId": account_id }));
+            return;
+        }
+    }
     {
         let state = app.state::<IndexState>();
         let mut st = lock(&state.status);
@@ -691,13 +745,18 @@ pub fn index_folder(app: AppHandle, account_id: String, folder_path: String) {
                 // Replace entries under folder_path with the freshly crawled ones,
                 // keeping everything outside the subtree.
                 let prefix = format!("{folder_path}/");
-                let mut merged: Vec<Entry> = load_from_disk(&app, &account_id)
+                // The catalogue's accounts have no index file: what's in memory is all of it.
+                let known: Option<Vec<Entry>> = lock(&app.state::<IndexState>().indexes).get(&account_id).map(|i| i.tree.values().flatten().map(|e| (**e).clone()).collect());
+                let mut merged: Vec<Entry> = known
+                    .or_else(|| load_from_disk(&app, &account_id))
                     .unwrap_or_default()
                     .into_iter()
                     .filter(|e| e.path != folder_path && !e.path.starts_with(&prefix))
                     .collect();
                 merged.extend(fresh);
-                save_to_disk(&app, &account_id, &merged);
+                if crate::catalog::covers(&app, &account_id).is_none() {
+                    save_to_disk(&app, &account_id, &merged);
+                }
                 let index = build_index(&merged);
                 lock(&app.state::<IndexState>().indexes).insert(account_id.clone(), index);
                 set_status(&app, &account_id, "ready", 0, 0, &stats_of(&merged), "");
@@ -799,13 +858,11 @@ pub struct IndexSummary {
 
 fn folder_info(idx: &AccountIndex, path: &str) -> Option<FolderInfo> {
     let a = idx.agg.get(path)?;
-    let pre = if path.is_empty() { String::new() } else { format!("{path}/") };
-    let folder_count = idx.agg.keys().filter(|k| k.as_str() != path && k.starts_with(&pre)).count() as i64;
-    Some(FolderInfo { size: a.size, latest: a.latest.clone(), file_count: a.file_count, folder_count })
+    Some(FolderInfo { size: a.size, latest: a.latest.clone(), file_count: a.file_count, folder_count: a.folder_count })
 }
 
 fn slice_of(idx: &AccountIndex, path: &str) -> FolderSlice {
-    let children = idx.tree.get(path).cloned();
+    let children: Option<Vec<Entry>> = idx.tree.get(path).map(|v| v.iter().map(|e| (**e).clone()).collect());
     let mut info = HashMap::new();
     if let Some(fi) = folder_info(idx, path) {
         info.insert(path.to_string(), fi);
@@ -820,7 +877,7 @@ fn slice_of(idx: &AccountIndex, path: &str) -> FolderSlice {
 
 fn item_at(idx: &AccountIndex, path: &str) -> Option<Entry> {
     let parent = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
-    idx.tree.get(parent)?.iter().find(|e| e.path == path).cloned()
+    idx.tree.get(parent)?.iter().find(|e| e.path == path).map(|e| (**e).clone())
 }
 
 fn summary_of(idx: &AccountIndex) -> IndexSummary {
@@ -890,7 +947,7 @@ fn search_under(idx: &AccountIndex, folder: &str, query: &str, limit: usize) -> 
         .flat_map(|(_, kids)| kids.iter())
         .filter(|e| e.name.to_lowercase().contains(&q))
         .take(limit)
-        .cloned()
+        .map(|e| (**e).clone())
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
@@ -906,7 +963,7 @@ fn find_folder_by_id(idx: &AccountIndex, id: &str) -> Option<Entry> {
         .values()
         .flat_map(|kids| kids.iter())
         .find(|e| e.is_dir && e.id.split('\t').any(|part| part == id))
-        .cloned()
+        .map(|e| (**e).clone())
 }
 
 /// Folders anywhere in the account whose name contains every term (case-insensitive), at most
@@ -924,7 +981,7 @@ fn folders_named(idx: &AccountIndex, terms: &[String], limit: usize) -> Vec<Entr
             let n = e.name.to_lowercase();
             terms.iter().all(|t| n.contains(t.as_str()))
         })
-        .cloned()
+        .map(|e| (**e).clone())
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out.truncate(limit);
@@ -948,6 +1005,51 @@ pub async fn index_search(app: AppHandle, account_id: String, folder: String, qu
     with_index(app, account_id, move |idx| search_under(idx, &folder, &query, limit)).await
 }
 
+/// Loaded: say so again, for whoever asked.
+fn already(app: &AppHandle, account_id: &str) -> bool {
+    let there = lock(&app.state::<IndexState>().indexes).contains_key(account_id);
+    if there {
+        let _ = app.emit("index-ready", json!({ "accountId": account_id }));
+    }
+    there
+}
+
+// ---- for the catalogue (catalog.rs), which keeps most accounts' indexes current ----
+
+/// Take this as the account's index from now on.
+pub(crate) fn publish(app: &AppHandle, account_id: &str, entries: Vec<Arc<Entry>>) {
+    let stats = {
+        let mut s = CrawlStats::default();
+        entries.iter().for_each(|e| s.fold(e));
+        s
+    };
+    let index = build_shared(entries.into_iter());
+    let old = lock(&app.state::<IndexState>().indexes).insert(account_id.to_string(), index);
+    drop(old); // tens of MB: not while others wait for the lock
+    set_status(app, account_id, "ready", 0, 0, &stats, "");
+    let _ = app.emit("index-ready", json!({ "accountId": account_id }));
+}
+
+/// A folder's size and number of files.
+pub(crate) fn facts(app: &AppHandle, account_id: &str, path: &str) -> Option<(i64, i64)> {
+    lock(&app.state::<IndexState>().indexes).get(account_id)?.agg.get(path).map(|a| (a.size, a.file_count))
+}
+
+/// How far reading everything again has come, for whoever asked for it.
+pub(crate) fn told(app: &AppHandle, account_id: &str, items: usize) {
+    emit_progress(app, account_id, 0, 1, &CrawlStats { files: items, ..Default::default() }, "");
+}
+pub(crate) fn told_failed(app: &AppHandle, account_id: &str, why: &str) {
+    let _ = app.emit("index-error", json!({ "accountId": account_id, "error": why }));
+}
+
+/// The catalogue's own file has all of this.
+pub(crate) fn forget_file(app: &AppHandle, account_id: &str) {
+    if let Ok(p) = index_path(app, account_id) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 /// Remove a deleted item from the in-memory index.
 #[tauri::command]
 pub async fn index_drop(app: AppHandle, account_id: String, path: String) -> Result<(), String> {
@@ -955,6 +1057,7 @@ pub async fn index_drop(app: AppHandle, account_id: String, path: String) -> Res
         if let Some(idx) = lock(&app.state::<IndexState>().indexes).get_mut(&account_id) {
             drop_path(idx, &path);
         }
+        crate::catalog::dropped(&app, &account_id, &path);
     })
     .await
     .map_err(|e| e.to_string())

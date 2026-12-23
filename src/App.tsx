@@ -9,6 +9,7 @@ import { useTransfers } from "./store/transfers";
 import { startWatching, stopWatching } from "./lib/watcher";
 import { startTransferSummary } from "./lib/transfer-summary";
 import { startUiUpdates } from "./store/ui-update";
+import { startCatalog } from "./store/catalog";
 import { startIngestListener, resolveDest } from "./lib/ingest";
 
 /** Queue a magnet link (from the OS handler) into the default download folder. */
@@ -46,6 +47,7 @@ export default function App() {
     void boot();
     const readyUnlisten = listen("rclone-ready", () => void boot());
     startWatching();
+    const stopCatalog = startCatalog();
     // Listen for browser-extension captures (Rust emits "ingest-url" on a valid
     // POST /fdm/ingest) and enqueue them into the default download folder.
     const stopIngest = startIngestListener();
@@ -72,6 +74,7 @@ export default function App() {
       clearTimeout(launch);
       clearInterval(poll);
       stopWatching();
+      stopCatalog();
       stopIngest();
       stopSummary();
       stopUiUpdates();

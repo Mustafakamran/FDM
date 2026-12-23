@@ -15,6 +15,8 @@ interface HitLike {
   Path: string;
   IsDir: boolean;
   ID?: string;
+  /** `Path` is known to be right: nothing to look up. */
+  Placed?: boolean;
 }
 
 export async function locateHit(
@@ -24,7 +26,7 @@ export async function locateHit(
   timeoutMs = 8000,
 ): Promise<HitPlace> {
   let full = h.Path;
-  if (provider === "drive" && h.ID) {
+  if (provider === "drive" && h.ID && !h.Placed) {
     const found = await Promise.race([
       drivePath(h.ID).then(
         (p) => (typeof p === "string" && p.trim() ? p : null),

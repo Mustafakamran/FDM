@@ -21,6 +21,7 @@ pub mod notion;
 pub mod notion_card;
 pub mod notify;
 pub mod hls;
+mod catalog;
 pub mod index;
 pub mod ingest;
 pub mod provider;
@@ -329,6 +330,7 @@ pub fn run() {
         .manage(NativeJobsState::default())
         .manage(accounts::OAuthState::default())
         .manage(index::IndexState::default())
+        .manage(catalog::Catalog::default())
         .manage(stream::StreamState::default())
         .manage(hls::HlsState::default())
         .manage(speedtest::SpeedTestState::default())
@@ -402,6 +404,10 @@ pub fn run() {
             sharing::share_set_link,
             dropbox_player::dropbox_fast_stream,
             file_facts::file_facts,
+            catalog::catalog_search,
+            catalog::catalog_state,
+            catalog::catalog_on,
+            catalog::catalog_look,
             index::index_start,
             index::index_load,
             index::index_recrawl,
@@ -589,6 +595,9 @@ pub fn run() {
             if std::env::args().any(|a| a == "--minimized") {
                 app.state::<StartHidden>().0.store(true, Ordering::SeqCst);
             }
+
+            // Keeps a list of every file on the drives, once the interface says it may.
+            catalog::start(app.handle().clone());
 
             // FAILSAFE: the window starts hidden (visible:false) and the
             // frontend reveals it after its first paint — but if that reveal

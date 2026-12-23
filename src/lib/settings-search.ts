@@ -31,9 +31,11 @@ export const SETTINGS: SettingEntry[] = [
   ]),
   ...on("files", [
     ["Open with a single click", "double click select browser"],
-    ["Index folders automatically", "folder sizes counts background scan"],
+    ["Instant search", "index folders automatically sizes file counts background scan cache fast"],
+    ["Read shared links too", "index folder sizes counts opened link"],
   ]),
   ...on("storage", [
+    ["Your drives", "caching indexing progress reading search list again"],
     ["Clear all", "cache free up space disk clean delete"],
     ["Video previews", "cache clear space"],
     ["Account file lists", "cache clear index search"],

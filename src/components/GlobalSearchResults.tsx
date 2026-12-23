@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, Eye, Play, AlertCircle, FileSearch, FolderSearch, HardDrive, Globe, CornerDownLeft, CalendarClock, Users, Asterisk, Folder, FileVideo, FileImage, FileAudio, FileText, FileArchive, Clock, CalendarDays, CalendarRange, Calendar, Infinity as InfinityIcon } from "lucide-react";
 import { useApp } from "../store/app";
 import { useSearch } from "../store/search";
@@ -15,7 +15,7 @@ import { FileIcon } from "./ui/FileIcon";
 import { isPreviewable, isVideo, extOf } from "../lib/review";
 import { formatBytes } from "../lib/format";
 import { pickDownloadDest } from "../lib/ingest";
-import { openShortcutFolder, downloadShortcutFolder } from "../lib/drive-link";
+import { openShortcutFolder, downloadShortcutFolder, myDriveOf } from "../lib/drive-link";
 import { useScopedSearch } from "../lib/use-scoped-search";
 import { FilterMenu, type FilterOption } from "./ui/FilterMenu";
 import { applySearchFilters, activeFilterCount, KIND_LABEL, MODIFIED_LABEL, NO_FILTERS, type KindFilter, type ModifiedFilter } from "../lib/search-filters";
@@ -23,20 +23,25 @@ import { useCommands, filterCommands } from "../lib/use-commands";
 import { driveFolderPath, type Account, type DownloadItem, type Provider } from "../lib/tauri/commands";
 import { BusyLine } from "./ui/BusyLine";
 import { locateHit } from "../lib/locate-hit";
+import { matchParts, parentOf } from "../lib/match-parts";
 
-/** `name` with the first case-insensitive match of `q` emphasised. */
+/** `name` with what matched `q` emphasised: all of it, or each of its words. */
 function Highlight({ name, q }: { name: string; q: string }) {
-  const needle = q.trim().toLowerCase();
-  const i = needle ? name.toLowerCase().indexOf(needle) : -1;
-  if (i < 0) return <>{name}</>;
   return (
     <>
-      {name.slice(0, i)}
-      <mark className="rounded-[3px] bg-[color-mix(in_srgb,var(--acc)_18%,transparent)] px-[1px] text-[var(--ink)]">{name.slice(i, i + needle.length)}</mark>
-      {name.slice(i + needle.length)}
+      {matchParts(name, q).map((p, i) =>
+        p.hit ? (
+          <mark key={i} className="rounded-[3px] bg-[color-mix(in_srgb,var(--acc)_18%,transparent)] px-[1px] text-[var(--ink)]">{p.text}</mark>
+        ) : (
+          p.text
+        ),
+      )}
     </>
   );
 }
+
+/** How many rows are drawn at first, and added when you scroll near the end. */
+const ROWS = 60;
 
 /** One search hit, tagged with its drive. */
 /** Identity of a hit across re-renders (for its "finding it…" state). */
@@ -89,9 +94,13 @@ function HitRow({
           </span>
           <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--mut)]">
             <ProviderIcon provider={provider} size={11} />
-            <span className="truncate">{label}</span>
-            {!hit.IsDir && hit.Size > 0 && <span className="tnum">· {formatBytes(hit.Size)}</span>}
-            {hit.IsDir && <span>· Folder</span>}
+            {/* Where it is, when known: which drive it's on is above the group. */}
+            <span className="truncate">{(hit.Placed && parentOf(hit.Path)) || label}</span>
+            {hit.IsDir && hit.Files === undefined && <span className="shrink-0">· Folder</span>}
+            {hit.Size > 0 && <span className="tnum shrink-0">· {formatBytes(hit.Size)}</span>}
+            {hit.IsDir && hit.Files !== undefined && (
+              <span className="tnum shrink-0">· {hit.Files.toLocaleString()} {hit.Files === 1 ? "file" : "files"}</span>
+            )}
           </span>
           {opening && <BusyLine kind="search" className="mt-0.5 text-[11.5px]" />}
         </span>
@@ -121,12 +130,12 @@ function HitRow({
  *  which drive it lives on and opens/downloads against that drive directly. */
 export function GlobalSearchResults({ onClose, attached }: { onClose: () => void; attached?: boolean }) {
   const q = useSearch((s) => s.q);
-  const { scope, hits: rawHits, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
+  const { scope, hits: rawHits, total: matches = 0, loading: searching, typing, error, folderPath, folderRecursive, account: scopeAccount } = useScopedSearch();
   const filters = useSearch((s) => s.filters);
   const setFilters = useSearch((s) => s.setFilters);
   const hits = useMemo(() => applySearchFilters(rawHits, filters), [rawHits, filters]);
   const nFilters = activeFilterCount(filters);
-  // Typing counts as loading: the search runs once you pause.
+  // Typing counts as loading until there is an answer.
   const loading = searching || !!typing;
 
   const accounts = useApp((s) => s.accounts);
@@ -169,7 +178,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   }, [accounts, meta]);
   const results = hits;
 
-  // Group hits by drive, then sort each group folders-first, then by name.
+  // Group hits by drive. They come best first: the drive with the best one is on top.
   const groups = useMemo(() => {
     const by = new Map<string, GlobalHit[]>();
     for (const h of hits) {
@@ -178,14 +187,18 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       arr.push(h);
       by.set(id, arr);
     }
-    for (const arr of by.values()) {
-      arr.sort((a, b) => {
-        if (a.IsDir !== b.IsDir) return a.IsDir ? -1 : 1;
-        return a.Name.toLowerCase().localeCompare(b.Name.toLowerCase());
-      });
-    }
     return [...by.entries()];
   }, [hits]);
+  // Only what's near the screen is drawn, so typing stays quick with hundreds of results.
+  const [rows, setRows] = useState(ROWS);
+  const drawn = useMemo(() => {
+    let left = rows;
+    return groups.flatMap(([id, all]) => {
+      const part = all.slice(0, Math.max(0, left));
+      left -= part.length;
+      return part.length ? [{ id, hits: part, count: all.length }] : [];
+    });
+  }, [groups, rows]);
 
   // Drive live-search returns no path (only id + bare name), so a Drive FOLDER
   // hit's `Path` is just its name and can't be navigated/recursed directly.
@@ -193,6 +206,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   // a real path_display, and Drive FILES are id-addressed (review/download key
   // off the id), so only Drive folders need this round-trip.
   const resolvePath = async (h: GlobalHit): Promise<string> => {
+    if (h.Placed) return h.Path;
     const provider = acctById.get(h.AccountId!)?.provider ?? h.Provider;
     if (provider === "drive" && h.IsDir && h.ID) {
       return await driveFolderPath(h.AccountId!, h.ID);
@@ -206,7 +220,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
   const [opening, setOpening] = useState<string | null>(null);
   const openLocation = async (h: GlobalHit) => {
     if (!h.AccountId || opening) return;
-    const accountId = h.AccountId;
+    let accountId = h.AccountId;
     // A Drive folder-shortcut opens its target as an id-rooted linked folder.
     if (h.LinkFolderId) {
       await openShortcutFolder(accountId, h.Name, h.LinkFolderId);
@@ -218,6 +232,7 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
     // Finding a Drive item's folder can take a moment - show it's on the way.
     setOpening(hitKey(h));
     try {
+      if (h.MyDrive) accountId = await myDriveOf(accountId, labelFor(accountId));
       const place = await locateHit(h, provider, (id) => driveFolderPath(accountId, id));
       if (place.kind === "open-folder-by-id" && h.ID) {
         await openShortcutFolder(accountId, h.Name, h.ID);
@@ -273,7 +288,9 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       return;
     }
     let path = h.Path;
+    let accountId = h.AccountId;
     try {
+      if (h.MyDrive) accountId = await myDriveOf(accountId, labelFor(accountId));
       path = await resolvePath(h);
     } catch {
       toast(`Couldn’t locate “${h.Name}” on the drive`, "error");
@@ -282,18 +299,26 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
     const dest = await pickDownloadDest();
     if (!dest) return;
     const item: DownloadItem = { path, name: h.Name, isDir: h.IsDir, size: h.Size > 0 ? h.Size : 0, id: h.ID ?? "" };
-    enqueue(h.AccountId, [item], dest);
+    enqueue(accountId, [item], dest);
     toast(`Queued ${h.Name}`, "success");
     onClose();
   };
 
   // Keyboard: ↑/↓ move through commands then hits (in on-screen order), ↵
   // runs/opens the active one. The search input keeps focus throughout.
-  const flatHits = useMemo(() => groups.flatMap(([, gh]) => gh), [groups]);
+  const flatHits = useMemo(() => drawn.flatMap((g) => g.hits), [drawn]);
   const total = commands.length + (hasQuery ? flatHits.length : 0);
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => setActive(0), [q, scope]);
+  useLayoutEffect(() => {
+    setRows(ROWS);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [q, scope, filters]);
+  // Moving down with the keys to the last row brings the next ones too.
+  useEffect(() => {
+    if (active >= total - 5 && flatHits.length < hits.length) setRows((r) => r + ROWS);
+  }, [active, total, flatHits.length, hits.length]);
   const actRef = useRef({ active, total, commands, flatHits });
   actRef.current = { active, total, commands, flatHits };
   useEffect(() => {
@@ -384,7 +409,13 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
         </div>
       )}
 
-      <div ref={listRef} className="scroll-fade min-h-0 flex-1 overflow-auto border-t border-[var(--line)] p-1.5">
+      <div
+        ref={listRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (flatHits.length < hits.length && el.scrollHeight - el.scrollTop - el.clientHeight < 600) setRows((r) => r + ROWS);
+        }}
+        className="scroll-fade min-h-0 flex-1 overflow-auto border-t border-[var(--line)] p-1.5">
         {/* Commands / quick nav - all of them on focus, filtered as you type. */}
         {commands.length > 0 && (
           <div className="mb-1">
@@ -448,12 +479,12 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
                 </div>
               )
             ) : (
-              groups.map(([id, groupHits]) => (
+              drawn.map(({ id, hits: groupHits, count }) => (
                 <div key={id || "unknown"} className="mb-1">
                   <div className="search-sec sticky top-0 z-10 flex items-center gap-1.5 bg-[var(--raised)]">
                     <ProviderIcon provider={(acctById.get(id)?.provider ?? groupHits[0]?.Provider ?? "drive") as Provider} size={12} />
                     <span className="truncate">{labelFor(id)}</span>
-                    <span className="tnum text-[var(--faint)]">{groupHits.length}</span>
+                    <span className="tnum text-[var(--faint)]">{count}</span>
                   </div>
                   {groupHits.map((h) => {
                     idx++;
@@ -485,7 +516,11 @@ export function GlobalSearchResults({ onClose, attached }: { onClose: () => void
       {/* Result count (no key hints). */}
       {hasQuery && results.length > 0 && (
         <div className="tnum border-t border-[var(--line)] px-4 py-2 text-right text-[11.5px] text-[var(--mut)]">
-          {results.length} result{results.length === 1 ? "" : "s"}
+          {matches > rawHits.length
+            ? nFilters > 0
+              ? `${results.length.toLocaleString()} among the best ${rawHits.length.toLocaleString()} of ${matches.toLocaleString()} matches`
+              : `The best ${results.length.toLocaleString()} of ${matches.toLocaleString()} results`
+            : `${results.length.toLocaleString()} result${results.length === 1 ? "" : "s"}`}
         </div>
       )}
     </div>

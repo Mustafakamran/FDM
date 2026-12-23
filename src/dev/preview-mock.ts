@@ -257,6 +257,32 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
       const flat = FLAT[String(args.accountId)];
       return flat ? buildIndex(flat) : null;
     }
+    case "catalog_state":
+      return Object.entries(FLAT).filter(([id]) => !id.startsWith("drivelink_")).map(([accountId, items], i) => {
+        const n = items.length * 1371;
+        // ?reading in the address: as on a first start.
+        const going = i > 0 && new URLSearchParams(location.search).has("reading");
+        return { accountId, state: going ? "reading" : "live", items: going ? (i === 1 ? Math.round(n * 0.4) : 0) : n, of: going ? n : 0, at: Math.floor(Date.now() / 1000), error: "" };
+      });
+    case "catalog_on":
+    case "catalog_look":
+      return null;
+    case "catalog_search": {
+      const words = String(args.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const only = args.accounts as string[];
+      const hits = Object.entries(FLAT)
+        .filter(([id]) => !id.startsWith("drivelink_") && (!only.length || only.includes(id)))
+        .flatMap(([accountId, items]) =>
+          items
+            .filter((i) => words.some((w) => i.Name.toLowerCase().includes(w)) && words.every((w) => i.Path.toLowerCase().includes(w)))
+            .map((i) => {
+              const inside = i.IsDir ? items.filter((x) => !x.IsDir && x.Path.startsWith(`${i.Path}/`)) : [];
+              return { ...i, AccountId: accountId, Provider: accountId.startsWith("dropbox") ? "dropbox" : "drive", Placed: true, ...(i.IsDir ? { Files: inside.length, Size: inside.reduce((n, x) => n + x.Size, 0) } : {}) };
+            }),
+        )
+        .sort((a, b) => Number(b.IsDir) - Number(a.IsDir));
+      return { hits: hits.slice(0, Number(args.limit)), total: hits.length, complete: true };
+    }
     case "account_search":
     case "search_all_accounts": {
       const q = String(args.query ?? "").toLowerCase();
@@ -520,6 +546,10 @@ const MOCKED = new Set([
   "list_jobs",
   "index_get",
   "index_load",
+  "catalog_state",
+  "catalog_on",
+  "catalog_look",
+  "catalog_search",
   "account_search",
   "search_all_accounts",
   "account_recent",

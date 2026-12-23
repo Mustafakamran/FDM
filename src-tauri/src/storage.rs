@@ -24,9 +24,9 @@ fn size_of(dir: &Path, keep: impl Fn(&str) -> bool) -> u64 {
         .sum()
 }
 
-/// `index_<account>.json`, the files index.rs writes. Nothing else in the app's data folder matches.
+/// `index_<account>.json` and `catalog_<account>.jsonl`, the files index.rs and catalog.rs write. Nothing else in the app's data folder matches.
 pub(crate) fn is_index_file(name: &str) -> bool {
-    name.starts_with("index_") && name.ends_with(".json")
+    (name.starts_with("index_") && name.ends_with(".json")) || (name.starts_with("catalog_") && (name.ends_with(".jsonl") || name.ends_with(".tmp")))
 }
 
 #[tauri::command(async)]
@@ -45,6 +45,7 @@ pub fn storage_clear_video(app: AppHandle) {
 /// Delete the file lists left by accounts that were removed (index_remove handles the connected ones).
 #[tauri::command(async)]
 pub fn storage_clear_indexes(app: AppHandle) -> Result<(), String> {
+    crate::catalog::clear(&app);
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     remove_matching(&dir, is_index_file)
 }
@@ -101,7 +102,7 @@ mod tests {
     fn only_file_lists_are_counted_and_deleted() {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("index_a.json"), [0u8; 10]).unwrap();
-        std::fs::write(d.path().join("index_b.json"), [0u8; 5]).unwrap();
+        std::fs::write(d.path().join("catalog_b.jsonl"), [0u8; 5]).unwrap();
         std::fs::write(d.path().join("accounts.json"), [0u8; 7]).unwrap();
         std::fs::write(d.path().join("rclone.conf"), [0u8; 7]).unwrap();
         assert_eq!(size_of(d.path(), is_index_file), 15);

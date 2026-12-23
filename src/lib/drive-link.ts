@@ -67,16 +67,22 @@ export async function downloadViaSharedLink(baseAccountId: string, label: string
   }
 }
 
+/** The drive FDM opens a Google account's My Drive as, made when it isn't there yet. */
+export async function myDriveOf(baseAccountId: string, baseName: string): Promise<string> {
+  const acct = await getOrCreateMyDrive(baseAccountId);
+  useAccountMeta.getState().setLabel(acct.id, `${baseName} · My Drive`);
+  await useApp.getState().loadAccounts();
+  return acct.id;
+}
+
 /**
  * Open a Google Drive account's My Drive (its own files - the account's top level in FDM is
  * "Shared with me"). Named "<account> · My Drive" wherever an account name shows.
  */
 export async function openMyDrive(baseAccountId: string, baseName: string): Promise<void> {
   try {
-    const acct = await getOrCreateMyDrive(baseAccountId);
-    useAccountMeta.getState().setLabel(acct.id, `${baseName} · My Drive`);
-    await useApp.getState().loadAccounts();
-    useApp.getState().setView({ kind: "browse", accountId: acct.id, section: "all", path: "" });
+    const id = await myDriveOf(baseAccountId, baseName);
+    useApp.getState().setView({ kind: "browse", accountId: id, section: "all", path: "" });
   } catch (e) {
     useToasts.getState().push(e instanceof Error ? e.message : String(e), "error", 6000, { title: "Couldn't open My Drive" });
   }

@@ -180,6 +180,8 @@ export function SettingsView() {
   const [extFolder, setExtFolder] = useState<string | null>(null);
   const [extBusy, setExtBusy] = useState(false);
   const [devtools, setDevtools] = useState<boolean>(() => devtoolsEnabled());
+  const liveIndex = useSettings((s) => s.liveIndex);
+  const setLiveIndex = useSettings((s) => s.setLiveIndex);
   const autoIndex = useSettings((s) => s.autoIndex);
   const setAutoIndex = useSettings((s) => s.setAutoIndex);
   const showDrawer = useSettings((s) => s.showTransferDrawer);
@@ -603,11 +605,21 @@ export function SettingsView() {
                   <Switch on={singleClickOpen} onChange={setSingleClickOpen} label="Open with a single click" />
                 </Row>
               </Section>
-              <Section title="Folder index">
-              <Row title="Index folders automatically" hint={autoIndex ? "Folder sizes and file counts show everywhere, kept up to date in the background." : "Off - size folders on demand from the file browser."}>
-                <Switch on={autoIndex} onChange={setAutoIndex} label="Index folders automatically" />
-              </Row>
-            </Section>
+              <Section title="Search and folder sizes">
+                <Row
+                  title="Instant search"
+                  hint={
+                    liveIndex
+                      ? "FDM keeps a list of everything on your drives, so results show as you type and folder sizes and file counts stay current."
+                      : "Off - searches ask each drive, and folders are sized when you index them."
+                  }
+                >
+                  <Switch on={liveIndex} onChange={setLiveIndex} label="Instant search" />
+                </Row>
+                <Row title="Read shared links too" hint="A shared link you open is read through once, for its folder sizes and file counts.">
+                  <Switch on={autoIndex} onChange={setAutoIndex} label="Read shared links too" />
+                </Row>
+              </Section>
             </>
           )}
 

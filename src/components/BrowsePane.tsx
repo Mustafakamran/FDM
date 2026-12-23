@@ -843,8 +843,10 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
   // (serves from memory/disk, only crawls once) and runs on background threads,
   // so the main thread stays smooth - the crawl only shows a progress bar.
   const autoIndex = useSettings((s) => s.autoIndex);
+  // Your own drives are kept up to date without this (store/catalog); shared links aren't part of them.
+  const kept = useSettings((s) => s.liveIndex) && !/^(drive|dropbox)link_/.test(account.id);
   useEffect(() => {
-    if (!autoIndex) return;
+    if (!autoIndex || kept) return;
     // Don't auto-retry a crawl that ended in error - that would re-hammer the
     // provider on every visit to the account. The manual Re-index button still
     // lets the user retry. (ensure() itself skips loading/crawling/ready.)
@@ -853,7 +855,7 @@ export function BrowsePane({ account, section, path, onNavigate }: { account: Ac
     // status back to "idle" - is NOT silently restarted every time this pane
     // remounts (e.g. after a search or account switch).
     void useIndex.getState().ensureAuto(account);
-  }, [account, autoIndex]);
+  }, [account, autoIndex, kept]);
 
   // Reset scroll position on navigation (selection now persists - it lives in
   // the global store, not here). Otherwise the virtualization window below would

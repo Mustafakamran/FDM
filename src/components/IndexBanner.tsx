@@ -7,6 +7,7 @@ import { formatBytes } from "../lib/format";
 import { StatusPill } from "./ui/StatusPill";
 import { useLinkCopies } from "../store/link-copy";
 import { CopyPill } from "./projects/CopyToDropbox";
+import { CatalogPill, useCatalogPill } from "./CatalogProgress";
 
 const n = (v: number, one: string) => `${v.toLocaleString()} ${one}${v === 1 ? "" : "s"}`;
 
@@ -43,7 +44,8 @@ export function IndexBanner() {
   // Pop-ups at the top centre (ToastHost) make room for the pills, whatever their height.
   const stack = useRef<HTMLDivElement>(null);
   const copies = useLinkCopies((s) => s.running);
-  const shown = active.length + copies.length > 0;
+  const reading = useCatalogPill();
+  const shown = reading || active.length + copies.length > 0;
   useEffect(() => {
     const el = stack.current;
     if (!shown || !el) return;
@@ -62,6 +64,7 @@ export function IndexBanner() {
   // On the window itself, so it lines up with the Notion pill whatever page is open.
   return createPortal(
     <div ref={stack} className="index-stack">
+      {reading && <CatalogPill />}
       {copies.map((c) => <CopyPill key={c.id} c={c} />)}
       {active.map(([id, e]) => (
         <IndexPill key={`${id}:${e.targetPath ?? ""}`} id={id} entry={e} account={labels.get(id) ?? id} />
@@ -85,10 +88,12 @@ function IndexPill({ id, entry, account }: { id: string; entry: IndexEntry; acco
   }, [open]);
 
   const p = entry.progress;
-  const known = p.total > 0;
+  // Reading a whole drive's list: it comes as items, not folder by folder.
+  const flat = p.done === 0 && p.files > 0;
+  const known = p.total > 0 && !flat;
   const f = known ? Math.min(1, p.done / p.total) : null;
   const name = entry.target ?? account;
-  const count = known ? `${p.done.toLocaleString()} of ${n(p.total, "folder")}` : p.done > 0 ? n(p.done, "folder") : "Starting";
+  const count = flat ? n(p.files, "item") : known ? `${p.done.toLocaleString()} of ${n(p.total, "folder")}` : p.done > 0 ? n(p.done, "folder") : "Starting";
   // With the folder it read last, where there's room for it.
   const detail = p.current ? `${count} · ${inside(p.current, entry.targetPath)}` : count;
   const ran = now - started;
