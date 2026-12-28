@@ -47,6 +47,19 @@ beforeEach(() => {
 afterEach(() => cancelDropboxPolls());
 
 describe("Projects page", () => {
+  it("finds a finished project of any age by searching, and lists only the last 30 days otherwise", () => {
+    const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+    seed([mk({ id: "a", name: "Mia & Leo" })], { successProjects: [mk({ id: "s", name: "Wynne & Bram", client: "Kestrel Films", progress: "success", lastEdited: old })] });
+    render(<ProjectsView />);
+    expect(screen.queryByText("Wynne & Bram")).toBeNull();
+    const box = screen.getByRole("textbox", { name: "Search projects" });
+    fireEvent.change(box, { target: { value: "kestrel" } });
+    expect(screen.getAllByText("Wynne & Bram").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No projects match")).toBeNull();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.queryByText("Wynne & Bram")).toBeNull();
+  });
+
   it("only the project list scrolls; the step cards and search stay put", () => {
     seed([mk({ id: "a", rawLinks: [DBX] })]);
     render(<ProjectsView />);

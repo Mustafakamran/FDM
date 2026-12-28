@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bucketOf, applyDelta, needsFull, staleComments, isTemplateCard, emptyCache, finishedRecent, type ProjectsCache } from "./cache";
+import { bucketOf, applyDelta, needsFull, staleComments, isTemplateCard, emptyCache, finishedMatching, finishedRecent, type ProjectsCache } from "./cache";
 import type { NotionProject } from "../tauri/projects";
 
 const p = (id: string, progress: string, over: Partial<NotionProject> = {}): NotionProject => ({
@@ -94,5 +94,11 @@ describe("finishedRecent", () => {
     const cache = { ...emptyCache("db"), success: [card("s-old", "success", 40), card("s", "success", 3)], hidden: [card("d", "delivered", 10), card("l", "Lost", 1)] };
     expect(finishedRecent(cache, NOW).map((p) => p.id)).toEqual(["s", "d"]);
     expect(finishedRecent(cache, NOW, 90).map((p) => p.id)).toEqual(["s", "d", "s-old"]);
+  });
+  it("a search finds finished cards of any age, by name or client; an open one stays", () => {
+    const all = [card("vada old", "success", 90), { ...card("x", "Delivered", 60), client: "Vada Films" }, card("vada lost", "Lost", 1), card("open", "success", 200)];
+    expect(finishedMatching(all, "vada").map((p) => p.id)).toEqual(["x", "vada old"]);
+    expect(finishedMatching(all, "", "open").map((p) => p.id)).toEqual(["open"]);
+    expect(finishedMatching(all, "")).toEqual([]);
   });
 });

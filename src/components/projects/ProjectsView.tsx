@@ -6,7 +6,7 @@ import { useUI } from "../../store/ui";
 import { presenceOf } from "../../lib/projects/flow";
 import type { Stage } from "../../lib/projects/state";
 import { dedupeLinks, linkKey } from "../../lib/projects/links";
-import { emptyCache, finishedRecent } from "../../lib/projects/cache";
+import { emptyCache, finishedMatching, finishedRecent, matchesSearch } from "../../lib/projects/cache";
 import { useReview } from "../../store/review";
 import { useHistory } from "../../store/history";
 import { Button, EmptyState, PageHeader } from "../ui";
@@ -31,7 +31,7 @@ import { linkContents, maybeRenders, useLinkKinds } from "../../lib/projects/ope
 import { canOpenInFdm } from "../../lib/projects/renders";
 import { openNotionLink } from "../../lib/tauri/commands";
 import { ProjectDetail } from "./ProjectDetail";
-import { STEPS, ago, buildRows, type Row } from "./model";
+import { STEPS, ago, buildRows, type Row, type RowContext } from "./model";
 import { Reveal } from "../ui/Reveal";
 import { PaneGlyph } from "../ui/PaneGlyph";
 import { DockedPanel } from "../ui/DockedPanel";
@@ -183,9 +183,9 @@ export function ProjectsView() {
   const byFile = useReview((s) => s.byFile);
   const uploads = useHistory((s) => s.uploads);
   const hidden = useProjects((s) => s.hiddenProjects);
-  const rows = useMemo(() => {
+  const ctx = useMemo((): RowContext => {
     const clients = knownClients();
-    return buildRows(projects, ledger, success ?? [], {
+    return {
       sources: (p) => storedSources[p.id] ?? dedupeLinks([...p.rawLinks, ...p.briefLinks]),
       presence: (p) => presenceOf(p, drives, scans, clients),
       drives,
@@ -193,13 +193,25 @@ export function ProjectsView() {
       byFile,
       uploads,
       renders,
-    }, finishedRecent({ ...emptyCache(""), success: success ?? [], hidden: hidden ?? [] }, Date.now()));
-  }, [projects, ledger, success, hidden, storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads, renders]);
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const kept = applyFilters(rows, filters);
-    return q ? kept.filter((r) => `${r.p.name} ${r.p.client}`.toLowerCase().includes(q)) : kept;
-  }, [rows, query, filters]);
+    };
+  }, [storedSources, commentsKnown, drives, scans, knownClients, byFile, uploads, renders]);
+  const listed = useMemo(
+    () => buildRows(projects, ledger, success ?? [], ctx, finishedRecent({ ...emptyCache(""), success: success ?? [], hidden: hidden ?? [] }, Date.now())),
+    [projects, ledger, success, hidden, ctx],
+  );
+  // The list keeps finished projects for 30 days; searching finds them all, however old. One that's open
+  // stays open when the search is cleared.
+  const sought = query.trim().toLowerCase();
+  const older = useMemo(() => {
+    const shown = new Set(listed.map((r) => r.p.id));
+    const found = finishedMatching([...(success ?? []), ...(hidden ?? [])], sought, selectedId).filter((p) => !shown.has(p.id));
+    return buildRows([], Object.fromEntries(found.flatMap((p) => (ledger[p.id] ? [[p.id, ledger[p.id]]] : []))), [], ctx, found);
+  }, [listed, success, hidden, sought, selectedId, ledger, ctx]);
+  const rows = useMemo(() => (older.length ? [...listed, ...older] : listed), [listed, older]);
+  const filtered = useMemo(
+    () => applyFilters(sought ? rows : listed, filters).filter((r) => matchesSearch(r.p, sought)),
+    [rows, listed, sought, filters],
+  );
   const narrowed = !!query.trim() || filters.some(filterActive);
   const byStep = useMemo(() => {
     const out = Object.fromEntries(STEPS.map((s) => [s.id, [] as Row[]])) as Record<Stage, Row[]>;

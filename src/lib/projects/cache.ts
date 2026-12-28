@@ -105,13 +105,23 @@ export function isTemplateCard(p: NotionProject): boolean {
   return p.name.trim().toLowerCase() === "couple name" && p.rawLinks.length === 0 && p.briefLinks.length === 0;
 }
 
+const done = (p: NotionProject) => /^(delivered|success)$/i.test(p.progress.trim());
+
 /**
  * Delivered and Success cards edited in the last `days`, newest first: the Finished section, and
  * what a review can still be linked to. Pure.
  */
 export function finishedRecent(cache: ProjectsCache, now: number, days = 30): NotionProject[] {
   const since = now - days * 86_400_000;
-  const done = (p: NotionProject) => /^(delivered|success)$/i.test(p.progress.trim());
   const at = (p: NotionProject) => Date.parse(p.lastEdited ?? "") || 0;
   return [...cache.success, ...(cache.hidden ?? [])].filter((p) => done(p) && at(p) >= since).sort((a, b) => at(b) - at(a));
+}
+
+/** Whether a card is what's typed in the search (lower case): in its name or its client's. Empty: every card. Pure. */
+export const matchesSearch = (p: Pick<NotionProject, "name" | "client">, sought: string) => !sought || `${p.name} ${p.client}`.toLowerCase().includes(sought);
+
+/** Finished cards of any age that a search finds, newest first, and `open` whatever is searched. Pure. */
+export function finishedMatching(cards: NotionProject[], sought: string, open?: string | null): NotionProject[] {
+  const at = (p: NotionProject) => Date.parse(p.lastEdited ?? "") || 0;
+  return cards.filter((p) => done(p) && (p.id === open || (!!sought && matchesSearch(p, sought)))).sort((a, b) => at(b) - at(a));
 }
