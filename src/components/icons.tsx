@@ -1,4 +1,5 @@
 import { GoogleDriveLogo, DropboxLogo } from "./brand";
+import { CubeGlyph } from "./ui/Logo";
 import type { Provider } from "../lib/tauri/commands";
 
 /** Provider brand logo - real Google Drive / Dropbox marks. */
@@ -41,5 +42,16 @@ export function FolderLinkIcon({ size = 16, strokeWidth = 1.75, className }: { s
       <path d="M18 14h1.25a3 3 0 0 1 0 6H18" />
       <path d="M13.5 17h5" />
     </svg>
+  );
+}
+
+/** Upload with FDM: its cube, the arrow going up. Drawn a little larger than the line icons, in the same room. */
+export function UploadIcon({ size = 16 }: { size?: number | string }) {
+  const room = Number(size);
+  const drawn = Math.round(room * 1.15);
+  return (
+    <span className="inline-flex shrink-0" style={{ margin: (room - drawn) / 2 }}>
+      <CubeGlyph size={drawn} up />
+    </span>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, CheckSquare, ChevronLeft, ChevronRight, Columns3, Copy, FolderOpen, FolderPlus, FolderTree, HardDrive, Layers, LayoutGrid, Link2, List as ListIcon, MoreHorizontal, RefreshCw, Share, TextSearch, Trash2, Upload, X } from "lucide-react";
+import { Check, CheckSquare, ChevronLeft, ChevronRight, Columns3, Copy, FolderOpen, FolderPlus, FolderTree, HardDrive, Layers, LayoutGrid, Link2, List as ListIcon, MoreHorizontal, RefreshCw, Share, TextSearch, Trash2, X } from "lucide-react";
+import { UploadIcon } from "../icons";
 import { Button } from "../ui";
 import { CopyButton } from "../ui/CopyText";
 import { DockedPanel } from "../ui/DockedPanel";
@@ -533,7 +534,7 @@ export function DriveDetail({
                   {sizesOf.every((v) => typeof v === "number") && <span className="tnum block text-[11.5px] text-[var(--mut)]">{formatBytes((sizesOf as number[]).reduce((a, b) => a + b, 0))}</span>}
                 </span>
                 <span className="mr-1 h-6 w-px bg-[var(--edge)]" />
-                <button className={act} aria-label="Upload selected" data-tip="Upload" onClick={() => actions.upload(sel)}><Upload size={16} /></button>
+                <button className={act} aria-label="Upload selected" data-tip="Upload" onClick={() => actions.upload(sel)}><UploadIcon size={16} /></button>
                 <button className={act} aria-label="Share selected" data-tip="Share" onClick={(e) => actions.share(sel, e.clientX, e.clientY)}><Share size={16} /></button>
                 <button className={act} aria-label="Copy selected" data-tip="Copy" onClick={() => actions.copy(sel)}><Copy size={16} /></button>
                 <button className={act} aria-label="Copy paths" data-tip="Copy paths" onClick={() => actions.copyPath(sel)}><Link2 size={16} /></button>

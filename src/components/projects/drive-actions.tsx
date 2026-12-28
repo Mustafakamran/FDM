@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindow, CheckSquare, Copy, CopyPlus, Eye, FileArchive, FolderOpen, FolderPlus, Link2, Pencil, Play, RefreshCw, Share, Trash2, Upload } from "lucide-react";
+import { AppWindow, CheckSquare, Copy, CopyPlus, Eye, FileArchive, FolderOpen, FolderPlus, Link2, Pencil, Play, RefreshCw, Share, Trash2, type LucideIcon } from "lucide-react";
+import { UploadIcon } from "../icons";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { Dialog } from "../ui/Dialog";
 import { FileIcon } from "../ui/FileIcon";
@@ -87,7 +88,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
         { label: "Copy path", icon: Link2, onClick: () => void navigator.clipboard?.writeText(folder).then(() => toast("Path copied"), fail) },
       ];
     const all: MenuItem[] = [
-      { label: "Upload…", icon: Upload, separator: true, onClick: () => upload(items) },
+      { label: "Upload…", icon: UploadIcon as LucideIcon, separator: true, onClick: () => upload(items) },
       { label: "Share…", icon: Share, onClick: () => share(items, x, y) },
       { label: "Copy", icon: Copy, onClick: () => copy(items) },
       { label: items.length > 1 ? "Copy paths" : "Copy path", icon: Link2, onClick: () => copyPath(items) },

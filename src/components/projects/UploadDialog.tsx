@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, FolderPlus, Upload, X } from "lucide-react";
+import { ArrowUp, FolderPlus, X } from "lucide-react";
 import { useApp } from "../../store/app";
 import { useStorage } from "../../store/storage";
 import { accountLabel, useAccountMeta } from "../../store/account-meta";
@@ -15,7 +15,7 @@ import { useEscape } from "../../lib/use-escape";
 import { AsyncButton } from "../ui/AsyncButton";
 import { BusyLine } from "../ui/BusyLine";
 import { FileIcon } from "../ui/FileIcon";
-import { ProviderIcon } from "../icons";
+import { ProviderIcon, UploadIcon } from "../icons";
 import { AccountChoice, Crumbs, Heading, Loading, Rows, useFolder } from "./LinkBrowser";
 import type { DriveItem, Sized } from "./DriveFiles";
 
@@ -143,7 +143,7 @@ export function UploadDialog({ items, sizeOf, onClose }: { items: DriveItem[]; s
         onContextMenu={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-2 pt-1">
-          {one ? <FileIcon name={one.Name} isDir={one.IsDir} size={26} /> : <Upload size={19} className="text-[var(--mut)]" />}
+          {one ? <FileIcon name={one.Name} isDir={one.IsDir} size={26} /> : <UploadIcon size={19} />}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[16px] font-semibold tracking-[-0.01em] text-[var(--ink)]" title={title}>{title}</h2>
             <div className="tnum flex min-h-[19px] items-center truncate text-[12.5px] text-[var(--mut)]">{bytes !== null ? formatBytes(bytes) : sizes.includes("err") ? "Size unknown" : <BusyLine kind="size" />}</div>
@@ -204,7 +204,7 @@ export function UploadDialog({ items, sizeOf, onClose }: { items: DriveItem[]; s
                   </p>
                 )}
                 <div className="truncate text-[12.5px] text-[var(--mut)]" title={path || undefined}>Into <span className="text-[var(--ink)]">{folder}</span></div>
-                <AsyncButton className="w-full justify-center" onAction={upload} disabled={!here.items || !!failed || !fits(place) || making}><Upload size={14} /> {twice.length ? "Upload and replace" : "Upload here"}</AsyncButton>
+                <AsyncButton className="w-full justify-center" onAction={upload} disabled={!here.items || !!failed || !fits(place) || making}><UploadIcon size={14} /> {twice.length ? "Upload and replace" : "Upload here"}</AsyncButton>
               </div>
             )}
           </aside>
