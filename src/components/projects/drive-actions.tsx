@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindow, CheckSquare, Copy, CopyPlus, Eye, FileArchive, FolderOpen, FolderPlus, Link2, Pencil, Play, RefreshCw, Share, Trash2 } from "lucide-react";
+import { AppWindow, CheckSquare, Copy, CopyPlus, Eye, FileArchive, FolderOpen, FolderPlus, Link2, Pencil, Play, RefreshCw, Share, Trash2, Upload } from "lucide-react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { Dialog } from "../ui/Dialog";
 import { FileIcon } from "../ui/FileIcon";
@@ -10,6 +10,7 @@ import { revealPath } from "../../lib/tauri/commands";
 import { opensInFdm } from "../../lib/local-review";
 import { isAudio, isVideo } from "../../lib/review";
 import { ShareFiles } from "./ShareFiles";
+import { UploadDialog } from "./UploadDialog";
 import { clean, type FolderStatus } from "../../lib/projects/drive-files";
 import { useDriveSizes } from "../../store/drive-sizes";
 import { useToasts } from "../../store/toast";
@@ -39,6 +40,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
   const [menu, setMenu] = useState<{ x: number; y: number; items: DriveItem[] } | null>(null);
   const [naming, setNaming] = useState<{ item?: DriveItem } | null>(null);
   const [sharing, setSharing] = useState<{ items: DriveItem[]; x: number; y: number } | null>(null);
+  const [uploading, setUploading] = useState<DriveItem[] | null>(null);
   const [trashing, setTrashing] = useState<DriveItem[] | null>(null);
   const [apps, setApps] = useState<{ path: string; list: Array<{ name: string; path: string }> } | null>(null);
   const one = menu?.items.length === 1 ? menu.items[0] : undefined;
@@ -53,6 +55,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
 
   const toast = (m: string) => void useToasts.getState().push(m, "success");
   const share = (items: DriveItem[], x: number, y: number) => setSharing({ items, x, y });
+  const upload = (items: DriveItem[]) => items.length && setUploading(items);
   const copyPath = (items: DriveItem[]) =>
     void navigator.clipboard?.writeText(items.map((i) => i.Path).join("\n")).then(() => toast(items.length === 1 ? "Path copied" : `${items.length} paths copied`), fail);
   const copy = (items: DriveItem[]) => void fileCopy(items.map((i) => i.Path)).then(() => toast(`${count(items)} copied`), fail);
@@ -84,7 +87,8 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
         { label: "Copy path", icon: Link2, onClick: () => void navigator.clipboard?.writeText(folder).then(() => toast("Path copied"), fail) },
       ];
     const all: MenuItem[] = [
-      { label: "Share…", icon: Share, separator: true, onClick: () => share(items, x, y) },
+      { label: "Upload…", icon: Upload, separator: true, onClick: () => upload(items) },
+      { label: "Share…", icon: Share, onClick: () => share(items, x, y) },
       { label: "Copy", icon: Copy, onClick: () => copy(items) },
       { label: items.length > 1 ? "Copy paths" : "Copy path", icon: Link2, onClick: () => copyPath(items) },
     ];
@@ -130,6 +134,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
           onClose={() => setSharing(null)}
         />
       )}
+      {uploading && <UploadDialog items={uploading} sizeOf={sizeOf} onClose={() => setUploading(null)} />}
       {naming && (
         <NameDialog
           item={naming.item}
@@ -162,7 +167,7 @@ export function useDriveActions({ folder, siblings, statuses, sizeOf, onOpen, on
       )}
     </>
   );
-  return { openMenu: (x: number, y: number, items: DriveItem[]) => setMenu({ x, y, items }), share, copyPath, copy, reveal, rename, newFolder, trash, quickLook, ui };
+  return { openMenu: (x: number, y: number, items: DriveItem[]) => setMenu({ x, y, items }), upload, share, copyPath, copy, reveal, rename, newFolder, trash, quickLook, ui };
 }
 
 /** Name a new folder, or rename something. The part before the extension is selected, as in Finder. */

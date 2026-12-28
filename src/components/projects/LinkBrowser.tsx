@@ -13,6 +13,7 @@ import { classifyLink } from "../../lib/projects/links";
 import { lookInside, openDriveLink, useLinkNames } from "../../lib/projects/open-render";
 import { isVideo } from "../../lib/review";
 import { formatBytes } from "../../lib/format";
+import { useEscape } from "../../lib/use-escape";
 import { AsyncButton } from "../ui/AsyncButton";
 import { BusyLine } from "../ui/BusyLine";
 import { FileIcon } from "../ui/FileIcon";
@@ -31,7 +32,7 @@ const sorted = (l: RcItem[]) => [...l].sort((a, b) => (a.IsDir === b.IsDir ? a.N
 interface Source { accountId: string; path: string; isFile: boolean }
 
 /** Folders read so far, one at a time, each kept while the dialog is open. */
-function useFolder(accountId: string | null, path: string, seeded?: RcItem[]) {
+export function useFolder(accountId: string | null, path: string, seeded?: RcItem[]) {
   const seen = useRef(new Map<string, RcItem[]>());
   const [, drawn] = useState(0);
   const [error, setError] = useState("");
@@ -50,7 +51,7 @@ function useFolder(accountId: string | null, path: string, seeded?: RcItem[]) {
     );
     return () => { alive = false; };
   }, [key, accountId, path, again]);
-  return { items: accountId ? seen.current.get(key) : undefined, error, retry: () => setAgain((n) => n + 1) };
+  return { items: accountId ? seen.current.get(key) : undefined, error, retry: () => setAgain((n) => n + 1), reload: () => { seen.current.delete(key); setAgain((n) => n + 1); } };
 }
 
 /**
@@ -111,6 +112,7 @@ export function LinkBrowser({ link, onClose }: { link: OpenedLink; onClose: () =
     else setPath(path.split("/").slice(0, -1).join("/"));
   };
 
+  useEscape(() => (choosing ? setChoosing(null) : onClose()));
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => card.current?.focus({ preventScroll: true }), []);
   const title = name || (dropbox ? "Dropbox folder" : "Google Drive folder");
@@ -123,12 +125,6 @@ export function LinkBrowser({ link, onClose }: { link: OpenedLink; onClose: () =
     <div
       className="animate-fade fixed inset-0 z-[170] flex items-center justify-center p-6"
       onMouseDown={onClose}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.stopPropagation();
-        if (choosing) setChoosing(null);
-        else onClose();
-      }}
     >
       <div
         ref={card}
@@ -189,13 +185,13 @@ export function LinkBrowser({ link, onClose }: { link: OpenedLink; onClose: () =
   );
 }
 
-function AccountName({ id }: { id: string }) {
+export function AccountName({ id }: { id: string }) {
   const account = useApp((s) => s.accounts.find((a) => a.id === id));
   const label = useAccountMeta((s) => s.byId[id]?.label);
-  return <>{account ? accountLabel(label, account) : "Dropbox"}</>;
+  return <>{account ? accountLabel(label, account) : id.startsWith("dropbox") ? "Dropbox" : "Google Drive"}</>;
 }
 
-function Crumbs({ root, path, onGo }: { root: React.ReactNode; path: string; onGo: (path: string) => void }) {
+export function Crumbs({ root, path, onGo }: { root: React.ReactNode; path: string; onGo: (path: string) => void }) {
   const parts = path ? path.split("/") : [];
   const crumb = (label: React.ReactNode, to: string, last: boolean) => (
     <button type="button" aria-current={last ? "page" : undefined} className={`truncate rounded-[var(--r-sm)] px-1.5 py-0.5 hover:bg-[var(--hover)] ${last ? "font-medium text-[var(--ink)]" : "text-[var(--mut)]"}`} onClick={() => onGo(to)}>{label}</button>
@@ -215,17 +211,17 @@ function Crumbs({ root, path, onGo }: { root: React.ReactNode; path: string; onG
 
 const COLS = "grid grid-cols-[minmax(0,1fr)_110px_84px] items-center gap-3";
 
-function Rows({ items, empty, onOpen }: { items: RcItem[]; empty: string; onOpen: (i: RcItem) => void }) {
+export function Rows({ items, empty, onOpen, foldersOnly }: { items: RcItem[]; empty: string; onOpen: (i: RcItem) => void; /** Files are only there to be seen. */ foldersOnly?: boolean }) {
   if (!items.length) return <div className="grid flex-1 place-items-center text-[12.5px] text-[var(--mut)]">{empty}</div>;
   return (
     <>
       <div className={`${COLS} px-4 pb-1.5 pt-2.5 text-[11.5px] font-medium text-[var(--mut)]`}><span>Name</span><span>Modified</span><span className="text-right">Size</span></div>
       <ul className="scroll-fade fold-in min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Files">
         {items.map((i) => {
-          const opens = i.IsDir || isVideo(i.Name);
+          const opens = i.IsDir || (!foldersOnly && isVideo(i.Name));
           return (
             <li key={i.ID ?? i.Name}>
-              <button type="button" className={`${COLS} h-[38px] w-full rounded-[var(--r-ctl)] px-2 text-left ${opens ? "hover:bg-[var(--hover)]" : "cursor-default"}`} onClick={opens ? () => onOpen(i) : undefined}>
+              <button type="button" className={`${COLS} h-[38px] w-full rounded-[var(--r-ctl)] px-2 text-left ${opens ? "hover:bg-[var(--hover)]" : `cursor-default ${foldersOnly ? "opacity-55" : ""}`}`} onClick={opens ? () => onOpen(i) : undefined}>
                 <span className="flex min-w-0 items-center gap-2.5"><FileIcon name={i.Name} isDir={i.IsDir} size={22} /><span className="truncate text-[13px] text-[var(--ink)]">{i.Name}</span></span>
                 <span className="tnum truncate text-[12px] text-[var(--mut)]">{day(i.ModTime)}</span>
                 <span className="tnum text-right text-[12px] text-[var(--mut)]">{i.IsDir || i.Size < 0 ? "" : formatBytes(i.Size)}</span>
@@ -240,7 +236,7 @@ function Rows({ items, empty, onOpen }: { items: RcItem[]; empty: string; onOpen
 
 const WIDTHS = [46, 62, 38, 70, 52, 34, 58, 44, 66];
 /** The rows to come, and what FDM is up to. */
-function Loading() {
+export function Loading() {
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="link-loading">
       <div className="px-4 pb-1 pt-3"><BusyLine kind="load-folder" /></div>
@@ -265,7 +261,7 @@ function PanelLoading() {
   );
 }
 
-const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="text-[13.5px] font-semibold text-[var(--ink)]">{children}</h3>;
+export const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="text-[13.5px] font-semibold text-[var(--ink)]">{children}</h3>;
 
 /** It's in one of their accounts already. */
 function Owned({ own, dropbox, onClose }: { own: { accountId: string; path: string }; dropbox: boolean; onClose: () => void }) {
@@ -279,6 +275,29 @@ function Owned({ own, dropbox, onClose }: { own: { accountId: string; path: stri
       </div>
       <button type="button" className="btn primary mt-auto w-full justify-center" onClick={() => { onClose(); useApp.getState().setView({ kind: "browse", accountId: own.accountId, section: "all", path: own.path }); }}><FolderOpen size={14} /> Open in Files</button>
     </div>
+  );
+}
+
+/** An account to put something in, with the room it has. */
+export function AccountChoice({ label, icon, on, fits, left, storage: s, onPick }: { label: string; icon?: React.ReactNode; on: boolean; fits: boolean; /** Null: not known. */ left: number | null; storage?: { used: number; total: number }; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      aria-label={label}
+      data-tip={label}
+      disabled={!fits}
+      onClick={onPick}
+      className={`flex shrink-0 flex-col gap-1.5 rounded-[var(--r-ctl)] px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--edge)] transition-colors disabled:opacity-55 ${on ? "bg-[var(--accw)] !shadow-[inset_0_0_0_1.5px_var(--acc)]" : "enabled:hover:bg-[var(--hover)]"}`}
+    >
+      <span className="flex w-full items-center gap-2">
+        {icon}
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ink)]">{label}</span>
+        <span className={`tnum shrink-0 text-[12px] ${fits ? "text-[var(--mut)]" : "text-[var(--err)]"}`}>{left === null ? (icon ? "" : "Space unknown") : fits ? `${formatBytes(left)} free` : `Only ${formatBytes(left)} free`}</span>
+      </span>
+      {!!s?.total && <span className="block h-[4px] w-full overflow-hidden rounded-full bg-[var(--well)]"><span className="block h-full rounded-full bg-[var(--acc)]" style={{ width: `${Math.min(100, (s.used / s.total) * 100)}%` }} /></span>}
+    </button>
   );
 }
 
@@ -357,24 +376,7 @@ function CopyPanel({ url, name, ready, checking, isFile, dest, onAccount, onChoo
           const ok = fits(a.id);
           const s = storage[a.id];
           const on = chosen === a.id;
-          return (
-            <button
-              key={a.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={label}
-              disabled={!ok}
-              onClick={() => onAccount(a.id)}
-              className={`flex flex-col gap-1.5 rounded-[var(--r-ctl)] px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--edge)] transition-colors disabled:opacity-55 ${on ? "bg-[var(--accw)] !shadow-[inset_0_0_0_1.5px_var(--acc)]" : "enabled:hover:bg-[var(--hover)]"}`}
-            >
-              <span className="flex w-full items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ink)]">{label}</span>
-                <span className={`tnum shrink-0 text-[12px] ${ok ? "text-[var(--mut)]" : "text-[var(--err)]"}`}>{left === null ? "Space unknown" : ok ? `${formatBytes(left)} free` : `Only ${formatBytes(left)} free`}</span>
-              </span>
-              {!!s?.total && <span className="block h-[4px] w-full overflow-hidden rounded-full bg-[var(--well)]"><span className="block h-full rounded-full bg-[var(--acc)]" style={{ width: `${Math.min(100, (s.used / s.total) * 100)}%` }} /></span>}
-            </button>
-          );
+          return <AccountChoice key={a.id} label={label} on={on} fits={ok} left={left} storage={s} onPick={() => onAccount(a.id)} />;
         })}
       </div>
       {chosen && (

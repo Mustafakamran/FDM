@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Eye, FolderOpen, FolderPlus, Link2, MoreHorizontal, Pencil, Play, Share } from "lucide-react";
+import { Eye, FolderOpen, FolderPlus, Link2, MoreHorizontal, Pencil, Play, Share, Upload } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { CopyButton } from "../ui/CopyText";
 import { PvRow } from "../BrowsePane";
@@ -90,11 +90,14 @@ export function DriveInfo({ item, driveName, parentName, status, size, onOpen, c
         {current ? (
           <button className="btn w-full" onClick={actions.newFolder}><FolderPlus size={14} /> New folder</button>
         ) : (
+          <>
+          <button className="btn w-full" onClick={() => actions.upload([item])}><Upload size={14} /> Upload</button>
           <div className="flex gap-2">
             <button className="btn flex-1" onClick={(e) => actions.share([item], e.clientX, e.clientY)}><Share size={14} /> Share</button>
             <button className="btn flex-1" onClick={() => actions.rename(item)}><Pencil size={14} /> Rename</button>
             <button className="btn !px-2.5" aria-label="More" data-tip="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); actions.openMenu(r.left, r.bottom + 4, [item]); }}><MoreHorizontal size={15} /></button>
           </div>
+          </>
         )}
         <div className="flex gap-2">
           <button className="btn min-w-0 flex-1" onClick={() => actions.reveal(item.Path)}><FolderOpen size={14} /> {REVEAL}</button>

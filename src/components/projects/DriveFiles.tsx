@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Eye, Link2, Loader2, MoreHorizontal, Pencil, Play, Share, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Eye, Link2, Loader2, MoreHorizontal, Pencil, Play, Share, Trash2, Upload } from "lucide-react";
 import { FileIcon } from "../ui/FileIcon";
 import { BusyLine } from "../ui/BusyLine";
 import { FADE_MASK, FADE_NAME, FileGridSkeleton, FileListSkeleton, GroupHeader, NAME_CLIP, RowAction, useOverflowFade, type ViewMode } from "../BrowsePane";
@@ -39,7 +39,7 @@ interface Shared {
   onOpen: (i: DriveItem) => void;
   /** The menu for what's picked when `i` is part of it, else for `i`. */
   onMenu: (x: number, y: number, i: DriveItem) => void;
-  onAct: (what: "share" | "rename" | "path" | "trash" | "look", i: DriveItem, x: number, y: number) => void;
+  onAct: (what: "upload" | "share" | "rename" | "path" | "trash" | "look", i: DriveItem, x: number, y: number) => void;
 }
 interface RowProps extends Shared {
   item: DriveItem;
@@ -245,6 +245,7 @@ function Row(p: RowProps) {
       {!item.IsDir && opensInFdm(item.Path) && (isVideo(item.Name) || isAudio(item.Name)
         ? <RowAction onClick={() => onOpen(item)} tip="Play" label={`Play ${item.Name}`}><Play size={14} /></RowAction>
         : <RowAction onClick={() => onOpen(item)} tip="Open" label={`Open ${item.Name}`}><Eye size={14} /></RowAction>)}
+      <RowAction onClick={() => onAct("upload", item, 0, 0)} tip="Upload" label={`Upload ${item.Name}`}><Upload size={14} /></RowAction>
       <RowAction onClick={(e) => onAct("share", item, e.clientX, e.clientY)} tip="Share" label={`Share ${item.Name}`}><Share size={14} /></RowAction>
       <RowAction onClick={() => onAct("rename", item, 0, 0)} tip="Rename" label={`Rename ${item.Name}`}><Pencil size={14} /></RowAction>
       <RowAction onClick={() => onAct("path", item, 0, 0)} tip="Copy path" label={`Copy path of ${item.Name}`}><Link2 size={14} /></RowAction>
