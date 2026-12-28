@@ -1,6 +1,6 @@
 @import "tailwindcss";
-/* JetBrains Mono - the design's mono voice (sizes, counts, code-like labels). */
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
+/* JetBrains Mono (sizes, code-like labels) is loaded by lib/styles-ready: imported here, it would hold up
+   every style until the font's server answers. */
 @config "../tailwind.config.js";
 
 /* ─────────────────────────────────────────────────────────────────────────

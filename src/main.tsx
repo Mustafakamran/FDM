@@ -7,6 +7,7 @@ import { installUiHealth } from "./lib/ui-health";
 import { installAutoHideScrollbars } from "./lib/scrollbars";
 import { hydrateBigCache } from "./lib/big-cache";
 import { installContextMenuGuard } from "./lib/context-menu";
+import { loadMonoFont, stylesReady } from "./lib/styles-ready";
 import { useCopyMenu } from "./components/ui/CopyText";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
@@ -20,6 +21,8 @@ installUiHealth();
 installAutoHideScrollbars();
 // No web-view right-click menu (Reload / Inspect Element) outside text fields.
 installContextMenuGuard({ dev: import.meta.env.DEV, onCopy: (x, y, choices) => useCopyMenu.getState().open(x, y, choices) });
+
+loadMonoFont();
 
 async function boot() {
   // DEV-only: opened in a plain browser (no Tauri backend), mock the backend so
@@ -43,6 +46,7 @@ async function boot() {
   await Promise.race([hydrateBigCache(["projects_cache_v1"]), new Promise((r) => setTimeout(r, 1500))]);
   localStorage.removeItem("browse_listings_v2"); // left behind by an old version
   const { default: App } = await import("./App");
+  await stylesReady();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <ErrorBoundary>

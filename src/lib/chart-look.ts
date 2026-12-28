@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../store/theme";
+import { stylesIn, stylesReady } from "./styles-ready";
 
 /** A chart's colours: the accent, a calmer second of its hue, a neutral third, and the quiet parts. */
 export interface ChartLook {
@@ -62,10 +63,18 @@ export function useChartLook(): ChartLook {
   const theme = useTheme((s) => s.theme);
   const accent = useTheme((s) => s.accent);
   const contrast = useTheme((s) => s.highContrast);
+  // Drawn before the styles were there, there was no accent to read: look again once they are.
+  const [styled, setStyled] = useState(stylesIn);
+  useEffect(() => {
+    if (styled) return;
+    let alive = true;
+    void stylesReady(60_000).then(() => alive && setStyled(true));
+    return () => void (alive = false);
+  }, [styled]);
   return useMemo(() => {
-    void accent, void contrast;
+    void accent, void contrast, void styled;
     return chartLook(getComputedStyle(document.documentElement).getPropertyValue("--acc"), theme === "dark", getComputedStyle(document.body).fontFamily || undefined);
-  }, [theme, accent, contrast]);
+  }, [theme, accent, contrast, styled]);
 }
 
 export const calm = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
